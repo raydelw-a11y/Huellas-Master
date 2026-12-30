@@ -17,9 +17,10 @@ import { execFileText } from './childPriority';
 import { findForbiddenEditorialWords, suggestBrandSafeReplacement } from '../src/utils/brandSafeWords';
 import {
   buildArchivePhotoMotionFilter,
-  computeArchiveFileSha256,
+  matchMountedArchiveAgainstHistorian,
   validateVerticalArchiveRequirement,
   type ArchiveMotionPreset,
+  type HistorianApprovalRecord,
   type VerticalArchiveDisclosure,
   type VerticalArchiveItem,
 } from './verticalArchive';
@@ -111,6 +112,10 @@ export interface SplitScreenExecOptions {
   allowedOutputRoots: string[];
   ffmpegBin?: string;
   timeoutMs?: number;
+  /** Independent server-side Historian approval record bound to this story (never supplied by the recipe). */
+  historianApproval?: HistorianApprovalRecord | null;
+  /** Expected story key (docId / experimentId) that `historianApproval.storyKey` must match. */
+  storyKey?: string;
 }
 
 export interface SplitScreenPlan {
@@ -538,10 +543,25 @@ export function validateSplitScreenSpec(
 
   const hasArchiveClip =
     topRes.resolved.some((c) => Boolean(c.isArchivePhoto)) || botRes.resolved.some((c) => Boolean(c.isArchivePhoto));
-  if (hasArchiveClip || spec.requireArchiveImages || spec.archiveImages !== undefined || spec.archiveDisclosure !== undefined) {
+  if (hasArchiveClip || spec.requireArchiveImages) {
+    // Skeptic R2 #2: approval NEVER comes from `spec.archiveImages` — it MUST come from the independent server-side
+    // `opts.historianApproval` record bound to `opts.storyKey` and verified by realPath + SHA-256.
+    const approval = opts.historianApproval;
+    if (!approval || approval.approvedBy !== 'historian') {
+      return {
+        ok: false,
+        error: 'Falta el registro independiente de aprobación del Historiador para montar o validar imágenes de archivo.',
+      };
+    }
+    if (opts.storyKey && approval.storyKey !== opts.storyKey) {
+      return {
+        ok: false,
+        error: `El registro del Historiador pertenece a otra historia («${approval.storyKey}» ≠ «${opts.storyKey}»).`,
+      };
+    }
     const archiveAudit = validateVerticalArchiveRequirement({
-      archiveImages: spec.archiveImages,
-      archiveDisclosure: spec.archiveDisclosure,
+      archiveImages: approval.items,
+      archiveDisclosure: approval.disclosure,
       enforce: Boolean(spec.requireArchiveImages),
       requireFileVerification: true,
       allowedFileRoots: opts.allowedInputRoots,
@@ -550,14 +570,6 @@ export function validateSplitScreenSpec(
     const blocker = archiveAudit.issues.find((x) => x.stops);
     if (blocker) return { ok: false, error: blocker.text };
 
-    // Skeptic #1: every mounted isArchivePhoto clip MUST match a Historian-verified record by real path AND SHA-256,
-    // and its on-screen credit comes strictly from that verified record (ignoring any untrusted free-text archiveCredit).
-    const verifiedByPath = new Map<string, VerticalArchiveItem>();
-    for (const item of archiveAudit.validItems) {
-      if (item.filePath && item.sha256) {
-        verifiedByPath.set(path.resolve(item.filePath).toLowerCase(), item);
-      }
-    }
     const mountedArchiveShas = new Set<string>();
     for (const [side, list] of [
       ['topClips', topRes.resolved],
@@ -566,25 +578,19 @@ export function validateSplitScreenSpec(
       for (let i = 0; i < list.length; i += 1) {
         const c = list[i];
         if (!c.isArchivePhoto) continue;
-        const realClipPath = fs.realpathSync(c.resolvedPath);
-        const rec = verifiedByPath.get(path.resolve(realClipPath).toLowerCase());
-        if (!rec || !rec.sha256) {
-          return {
-            ok: false,
-            error: `${side}[${i}]: la imagen de archivo montada no coincide con ninguna aprobación registrada del Historiador.`,
-          };
+        const matched = matchMountedArchiveAgainstHistorian({
+          filePath: c.resolvedPath,
+          allowedRoots: opts.allowedInputRoots,
+          historianApproval: approval,
+          expectedStoryKey: opts.storyKey,
+        });
+        if (matched.ok === false) {
+          return { ok: false, error: `${side}[${i}]: ${matched.error}` };
         }
-        const actualSha = computeArchiveFileSha256(realClipPath);
-        if (actualSha !== rec.sha256) {
-          return {
-            ok: false,
-            error: `${side}[${i}]: la huella SHA-256 de la imagen de archivo montada no coincide con el registro aprobado del Historiador.`,
-          };
-        }
-        // Strictly overwrite credit & motion from the Historian-verified record.
-        c.archiveCredit = rec.credit;
-        c.archiveMotion = rec.motion || c.archiveMotion;
-        mountedArchiveShas.add(actualSha);
+        // Strictly overwrite credit & motion from the independent Historian-verified record.
+        c.archiveCredit = matched.item.credit;
+        c.archiveMotion = matched.item.motion || c.archiveMotion;
+        mountedArchiveShas.add(matched.sha256);
       }
     }
     if (spec.requireArchiveImages && archiveAudit.validItems.length >= 2 && mountedArchiveShas.size < 2) {

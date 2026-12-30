@@ -2,9 +2,9 @@ import type { TrailerMusicDrop, TrailerScoreSection, TrailerSfxEvent } from './t
 import {
   buildArchiveCreditAss,
   buildArchivePhotoMotionFilter,
-  computeArchiveFileSha256,
-  resolveSafeArchiveFilePath,
+  matchMountedArchiveAgainstHistorian,
   type ArchiveMotionPreset,
+  type HistorianApprovalRecord,
   type VerticalArchiveDisclosure,
   type VerticalArchiveItem,
 } from './verticalArchive';
@@ -1519,12 +1519,14 @@ export interface TrailerShotSource {
 
 /**
  * Generates on-screen archive credit ASS events aligned to every archive-photo segment in the trailer timeline.
+ * Skeptic R2 #1: credit comes strictly from the independent server-side `historianApproval` record matched by realPath + SHA-256.
  */
 export function trailerArchiveCreditAss(
   timeline: TrailerTimeline,
   sources: TrailerShotSource[],
   outW = 1080,
-  outH = 1920
+  outH = 1920,
+  opts?: { allowedArchiveRoots?: string[]; historianApproval?: HistorianApprovalRecord | null; storyKey?: string }
 ): string {
   const cues: Array<{ startSec: number; endSec: number; credit: string }> = [];
   let cursor = 0;
@@ -1532,8 +1534,17 @@ export function trailerArchiveCreditAss(
   for (const seg of timeline.segments) {
     if (seg.type !== 'black') {
       const src = sources[shotIdx++];
-      if (src?.isArchiveImage && src.archiveCredit) {
-        cues.push({ startSec: cursor, endSec: cursor + seg.durSec, credit: src.archiveCredit });
+      if (src?.isArchiveImage) {
+        const matched = matchMountedArchiveAgainstHistorian({
+          filePath: src.file,
+          allowedRoots: opts?.allowedArchiveRoots || [],
+          historianApproval: opts?.historianApproval,
+          expectedStoryKey: opts?.storyKey,
+        });
+        if (matched.ok === false) {
+          throw new Error(matched.error);
+        }
+        cues.push({ startSec: cursor, endSec: cursor + seg.durSec, credit: matched.item.credit });
       }
     }
     cursor += seg.durSec;
@@ -1599,8 +1610,10 @@ export interface TrailerGraphInput {
   mixGainDb: number;
   /** Allowed local roots for archive still photographs (Skeptic #4: confines src.file for isArchiveImage). */
   allowedArchiveRoots?: string[];
-  /** Historian-verified archive items to verify src.file + SHA-256 against when mounting archive photos. */
-  verifiedArchiveImages?: VerticalArchiveItem[];
+  /** Independent server-side Historian approval record (Skeptic R2 #1 & #2: mandatory whenever any isArchiveImage is mounted). */
+  historianApproval?: HistorianApprovalRecord | null;
+  /** Expected story key (docId) bound to `historianApproval`. */
+  storyKey?: string;
 }
 
 /**
@@ -1659,30 +1672,18 @@ export function buildTrailerFfmpeg(input: TrailerGraphInput, audioOnly: boolean)
         const src = input.sources[shotIdx++];
         const d = seg.durSec;
         if (src.isArchiveImage) {
-          // Skeptic #4: validate real archive file inside allowedArchiveRoots (non-symlink regular image) + -protocol_whitelist file.
-          if (!Array.isArray(input.allowedArchiveRoots) || input.allowedArchiveRoots.length === 0) {
-            throw new Error('allowedArchiveRoots es obligatorio para montar una imagen de archivo real en el tráiler.');
-          }
-          const safeArchive = resolveSafeArchiveFilePath(src.file, input.allowedArchiveRoots);
-          if (safeArchive.ok === false) {
-            throw new Error(safeArchive.error);
-          }
-          if (Array.isArray(input.verifiedArchiveImages) && input.verifiedArchiveImages.length > 0) {
-            const actualSha = computeArchiveFileSha256(safeArchive.realPath);
-            const matched = input.verifiedArchiveImages.find(
-              (a) =>
-                a.historianVerified === true &&
-                a.origin === 'archive' &&
-                a.filePath &&
-                a.sha256 &&
-                a.sha256.toLowerCase() === actualSha
-            );
-            if (!matched) {
-              throw new Error(`La imagen de archivo (${safeArchive.realPath}) no coincide con ninguna aprobación registrada del Historiador.`);
-            }
+          // Skeptic R2 #1 & #4: ALWAYS require non-empty allowedArchiveRoots AND an independent Historian approval matching realPath + SHA-256.
+          const matched = matchMountedArchiveAgainstHistorian({
+            filePath: src.file,
+            allowedRoots: input.allowedArchiveRoots || [],
+            historianApproval: input.historianApproval,
+            expectedStoryKey: input.storyKey,
+          });
+          if (matched.ok === false) {
+            throw new Error(matched.error);
           }
           // Real archive photo: rendered with gentle Ken Burns motion WITHOUT altering the photograph (no crush/eq/vignette)
-          args.push('-protocol_whitelist', 'file', '-loop', '1', '-framerate', String(TRAILER_FPS), '-t', d.toFixed(3), '-i', safeArchive.realPath);
+          args.push('-protocol_whitelist', 'file', '-loop', '1', '-framerate', String(TRAILER_FPS), '-t', d.toFixed(3), '-i', matched.realPath);
           parts.push(
             buildArchivePhotoMotionFilter({
               inputIdx: idx,
@@ -1690,7 +1691,7 @@ export function buildTrailerFfmpeg(input: TrailerGraphInput, audioOnly: boolean)
               outH,
               fps: TRAILER_FPS,
               durSec: d,
-              motion: src.archiveMotion,
+              motion: matched.item.motion || src.archiveMotion,
               outLabel: `v${k}`,
             })
           );

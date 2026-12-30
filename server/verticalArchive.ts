@@ -66,6 +66,18 @@ export interface VerticalArchiveAuditResult {
   issues: VerticalArchiveIssue[];
 }
 
+/**
+ * Independent server-side Historian approval record bound to a specific story (`storyKey`)
+ * and verified archive photographs (by realPath + SHA-256). Recipes CANNOT forge this record.
+ */
+export interface HistorianApprovalRecord {
+  storyKey: string;
+  approvedAt: number;
+  approvedBy: 'historian';
+  items: VerticalArchiveItem[];
+  disclosure?: VerticalArchiveDisclosure;
+}
+
 const ARCHIVE_IMAGE_EXT_RE = /\.(?:jpe?g|png|webp)$/i;
 const SHA256_HEX_RE = /^[0-9a-f]{64}$/;
 const DISALLOWED_ORIGIN_RE = /\b(ai|ia|generated|generad[ao]|synthetic|gemini|flow|vids|nano|midjourney|dalle|sora|veo|omni|fake|inventad[ao])\b/i;
@@ -108,6 +120,10 @@ export function resolveSafeArchiveFilePath(
   const raw = String(candidate || '').trim();
   if (!raw) return { ok: false, error: 'Ruta de imagen de archivo vacía.' };
   if (raw.includes('\0')) return { ok: false, error: 'Ruta de imagen de archivo inválida.' };
+  // Skeptic R2 #3: NEVER touch disk or compute hashes without an explicit non-empty allowedRoots list.
+  if (!Array.isArray(allowedRoots) || allowedRoots.length === 0) {
+    return { ok: false, error: 'Faltan carpetas autorizadas (allowedFileRoots) para leer imágenes de archivo.' };
+  }
   const ext = path.extname(raw).toLowerCase();
   if (!ARCHIVE_IMAGE_EXT_RE.test(ext)) {
     return { ok: false, error: `Formato de imagen de archivo no permitido («${ext || 'sin extensión'}»): solo .jpg, .png o .webp.` };
@@ -128,21 +144,160 @@ export function resolveSafeArchiveFilePath(
   } catch {
     return { ok: false, error: `No se pudo resolver la ruta real de la imagen de archivo (${path.basename(abs)}).` };
   }
-  if (Array.isArray(allowedRoots) && allowedRoots.length > 0) {
-    const inside = allowedRoots.some((root) => {
-      if (!root) return false;
-      try {
-        const realRoot = fs.existsSync(root) ? fs.realpathSync(root) : path.resolve(root);
-        return realPath === realRoot || realPath.startsWith(realRoot + path.sep);
-      } catch {
-        return false;
-      }
-    });
-    if (!inside) {
-      return { ok: false, error: `Imagen de archivo fuera de las carpetas permitidas (${path.basename(abs)}).` };
+  const inside = allowedRoots.some((root) => {
+    if (!root) return false;
+    try {
+      const realRoot = fs.existsSync(root) ? fs.realpathSync(root) : path.resolve(root);
+      return realPath === realRoot || realPath.startsWith(realRoot + path.sep);
+    } catch {
+      return false;
     }
+  });
+  if (!inside) {
+    return { ok: false, error: `Imagen de archivo fuera de las carpetas permitidas (${path.basename(abs)}).` };
   }
   return { ok: true, realPath };
+}
+
+function safeStoryKeyFile(storyKey: string): string {
+  const clean = String(storyKey || '').trim().replace(/[^a-zA-Z0-9_.-]/g, '_');
+  if (!clean || clean === '.' || clean === '..') throw new Error('storyKey inválido para registro del Historiador.');
+  return `${clean}.json`;
+}
+
+/**
+ * Independent server-side registry where ONLY the Historian records verified archive photographs
+ * (bound to `storyKey`, `realPath`, and `sha256`). Recipes cannot forge approvals.
+ */
+export function createHistorianArchiveRegistry(registryDir: string) {
+  const rootDir = path.resolve(registryDir);
+
+  const ensureSafeDir = () => {
+    if (fs.existsSync(rootDir)) {
+      const st = fs.lstatSync(rootDir);
+      if (st.isSymbolicLink() || !st.isDirectory()) {
+        throw new Error('El directorio del registro del Historiador no es una carpeta regular segura.');
+      }
+    } else {
+      fs.mkdirSync(rootDir, { recursive: true });
+    }
+  };
+
+  const registerApproval = (opts: {
+    storyKey: string;
+    items: Array<Omit<VerticalArchiveItem, 'sha256'> & { filePath: string; sha256?: string }>;
+    disclosure?: VerticalArchiveDisclosure;
+    allowedRoots: string[];
+  }): { ok: true; record: HistorianApprovalRecord } | { ok: false; error: string } => {
+    const storyKey = String(opts.storyKey || '').trim();
+    if (!storyKey) return { ok: false, error: 'storyKey es obligatorio para registrar la aprobación del Historiador.' };
+    if (!Array.isArray(opts.allowedRoots) || opts.allowedRoots.length === 0) {
+      return { ok: false, error: 'allowedRoots es obligatorio para registrar imágenes de archivo.' };
+    }
+    const prepared: VerticalArchiveItem[] = [];
+    for (let i = 0; i < (opts.items || []).length; i++) {
+      const raw = opts.items[i];
+      const safe = resolveSafeArchiveFilePath(raw.filePath, opts.allowedRoots);
+      if (safe.ok === false) return { ok: false, error: `item[${i}]: ${safe.error}` };
+      const sha256 = computeArchiveFileSha256(safe.realPath);
+      if (raw.sha256 && raw.sha256.trim().toLowerCase() !== sha256) {
+        return { ok: false, error: `item[${i}]: la huella SHA-256 proporcionada no coincide con el archivo en disco.` };
+      }
+      prepared.push({
+        ...raw,
+        filePath: safe.realPath,
+        sha256,
+        origin: raw.origin,
+        historianVerified: raw.historianVerified === true,
+      });
+    }
+    const audit = validateVerticalArchiveRequirement({
+      archiveImages: prepared,
+      archiveDisclosure: opts.disclosure,
+      enforce: true,
+      requireFileVerification: true,
+      allowedFileRoots: opts.allowedRoots,
+      kind: 'viral',
+    });
+    const blocker = audit.issues.find((x) => x.stops);
+    if (blocker) return { ok: false, error: blocker.text };
+
+    ensureSafeDir();
+    const record: HistorianApprovalRecord = {
+      storyKey,
+      approvedAt: Date.now(),
+      approvedBy: 'historian',
+      items: audit.validItems,
+      ...(opts.disclosure ? { disclosure: normalizeVerticalArchiveDisclosure(opts.disclosure) } : {}),
+    };
+    const target = path.join(rootDir, safeStoryKeyFile(storyKey));
+    const tmp = `${target}.${process.pid}.${crypto.randomBytes(4).toString('hex')}.tmp`;
+    fs.writeFileSync(tmp, JSON.stringify(record, null, 2), 'utf8');
+    fs.renameSync(tmp, target);
+    return { ok: true, record };
+  };
+
+  const readApproval = (storyKey: string): HistorianApprovalRecord | null => {
+    try {
+      const target = path.join(rootDir, safeStoryKeyFile(storyKey));
+      if (!fs.existsSync(target)) return null;
+      const st = fs.lstatSync(target);
+      if (st.isSymbolicLink() || !st.isFile()) return null;
+      const parsed = JSON.parse(fs.readFileSync(target, 'utf8')) as HistorianApprovalRecord;
+      if (!parsed || parsed.approvedBy !== 'historian' || parsed.storyKey !== String(storyKey).trim()) return null;
+      if (!Array.isArray(parsed.items)) return null;
+      return parsed;
+    } catch {
+      return null;
+    }
+  };
+
+  return { registryDir: rootDir, registerApproval, readApproval };
+}
+
+/**
+ * Matches a mounted archive file (by realPath AND SHA-256) strictly against an independent
+ * server-side `HistorianApprovalRecord` bound to the expected `storyKey`.
+ */
+export function matchMountedArchiveAgainstHistorian(opts: {
+  filePath: string;
+  allowedRoots: string[];
+  historianApproval: HistorianApprovalRecord | null | undefined;
+  expectedStoryKey?: string;
+}): { ok: true; realPath: string; sha256: string; item: VerticalArchiveItem } | { ok: false; error: string } {
+  const safe = resolveSafeArchiveFilePath(opts.filePath, opts.allowedRoots);
+  if (safe.ok === false) return safe;
+  const approval = opts.historianApproval;
+  if (!approval || approval.approvedBy !== 'historian' || !Array.isArray(approval.items) || approval.items.length === 0) {
+    return {
+      ok: false,
+      error: 'Falta el registro independiente de aprobación del Historiador para montar imágenes de archivo.',
+    };
+  }
+  if (opts.expectedStoryKey && approval.storyKey !== opts.expectedStoryKey) {
+    return {
+      ok: false,
+      error: `El registro del Historiador pertenece a otra historia («${approval.storyKey}» ≠ «${opts.expectedStoryKey}»).`,
+    };
+  }
+  const actualSha = computeArchiveFileSha256(safe.realPath);
+  const normReal = path.resolve(safe.realPath).toLowerCase();
+  const matched = approval.items.find(
+    (item) =>
+      item.historianVerified === true &&
+      item.origin === 'archive' &&
+      item.filePath &&
+      item.sha256 &&
+      path.resolve(item.filePath).toLowerCase() === normReal &&
+      item.sha256.toLowerCase() === actualSha
+  );
+  if (!matched) {
+    return {
+      ok: false,
+      error: `La imagen de archivo (${path.basename(safe.realPath)}) no coincide por ruta real y SHA-256 con el registro independiente del Historiador.`,
+    };
+  }
+  return { ok: true, realPath: safe.realPath, sha256: actualSha, item: matched };
 }
 
 export function normalizeArchiveMotion(raw: unknown): ArchiveMotionPreset {

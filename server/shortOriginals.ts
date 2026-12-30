@@ -398,7 +398,14 @@ function trailerTexts(recipe: TrailerRecipe): Array<{ where: string; text: strin
  */
 export function trailerIssues(
   recipe: TrailerRecipe,
-  ctx: { narration: string[]; otherShorts?: string[]; minTotalSec: number; voiceYears?: number[]; requireArchiveImages?: boolean }
+  ctx: {
+    narration: string[];
+    otherShorts?: string[];
+    minTotalSec: number;
+    voiceYears?: number[];
+    requireArchiveImages?: boolean;
+    allowedFileRoots?: string[];
+  }
 ): ShortIssue[] {
   const out: ShortIssue[] = [];
   const template: TrailerTemplate = recipe.template || 'epic';
@@ -487,6 +494,7 @@ export function trailerIssues(
       archiveImages: recipe.archiveImages,
       archiveDisclosure: recipe.archiveDisclosure,
       enforce: Boolean(ctx.requireArchiveImages),
+      allowedFileRoots: ctx.allowedFileRoots,
       kind: 'trailer',
     });
     out.push(...archiveAudit.issues);
@@ -628,7 +636,13 @@ export function buildViralOriginalOrder(o: {
 /** What is wrong with a viral clip's recipe before it is made. */
 export function viralOriginalIssues(
   r: ViralOriginalRecipe,
-  ctx: { narration: string[]; otherShorts?: string[]; requireArchiveImages?: boolean; kind?: 'viral' | 'dyk' }
+  ctx: {
+    narration: string[];
+    otherShorts?: string[];
+    requireArchiveImages?: boolean;
+    kind?: 'viral' | 'dyk';
+    allowedFileRoots?: string[];
+  }
 ): ShortIssue[] {
   const out: ShortIssue[] = [];
   const texts: Array<[string, string]> = [
@@ -669,6 +683,7 @@ export function viralOriginalIssues(
       archiveImages: r.archiveImages,
       archiveDisclosure: r.archiveDisclosure,
       enforce: Boolean(ctx.requireArchiveImages),
+      allowedFileRoots: ctx.allowedFileRoots,
       kind: ctx.kind || 'viral',
     });
     out.push(...archiveAudit.issues);

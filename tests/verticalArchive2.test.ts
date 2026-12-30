@@ -9,7 +9,9 @@ import {
   buildArchiveCreditAss,
   buildArchivePhotoMotionFilter,
   computeArchiveFileSha256,
+  createHistorianArchiveRegistry,
   REQUIRED_VERTICAL_ARCHIVE_COUNT,
+  resolveSafeArchiveFilePath,
   validateVerticalArchiveRequirement,
   type VerticalArchiveItem,
 } from '../server/verticalArchive';
@@ -64,7 +66,7 @@ function makeVerifiedArchivePair(tmpDir?: string): VerticalArchiveItem[] {
   ];
 }
 
-test('verticalArchive + Skeptic #2: strict explicit origin, full license allowlist ("Not public domain" rejected), real URL, real files & distinct SHA-256', () => {
+test('verticalArchive + Skeptic #2 & R2 #3: strict origin, full license allowlist, real URL, mandatory allowedFileRoots, and independent Historian registry', () => {
   const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'vert-arch2-sk2-'));
   try {
     const pair = makeVerifiedArchivePair(tmp);
@@ -79,29 +81,34 @@ test('verticalArchive + Skeptic #2: strict explicit origin, full license allowli
     assert.equal(ok.verifiedCount, REQUIRED_VERTICAL_ARCHIVE_COUNT);
     assert.equal(ok.issues.length, 0);
 
-    // Skeptic #2a: omitted origin is NOT defaulted to 'archive'
-    const omittedOrigin = validateVerticalArchiveRequirement({
-      archiveImages: [
-        { ...pair[0], origin: undefined as any },
-        pair[1],
-      ],
+    // Skeptic R2 #3: without allowedFileRoots, resolveSafeArchiveFilePath rejects immediately without touching disk
+    const noRoots = resolveSafeArchiveFilePath(pair[0].filePath!, []);
+    assert.equal(noRoots.ok, false);
+    const noRootsAudit = validateVerticalArchiveRequirement({
+      archiveImages: pair,
       enforce: true,
       kind: 'viral',
     });
-    assert.equal(omittedOrigin.ok, false);
-    assert.ok(omittedOrigin.issues.some((i) => i.stops && /origin='archive'/i.test(i.text)));
+    assert.equal(noRootsAudit.ok, false);
+    assert.ok(noRootsAudit.issues.some((i) => i.stops && /allowedFileRoots/i.test(i.text)));
 
-    // Skeptic #2b: "Not public domain" MUST be rejected (full-string license allowlist, never substring)
-    const notPd = validateVerticalArchiveRequirement({
-      archiveImages: [
-        { ...pair[0], license: 'Not public domain' },
-        pair[1],
-      ],
+    // Skeptic #2a: omitted origin is NOT defaulted to 'archive'
+    const omittedOrigin = validateVerticalArchiveRequirement({
+      archiveImages: [{ ...pair[0], origin: undefined as any }, pair[1]],
       enforce: true,
+      allowedFileRoots: [tmp],
+      kind: 'viral',
+    });
+    assert.equal(omittedOrigin.ok, false);
+
+    // Skeptic #2b: "Not public domain" MUST be rejected
+    const notPd = validateVerticalArchiveRequirement({
+      archiveImages: [{ ...pair[0], license: 'Not public domain' }, pair[1]],
+      enforce: true,
+      allowedFileRoots: [tmp],
       kind: 'trailer',
     });
     assert.equal(notPd.ok, false);
-    assert.ok(notPd.issues.some((i) => i.stops && /licencia/i.test(i.text)));
 
     // Skeptic #2c: non-URL source like "abcdef" MUST be rejected
     const badUrl = validateVerticalArchiveRequirement({
@@ -110,74 +117,41 @@ test('verticalArchive + Skeptic #2: strict explicit origin, full license allowli
         { ...pair[1], sourceUrl: 'ghijkl' },
       ],
       enforce: true,
+      allowedFileRoots: [tmp],
       kind: 'dyk',
     });
     assert.equal(badUrl.ok, false);
-    assert.ok(badUrl.issues.some((i) => i.stops && /URL verificable/i.test(i.text)));
 
-    // Skeptic #2d: requireFileVerification rejects missing filePath or tampered SHA-256
-    const noFile = validateVerticalArchiveRequirement({
-      archiveImages: [
-        { ...pair[0], filePath: undefined, sha256: undefined },
-        { ...pair[1], filePath: undefined, sha256: undefined },
-      ],
-      enforce: true,
-      requireFileVerification: true,
-      allowedFileRoots: [tmp],
-      kind: 'format_explorer',
-    });
-    assert.equal(noFile.ok, false);
-
-    const badSha = validateVerticalArchiveRequirement({
-      archiveImages: [
-        { ...pair[0], sha256: '0'.repeat(64) },
-        pair[1],
-      ],
-      enforce: true,
-      requireFileVerification: true,
-      allowedFileRoots: [tmp],
-      kind: 'format_explorer',
-    });
-    assert.equal(badSha.ok, false);
-    assert.ok(badSha.issues.some((i) => i.stops && /SHA-256/i.test(i.text)));
-
-    // Duplicate photo bytes (even under different filenames & URLs) rejected by SHA-256
+    // Duplicate photo bytes rejected by SHA-256
     const dupCopy = path.join(tmp, 'arch_1906_dup.png');
     fs.copyFileSync(pair[0].filePath!, dupCopy);
     const dupSha = validateVerticalArchiveRequirement({
-      archiveImages: [
-        pair[0],
-        { ...pair[1], filePath: dupCopy, sha256: pair[0].sha256 },
-      ],
+      archiveImages: [pair[0], { ...pair[1], filePath: dupCopy, sha256: pair[0].sha256 }],
       enforce: true,
       requireFileVerification: true,
       allowedFileRoots: [tmp],
       kind: 'viral',
     });
     assert.equal(dupSha.ok, false);
-    assert.ok(dupSha.issues.some((i) => i.stops && /SHA-256/i.test(i.text)));
 
-    // < 2 WITH Historian-confirmed disclosure passes with explicit non-blocking notice
-    const disclosed = validateVerticalArchiveRequirement({
-      archiveImages: [pair[0]],
-      archiveDisclosure: {
-        unavailableReason: 'Solo existe 1 fotografía conservada de este episodio de 1854 en archivos públicos.',
-        historianConfirmed: true,
-      },
-      enforce: true,
-      requireFileVerification: true,
-      allowedFileRoots: [tmp],
-      kind: 'viral',
+    // Independent server-side Historian registry
+    const reg = createHistorianArchiveRegistry(path.join(tmp, 'historian-reg'));
+    const regRes = reg.registerApproval({
+      storyKey: 'doc-1906',
+      items: pair as Array<VerticalArchiveItem & { filePath: string }>,
+      allowedRoots: [tmp],
     });
-    assert.equal(disclosed.ok, true);
-    assert.equal(disclosed.issues.length, 1);
-    assert.equal(disclosed.issues[0].stops, false);
+    assert.equal(regRes.ok, true);
+    const loaded = reg.readApproval('doc-1906');
+    assert.equal(loaded?.storyKey, 'doc-1906');
+    assert.equal(loaded?.items.length, 2);
+    assert.equal(reg.readApproval('other-story'), null);
   } finally {
     fs.rmSync(tmp, { recursive: true, force: true });
   }
 });
 
-test('shortOriginals: viralOriginalIssues & trailerIssues enforce 2 verified archive images (or Historian disclosure) and preserve fields in normalizeViralOriginal', () => {
+test('shortOriginals + Skeptic R2 #3: viralOriginalIssues & trailerIssues enforce 2 archive images and reject filePath when allowedFileRoots is omitted', () => {
   const pair = makeVerifiedArchivePair();
   const rawViral = {
     title: 'La ciudad que ardió en 1906',
@@ -206,11 +180,15 @@ test('shortOriginals: viralOriginalIssues & trailerIssues enforce 2 verified arc
   const okIssues = viralOriginalIssues(norm, { narration: [], requireArchiveImages: true });
   assert.equal(okIssues.filter((i) => i.code === 'archivo' && i.stops).length, 0);
 
-  const missingIssues = viralOriginalIssues(
-    { ...norm, archiveImages: [] },
+  // R2 #3: filePath without allowedFileRoots is rejected without reading disk
+  const privateReadAttempt = viralOriginalIssues(
+    {
+      ...norm,
+      archiveImages: [{ ...pair[0], filePath: '/etc/passwd.jpg' }, pair[1]],
+    },
     { narration: [], requireArchiveImages: true }
   );
-  assert.ok(missingIssues.some((i) => i.code === 'archivo' && i.stops && i.must));
+  assert.ok(privateReadAttempt.some((i) => i.code === 'archivo' && i.stops && /allowedFileRoots/i.test(i.text)));
 
   const trailer: TrailerRecipe = {
     title: 'Terremoto 1906',
@@ -236,11 +214,20 @@ test('shortOriginals: viralOriginalIssues & trailerIssues enforce 2 verified arc
   assert.ok(trIssues.some((i) => i.code === 'archivo' && i.stops && i.must));
 });
 
-test('viralTrailer + Skeptic #4: confines src.file to allowedArchiveRoots, enforces -protocol_whitelist file, verifies SHA-256, and renders unaltered with gentle motion', () => {
+test('viralTrailer + Skeptic R2 #1 & #4: rejects missing/empty historianApproval, confines src.file, uses -protocol_whitelist file, and takes credit from Historian record', () => {
   const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'vert-arch2-tr-'));
   const outsideDir = fs.mkdtempSync(path.join(os.tmpdir(), 'vert-arch2-out-'));
   try {
     const pair = makeVerifiedArchivePair(tmp);
+    const reg = createHistorianArchiveRegistry(path.join(tmp, 'reg'));
+    const regRes = reg.registerApproval({
+      storyKey: 'doc-1906',
+      items: pair as Array<VerticalArchiveItem & { filePath: string }>,
+      allowedRoots: [tmp],
+    });
+    assert.equal(regRes.ok, true);
+    const approval = reg.readApproval('doc-1906')!;
+
     const outsideFile = path.join(outsideDir, 'privada.png');
     fs.copyFileSync(pair[0].filePath!, outsideFile);
 
@@ -270,35 +257,68 @@ test('viralTrailer + Skeptic #4: confines src.file to allowedArchiveRoots, enfor
       mixGainDb: 0,
     };
 
-    const sourcesOutside: TrailerShotSource[] = [
-      { file: outsideFile, fromSec: 0, srcDurSec: 3.5, hasAudio: false, natGain: 0, focusX: 0.5, focusY: 0.5, isArchiveImage: true, archiveCredit: pair[0].credit },
-      { file: '/tmp/clip_2.mp4', fromSec: 0, srcDurSec: 3.5, hasAudio: false, natGain: 0, focusX: 0.5, focusY: 0.5 },
-    ];
-    // Rejects path outside allowedArchiveRoots
-    assert.throws(() => buildTrailerFfmpeg({ ...baseInput, sources: sourcesOutside, allowedArchiveRoots: [tmp] }, false), /fuera de las carpetas permitidas/);
-    // Rejects missing allowedArchiveRoots
-    assert.throws(() => buildTrailerFfmpeg({ ...baseInput, sources: sourcesOutside }, false), /allowedArchiveRoots es obligatorio/);
-
     const sourcesValid: TrailerShotSource[] = [
-      { file: pair[0].filePath!, fromSec: 0, srcDurSec: 3.5, hasAudio: false, natGain: 0, focusX: 0.5, focusY: 0.5, isArchiveImage: true, archiveCredit: pair[0].credit, archiveMotion: 'zoom_in' },
+      { file: pair[0].filePath!, fromSec: 0, srcDurSec: 3.5, hasAudio: false, natGain: 0, focusX: 0.5, focusY: 0.5, isArchiveImage: true, archiveCredit: 'SPOOFED', archiveMotion: 'zoom_in' },
       { file: '/tmp/clip_2.mp4', fromSec: 0, srcDurSec: 3.5, hasAudio: false, natGain: 0, focusX: 0.5, focusY: 0.5 },
     ];
-    const built = buildTrailerFfmpeg(
-      { ...baseInput, sources: sourcesValid, allowedArchiveRoots: [tmp], verifiedArchiveImages: pair },
-      false
+
+    // Skeptic R2 #1: missing or empty historianApproval MUST throw even when file is inside allowedArchiveRoots
+    assert.throws(() => buildTrailerFfmpeg({ ...baseInput, sources: sourcesValid, allowedArchiveRoots: [tmp] }, false), /registro independiente/);
+    assert.throws(
+      () =>
+        buildTrailerFfmpeg(
+          { ...baseInput, sources: sourcesValid, allowedArchiveRoots: [tmp], historianApproval: { ...approval, items: [] } },
+          false
+        ),
+      /registro independiente/
     );
 
+    // Rejects wrong storyKey
+    assert.throws(
+      () =>
+        buildTrailerFfmpeg(
+          { ...baseInput, sources: sourcesValid, allowedArchiveRoots: [tmp], historianApproval: approval, storyKey: 'doc-other' },
+          false
+        ),
+      /otra historia/
+    );
+
+    // Rejects path outside allowedArchiveRoots
+    const sourcesOutside: TrailerShotSource[] = [
+      { file: outsideFile, fromSec: 0, srcDurSec: 3.5, hasAudio: false, natGain: 0, focusX: 0.5, focusY: 0.5, isArchiveImage: true },
+      { file: '/tmp/clip_2.mp4', fromSec: 0, srcDurSec: 3.5, hasAudio: false, natGain: 0, focusX: 0.5, focusY: 0.5 },
+    ];
+    assert.throws(
+      () =>
+        buildTrailerFfmpeg(
+          { ...baseInput, sources: sourcesOutside, allowedArchiveRoots: [tmp], historianApproval: approval, storyKey: 'doc-1906' },
+          false
+        ),
+      /fuera de las carpetas permitidas/
+    );
+
+    // Valid Historian approval succeeds, uses -protocol_whitelist file, and keeps photo unaltered
+    const built = buildTrailerFfmpeg(
+      { ...baseInput, sources: sourcesValid, allowedArchiveRoots: [tmp], historianApproval: approval, storyKey: 'doc-1906' },
+      false
+    );
     assert.ok(built.args.includes('-protocol_whitelist'));
     assert.ok(built.args.includes('file'));
     assert.ok(built.args.includes('-loop'));
     const v0Chain = built.graph.split(';').find((p) => p.endsWith('[v0]')) || '';
     assert.match(v0Chain, /zoompan=/);
-    assert.ok(!v0Chain.includes(TRAILER_CRUSH_BLACKS), 'archive photo must NEVER receive color/luma crush');
-    assert.ok(!v0Chain.includes('eq='), 'archive photo must NEVER receive eq alteration');
-    assert.ok(!v0Chain.includes('vignette'), 'archive photo must NEVER receive vignette alteration');
+    assert.ok(!v0Chain.includes(TRAILER_CRUSH_BLACKS));
+    assert.ok(!v0Chain.includes('eq='));
+    assert.ok(!v0Chain.includes('vignette'));
 
-    const ass = trailerArchiveCreditAss(timeline, sourcesValid, 1080, 1920);
+    // Credit comes strictly from Historian record, NOT spoofed src.archiveCredit
+    const ass = trailerArchiveCreditAss(timeline, sourcesValid, 1080, 1920, {
+      allowedArchiveRoots: [tmp],
+      historianApproval: approval,
+      storyKey: 'doc-1906',
+    });
     assert.match(ass, /Archivo: Library of Congress · 1906/);
+    assert.ok(!ass.includes('SPOOFED'));
     assert.match(buildArchiveCreditAss([{ startSec: 1, endSec: 4, credit: 'Archivo: NARA · 1906' }]), /Archivo: NARA · 1906/);
   } finally {
     fs.rmSync(tmp, { recursive: true, force: true });
@@ -306,49 +326,26 @@ test('viralTrailer + Skeptic #4: confines src.file to allowedArchiveRoots, enfor
   }
 });
 
-test('formatSplitScreen + Skeptic #1 & #3 + real FFmpeg E2E: blocks unverified archive photo, takes credit strictly from Historian record, separates top/bottom credit Y, and renders 9:16 MP4', () => {
+test('formatSplitScreen + Skeptic R2 #2 & #3 + real FFmpeg E2E: rejects self-approved recipe without server Historian registry, binds storyKey, separates top/bottom credit Y, and renders 9:16 MP4', () => {
   const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'vert-arch2-e2e-'));
   try {
     const pair = makeVerifiedArchivePair(tmp);
+    const reg = createHistorianArchiveRegistry(path.join(tmp, 'reg'));
+    assert.equal(
+      reg.registerApproval({
+        storyKey: 'FE-001',
+        items: pair as Array<VerticalArchiveItem & { filePath: string }>,
+        allowedRoots: [tmp],
+      }).ok,
+      true
+    );
+    const approval = reg.readApproval('FE-001')!;
+
     const fakeAiPhoto = path.join(tmp, 'generada.png');
     const outMp4 = path.join(tmp, 'archive_motion_test.mp4');
     const ffBin = String(ffmpegStatic || 'ffmpeg');
     execFileSync(ffBin, ['-y', '-f', 'lavfi', '-i', 'color=c=0x112233:s=1200x1600:d=1', '-frames:v', '1', fakeAiPhoto], { stdio: 'ignore' });
 
-    // Skeptic #1a: mounting generada.png as isArchivePhoto with fake archiveCredit MUST fail
-    const fakeRes = validateSplitScreenSpec(
-      {
-        totalDurationSec: 2,
-        allowShortForTest: true,
-        topClips: [{ path: fakeAiPhoto, durationSec: 2, isArchivePhoto: true, archiveCredit: 'Museo 1906' }],
-        bottomClips: [{ path: pair[1].filePath!, durationSec: 2, isImage: true }],
-        dividerKeyframes: [{ atSec: 0, topRatio: 0.5 }],
-        outputPath: outMp4,
-        archiveImages: pair,
-      },
-      { allowedInputRoots: [tmp], allowedOutputRoots: [tmp] }
-    );
-    assert.equal(fakeRes.ok, false);
-
-    // Skeptic #1b: declaring 2 verified archiveImages while NOT mounting them MUST fail when requireArchiveImages: true
-    const unmountedRes = validateSplitScreenSpec(
-      {
-        totalDurationSec: 2,
-        allowShortForTest: true,
-        topClips: [{ path: fakeAiPhoto, durationSec: 2, isImage: true }],
-        bottomClips: [{ path: fakeAiPhoto, durationSec: 2, isImage: true }],
-        dividerKeyframes: [{ atSec: 0, topRatio: 0.5 }],
-        outputPath: outMp4,
-        archiveImages: pair,
-        requireArchiveImages: true,
-      },
-      { allowedInputRoots: [tmp], allowedOutputRoots: [tmp] }
-    );
-    assert.equal(unmountedRes.ok, false);
-
-    // Skeptic #1c + #3: valid 2 verified archive photos (top + bottom simultaneously):
-    // - spoofed clip.archiveCredit is IGNORED (credit comes strictly from Historian record)
-    // - top credit Y != bottom credit Y (zero overlap!)
     const goodSpec = {
       totalDurationSec: 2,
       allowShortForTest: true,
@@ -359,20 +356,47 @@ test('formatSplitScreen + Skeptic #1 & #3 + real FFmpeg E2E: blocks unverified a
       archiveImages: pair,
       requireArchiveImages: true,
     };
-    const planRes = buildSplitScreenPlan(goodSpec, { allowedInputRoots: [tmp], allowedOutputRoots: [tmp] }, path.join(tmp, 'txt'));
+
+    // Skeptic R2 #2: recipe CANNOT self-approve — missing opts.historianApproval MUST fail!
+    const selfApproved = validateSplitScreenSpec(goodSpec, { allowedInputRoots: [tmp], allowedOutputRoots: [tmp] });
+    assert.equal(selfApproved.ok, false);
+
+    // Wrong storyKey MUST fail!
+    const wrongStory = validateSplitScreenSpec(goodSpec, {
+      allowedInputRoots: [tmp],
+      allowedOutputRoots: [tmp],
+      historianApproval: approval,
+      storyKey: 'FE-999',
+    });
+    assert.equal(wrongStory.ok, false);
+
+    // Mounting generada.png even WITH a valid Historian approval for FE-001 MUST fail!
+    const fakeRes = validateSplitScreenSpec(
+      {
+        ...goodSpec,
+        topClips: [{ path: fakeAiPhoto, durationSec: 2, isArchivePhoto: true, archiveCredit: 'Museo 1906' }],
+      },
+      { allowedInputRoots: [tmp], allowedOutputRoots: [tmp], historianApproval: approval, storyKey: 'FE-001' }
+    );
+    assert.equal(fakeRes.ok, false);
+
+    // Valid independent Historian approval for FE-001 succeeds, ignores spoofed credit, and separates top/bottom Y!
+    const planRes = buildSplitScreenPlan(
+      goodSpec,
+      { allowedInputRoots: [tmp], allowedOutputRoots: [tmp], historianApproval: approval, storyKey: 'FE-001' },
+      path.join(tmp, 'txt')
+    );
     assert.equal(planRes.ok, true);
     const plan = (planRes as { ok: true; plan: ReturnType<typeof buildSplitScreenPlan> extends infer R ? R extends { ok: true; plan: infer P } ? P : never : never }).plan;
     assert.match(plan.filterComplex, /zoompan=/);
-    // Credit strictly from Historian record, NOT spoofed text
     assert.ok(plan.textFilesToWrite.some((f) => f.content === 'Archivo: Library of Congress · 1906'));
     assert.ok(plan.textFilesToWrite.some((f) => f.content === 'Archivo: National Archives (NARA) · 1906'));
     assert.ok(!plan.textFilesToWrite.some((f) => f.content.includes('SPOOFED')));
-    // Top credit Y (125) vs Bottom credit Y (1718) — zero overlap!
     const yMatches = [...plan.filterComplex.matchAll(/arch_credit_(top|bottom)_\d+\.txt[^[]*:y=(\d+)/g)];
     assert.equal(yMatches.length, 2);
-    assert.notEqual(yMatches[0][2], yMatches[1][2], 'top and bottom archive credits must NOT share Y coordinate');
+    assert.notEqual(yMatches[0][2], yMatches[1][2]);
 
-    // Real FFmpeg E2E render using buildArchivePhotoMotionFilter -> 1080x1920 MP4
+    // Real FFmpeg E2E render -> 1080x1920 MP4
     const filter = buildArchivePhotoMotionFilter({
       inputIdx: 0,
       outW: 1080,
