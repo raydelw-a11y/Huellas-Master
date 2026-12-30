@@ -1104,9 +1104,10 @@ export class ShortLaneQueue {
     const docOrderSet = new Set(w.docOrder);
     const isContinuationOrReview = (it: ShortLaneQueueItem) => it.what === 'review' || countedSet.has(targetKeyOfItem(it));
     const isFormatExplorer = (it: ShortLaneQueueItem) => inferPieceKindOfItem(it) === 'format_explorer';
-    // Skeptic R1 #1 + R6 #1 + R2 #1 (rotation): whenever docOrder is configured (>=1 doc), NEW wheel pieces MUST belong
-    // to docOrder; never repeat a doc already used in the current cycle, and avoid `avoidDocId` whenever another doc
-    // remains in the cycle (allow the last remaining doc so the cycle can never deadlock after a continuation!).
+    // Skeptic R1 #1 + R6 #1 + R2 #1 + R3 #1 (rotation): whenever docOrder is configured (>=1 doc), NEW wheel pieces
+    // MUST belong to docOrder; never repeat a doc already used in the current cycle, and avoid `avoidDocId` whenever
+    // more than one FREE (non-running) remaining doc exists in the cycle.
+    const freeRemainingDocsCount = plan.remainingDocsInCycle.filter((d) => !runningDocIds.has(d)).length;
     const blockedByDocCycle = (it: ShortLaneQueueItem) =>
       !isFormatExplorer(it) &&
       !isContinuationOrReview(it) &&
@@ -1114,7 +1115,7 @@ export class ShortLaneQueue {
       (!docOrderSet.has(it.docId) ||
         (w.docOrder.length >= 2 &&
           (usedInCycleSet.has(it.docId) ||
-            (plan.remainingDocsInCycle.length > 1 && it.docId === plan.avoidDocId))));
+            (freeRemainingDocsCount > 1 && it.docId === plan.avoidDocId))));
 
     const wheelKindDistance = (it: ShortLaneQueueItem): number => {
       const kind = inferPieceKindOfItem(it);
