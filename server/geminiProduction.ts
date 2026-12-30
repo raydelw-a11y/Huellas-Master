@@ -1176,6 +1176,7 @@ export function registerGeminiProductionRoutes(app: any, deps: GeminiProdDeps) {
     owner: string;
     shouldStop?: () => boolean;
     isAlive?: () => boolean;
+    useExternalLane?: boolean;
     deadline: number;
     resolve: (release: (() => void) | null) => void;
   }
@@ -1211,7 +1212,7 @@ export function registerGeminiProductionRoutes(app: any, deps: GeminiProdDeps) {
         continue;
       }
       let extRelease: (() => void) | undefined;
-      if (deps.acquireGeminiLane) {
+      if (deps.acquireGeminiLane && (head.useExternalLane || isThreeLaneActiveForRuntime() || povActiveByEngine.size >= 2)) {
         let claim: { ok: boolean; busyReason?: string; release?: () => void };
         try {
           claim = deps.acquireGeminiLane(head.owner, { isAlive: head.isAlive });
@@ -1250,16 +1251,20 @@ export function registerGeminiProductionRoutes(app: any, deps: GeminiProdDeps) {
   const takeGeminiMediaTurn = (
     owner: string,
     shouldStop?: () => boolean,
-    isAlive?: () => boolean
+    isAlive?: () => boolean,
+    opts: { forceLocalSerialize?: boolean } = {}
   ): Promise<(() => void) | null> => {
-    // Skeptic #1: when switch is OFF and not draining, zero new serialization or lane reservation.
-    if (!isThreeLaneActiveForRuntime()) return Promise.resolve(() => {});
+    // Skeptic #1 (Entrega A): when switch is OFF and not draining, single documentary has zero new serialization.
+    // Skeptic #3 (pov-3lanes): concurrent shorts ALWAYS serialize Gemini media even when reparto-vias-activo is OFF.
+    const mustSerialize = Boolean(opts.forceLocalSerialize) || isThreeLaneActiveForRuntime() || povActiveByEngine.size >= 2;
+    if (!mustSerialize) return Promise.resolve(() => {});
     if (shouldStop?.()) return Promise.resolve(null);
     return new Promise<(() => void) | null>((resolve) => {
       geminiMediaQueue.push({
         owner,
         shouldStop,
         isAlive,
+        useExternalLane: isThreeLaneActiveForRuntime() || povActiveByEngine.size >= 2,
         deadline: Date.now() + GEMINI_MEDIA_WAIT_MAX_MS,
         resolve,
       });
@@ -5906,7 +5911,7 @@ export function registerGeminiProductionRoutes(app: any, deps: GeminiProdDeps) {
           ? 'hay una producción en marcha'
           : flowChromeActiveOps() > 0
           ? 'hay una orden o espera activa en Flow'
-          : povActiveTid
+          : anyPovActive()
           ? 'se están haciendo las tomas de un Tráiler 3'
           : fileReviews.size
           ? 'Gemini está revisando un archivo'
@@ -5958,10 +5963,10 @@ export function registerGeminiProductionRoutes(app: any, deps: GeminiProdDeps) {
     const docId = String(req.body?.docId || '').trim();
     const doc = docId ? findDoc(docId) : null;
     if (!doc) return res.status(404).json({ ok: false, error: 'No se encontró el documental.' });
-    if (povActiveTid) {
+    if (anyPovActive()) {
       const parallelOk =
         canRunParallelDocAndShort(docId, String(doc?.title || '')) &&
-        canRunParallelDocAndShort(povActiveDocId, povActiveDocTitle);
+        allActivePovAllowParallelDoc();
       if (!parallelOk) {
         return res.status(409).json({ ok: false, error: 'Gemini está haciendo las escenas de un Tráiler 3 «Tú estás ahí» (solo hace un video a la vez): espera a que termine.' });
       }
@@ -6246,7 +6251,7 @@ export function registerGeminiProductionRoutes(app: any, deps: GeminiProdDeps) {
     const docId = String(req.body?.docId || '').trim();
     const n = Number(req.body?.clipNumber);
     if (!docId || !Number.isInteger(n) || n <= 0) return res.status(400).json({ ok: false, error: 'Faltan docId o clipNumber.' });
-    if (activeDocId || povActiveTid) {
+    if (activeDocId || anyPovActive()) {
       return res.status(409).json({ ok: false, error: 'Hay una producción automática usando Gemini: pide la revisión cuando termine.' });
     }
     if (fileReviews.size >= FILE_REVIEWS_AT_ONCE) {
@@ -6443,7 +6448,7 @@ export function registerGeminiProductionRoutes(app: any, deps: GeminiProdDeps) {
     if (!pathCheck.ok || !pathCheck.paths) {
       return res.status(400).json({ ok: false, error: pathCheck.error || 'Ruta de imagen o clip inválida.' });
     }
-    if (activeDocId || povActiveTid) {
+    if (activeDocId || anyPovActive()) {
       return res.status(409).json({ ok: false, busy: true, error: 'Hay una producción automática usando Gemini: vuelve a intentarlo cuando termine.' });
     }
     const externalBusy = deps.externalGeminiBusyReason?.() || '';
@@ -6454,7 +6459,7 @@ export function registerGeminiProductionRoutes(app: any, deps: GeminiProdDeps) {
     const startedAt = Date.now();
     const auditReqId = `preanim-${startedAt}-${crypto.randomBytes(4).toString('hex')}`;
     let clientAborted = false;
-    const stopped = () => clientAborted || Boolean(activeDocId || povActiveTid);
+    const stopped = () => clientAborted || Boolean(activeDocId || anyPovActive());
     res.on?.('close', () => {
       if (res.writableEnded) return;
       clientAborted = true;
@@ -6591,15 +6596,75 @@ export function registerGeminiProductionRoutes(app: any, deps: GeminiProdDeps) {
   // Its own first-person shots: one reference picture of the person's hands and clothes, then for each shot its
   // opening frame (made in Gemini with the reference attached) and its video (Vids with the exact length the montage
   // needs, or Gemini), each one reviewed with frames. A shot that is still wrong after 3 tries stops the whole run.
-  let povActiveTid = '';
-  let povActiveDocId = '';
-  let povActiveDocTitle = '';
+  interface DiskPathIdentity {
+    key: string;
+    devIno: string;
+  }
+  const canonicalDiskIdentity = (rawPath: string): DiskPathIdentity => {
+    const abs = path.resolve(rawPath);
+    let real = abs;
+    const tail: string[] = [];
+    let cur = abs;
+    for (let depth = 0; depth < 64; depth += 1) {
+      try {
+        const resolved = fs.realpathSync.native(cur);
+        real = tail.length ? path.join(resolved, ...tail.reverse()) : resolved;
+        break;
+      } catch {
+        const parent = path.dirname(cur);
+        if (parent === cur) break;
+        tail.push(path.basename(cur));
+        cur = parent;
+      }
+    }
+    let devIno = '';
+    try {
+      const st = fs.statSync(abs);
+      devIno = `${st.dev}:${st.ino}`;
+    } catch {}
+    const key = process.platform === 'darwin' || process.platform === 'win32' ? real.toLowerCase() : real;
+    return { key, devIno };
+  };
+  const sameDiskIdentity = (a: DiskPathIdentity, b: DiskPathIdentity): boolean =>
+    a.key === b.key || Boolean(a.devIno && b.devIno && a.devIno === b.devIno);
+
+  type PovEngineLane = 'FLOW' | 'VIDS' | 'GEMINI';
+  interface PovActiveEntry {
+    tid: string;
+    docId: string;
+    docTitle: string;
+    outDirId: DiskPathIdentity;
+    stateFileId: DiskPathIdentity;
+  }
+  const povActiveByEngine = new Map<PovEngineLane, PovActiveEntry>();
+  const activeVidsLaneOwnerGroup = new Map<string, string>();
+  const anyPovActive = (): boolean => povActiveByEngine.size > 0;
+  const firstPovActiveTid = (): string => povActiveByEngine.values().next().value?.tid || '';
+  const isPovTidActive = (tid: string): boolean => {
+    for (const entry of povActiveByEngine.values()) {
+      if (entry.tid === tid) return true;
+    }
+    return false;
+  };
+  const allActivePovAllowParallelDoc = (): boolean => {
+    for (const entry of povActiveByEngine.values()) {
+      if (!canRunParallelDocAndShort(entry.docId, entry.docTitle)) return false;
+    }
+    return true;
+  };
+  const normalizePovEngineLane = (spec: Pick<PovRunSpec, 'engine' | 'own'>): PovEngineLane => {
+    if (!spec.own) return spec.engine === 'VIDS' ? 'VIDS' : 'GEMINI';
+    if (spec.engine === 'FLOW') return 'FLOW';
+    if (spec.engine === 'VIDS') return 'VIDS';
+    return 'GEMINI';
+  };
   const tryAcquireVidsLane = (
     owner: string,
-    opts: { ignorePovActive?: boolean; isAlive?: () => boolean } = {}
+    opts: { ignorePovActive?: boolean; isAlive?: () => boolean; groupKey?: string } = {}
   ): { ok: boolean; busyReason: string; release: () => void } => {
     const noop = () => {};
     const limit = vidsConcurrencyNow();
+    const incomingGroup = String(opts.groupKey || owner);
     let pendingVidsCount = 0;
     for (const w of pendingOrders.values()) {
       if (w.kind === 'VIDS') pendingVidsCount += 1;
@@ -6607,6 +6672,17 @@ export function registerGeminiProductionRoutes(app: any, deps: GeminiProdDeps) {
     const localInUse = Math.max(activeVidsLaneOwners.size, pendingVidsCount);
     if (activeVidsLaneOwners.has(owner)) {
       return { ok: false, busyReason: `ya hay otro pedido activo en Google Vids (${owner})`, release: noop };
+    }
+    // Skeptic #1 (pov-3lanes): parallel Vids slots (2->3) are allowed ONLY within the SAME short/group.
+    // Two distinct shorts (e.g. a VIDS short and a FLOW short's hasPeople shot) must NEVER run simultaneously in Vids.
+    for (const [, existingGroup] of activeVidsLaneOwnerGroup.entries()) {
+      if (existingGroup !== incomingGroup) {
+        return {
+          ok: false,
+          busyReason: `Google Vids está ocupado por otra pieza (${existingGroup})`,
+          release: noop,
+        };
+      }
     }
     if (localInUse >= limit) {
       const holders = [...activeVidsLaneOwners].join(', ');
@@ -6622,11 +6698,11 @@ export function registerGeminiProductionRoutes(app: any, deps: GeminiProdDeps) {
       };
     }
     const parallelVidsAllowed =
-      Boolean(activeDocId && povActiveTid) &&
+      Boolean(activeDocId && anyPovActive()) &&
       (parallelSessionActive ||
         (canRunParallelDocAndShort(activeDocId, activeDocTitle) &&
-          canRunParallelDocAndShort(povActiveDocId, povActiveDocTitle)));
-    if (!opts.ignorePovActive && povActiveTid && !parallelVidsAllowed && limit <= 1) {
+          allActivePovAllowParallelDoc()));
+    if (!opts.ignorePovActive && anyPovActive() && !parallelVidsAllowed && limit <= 1) {
       return { ok: false, busyReason: 'un tráiler está usando Vids', release: noop };
     }
     let extRelease: (() => void) | undefined;
@@ -6639,6 +6715,7 @@ export function registerGeminiProductionRoutes(app: any, deps: GeminiProdDeps) {
       if (extBusy) return { ok: false, busyReason: extBusy, release: noop };
     }
     activeVidsLaneOwners.add(owner);
+    activeVidsLaneOwnerGroup.set(owner, incomingGroup);
     let released = false;
     return {
       ok: true,
@@ -6647,6 +6724,7 @@ export function registerGeminiProductionRoutes(app: any, deps: GeminiProdDeps) {
         if (released) return;
         released = true;
         activeVidsLaneOwners.delete(owner);
+        activeVidsLaneOwnerGroup.delete(owner);
         try {
           extRelease?.();
         } catch {}
@@ -6728,7 +6806,31 @@ export function registerGeminiProductionRoutes(app: any, deps: GeminiProdDeps) {
   };
 
   async function runPovShots(spec: PovRunSpec): Promise<PovRunResult> {
-    if (povActiveTid) return { ok: false, error: 'Gemini ya está haciendo las escenas de otro tráiler o viral: espera a que termine.' };
+    const povEngine = normalizePovEngineLane(spec);
+    const engineLabel = povEngine === 'FLOW' ? 'Google Flow' : povEngine === 'VIDS' ? 'Google Vids' : 'Gemini';
+    const existingOnEngine = povActiveByEngine.get(povEngine);
+    if (existingOnEngine) {
+      return {
+        ok: false,
+        error: `${engineLabel} ya está haciendo las escenas de otro tráiler o viral (${existingOnEngine.tid}): espera a que termine.`,
+      };
+    }
+    const outDirId = canonicalDiskIdentity(spec.outDir);
+    const stateFileId = canonicalDiskIdentity(spec.stateFile);
+    for (const [otherEngine, entry] of povActiveByEngine.entries()) {
+      if (entry.tid === spec.tid) {
+        return {
+          ok: false,
+          error: `Esta pieza (${spec.tid}) ya está corriendo en ${otherEngine}: espera a que termine.`,
+        };
+      }
+      if (sameDiskIdentity(entry.outDirId, outDirId) || sameDiskIdentity(entry.stateFileId, stateFileId)) {
+        return {
+          ok: false,
+          error: `Otro trabajo activo en ${otherEngine} (${entry.tid}) usa la misma carpeta o archivo de estado: espera a que termine.`,
+        };
+      }
+    }
     const povDocTitle = String(findDoc(spec.docId)?.title || '');
     if (activeDocId) {
       const parallelOk =
@@ -6739,9 +6841,13 @@ export function registerGeminiProductionRoutes(app: any, deps: GeminiProdDeps) {
       }
       parallelSessionActive = true;
     }
-    povActiveTid = spec.tid;
-    povActiveDocId = spec.docId;
-    povActiveDocTitle = povDocTitle;
+    povActiveByEngine.set(povEngine, {
+      tid: spec.tid,
+      docId: spec.docId,
+      docTitle: povDocTitle,
+      outDirId,
+      stateFileId,
+    });
     const own = spec.own;
     const label = own?.label || 'Tráiler 3';
     const failed = new Map<number, string>();
@@ -6775,7 +6881,7 @@ export function registerGeminiProductionRoutes(app: any, deps: GeminiProdDeps) {
           kind === 'REVIEW'
             ? await takeReviewTurn(spec.cancelled)
             : kind === 'IMAGE' || kind === 'VIDEO'
-            ? await takeGeminiMediaTurn(`pov:${spec.tid}:${kind}`, spec.cancelled, () => povActiveTid === spec.tid)
+            ? await takeGeminiMediaTurn(`pov:${spec.tid}:${kind}`, spec.cancelled, () => isPovTidActive(spec.tid), { forceLocalSerialize: true })
             : null;
         if ((kind === 'REVIEW' || kind === 'IMAGE' || kind === 'VIDEO') && !release) return { ok: false, error: 'Parado.' };
         let out: OrderOutcome;
@@ -6947,8 +7053,8 @@ export function registerGeminiProductionRoutes(app: any, deps: GeminiProdDeps) {
       const ensureOwnFlow = async (): Promise<{ ok: true; driver: FlowCdpDriver } | { ok: false; error: string }> => {
         if (flowDriver) return { ok: true, driver: flowDriver };
         if (deps.acquireFlowLane) {
-          // Keep the lane held until finally() closes Flow and clears povActiveTid (never release mid-stop).
-          const claim = deps.acquireFlowLane(`flow-own:${spec.tid}`, { isAlive: () => povActiveTid === spec.tid });
+          // Keep the lane held until finally() closes Flow and clears this engine's POV slot (never release mid-stop).
+          const claim = deps.acquireFlowLane(`flow-own:${spec.tid}`, { isAlive: () => isPovTidActive(spec.tid) });
           if (!claim.ok) {
             return { ok: false, error: `Google Flow está ocupado (${claim.busyReason || 'otro trabajo en curso'}). Vuelve a intentarlo en unos minutos.` };
           }
@@ -7391,7 +7497,8 @@ export function registerGeminiProductionRoutes(app: any, deps: GeminiProdDeps) {
                 }
                 povLane = tryAcquireVidsLane(`pov:${spec.tid}:${shot.n}`, {
                   ignorePovActive: true,
-                  isAlive: () => povActiveTid === spec.tid,
+                  groupKey: `pov:${spec.tid}`,
+                  isAlive: () => isPovTidActive(spec.tid),
                 });
                 if (povLane.ok) {
                   // Skeptic #3: re-check abort immediately AFTER acquiring, releasing slot on abort
@@ -7688,11 +7795,9 @@ export function registerGeminiProductionRoutes(app: any, deps: GeminiProdDeps) {
     } catch (e: any) {
       return { ok: false, error: `Tráiler 3: ${String(e?.message || e).slice(0, 300)}` };
     } finally {
-      if (povActiveTid === spec.tid) {
-        povActiveTid = '';
-        povActiveDocId = '';
-        povActiveDocTitle = '';
-        parallelSessionActive = false;
+      if (povActiveByEngine.get(povEngine)?.tid === spec.tid) {
+        povActiveByEngine.delete(povEngine);
+        if (povActiveByEngine.size === 0) parallelSessionActive = false;
       }
     }
   }
@@ -7703,14 +7808,19 @@ export function registerGeminiProductionRoutes(app: any, deps: GeminiProdDeps) {
     /** Live state of documentary, short, and Gemini media lane for GET /api/three-lane/status. */
     liveLaneState: () => ({
       activeDocId: activeDocId || null,
-      povActiveTid: povActiveTid || null,
+      povActiveTid: firstPovActiveTid() || null,
+      povActiveByEngine: {
+        FLOW: povActiveByEngine.get('FLOW')?.tid || null,
+        VIDS: povActiveByEngine.get('VIDS')?.tid || null,
+        GEMINI: povActiveByEngine.get('GEMINI')?.tid || null,
+      },
       geminiMediaOwner: geminiMediaOwner || null,
     }),
     /** Makes (or finds already made) the first-person shots of a «Tú estás ahí» trailer. */
     runPovShots,
     /** Stops the shots of a «Tú estás ahí» trailer: strictly only this short's orders are let go! */
     stopPovShots(tid: string) {
-      if (!povActiveTid || povActiveTid !== tid) return;
+      if (!isPovTidActive(tid)) return;
       const povTag = `pov:${tid}`;
       for (const [id, w] of Array.from(pendingOrders.entries())) {
         if (w.ownerTag !== povTag) continue;

@@ -46763,6 +46763,7 @@ app.get('/api/three-lane/status', (req, res) => {
     draining: !st.enabled && (st.activeOrders > 0 || Boolean(live.activeDocId && live.povActiveTid)),
     activeDocId: live.activeDocId,
     povActiveTid: live.povActiveTid,
+    povActiveByEngine: live.povActiveByEngine,
     lanes: {
       flow: flowLane.busyReason() || st.lanes.flow,
       vids: vidsLane.busyReason() || st.lanes.vids,
