@@ -270,8 +270,8 @@ test('runPovShots allows 1 VIDS + 1 GEMINI + 1 FLOW short simultaneously without
     releaseFlowOrder?.();
 
     const [rVids, rGemini, rFlow] = await Promise.all([pVids, pGemini, pFlow]);
-    assert.equal(rVids.ok, true, `VIDS failed: ${rVids.error}`);
-    assert.equal(rGemini.ok, true, `GEMINI failed: ${rGemini.error}`);
+    assert.equal(rVids.ok, true, `VIDS failed: ${(rVids as any).error || ''}`);
+    assert.equal(rGemini.ok, true, `GEMINI failed: ${(rGemini as any).error || ''}`);
     assert.ok(rFlow, 'FLOW run settled cleanly');
 
     const vidsBytes = fs.readFileSync(path.join(dirVids, 'Escena_01.mp4'));
@@ -578,8 +578,8 @@ test('Skeptic #1: with vidsLane limit=2, a FLOW short hasPeople shot NEVER runs 
     // Release VIDS short -> FLOW short now acquires Vids and completes!
     releaseFirstVids?.();
     const [rVids, rFlow] = await Promise.all([pVids, pFlow]);
-    assert.equal(rVids.ok, true, `VIDS failed: ${rVids.error}`);
-    assert.equal(rFlow.ok, true, `FLOW failed: ${rFlow.error}`);
+    assert.equal(rVids.ok, true, `VIDS failed: ${(rVids as any).error || ''}`);
+    assert.equal(rFlow.ok, true, `FLOW failed: ${(rFlow as any).error || ''}`);
     assert.equal(secondVidsDispatched, true);
     assert.equal(maxSimultaneousVids, 1);
   } finally {
@@ -778,8 +778,8 @@ test('Skeptic #3: with reparto-vias-activo OFF, two concurrent shorts (VIDS + GE
     });
 
     const [r1, r2] = await Promise.all([pVids, pGem]);
-    assert.equal(r1.ok, true, `VIDS failed: ${r1.error}`);
-    assert.equal(r2.ok, true, `GEMINI failed: ${r2.error}`);
+    assert.equal(r1.ok, true, `VIDS failed: ${(r1 as any).error || ''}`);
+    assert.equal(r2.ok, true, `GEMINI failed: ${(r2 as any).error || ''}`);
     assert.equal(maxSimultaneousImages, 1, 'Gemini IMAGE orders from two concurrent shorts MUST serialize even when reparto-vias-activo is OFF');
   } finally {
     fs.rmSync(root, { recursive: true, force: true });
