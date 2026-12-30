@@ -345,7 +345,9 @@ test('planTimelineTrailer keeps crisp opening (<=0.8s) and agile rush (3.0-5.5s)
     }
   }
   // Skeptic R2 #1/#2: short 2.0 s last pre-rush narration MUST NOT leave > 8 s of silence before climax
-  const shortLastVoice = realisticVoice(7).map((v, i) => (i === 3 ? { ...v, durSec: 2.0 } : v));
+  const shortLastVoice = realisticVoice(7).map((v, i) =>
+    i === 3 ? { ...v, durSec: 2.0, words: [{ word: 'test', start: 0, end: 2.0 }] } : v
+  );
   const tlShortLast = planTimelineTrailer(
     { ...recipeOf(['1561', '1622', '1700', '1712', '1715', 'HOY', undefined]), bpm: 100 },
     shortLastVoice,
