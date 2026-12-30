@@ -2498,10 +2498,16 @@ export class FlowCdpDriver {
       }
     }
 
-    // Native trusted CDP pointer click (required by Angular Material button in Flow), retrying once if layout shifted
+    // Native trusted CDP pointer click (required by Angular Material button in Flow).
+    // Skeptic #5: NEVER perform an internal second-click retry on direct-mode or paid orders (maxCredits > 0)!
     await this.nativeClickPoint(pasted.rect.x, pasted.rect.y);
     await this.sleep(1500);
-    const retryPt = await this.evalJson<{ x: number; y: number } | null>(`(() => {
+    const allowInternalRetryClick =
+      !opts.preferDirectMode &&
+      Number(opts.maxCreditsPerItem ?? 0) <= 0 &&
+      Number(opts.maxTotalCredits ?? 0) <= 0;
+    const retryPt = allowInternalRetryClick
+      ? await this.evalJson<{ x: number; y: number } | null>(`(() => {
       const box = document.querySelector('[role="textbox"][contenteditable="true"]');
       if (!box || (box.innerText || '').trim().length < 40) return null;
       const sendBtn = document.querySelector('button[aria-label="Start generation"]')
@@ -2509,7 +2515,8 @@ export class FlowCdpDriver {
       if (!sendBtn || sendBtn.disabled) return null;
       const r = sendBtn.getBoundingClientRect();
       return r.width > 4 && r.height > 4 ? { x: r.left + r.width / 2, y: r.top + r.height / 2 } : null;
-    })()`).catch(() => null);
+    })()`).catch(() => null)
+      : null;
     if (retryPt) {
       if (opts.beforeClickCheck) {
         const preRetry = await opts.beforeClickCheck(retryPt);
@@ -3086,63 +3093,204 @@ export class FlowCdpDriver {
     await this.dismissWelcomePopups();
   }
 
-  /** Reads all visible media tiles in Flow's project gallery for direct-mode before/after diffing. */
-  async readDirectGalleryTiles(projectUrl?: string): Promise<DirectGalleryTileSnapshot[]> {
-    if (projectUrl) {
-      const curUrl = await this.evalJson<string>(`(() => location.href)()`).catch(() => '');
-      if (/\/chat\//i.test(curUrl)) await this.openAllMedia(projectUrl);
-    }
-    const tiles = await this.evalJson<DirectGalleryTileSnapshot[]>(`(() => {
-      const clean = (s) => String(s || '').replace(/\\s+/g, ' ').trim();
-      const visible = (el) => {
-        if (!el || !el.isConnected) return false;
-        const cs = getComputedStyle(el);
-        if (!cs || cs.display === 'none' || cs.visibility === 'hidden' || parseFloat(cs.opacity) <= 0) return false;
-        const r = el.getBoundingClientRect?.();
-        return Boolean(r && r.width >= 40 && r.height >= 40);
-      };
-      const out = [];
-      const seen = new Set();
-      const candidates = Array.from(document.querySelectorAll('button[aria-label], [role="gridcell"] button, [data-tile-id], article'));
-      for (const el of candidates) {
-        if (!visible(el)) continue;
-        const img = el.querySelector('img[src]');
-        const vid = el.querySelector('video');
-        if (!img && !vid) continue;
-        const label = clean(el.getAttribute('aria-label') || el.innerText || '');
-        const imgSrc = img ? String(img.currentSrc || img.getAttribute('src') || '').trim() : '';
-        const vidSrc = vid ? String(vid.currentSrc || vid.getAttribute('src') || vid.getAttribute('poster') || '').trim() : '';
-        const rawKey = (vidSrc || imgSrc).split('#')[0];
-        if (!rawKey || seen.has(rawKey)) continue;
-        seen.add(rawKey);
-        const hasSpinner = Boolean(
-          el.querySelector('[role="progressbar"], mat-spinner, mat-progress-bar, .spinner, .loading') ||
-          /\\b(?:generating|generando|creating|creando|queued|en cola|\\d+%)\\b/i.test(clean(el.innerText || ''))
-        );
-        const isVideo = Boolean(
-          vid ||
-          el.querySelector('[aria-label*="play" i], [data-icon="play_arrow"], .video-duration') ||
-          /\\b(?:play_arrow|videocam|0:\\d{2})\\b/i.test(clean(el.innerText || ''))
-        );
-        const imgLoaded = !img || (img.complete && img.naturalWidth >= 64 && img.naturalHeight >= 64);
-        const ready = !hasSpinner && (isVideo ? Boolean(vidSrc || imgLoaded) : imgLoaded);
-        out.push({
-          key: rawKey,
-          label: label || rawKey.slice(-32),
-          kind: isVideo ? 'video' : img ? 'image' : 'unknown',
-          ready,
-          ...(imgSrc ? { imgSrc } : {}),
-        });
+  /**
+   * Skeptic #2: Reads all visible media tiles in Flow's project gallery, strictly distinguishing
+   * a confirmed empty gallery (`ok: true, tiles: []`) from a failed/unmounted read (`ok: false, error`).
+   */
+  async readDirectGalleryTiles(
+    projectUrl?: string
+  ): Promise<{ ok: true; tiles: DirectGalleryTileSnapshot[] } | { ok: false; error: string }> {
+    try {
+      if (projectUrl) {
+        const curUrl = await this.evalJson<string>(`(() => location.href)()`);
+        if (/\/chat\//i.test(curUrl)) await this.openAllMedia(projectUrl);
       }
-      return out;
-    })()`).catch(() => []);
-    return Array.isArray(tiles) ? tiles : [];
+      const res = await this.evalJson<{ ok: boolean; error?: string; tiles: DirectGalleryTileSnapshot[] }>(`(() => {
+        if (document.readyState !== 'complete') return { ok: false, error: 'La galería de Flow aún no terminó de cargar.', tiles: [] };
+        const mounted = Boolean(document.querySelector('main, [role="main"], flow-base-prompt-box, button[aria-label="Settings trigger"]'));
+        if (!mounted) return { ok: false, error: 'No se encontró la vista principal de Flow para leer la galería.', tiles: [] };
+        const clean = (s) => String(s || '').replace(/\\s+/g, ' ').trim();
+        const visible = (el) => {
+          if (!el || !el.isConnected) return false;
+          const cs = getComputedStyle(el);
+          if (!cs || cs.display === 'none' || cs.visibility === 'hidden' || parseFloat(cs.opacity) <= 0) return false;
+          const r = el.getBoundingClientRect?.();
+          return Boolean(r && r.width >= 40 && r.height >= 40);
+        };
+        const out = [];
+        const seen = new Set();
+        const candidates = Array.from(document.querySelectorAll('button[aria-label], [role="gridcell"] button, [data-tile-id], article'));
+        for (const el of candidates) {
+          if (!visible(el)) continue;
+          const img = el.querySelector('img[src]');
+          const vid = el.querySelector('video');
+          if (!img && !vid) continue;
+          const label = clean(el.getAttribute('aria-label') || el.innerText || '');
+          const imgSrc = img ? String(img.currentSrc || img.getAttribute('src') || '').trim() : '';
+          const vidSrc = vid ? String(vid.currentSrc || vid.getAttribute('src') || vid.getAttribute('poster') || '').trim() : '';
+          const rawKey = (vidSrc || imgSrc).split('#')[0];
+          if (!rawKey || seen.has(rawKey)) continue;
+          seen.add(rawKey);
+          const hasSpinner = Boolean(
+            el.querySelector('[role="progressbar"], mat-spinner, mat-progress-bar, .spinner, .loading') ||
+            /\\b(?:generating|generando|creating|creando|queued|en cola|\\d+%)\\b/i.test(clean(el.innerText || ''))
+          );
+          const isVideo = Boolean(
+            vid ||
+            el.querySelector('[aria-label*="play" i], [data-icon="play_arrow"], .video-duration') ||
+            /\\b(?:play_arrow|videocam|0:\\d{2})\\b/i.test(clean(el.innerText || ''))
+          );
+          const imgLoaded = !img || (img.complete && img.naturalWidth >= 64 && img.naturalHeight >= 64);
+          const ready = !hasSpinner && (isVideo ? Boolean(vidSrc || imgLoaded) : imgLoaded);
+          out.push({
+            key: rawKey,
+            label: label || rawKey.slice(-32),
+            kind: isVideo ? 'video' : img ? 'image' : 'unknown',
+            ready,
+            ...(imgSrc ? { imgSrc } : {}),
+          });
+        }
+        return { ok: true, tiles: out };
+      })()`);
+      if (!res || !res.ok || !Array.isArray(res.tiles)) {
+        return { ok: false, error: res?.error || 'Falló la lectura de la galería de Flow.' };
+      }
+      return { ok: true, tiles: res.tiles };
+    } catch (e: any) {
+      return { ok: false, error: `Falló la lectura de la galería de Flow (${String(e?.message || e).slice(0, 120)}).` };
+    }
   }
 
-  /** Captures existing gallery tile keys BEFORE clicking Generate in Direct Prompting mode. */
-  async snapshotDirectGalleryKeys(projectUrl?: string): Promise<string[]> {
-    const tiles = await this.readDirectGalleryTiles(projectUrl);
-    return tiles.map((t) => t.key).filter(Boolean);
+  /**
+   * Skeptic #2: Captures existing gallery tile keys BEFORE clicking Generate in Direct Prompting mode.
+   * Returns `{ ok: false, error }` on any read error so caller NEVER mistakes a failed read for an empty gallery.
+   */
+  async snapshotDirectGalleryKeys(
+    projectUrl?: string
+  ): Promise<{ ok: true; keys: string[] } | { ok: false; error: string }> {
+    const read = await this.readDirectGalleryTiles(projectUrl);
+    if ('error' in read) return { ok: false, error: read.error };
+    return { ok: true, keys: read.tiles.map((t) => t.key).filter(Boolean) };
+  }
+
+  /**
+   * Skeptic #4: Explicitly clears any stale attached frame in the Direct Prompting composer,
+   * uploads the approved opening image file via CDP DOM.setFileInputFiles, and verifies
+   * the attached preview matches before allowing video generation.
+   */
+  async attachApprovedOpeningImageDirect(
+    imageFilePath: string,
+    opts: { projectUrl?: string } = {}
+  ): Promise<{ ok: true; attachedName: string } | { ok: false; error: string }> {
+    const absPath = path.resolve(String(imageFilePath || '').trim());
+    if (!absPath || !fs.existsSync(absPath)) {
+      return { ok: false, error: 'Falta la imagen inicial aprobada en disco antes de animar en Flow.' };
+    }
+    try {
+      if (opts.projectUrl) {
+        const curUrl = await this.evalJson<string>(`(() => location.href)()`);
+        if (/\/chat\//i.test(curUrl)) await this.openAllMedia(opts.projectUrl);
+      }
+      // 1) Remove any previously attached frame chip inside the composer so Flow cannot animate a stale image
+      await this.evalJson(`(() => {
+        const scope = document.querySelector('flow-base-prompt-box, form, [data-composer]') || document;
+        const closeBtns = Array.from(scope.querySelectorAll('button[aria-label*="remove" i], button[aria-label*="clear" i], button[aria-label*="delete" i], button[aria-label*="close" i]'));
+        for (const b of closeBtns) {
+          if (b.closest('[role="textbox"]')) continue;
+          if (b.closest('[data-attachment], .attachment, .frame-chip, .image-preview')) b.click();
+        }
+      })()`);
+      await this.sleep(300);
+      // 2) Locate the file input inside the composer and set the approved image via CDP
+      const docNode = await this.cdp.send('DOM.getDocument', { depth: -1, pierce: true }, this.sessionId);
+      const q = await this.cdp.send(
+        'DOM.querySelector',
+        { nodeId: docNode.root.nodeId, selector: 'input[type="file"][accept*="image" i], input[type="file"]' },
+        this.sessionId
+      );
+      if (!q?.nodeId) {
+        return { ok: false, error: 'No se encontró el selector de archivo para adjuntar la imagen inicial aprobada en Flow.' };
+      }
+      await this.cdp.send('DOM.setFileInputFiles', { nodeId: q.nodeId, files: [absPath] }, this.sessionId);
+      const baseName = path.basename(absPath);
+      // 3) Confirm the attachment actually appeared in the composer
+      let confirmed = false;
+      for (let i = 0; i < 12; i += 1) {
+        await this.sleep(500);
+        const check = await this.evalJson<{ ok: boolean; count: number }>(`(() => {
+          const scope = document.querySelector('flow-base-prompt-box, form, [data-composer], main') || document;
+          const imgs = Array.from(scope.querySelectorAll('img[src^="blob:"], img[src^="data:image/"], [data-attachment] img, .frame-chip img'));
+          const inp = scope.querySelector('input[type="file"]');
+          const fileMatch = Boolean(inp && inp.files && inp.files.length === 1 && inp.files[0].name === ${JSON.stringify(baseName)});
+          return { ok: fileMatch && imgs.length >= 1, count: imgs.length };
+        })()`).catch(() => ({ ok: false, count: 0 }));
+        if (check?.ok) {
+          confirmed = true;
+          break;
+        }
+      }
+      if (!confirmed) {
+        return { ok: false, error: `No se pudo confirmar que la imagen aprobada (${baseName}) quedó adjunta en el compositor de Flow: se detiene sin pagar.` };
+      }
+      return { ok: true, attachedName: baseName };
+    } catch (e: any) {
+      return { ok: false, error: `Error adjuntando la imagen inicial aprobada en Flow (${String(e?.message || e).slice(0, 120)}).` };
+    }
+  }
+
+  /**
+   * Skeptic #3: Downloads a direct-mode video strictly by its verified unique tile `key` (media src/ID),
+   * NEVER by a potentially duplicate display label like "Video".
+   */
+  async downloadVideoByDirectKey1080p(
+    tileKey: string,
+    tileLabel: string,
+    dlDir: string,
+    opts: { projectUrl?: string; timeoutMs?: number; shouldStop?: () => boolean } = {}
+  ): Promise<{ ok: true; filePath: string } | { ok: false; error: string }> {
+    const cleanKey = String(tileKey || '').trim();
+    if (!cleanKey) return { ok: false, error: 'Falta identificador verificado de la tarjeta de video para descargar.' };
+    const read = await this.readDirectGalleryTiles(opts.projectUrl);
+    if ('error' in read) return { ok: false, error: read.error };
+    const matchesByKey = read.tiles.filter((t) => t.key === cleanKey);
+    if (matchesByKey.length !== 1) {
+      return { ok: false, error: `Se esperaban 1 tarjeta con el identificador verificado y aparecieron ${matchesByKey.length}: se detiene sin descargar.` };
+    }
+    const cleanLabel = String(tileLabel || '').trim();
+    const matchesByLabel = cleanLabel ? read.tiles.filter((t) => t.label === cleanLabel) : [];
+    if (matchesByLabel.length > 1) {
+      // Duplicate label ("Video"): fetch the video stream directly by its verified unique media URL key inside the authenticated tab!
+      if (/^https?:\/\//i.test(cleanKey) || /^blob:/i.test(cleanKey)) {
+        const b64 = await this.evalJson<string>(`(async () => {
+          try {
+            const resp = await fetch(${JSON.stringify(cleanKey)}, { credentials: 'include' });
+            if (!resp.ok) return '';
+            const buf = await resp.arrayBuffer();
+            const bytes = new Uint8Array(buf);
+            let bin = '';
+            const chunk = 0x8000;
+            for (let i = 0; i < bytes.length; i += chunk) bin += String.fromCharCode(...bytes.subarray(i, i + chunk));
+            return btoa(bin);
+          } catch { return ''; }
+        })()`).catch(() => '');
+        if (b64 && b64.length > 20000) {
+          fs.mkdirSync(dlDir, { recursive: true });
+          const outFile = path.join(dlDir, `flow_direct_${Date.now()}.mp4`);
+          fs.writeFileSync(outFile, Buffer.from(b64, 'base64'));
+          return { ok: true, filePath: outFile };
+        }
+      }
+      return { ok: false, error: `Etiqueta duplicada «${cleanLabel}» en la galería de Flow y no se pudo descargar directamente por identificador único: se detiene sin descargar.` };
+    }
+    const dl = await this.downloadVideo1080p(cleanLabel || cleanKey, dlDir, {
+      projectUrl: opts.projectUrl,
+      timeoutMs: opts.timeoutMs || 5 * 60 * 1000,
+      shouldStop: opts.shouldStop,
+    });
+    if (!dl.ok || !dl.filePath) {
+      return { ok: false, error: dl.error || `No se pudo descargar el video verificado (${cleanKey.slice(-24)}).` };
+    }
+    return { ok: true, filePath: dl.filePath };
   }
 
   /** Waits for exactly ONE new image tile (not in beforeKeys) and fetches its Data URL inside Flow. */
@@ -3157,8 +3305,12 @@ export class FlowCdpDriver {
       if (opts.shouldStop?.()) return { ok: false, error: 'Parado.' };
       const gate = await this.checkGateOrLogin();
       if (gate.blocked) return { ok: false, error: gate.reason || 'Google Flow pidió verificación en Chrome.' };
-      const tiles = await this.readDirectGalleryTiles(opts.projectUrl);
-      const pick = pickUniqueNewDirectGalleryItem(beforeSet, tiles, 'image');
+      const read = await this.readDirectGalleryTiles(opts.projectUrl);
+      if ('error' in read) {
+        await this.sleep(2000);
+        continue;
+      }
+      const pick = pickUniqueNewDirectGalleryItem(beforeSet, read.tiles, 'image');
       if (pick.status === 'ambiguous') {
         return { ok: false, ambiguous: true, error: pick.reason };
       }
@@ -3187,7 +3339,7 @@ export class FlowCdpDriver {
     return { ok: false, error: 'Flow no devolvió ninguna imagen nueva en modo directo dentro del tiempo límite.' };
   }
 
-  /** Waits for exactly ONE new video tile (not in beforeKeys) and downloads it in 1080p. */
+  /** Waits for exactly ONE new video tile (not in beforeKeys) and downloads it strictly by its verified key. */
   async waitAndDownloadNewDirectVideo1080p(
     beforeKeys: string[],
     dlDir: string,
@@ -3200,19 +3352,23 @@ export class FlowCdpDriver {
       if (opts.shouldStop?.()) return { ok: false, error: 'Parado.' };
       const gate = await this.checkGateOrLogin();
       if (gate.blocked) return { ok: false, error: gate.reason || 'Google Flow pidió verificación en Chrome.' };
-      const tiles = await this.readDirectGalleryTiles(opts.projectUrl);
-      const pick = pickUniqueNewDirectGalleryItem(beforeSet, tiles, 'video');
+      const read = await this.readDirectGalleryTiles(opts.projectUrl);
+      if ('error' in read) {
+        await this.sleep(3000);
+        continue;
+      }
+      const pick = pickUniqueNewDirectGalleryItem(beforeSet, read.tiles, 'video');
       if (pick.status === 'ambiguous') {
         return { ok: false, ambiguous: true, error: pick.reason };
       }
       if (pick.status === 'ok') {
-        const dl = await this.downloadVideo1080p(pick.item.label, dlDir, {
+        const dl = await this.downloadVideoByDirectKey1080p(pick.item.key, pick.item.label, dlDir, {
           projectUrl: opts.projectUrl,
           timeoutMs: 5 * 60 * 1000,
           shouldStop: opts.shouldStop,
         });
-        if (!dl.ok || !dl.filePath) {
-          return { ok: false, error: dl.error || `No se pudo descargar el video nuevo de Flow (${pick.item.label}).` };
+        if ('error' in dl) {
+          return { ok: false, error: dl.error };
         }
         return { ok: true, filePath: dl.filePath, label: pick.item.label, key: pick.item.key };
       }

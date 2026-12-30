@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { pickUniqueNewDirectGalleryItem } from '../server/flowCdpDriver';
+import { FlowCdpDriver, pickUniqueNewDirectGalleryItem } from '../server/flowCdpDriver';
 import { registerGeminiProductionRoutes } from '../server/geminiProduction';
 import { createFlowLaneController } from '../server/flowLaneLock';
 
@@ -24,7 +24,6 @@ function makeFakeMp4Buffer(tag: string): Buffer {
 test('pickUniqueNewDirectGalleryItem: ignores old cards, waits while pending, picks unique new card, stops on >=2 new cards or wrong/unknown kind', () => {
   const before = new Set(['https://flow.test/old-1.png', 'https://flow.test/old-2.mp4']);
 
-  // Only old cards -> waiting (NEVER picks an old card)
   assert.deepEqual(
     pickUniqueNewDirectGalleryItem(
       before,
@@ -37,7 +36,6 @@ test('pickUniqueNewDirectGalleryItem: ignores old cards, waits while pending, pi
     { status: 'waiting' }
   );
 
-  // Single new card still loading -> waiting
   assert.deepEqual(
     pickUniqueNewDirectGalleryItem(
       before,
@@ -50,7 +48,6 @@ test('pickUniqueNewDirectGalleryItem: ignores old cards, waits while pending, pi
     { status: 'waiting' }
   );
 
-  // Exact single new ready card of matching kind -> ok
   const picked = pickUniqueNewDirectGalleryItem(
     before,
     [
@@ -62,7 +59,6 @@ test('pickUniqueNewDirectGalleryItem: ignores old cards, waits while pending, pi
   assert.equal(picked.status, 'ok');
   if (picked.status === 'ok') assert.equal(picked.item.key, 'https://flow.test/new-1.png');
 
-  // 2 new cards -> ambiguous (STOP, NEVER guess!)
   const twoNew = pickUniqueNewDirectGalleryItem(
     before,
     [
@@ -74,24 +70,17 @@ test('pickUniqueNewDirectGalleryItem: ignores old cards, waits while pending, pi
   assert.equal(twoNew.status, 'ambiguous');
   if (twoNew.status === 'ambiguous') assert.equal(twoNew.newKeys.length, 2);
 
-  // Mismatched kind (image when expecting video) -> ambiguous
-  const wrongKind = pickUniqueNewDirectGalleryItem(
-    before,
-    [{ key: 'https://flow.test/new-1.png', label: 'New 1', kind: 'image', ready: true }],
-    'video'
+  assert.equal(
+    pickUniqueNewDirectGalleryItem(before, [{ key: 'https://flow.test/new-1.png', label: 'New 1', kind: 'image', ready: true }], 'video').status,
+    'ambiguous'
   );
-  assert.equal(wrongKind.status, 'ambiguous');
-
-  // Ready card with empty key -> ambiguous
-  const noKey = pickUniqueNewDirectGalleryItem(
-    before,
-    [{ key: '', label: 'Ghost', kind: 'video', ready: true }],
-    'video'
+  assert.equal(
+    pickUniqueNewDirectGalleryItem(before, [{ key: '', label: 'Ghost', kind: 'video', ready: true }], 'video').status,
+    'ambiguous'
   );
-  assert.equal(noKey.status, 'ambiguous');
 });
 
-test('runPovShots FLOW direct gallery: happy path (0 cr img + 20 cr vid), stops on ambiguous image card, and NEVER resends a paid video order if card fails to arrive', async () => {
+test('runPovShots FLOW direct gallery: happy path (0 cr img + attach approved img + 20 cr vid), stops on ambiguous image card, and NEVER resends paid video order', async () => {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'hm-flow-dirgal-'));
   const dirOk = path.join(root, 'ok');
   const dirAmbigImg = path.join(root, 'ambig-img');
@@ -105,6 +94,7 @@ test('runPovShots FLOW direct gallery: happy path (0 cr img + 20 cr vid), stops 
   let mode: 'ok' | 'ambig-img' | 'missing-paid-vid' = 'ok';
   let imageSends = 0;
   let paidVideoSends = 0;
+  let attachedPaths: string[] = [];
 
   const handlers = registerGeminiProductionRoutes(app, {
     dataDir: root,
@@ -137,12 +127,12 @@ test('runPovShots FLOW direct gallery: happy path (0 cr img + 20 cr vid), stops 
         ensureProject: async () => ({ projectUrl: 'https://flow.google.com/project/direct-gal' }),
         ensureDirectPromptMode: async () => ({ ok: true, directMode: true, lowerPrioritySelected: false }),
         verifyZeroCreditsDisplayed: async () => ({ ok: true, credits: 0 }),
-        verifyCreditsDisplayed: async (opts: any) => {
-          const max = opts?.maxCredits ?? 0;
-          if (max === 0) return { ok: true, credits: 0 };
-          return { ok: true, credits: 20 };
+        verifyCreditsDisplayed: async (opts: any) => ((opts?.maxCredits ?? 0) === 0 ? { ok: true, credits: 0 } : { ok: true, credits: 20 }),
+        snapshotDirectGalleryKeys: async () => ({ ok: true, keys: ['https://flow.test/old-existing.png'] }),
+        attachApprovedOpeningImageDirect: async (imgPath: string) => {
+          attachedPaths.push(imgPath);
+          return { ok: true, attachedName: path.basename(imgPath) };
         },
-        snapshotDirectGalleryKeys: async () => ['https://flow.test/old-existing.png'],
         sendPromptAndWait: async (_prompt: string, opts: any) => {
           if (opts?.beforeClickCheck) {
             const chk = await opts.beforeClickCheck({ x: 100, y: 100 });
@@ -179,7 +169,6 @@ test('runPovShots FLOW direct gallery: happy path (0 cr img + 20 cr vid), stops 
   });
 
   try {
-    // 1) Happy path: 0 cr direct image + 20 cr direct video
     const rOk = await handlers.runPovShots({
       tid: 'tid-dg-ok',
       docId: 'doc-prueba',
@@ -195,9 +184,10 @@ test('runPovShots FLOW direct gallery: happy path (0 cr img + 20 cr vid), stops 
     });
     assert.equal(rOk.ok, true, `Expected ok, got ${(rOk as any).error}`);
     assert.equal(rOk.flowCreditsSpent, 20);
+    assert.equal(attachedPaths.length, 1);
+    assert.ok(attachedPaths[0].endsWith('Escena_01_Imagen.jpg'), 'must attach approved Escena_01_Imagen.jpg before animating');
     assert.ok(fs.readFileSync(path.join(dirOk, 'Escena_01.mp4')).includes(Buffer.from('DIRECT_VID_20CR')));
 
-    // 2) Ambiguous >1 new image card -> stops immediately without retrying
     mode = 'ambig-img';
     const imgBefore = imageSends;
     const rAmbig = await handlers.runPovShots({
@@ -215,9 +205,8 @@ test('runPovShots FLOW direct gallery: happy path (0 cr img + 20 cr vid), stops 
     });
     assert.equal(rAmbig.ok, false);
     assert.match(String((rAmbig as any).error), /tarjetas nuevas/);
-    assert.equal(imageSends - imgBefore, 1, 'must stop immediately on ambiguous gallery without retrying');
+    assert.equal(imageSends - imgBefore, 1);
 
-    // 3) Paid video order (20 cr) whose card does NOT arrive -> stops immediately, NEVER resends, keeps 20 cr recorded!
     mode = 'missing-paid-vid';
     const vidBefore = paidVideoSends;
     const rMiss = await handlers.runPovShots({
@@ -235,11 +224,212 @@ test('runPovShots FLOW direct gallery: happy path (0 cr img + 20 cr vid), stops 
     });
     assert.equal(rMiss.ok, false);
     assert.match(String((rMiss as any).error), /sin reenviar/);
-    assert.equal(paidVideoSends - vidBefore, 1, 'NEVER resend a paid order when card does not arrive');
+    assert.equal(paidVideoSends - vidBefore, 1);
     const stMiss = JSON.parse(fs.readFileSync(path.join(dirMissingPaidVid, 'state.json'), 'utf8'));
     assert.equal(stMiss.flowCreditsSpent, 20);
-    assert.equal(stMiss.flowShotCredits['1'], 20);
+    assert.ok(stMiss.flowPendingDirectOrder, 'unresolved timed-out order must remain recorded in state.json');
   } finally {
     fs.rmSync(root, { recursive: true, force: true });
   }
+});
+
+test('Skeptic #1/#2/#4: blocks Order B while Order A is unresolved (late card protection), aborts on failed initial gallery read, and aborts before paying if approved image attachment fails', async () => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'hm-flow-sk124-'));
+  const dirPending = path.join(root, 'pending-order');
+  const dirSnapFail = path.join(root, 'snap-fail');
+  const dirAttachFail = path.join(root, 'attach-fail');
+  for (const d of [dirPending, dirSnapFail, dirAttachFail]) {
+    fs.mkdirSync(d, { recursive: true });
+    fs.writeFileSync(path.join(d, 'Escena_01_Imagen.jpg'), FAKE_JPG);
+  }
+  // Seed unresolved Order A in dirPending/state.json
+  fs.writeFileSync(
+    path.join(dirPending, 'state.json'),
+    JSON.stringify({ flowPendingDirectOrder: { id: 'vid_1_t1', kind: 'video', at: Date.now() }, shots: {} }),
+    'utf8'
+  );
+
+  const flowLane = createFlowLaneController();
+  const app = { get: () => {}, post: () => {} };
+  let snapShouldFail = false;
+  let attachShouldFail = false;
+  let anyPromptSent = 0;
+  let paidVideoSent = 0;
+
+  const handlers = registerGeminiProductionRoutes(app, {
+    dataDir: root,
+    port: 4200,
+    ffmpegPath: () => '/usr/bin/true',
+    readDocumentaries: () => [{ id: 'doc-prueba', title: 'Prueba', downloadFolderPath: root, clips: [] }],
+    resolveDocFolder: () => root,
+    extensionSeenAgoMs: () => 500,
+    enqueueGeminiOrder: (cmd: any) => {
+      if (cmd.prodKind === 'REVIEW') {
+        setImmediate(() =>
+          handlers.handleRemoteResult({
+            stageNumber: cmd.stageNumber,
+            remoteCommandId: cmd.commandId,
+            text: 'RESUMEN: ok.\nVEREDICTO: ✅\nCAUSA: ninguna',
+          })
+        );
+      }
+    },
+    dropGeminiOrder: () => {},
+    acquireFlowLane: (owner, opts) => flowLane.acquire(owner, opts),
+    openOwnFlowDriver: async () =>
+      ({
+        refuseCredits: true,
+        approveOnce: true,
+        activeOrderBudget: null,
+        creditsRefused: false,
+        creditsExceededReason: '',
+        attachToFlowTab: async () => {},
+        ensureProject: async () => ({ projectUrl: 'https://flow.google.com/project/sk124' }),
+        ensureDirectPromptMode: async () => ({ ok: true, directMode: true, lowerPrioritySelected: false }),
+        verifyZeroCreditsDisplayed: async () => ({ ok: true, credits: 0 }),
+        verifyCreditsDisplayed: async () => ({ ok: true, credits: 20 }),
+        snapshotDirectGalleryKeys: async () =>
+          snapShouldFail ? { ok: false, error: 'Falló la lectura de la galería de Flow.' } : { ok: true, keys: [] },
+        attachApprovedOpeningImageDirect: async () =>
+          attachShouldFail ? { ok: false, error: 'No se pudo confirmar que la imagen aprobada quedó adjunta.' } : { ok: true, attachedName: 'Escena_01_Imagen.jpg' },
+        sendPromptAndWait: async (_prompt: string, opts: any) => {
+          anyPromptSent += 1;
+          if ((opts?.maxCreditsPerItem ?? 0) > 0) paidVideoSent += 1;
+          return { ok: true, sent: true };
+        },
+        waitAndFetchNewDirectImage: async () => ({ ok: true, dataUrl: `data:image/jpeg;base64,${FAKE_JPG.toString('base64')}`, label: 'L', key: 'k' }),
+        waitAndDownloadNewDirectVideo1080p: async (_k: any, dlDir: string) => {
+          const p = path.join(dlDir, 'v.mp4');
+          fs.writeFileSync(p, makeFakeMp4Buffer('V'));
+          return { ok: true, filePath: p, label: 'L', key: 'k' };
+        },
+        close: () => {},
+      } as any),
+  });
+
+  try {
+    // Skeptic #1: unresolved Order A blocks Order B completely
+    const r1 = await handlers.runPovShots({
+      tid: 'tid-sk1-pending',
+      docId: 'doc-prueba',
+      outDir: dirPending,
+      stateFile: path.join(dirPending, 'state.json'),
+      person: '',
+      refPrompt: '',
+      engine: 'FLOW',
+      own: { label: 'SK1', about: 'SK1' },
+      shots: [{ n: 1, seconds: 6, imagePrompt: 'Img', videoPrompt: 'Vid' }],
+      cancelled: () => false,
+      progress: () => {},
+    });
+    assert.equal(r1.ok, false);
+    assert.match(String((r1 as any).error), /pedido directo previo sin resolver/);
+    assert.equal(anyPromptSent, 0);
+
+    // Skeptic #2: failed initial gallery snapshot aborts BEFORE sending
+    snapShouldFail = true;
+    const r2 = await handlers.runPovShots({
+      tid: 'tid-sk2-snap',
+      docId: 'doc-prueba',
+      outDir: dirSnapFail,
+      stateFile: path.join(dirSnapFail, 'state.json'),
+      person: '',
+      refPrompt: '',
+      engine: 'FLOW',
+      own: { label: 'SK2', about: 'SK2' },
+      shots: [{ n: 1, seconds: 6, imagePrompt: 'Img', videoPrompt: 'Vid' }],
+      cancelled: () => false,
+      progress: () => {},
+    });
+    assert.equal(r2.ok, false);
+    assert.match(String((r2 as any).error), /Falló la lectura de la galería/);
+    assert.equal(anyPromptSent, 0);
+
+    // Skeptic #4: failed approved opening-image attachment aborts BEFORE sending/paying
+    snapShouldFail = false;
+    attachShouldFail = true;
+    const r4 = await handlers.runPovShots({
+      tid: 'tid-sk4-attach',
+      docId: 'doc-prueba',
+      outDir: dirAttachFail,
+      stateFile: path.join(dirAttachFail, 'state.json'),
+      person: '',
+      refPrompt: '',
+      engine: 'FLOW',
+      own: { label: 'SK4', about: 'SK4' },
+      shots: [{ n: 1, seconds: 6, imagePrompt: 'Img', videoPrompt: 'Vid' }],
+      cancelled: () => false,
+      progress: () => {},
+    });
+    assert.equal(r4.ok, false);
+    assert.match(String((r4 as any).error), /imagen aprobada/);
+    assert.equal(paidVideoSent, 0, 'failed opening image attachment MUST abort before sending/paying video');
+  } finally {
+    fs.rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test('Skeptic #3 & #5: duplicate "Video" label never calls label-based downloadVideo1080p (downloads strictly by verified key), and paid/direct sendPromptAndWait disables internal second-click retry', async () => {
+  // Skeptic #3: 2 tiles both labeled "Video" with distinct keys -> MUST NOT call downloadVideo1080p("Video")!
+  const dlDir = fs.mkdtempSync(path.join(os.tmpdir(), 'hm-flow-sk3-'));
+  try {
+    let labelDownloadCalled = false;
+    let fetchedUrl = '';
+    const fakeDriver = Object.create(FlowCdpDriver.prototype);
+    fakeDriver.readDirectGalleryTiles = async () => ({
+      ok: true,
+      tiles: [
+        { key: 'https://flow.test/old-vid.mp4', label: 'Video', kind: 'video', ready: true },
+        { key: 'https://flow.test/new-vid.mp4', label: 'Video', kind: 'video', ready: true },
+      ],
+    });
+    fakeDriver.downloadVideo1080p = async () => {
+      labelDownloadCalled = true;
+      return { ok: true, filePath: path.join(dlDir, 'wrong.mp4') };
+    };
+    fakeDriver.evalJson = async (expr: string) => {
+      if (expr.includes('https://flow.test/new-vid.mp4')) {
+        fetchedUrl = 'https://flow.test/new-vid.mp4';
+        return makeFakeMp4Buffer('EXACT_NEW_KEY_VIDEO').toString('base64');
+      }
+      return '';
+    };
+    const res = await fakeDriver.downloadVideoByDirectKey1080p('https://flow.test/new-vid.mp4', 'Video', dlDir);
+    assert.equal(res.ok, true);
+    assert.equal(labelDownloadCalled, false, 'duplicate label "Video" MUST NOT invoke label-based downloadVideo1080p');
+    assert.equal(fetchedUrl, 'https://flow.test/new-vid.mp4');
+    if (res.ok) {
+      assert.ok(fs.readFileSync(res.filePath).includes(Buffer.from('EXACT_NEW_KEY_VIDEO')));
+    }
+  } finally {
+    fs.rmSync(dlDir, { recursive: true, force: true });
+  }
+
+  // Skeptic #5: paid / direct-mode sendPromptAndWaitInner executes strictly ONE nativeClickPoint (internal retryPt disabled)
+  let clickCount = 0;
+  const fakeSendDriver = Object.create(FlowCdpDriver.prototype);
+  fakeSendDriver.creditsExceededReason = '';
+  fakeSendDriver.creditsQuestionOpen = false;
+  fakeSendDriver.blockedSeen = 0;
+  fakeSendDriver.checkGateOrLogin = async () => ({ blocked: false });
+  fakeSendDriver.answerOldCreditsQuestion = async () => {};
+  fakeSendDriver.ensureDeepThinkingOn = async () => ({ ok: true });
+  fakeSendDriver.sleep = async () => {};
+  fakeSendDriver.nativeClickPoint = async () => {
+    clickCount += 1;
+  };
+  fakeSendDriver.evalJson = async (expr: string) => {
+    if (expr.includes('insertedLen')) return { ok: true, insertedLen: 100, rect: { x: 50, y: 50 } };
+    if (expr.includes('Summary')) return 0;
+    return 100;
+  };
+  const sendRes = await (fakeSendDriver as any).sendPromptAndWaitInner('Animate vertical scene', {
+    preferDirectMode: true,
+    maxCreditsPerItem: 24,
+    maxTotalCredits: 24,
+    beforeClickCheck: async () => ({ ok: true, credits: 24 }),
+  });
+  assert.equal(sendRes.ok, true);
+  assert.equal(sendRes.sent, true);
+  assert.equal(clickCount, 1, 'paid/direct-mode sendPromptAndWait MUST execute strictly 1 click (zero internal retry click)');
 });

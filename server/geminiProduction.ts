@@ -7359,13 +7359,31 @@ export function registerGeminiProductionRoutes(app: any, deps: GeminiProdDeps) {
               const fReady = await ensureOwnFlow();
               if (!('driver' in fReady)) return { ok: false, error: fReady.error };
               const drv = fReady.driver;
-              await drv.ensureDirectPromptMode?.({ projectUrl: flowProjectUrl, mode: 'image', aspectRatio: '9:16' });
-              const zeroImg = await drv.verifyZeroCreditsDisplayed({ requireLowerPriority: false, allowDisabledWhenEmpty: true });
-              if ('reason' in zeroImg) return { ok: false, error: zeroImg.reason };
               const useDirectGalleryImg =
                 typeof drv.snapshotDirectGalleryKeys === 'function' &&
                 typeof drv.waitAndFetchNewDirectImage === 'function';
-              const beforeImgKeys = useDirectGalleryImg ? await drv.snapshotDirectGalleryKeys(flowProjectUrl) : [];
+              // Skeptic #1: NEVER send a new direct-mode order into a project that has an unresolved timed-out order!
+              if (useDirectGalleryImg && state.flowPendingDirectOrder) {
+                return {
+                  ok: false,
+                  error: `Hay un pedido directo previo sin resolver en este proyecto de Flow (${state.flowPendingDirectOrder.id}): se detiene para no recoger una tarjeta tardía equivocada.`,
+                  flowCreditsSpent: Number(state.flowCreditsSpent || 0),
+                };
+              }
+              await drv.ensureDirectPromptMode?.({ projectUrl: flowProjectUrl, mode: 'image', aspectRatio: '9:16' });
+              const zeroImg = await drv.verifyZeroCreditsDisplayed({ requireLowerPriority: false, allowDisabledWhenEmpty: true });
+              if ('reason' in zeroImg) return { ok: false, error: zeroImg.reason };
+              // Skeptic #2: abort before sending if initial gallery snapshot fails!
+              let beforeImgKeys: string[] = [];
+              if (useDirectGalleryImg) {
+                const snap = await drv.snapshotDirectGalleryKeys(flowProjectUrl);
+                if ('error' in snap) {
+                  return { ok: false, error: snap.error, flowCreditsSpent: Number(state.flowCreditsSpent || 0) };
+                }
+                beforeImgKeys = snap.keys;
+                state.flowPendingDirectOrder = { id: `img_${shot.n}_t${s2.imageAttempts}`, kind: 'image', at: Date.now() };
+                save();
+              }
               flowImgName = `Short_${shortTag}_Img_${shot.n}_t${s2.imageAttempts}`;
               const imgOrder = useDirectGalleryImg
                 ? `${imgPromptText} Story: ${own.about}. ${ownLook}`
@@ -7378,11 +7396,18 @@ export function registerGeminiProductionRoutes(app: any, deps: GeminiProdDeps) {
                 preferDirectMode: true,
                 beforeClickCheck: (pt) => drv.verifyZeroCreditsDisplayed({ requireLowerPriority: false, ...(pt ? { point: pt } : {}) }),
               });
+              if (useDirectGalleryImg && sendImg.sent === false) {
+                state.flowPendingDirectOrder = null;
+                save();
+              }
               if (sendImg.blocked) return { ok: false, error: sendImg.blockedReason || 'Google Flow pidió verificación en Chrome.' };
               if (drv.creditsRefused || drv.creditsExceededReason) {
                 return { ok: false, error: drv.creditsExceededReason || 'Flow intentó cobrar créditos en un paso de 0 créditos: se detuvo sin generar.' };
               }
               if (!sendImg.ok) {
+                if (useDirectGalleryImg && state.flowPendingDirectOrder) {
+                  return { ok: false, error: `Flow no confirmó la imagen directa (${String(sendImg.error || 'sin respuesta').slice(0, 160)}): se detiene para no mezclar una tarjeta tardía.` };
+                }
                 if (s2.imageAttempts >= 3) {
                   failed.set(shot.n, `Escena ${shot.n}: Flow no pudo crear su imagen (${String(sendImg.error || 'sin respuesta').slice(0, 160)}).`);
                   break;
@@ -7397,15 +7422,11 @@ export function registerGeminiProductionRoutes(app: any, deps: GeminiProdDeps) {
                   shouldStop: spec.cancelled,
                 });
                 if ('error' in fetched) {
-                  if (fetched.ambiguous) {
-                    return { ok: false, error: fetched.error, flowCreditsSpent: Number(state.flowCreditsSpent || 0) };
-                  }
-                  if (s2.imageAttempts >= 3) {
-                    failed.set(shot.n, `Escena ${shot.n}: ${fetched.error}`);
-                    break;
-                  }
-                  continue;
+                  // Skeptic #1: keep flowPendingDirectOrder set and STOP immediately (never send a 2nd order that could pick up a late card!)
+                  return { ok: false, error: fetched.error, flowCreditsSpent: Number(state.flowCreditsSpent || 0) };
                 }
+                state.flowPendingDirectOrder = null;
+                save();
                 imgUrl = fetched.dataUrl;
                 flowImgName = fetched.label || flowImgName;
               } else {
@@ -7561,7 +7582,49 @@ export function registerGeminiProductionRoutes(app: any, deps: GeminiProdDeps) {
             const useDirectGalleryVid =
               typeof drv.snapshotDirectGalleryKeys === 'function' &&
               typeof drv.waitAndDownloadNewDirectVideo1080p === 'function';
-            const beforeVidKeys = useDirectGalleryVid ? await drv.snapshotDirectGalleryKeys(flowProjectUrl) : [];
+            // Skeptic #1: NEVER send a new direct-mode video order if a previous direct order is unresolved!
+            if (useDirectGalleryVid && state.flowPendingDirectOrder) {
+              s2.attempts -= 1;
+              save();
+              return {
+                ok: false,
+                error: `Hay un pedido directo previo sin resolver en este proyecto de Flow (${state.flowPendingDirectOrder.id}): se detiene sin enviar.`,
+                flowCreditsSpent: Number(state.flowCreditsSpent || 0),
+              };
+            }
+            // Skeptic #4: in direct mode, explicitly attach & verify the approved opening image BEFORE paying/clicking!
+            if (useDirectGalleryVid) {
+              if (!activeImageFile || !fs.existsSync(activeImageFile)) {
+                s2.attempts -= 1;
+                save();
+                return {
+                  ok: false,
+                  error: 'Falta la imagen inicial aprobada para adjuntar en Flow antes de animar: se detiene sin pagar.',
+                  flowCreditsSpent: Number(state.flowCreditsSpent || 0),
+                };
+              }
+              if (typeof drv.attachApprovedOpeningImageDirect === 'function') {
+                const att = await drv.attachApprovedOpeningImageDirect(activeImageFile, { projectUrl: flowProjectUrl });
+                if ('error' in att) {
+                  s2.attempts -= 1;
+                  save();
+                  return { ok: false, error: att.error, flowCreditsSpent: Number(state.flowCreditsSpent || 0) };
+                }
+              }
+            }
+            // Skeptic #2: abort before sending if initial gallery snapshot fails!
+            let beforeVidKeys: string[] = [];
+            if (useDirectGalleryVid) {
+              const snap = await drv.snapshotDirectGalleryKeys(flowProjectUrl);
+              if ('error' in snap) {
+                s2.attempts -= 1;
+                save();
+                return { ok: false, error: snap.error, flowCreditsSpent: Number(state.flowCreditsSpent || 0) };
+              }
+              beforeVidKeys = snap.keys;
+              state.flowPendingDirectOrder = { id: `vid_${shot.n}_t${s2.attempts}`, kind: 'video', at: Date.now() };
+              save();
+            }
             const flowVidName = `Short_${shortTag}_Vid_${shot.n}_t${s2.attempts}`;
             const motion = `${vidPromptText} ${VIDEO_STABILITY_RULES} Vertical 9:16 portrait framing, no black bars.`;
             const vidOrder = useDirectGalleryVid
@@ -7602,7 +7665,11 @@ export function registerGeminiProductionRoutes(app: any, deps: GeminiProdDeps) {
             } finally {
               drv.refuseCredits = prevRefuseCredits;
             }
-            // Skeptic #2: release reserved credits ONLY when Flow confirms the order was NOT sent (sent === false).
+            // Skeptic #2: release reserved credits & clear pending order ONLY when Flow confirms the order was NOT sent (sent === false).
+            if (useDirectGalleryVid && sendVid.sent === false) {
+              state.flowPendingDirectOrder = null;
+              save();
+            }
             if (reservedCredits > 0 && sendVid.sent === false) {
               addShotSpentCredits(shot.n, -reservedCredits);
               reservedCredits = 0;
@@ -7651,8 +7718,8 @@ export function registerGeminiProductionRoutes(app: any, deps: GeminiProdDeps) {
                   })();
               if (!dl.ok || !('filePath' in dl) || !dl.filePath || !fs.existsSync(dl.filePath)) {
                 const errText = String(('error' in dl && dl.error) || 'no se pudo descargar el video de Flow').slice(0, 200);
-                if (('ambiguous' in dl && dl.ambiguous) || reservedCredits > 0) {
-                  // Despachador rule: stop immediately on ambiguous card OR if a paid order's card did not arrive (NEVER resend paid order!).
+                if (useDirectGalleryVid || ('ambiguous' in dl && dl.ambiguous) || reservedCredits > 0) {
+                  // Skeptic #1 & Despachador rule: keep flowPendingDirectOrder set and STOP immediately (never pick up a late card or resend a paid order!).
                   return {
                     ok: false,
                     error: reservedCredits > 0
@@ -7664,6 +7731,10 @@ export function registerGeminiProductionRoutes(app: any, deps: GeminiProdDeps) {
                 s2.reviews = [...(s2.reviews || []), { verdict: 'bad', summary: errText, at: Date.now() }].slice(-6);
                 save();
                 continue;
+              }
+              if (useDirectGalleryVid) {
+                state.flowPendingDirectOrder = null;
+                save();
               }
               fs.copyFileSync(dl.filePath, `${fresh}.tmp`);
               fs.renameSync(`${fresh}.tmp`, fresh);
