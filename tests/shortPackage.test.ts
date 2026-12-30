@@ -353,7 +353,7 @@ test('Bad 1: replacing MP4 under same v3 changes SHA-256, invalidates OK & revie
     const newSha = await computeFileSha256(mp4);
     assert.notEqual(newSha, oldSha);
 
-    // mark-published must reject with 409 and expire approval immediately (explicit colaOnly: true)
+    // mark-published must reject with 409 and MUST NOT mutate/erase existing approval fields in cola.json
     const mark = await markShortPublishedIdempotent({
       colaDir: env.colaDir,
       pieceId: 'vc-swap-01',
@@ -365,9 +365,35 @@ test('Bad 1: replacing MP4 under same v3 changes SHA-256, invalidates OK & revie
     assert.equal(mark.ok, false);
     assert.equal(mark.statusCode, 409);
     assert.equal(mark.needsHelp, true);
-    assert.equal(mark.item?.status, 'pendiente_ok');
-    assert.equal(mark.item?.approvedAt, null);
-    assert.equal(mark.item?.reviewSha256, null);
+    assert.equal(mark.item?.status, 'aprobado');
+    assert.ok(mark.item?.approvedAt, '409 must never erase approvedAt');
+    assert.equal(mark.item?.approvedSha256, oldSha);
+    assert.equal(mark.item?.reviewSha256, oldSha);
+    const persistedAfter409 = JSON.parse(fs.readFileSync(path.join(env.colaDir, 'cola.json'), 'utf8'));
+    const persistedItem = persistedAfter409.items.find((x: any) => x.id === 'vc-swap-01');
+    assert.equal(persistedItem?.status, 'aprobado');
+    assert.ok(persistedItem?.approvedAt);
+    assert.equal(persistedItem?.approvedSha256, oldSha);
+
+    // Regression (fo9-v15-t4): legacy approval with approvedAt set but approvedSha256=null returns 409 WITHOUT erasing approvedAt/status
+    const rawCola = JSON.parse(fs.readFileSync(path.join(env.colaDir, 'cola.json'), 'utf8'));
+    const legacyTarget = rawCola.items.find((x: any) => x.id === 'vc-swap-01');
+    legacyTarget.approvedSha256 = null;
+    fs.writeFileSync(path.join(env.colaDir, 'cola.json'), JSON.stringify(rawCola, null, 2), 'utf8');
+    const markLegacy = await markShortPublishedIdempotent({
+      colaDir: env.colaDir,
+      pieceId: 'vc-swap-01',
+      network: 'rumble',
+      publishedUrl: 'https://rumble.com/shorts/v999999',
+      mp4Path: mp4,
+      colaOnly: true,
+    });
+    assert.equal(markLegacy.ok, false);
+    assert.equal(markLegacy.statusCode, 409);
+    const persistedLegacy = JSON.parse(fs.readFileSync(path.join(env.colaDir, 'cola.json'), 'utf8'));
+    const legacyAfter = persistedLegacy.items.find((x: any) => x.id === 'vc-swap-01');
+    assert.equal(legacyAfter?.status, 'aprobado', '409 must preserve status=aprobado when approvedSha256 is null');
+    assert.ok(legacyAfter?.approvedAt, '409 must preserve approvedAt when approvedSha256 is null');
 
     // Re-upserting with a new SHA also clears approval & review flags
     const up2 = upsertColaWithContentIdentity({
