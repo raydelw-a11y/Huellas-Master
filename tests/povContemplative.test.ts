@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import express from 'express';
 import http from 'node:http';
+import crypto from 'node:crypto';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -27,6 +28,8 @@ import {
 } from '../server/povContemplative';
 import { fillQuestion, POV_CONTEMPLATIVE_PROMPT } from '../server/shortReviewPrompts';
 import { shortPrompt } from '../server/shortReview';
+import { registerGeminiProductionRoutes, sceneFileMark } from '../server/geminiProduction';
+import { reconcileContemplativeLoad, reconcileContemplativeSave } from '../src/utils/povContemplativeState';
 
 function sampleScenes() {
   return [
@@ -358,11 +361,13 @@ test('HTTP routes enforce fail-closed auth, recipe conflict, group review hard g
 
   // 7. Review enqueue routes work once a rendered v1.mp4 is registered
   const v1 = path.join(outDir, 'v1.mp4');
-  fs.writeFileSync(v1, Buffer.from('fake-mp4-bytes'));
+  const v1Bytes = Buffer.from('fake-mp4-bytes');
+  fs.writeFileSync(v1, v1Bytes);
+  const v1Sha = crypto.createHash('sha256').update(v1Bytes).digest('hex');
   const stPath = path.join(storeDir, 'pov-contemplative', 'doc-35', 'state.json');
   const stJson = JSON.parse(fs.readFileSync(stPath, 'utf8'));
   stJson.renders = [
-    { version: 1, fileName: 'v1.mp4', filePath: v1, fileSha256: 'abc', durationSec: 70, width: 1080, height: 1920, audioStream: true, renderedAt: Date.now(), recipeVersion: 1 },
+    { version: 1, fileName: 'v1.mp4', filePath: v1, fileSha256: v1Sha, durationSec: 70, width: 1080, height: 1920, audioStream: true, renderedAt: Date.now(), recipeVersion: 1 },
   ];
   fs.writeFileSync(stPath, JSON.stringify(stJson, null, 2));
 
@@ -380,4 +385,255 @@ test('HTTP routes enforce fail-closed auth, recipe conflict, group review hard g
   assert.equal(parsedWarn.verdict, 'warn');
   assert.deepEqual(parsedWarn.inconsistentScenes, [2]);
   assert.equal(isGroupReviewValidFor(parsedWarn, gen.json.recipe as PovContemplativeRecipe, { '1': 'a' }), false, 'incomplete marks invalid');
+});
+
+// ───────────────────────────────────────────────────────────────────────────
+// Skeptic R1 regression tests (4/4 findings + v1/v2 review SHA binding)
+// ───────────────────────────────────────────────────────────────────────────
+
+test('Skeptic #1: runPovShots rejects imageOnly without spec.own and refuses animating mismatched approvedImageMark', async (t) => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'hm-povc-imgonly-'));
+  t.after(() => fs.rmSync(root, { recursive: true, force: true }));
+  const outDir = path.join(root, 'out');
+  fs.mkdirSync(outDir, { recursive: true });
+  const imgFile = path.join(outDir, 'Escena_01_Imagen.jpg');
+  fs.writeFileSync(imgFile, Buffer.alloc(1024, 0x22));
+
+  let videoOrdersSent = 0;
+  const app = { get: () => {}, post: () => {} };
+  const handlers = registerGeminiProductionRoutes(app, {
+    dataDir: root,
+    port: 4200,
+    ffmpegPath: () => '/usr/bin/true',
+    readDocumentaries: () => [{ id: 'doc-35', title: 'Flota 1715', downloadFolderPath: root, clips: [] }],
+    resolveDocFolder: () => root,
+    extensionSeenAgoMs: () => 500,
+    enqueueGeminiOrder: (cmd: any) => {
+      if (cmd.prodKind === 'VIDEO' || cmd.vidsOrder || cmd.prodKind === 'VIDS') videoOrdersSent += 1;
+    },
+    dropGeminiOrder: () => {},
+  });
+
+  // Case A: imageOnly: true without spec.own must FAIL immediately without sending any video order
+  const noOwnRes = await handlers.runPovShots({
+    tid: 'povc-no-own',
+    docId: 'doc-35',
+    engine: 'GEMINI',
+    outDir,
+    stateFile: path.join(outDir, 'state-no-own.json'),
+    refPrompt: 'hands',
+    person: 'sailor',
+    shots: [{ n: 1, imagePrompt: 'harbor', videoPrompt: 'pan', seconds: 10, imageOnly: true }],
+    progress: () => {},
+    cancelled: () => false,
+  });
+  assert.equal(noOwnRes.ok, false);
+  assert.match((noOwnRes as any).error, /imageOnly/);
+  assert.equal(videoOrdersSent, 0);
+
+  // Case B: wrong approvedImageMark must STOP before generating any video or regenerating the image
+  const staleRes = await handlers.runPovShots({
+    tid: 'povc-stale-mark',
+    docId: 'doc-35',
+    engine: 'VIDS',
+    own: { label: 'POV Contemplativo', about: 'La Habana' },
+    outDir,
+    stateFile: path.join(outDir, 'state-stale.json'),
+    refPrompt: '',
+    person: '',
+    shots: [
+      {
+        n: 1,
+        imagePrompt: 'harbor',
+        videoPrompt: 'pan',
+        seconds: 10,
+        hasPeople: false,
+        imageOnly: false,
+        approvedImageMark: 'sha256:000000000000000000000000:999',
+      },
+    ],
+    progress: () => {},
+    cancelled: () => false,
+  });
+  assert.equal(staleRes.ok, false);
+  assert.match((staleRes as any).error, /revisión conjunta/i);
+  assert.equal(videoOrdersSent, 0);
+});
+
+test('Skeptic #2: scenes/generate passes exact sceneFileMark approvedImageMark for all 7 images', async (t) => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'hm-povc-marks-'));
+  const storeDir = path.join(root, 'store');
+  const docFolder = path.join(root, 'doc-35');
+  const povDir = path.join(docFolder, '07_Viral_Clips', 'POV_Contemplativo');
+  fs.mkdirSync(path.join(povDir, 'output'), { recursive: true });
+  t.after(() => fs.rmSync(root, { recursive: true, force: true }));
+
+  const expectedMarks = new Map<number, string>();
+  for (let n = 1; n <= 7; n++) {
+    const f = path.join(povDir, sceneImageFileName(n));
+    fs.writeFileSync(f, Buffer.from(`approved-image-${n}`));
+    expectedMarks.set(n, sceneFileMark(f));
+  }
+
+  let capturedShots: any[] = [];
+  const app = express();
+  app.use(express.json());
+  registerPovContemplativeRoutes(app, {
+    storeDir,
+    authorize: () => true,
+    getDoc: (id) => (id === 'doc-35' ? { id: 'doc-35', title: 'Flota 1715' } : null),
+    docFolderOf: () => docFolder,
+    askGemini: async (_id, prompt) =>
+      prompt.includes('7 imágenes iniciales JUNTAS')
+        ? { ok: true, response: 'VEREDICTO | OK\nINCONSISTENTES | ninguno\nRESUMEN | Ok.\nNOTAS | ninguna' }
+        : { ok: true, response: JSON.stringify({ povContemplative: makeRawRecipe() }) },
+    runPovShots: async (spec) => {
+      capturedShots = spec.shots;
+      return { ok: true, files: {} };
+    },
+    stopPovShots: () => {},
+    shortReview: { add: () => ({ ok: true, position: 1, already: false }) },
+    viewerReview: { add: () => ({ ok: true, position: 1, already: false }) },
+  });
+
+  const srv = http.createServer(app);
+  await new Promise<void>((resolve) => srv.listen(0, '127.0.0.1', resolve));
+  t.after(() => new Promise<void>((resolve) => srv.close(() => resolve())));
+  const base = `http://127.0.0.1:${(srv.address() as { port: number }).port}`;
+
+  await fetch(`${base}/api/pov-contemplative/doc-35/recipe/generate`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}' });
+  await fetch(`${base}/api/pov-contemplative/doc-35/images/review-group`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}' });
+  const r = await fetch(`${base}/api/pov-contemplative/doc-35/scenes/generate`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ engine: 'VIDS' }) });
+  assert.equal(r.status, 200);
+  assert.equal(capturedShots.length, 7);
+  for (const sh of capturedShots) {
+    assert.equal(sh.approvedImageMark, expectedMarks.get(sh.n), `scene ${sh.n} carries exact approved image mark`);
+  }
+});
+
+test('Skeptic #3: panel state helpers discard cross-doc responses, preserve draft baseVersion on poll, and keep edits typed during save', () => {
+  const recA = { version: 2, place: 'Doc A' };
+  const recB = { version: 5, place: 'Doc B' };
+
+  // 1. Late response from Doc A while Doc B is active must be discarded
+  const late = reconcileContemplativeLoad({
+    activeDocId: 'doc-b',
+    reqDocId: 'doc-a',
+    responseDocId: 'doc-a',
+    reqSeq: 1,
+    latestSeq: 1,
+    current: { draft: recB, draftDocId: 'doc-b', draftBaseVersion: 5, dirty: false },
+    incomingRecipe: recA,
+  });
+  assert.equal(late.accept, false);
+
+  // 2. Background poll arriving while draft is dirty preserves original baseVersion (3, NOT 4!)
+  const poll = reconcileContemplativeLoad({
+    activeDocId: 'doc-a',
+    reqDocId: 'doc-a',
+    responseDocId: 'doc-a',
+    reqSeq: 2,
+    latestSeq: 2,
+    current: { draft: { version: 3, place: 'Edited v3' }, draftDocId: 'doc-a', draftBaseVersion: 3, dirty: true },
+    incomingRecipe: { version: 4, place: 'Other tab v4' },
+  });
+  assert.equal(poll.accept, true);
+  assert.equal(poll.next?.draftBaseVersion, 3, 'original baseVersion preserved so stale save hits 409');
+  assert.equal(poll.next?.draft?.place, 'Edited v3');
+
+  // 3. Edit made while save is in flight is preserved and stays dirty (draftBaseVersion advances to saved v4)
+  const newerDraft = { version: 3, place: 'Edited during save' };
+  const saved = reconcileContemplativeSave({
+    activeDocId: 'doc-a',
+    reqDocId: 'doc-a',
+    responseDocId: 'doc-a',
+    sentEpoch: 10,
+    currentEpoch: 11,
+    sentBaseVersion: 3,
+    currentDraft: newerDraft,
+    savedRecipe: { version: 4, place: 'Saved earlier' },
+  });
+  assert.equal(saved.accept, true);
+  assert.equal(saved.preservedNewerEdits, true);
+  assert.equal(saved.next?.dirty, true);
+  assert.equal(saved.next?.draft?.place, 'Edited during save');
+  assert.equal(saved.next?.draftBaseVersion, 4);
+});
+
+test('Skeptic #4: v1.mp4 technical & viewer reviews do NOT show as current once v2.mp4 is rendered', async (t) => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'hm-povc-v1v2-'));
+  const storeDir = path.join(root, 'store');
+  const docFolder = path.join(root, 'doc-35');
+  const outDir = path.join(docFolder, '07_Viral_Clips', 'POV_Contemplativo', 'output');
+  fs.mkdirSync(outDir, { recursive: true });
+  t.after(() => fs.rmSync(root, { recursive: true, force: true }));
+
+  const v1 = path.join(outDir, 'v1.mp4');
+  const v2 = path.join(outDir, 'v2.mp4');
+  fs.writeFileSync(v1, Buffer.from('video-bytes-v1'));
+  fs.writeFileSync(v2, Buffer.from('video-bytes-v2-different'));
+  const sha1 = crypto.createHash('sha256').update('video-bytes-v1').digest('hex');
+  const sha2 = crypto.createHash('sha256').update('video-bytes-v2-different').digest('hex');
+
+  const stDir = path.join(storeDir, 'pov-contemplative', 'doc-35');
+  fs.mkdirSync(stDir, { recursive: true });
+  const viewerDir = path.join(storeDir, 'viewer-review', 'results', 'pov_contemplative', 'doc-35');
+  fs.mkdirSync(viewerDir, { recursive: true });
+
+  // Write reviews tied to v1.mp4 (sha1)
+  fs.writeFileSync(
+    path.join(stDir, 'review_technical.json'),
+    JSON.stringify({ status: 'done', score: 9, verdict: 'publicar', summary: 'Bien v1', fileSha256: sha1, at: 1000 })
+  );
+  fs.writeFileSync(
+    path.join(viewerDir, 'pov.json'),
+    JSON.stringify({ status: 'done', score: 8, about: 'Havana v1', fileSha256: sha1, at: 1000 })
+  );
+
+  // State currently at v1
+  const stFile = path.join(stDir, 'state.json');
+  const baseState = {
+    docId: 'doc-35',
+    recipe: normalizeContemplativeRecipe(makeRawRecipe(), null, 1000),
+    groupReview: null,
+    renders: [{ version: 1, fileName: 'v1.mp4', filePath: v1, fileSha256: sha1, durationSec: 70, width: 1080, height: 1920, audioStream: true, renderedAt: 1000, recipeVersion: 1 }],
+    updatedAt: 1000,
+  };
+  fs.writeFileSync(stFile, JSON.stringify(baseState));
+
+  const app = express();
+  registerPovContemplativeRoutes(app, {
+    storeDir,
+    authorize: () => true,
+    getDoc: () => ({ id: 'doc-35', title: 'Flota 1715' }),
+    docFolderOf: () => docFolder,
+    askGemini: async () => ({ ok: false, error: 'unused' }),
+    runPovShots: async () => ({ ok: true, files: {} }),
+    stopPovShots: () => {},
+    shortReview: { add: () => ({ ok: true, position: 1, already: false }) },
+    viewerReview: { add: () => ({ ok: true, position: 1, already: false }) },
+  });
+  const srv = http.createServer(app);
+  await new Promise<void>((resolve) => srv.listen(0, '127.0.0.1', resolve));
+  t.after(() => new Promise<void>((resolve) => srv.close(() => resolve())));
+  const base = `http://127.0.0.1:${(srv.address() as { port: number }).port}`;
+
+  // For v1: both reviews match current video
+  const r1 = await (await fetch(`${base}/api/pov-contemplative/doc-35`)).json() as any;
+  assert.equal(r1.reviews.technical.matchesCurrentVideo, true);
+  assert.equal(r1.reviews.technical.result.score, 9);
+  assert.equal(r1.reviews.viewer.matchesCurrentVideo, true);
+  assert.match(r1.colaSummary, /9\/10/);
+
+  // Now v2.mp4 is rendered (sha2): v1 reviews MUST NOT count as current!
+  baseState.renders.push({ version: 2, fileName: 'v2.mp4', filePath: v2, fileSha256: sha2, durationSec: 70, width: 1080, height: 1920, audioStream: true, renderedAt: 2000, recipeVersion: 1 });
+  fs.writeFileSync(stFile, JSON.stringify(baseState));
+
+  const r2 = await (await fetch(`${base}/api/pov-contemplative/doc-35`)).json() as any;
+  assert.equal(r2.reviews.technical.matchesCurrentVideo, false);
+  assert.equal(r2.reviews.technical.result, null);
+  assert.equal(r2.reviews.technical.staleResult.score, 9);
+  assert.equal(r2.reviews.viewer.matchesCurrentVideo, false);
+  assert.equal(r2.reviews.viewer.result, null);
+  assert.match(r2.colaSummary, /pendiente para esta versión/);
 });

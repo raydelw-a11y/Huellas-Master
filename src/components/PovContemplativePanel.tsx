@@ -1,5 +1,6 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { getTunnelAccessToken } from '../utils/mediaBridge';
+import { reconcileContemplativeLoad, reconcileContemplativeSave } from '../utils/povContemplativeState';
 
 export interface PovContemplativeSceneUI {
   n: number;
@@ -76,8 +77,8 @@ interface PovContemplativePayloadUI {
     error?: string;
   } | null;
   reviews: {
-    technical: { where: any; result: any };
-    viewer: { where: any; result: any };
+    technical: { where: any; result: any; staleResult?: any; matchesCurrentVideo?: boolean };
+    viewer: { where: any; result: any; staleResult?: any; matchesCurrentVideo?: boolean };
   };
   colaSummary: string;
 }
@@ -108,6 +109,8 @@ export function PovContemplativePanel(props: {
   const { docId, docs, onSelectDoc, api, notify } = props;
   const [data, setData] = useState<PovContemplativePayloadUI | null>(null);
   const [draft, setDraft] = useState<PovContemplativeRecipeUI | null>(null);
+  const [draftDocId, setDraftDocId] = useState<string>('');
+  const [draftBaseVersion, setDraftBaseVersion] = useState<number>(0);
   const [dirty, setDirty] = useState(false);
   const [busy, setBusy] = useState('');
   const [engine, setEngine] = useState<'VIDS' | 'FLOW' | 'GEMINI'>('VIDS');
@@ -115,27 +118,54 @@ export function PovContemplativePanel(props: {
   const [copied, setCopied] = useState(false);
   const dirtyRef = useRef(false);
   dirtyRef.current = dirty;
+  const activeDocIdRef = useRef(docId);
+  activeDocIdRef.current = docId;
+  const draftDocIdRef = useRef('');
+  draftDocIdRef.current = draftDocId;
+  const editEpochRef = useRef(0);
+  const loadSeqRef = useRef(0);
 
   const load = useCallback(async () => {
     if (!docId) return;
+    const reqDocId = docId;
+    const reqSeq = ++loadSeqRef.current;
     try {
-      const resp = await fetch(api(`/api/pov-contemplative/${encodeURIComponent(docId)}`), {
+      const resp = await fetch(api(`/api/pov-contemplative/${encodeURIComponent(reqDocId)}`), {
         headers: buildAuthHeaders(),
         cache: 'no-store',
       });
       const json = await resp.json().catch(() => null);
       if (!resp.ok || !json?.ok) return;
+      const rec = reconcileContemplativeLoad<PovContemplativeRecipeUI>({
+        activeDocId: activeDocIdRef.current,
+        reqDocId,
+        responseDocId: json.docId,
+        reqSeq,
+        latestSeq: loadSeqRef.current,
+        current: { draft: null, draftDocId: draftDocIdRef.current, draftBaseVersion: 0, dirty: dirtyRef.current },
+        incomingRecipe: json.recipe || null,
+      });
+      if (!rec.accept) return;
       setData(json as PovContemplativePayloadUI);
-      if (!dirtyRef.current) setDraft(json.recipe || null);
+      if (rec.next && !dirtyRef.current) {
+        setDraft(rec.next.draft);
+        setDraftDocId(rec.next.draftDocId);
+        setDraftBaseVersion(rec.next.draftBaseVersion);
+      }
     } catch {
       /* offline or Mac unreachable */
     }
   }, [api, docId]);
 
   useEffect(() => {
+    activeDocIdRef.current = docId;
+    loadSeqRef.current += 1;
+    editEpochRef.current += 1;
     setDirty(false);
     setData(null);
     setDraft(null);
+    setDraftDocId('');
+    setDraftBaseVersion(0);
     void load();
   }, [docId, load]);
 
@@ -149,8 +179,8 @@ export function PovContemplativePanel(props: {
     return () => window.clearInterval(t);
   }, [jobRunning, techRunning, viewerRunning, load]);
 
-  const callJson = async (method: string, pathSuffix: string, body?: unknown) => {
-    const resp = await fetch(api(`/api/pov-contemplative/${encodeURIComponent(docId)}${pathSuffix}`), {
+  const callJsonFor = async (reqDocId: string, method: string, pathSuffix: string, body?: unknown) => {
+    const resp = await fetch(api(`/api/pov-contemplative/${encodeURIComponent(reqDocId)}${pathSuffix}`), {
       method,
       headers: { 'Content-Type': 'application/json', ...buildAuthHeaders() },
       ...(body !== undefined ? { body: JSON.stringify(body) } : {}),
@@ -161,57 +191,97 @@ export function PovContemplativePanel(props: {
   };
 
   const generateRecipe = async () => {
+    const reqDocId = docId;
+    const sentEpoch = editEpochRef.current;
     setBusy('recipe-gen');
     try {
-      const json = await callJson('POST', '/recipe/generate', { placeHint });
+      const json = await callJsonFor(reqDocId, 'POST', '/recipe/generate', { placeHint });
+      if (activeDocIdRef.current !== reqDocId || (json.docId && json.docId !== reqDocId)) return;
       setData(json);
-      setDraft(json.recipe || null);
-      setDirty(false);
+      if (editEpochRef.current === sentEpoch) {
+        setDraft(json.recipe || null);
+        setDraftDocId(reqDocId);
+        setDraftBaseVersion(Number(json.recipe?.version) || 0);
+        setDirty(false);
+      }
       notify('✅ Receta POV Contemplativo lista.');
     } catch (e: any) {
-      notify(`⚠️ ${e?.message || 'No se pudo generar la receta.'}`);
+      if (activeDocIdRef.current === reqDocId) notify(`⚠️ ${e?.message || 'No se pudo generar la receta.'}`);
     } finally {
-      setBusy('');
+      if (activeDocIdRef.current === reqDocId) setBusy('');
     }
   };
 
   const saveRecipe = async () => {
     if (!draft) return;
+    const reqDocId = docId;
+    // Skeptic #1: refuse to save a draft belonging to another documentary.
+    if (draftDocIdRef.current !== reqDocId) {
+      notify('⚠️ El borrador pertenece a otro documental: recarga antes de guardar.');
+      return;
+    }
+    const sentEpoch = editEpochRef.current;
+    // Skeptic #2: ALWAYS send the draft's ORIGINAL baseVersion, never the background-polled data.recipe.version.
+    const sentBaseVersion = draftBaseVersion;
     setBusy('recipe-save');
     try {
-      const json = await callJson('PUT', '/recipe', {
-        baseVersion: data?.recipe?.version || 0,
+      const json = await callJsonFor(reqDocId, 'PUT', '/recipe', {
+        baseVersion: sentBaseVersion,
         recipe: draft,
       });
+      const rec = reconcileContemplativeSave<PovContemplativeRecipeUI>({
+        activeDocId: activeDocIdRef.current,
+        reqDocId,
+        responseDocId: json.docId,
+        sentEpoch,
+        currentEpoch: editEpochRef.current,
+        sentBaseVersion,
+        currentDraft: draft,
+        savedRecipe: json.recipe || null,
+      });
+      if (!rec.accept || !rec.next) return;
       setData(json);
-      setDraft(json.recipe || null);
-      setDirty(false);
-      notify('✅ Receta guardada.');
+      setDraftBaseVersion(rec.next.draftBaseVersion);
+      if (!rec.preservedNewerEdits) {
+        setDraft(rec.next.draft);
+        setDraftDocId(rec.next.draftDocId);
+        setDirty(false);
+        notify('✅ Receta guardada.');
+      } else {
+        setDirty(true);
+        notify('✅ Versión anterior guardada; tus cambios nuevos siguen pendientes por guardar.');
+      }
     } catch (e: any) {
-      notify(`⚠️ ${e?.message || 'No se pudo guardar la receta.'}`);
+      if (activeDocIdRef.current === reqDocId) notify(`⚠️ ${e?.message || 'No se pudo guardar la receta.'}`);
     } finally {
-      setBusy('');
+      if (activeDocIdRef.current === reqDocId) setBusy('');
     }
   };
 
   const triggerAction = async (key: string, pathSuffix: string, body?: unknown, okMsg?: string) => {
+    const reqDocId = docId;
     setBusy(key);
     try {
-      await callJson('POST', pathSuffix, body);
+      await callJsonFor(reqDocId, 'POST', pathSuffix, body);
+      if (activeDocIdRef.current !== reqDocId) return;
       if (okMsg) notify(okMsg);
       await load();
     } catch (e: any) {
-      notify(`⚠️ ${e?.message || 'No se pudo completar la acción.'}`);
+      if (activeDocIdRef.current === reqDocId) notify(`⚠️ ${e?.message || 'No se pudo completar la acción.'}`);
     } finally {
-      setBusy('');
+      if (activeDocIdRef.current === reqDocId) setBusy('');
     }
   };
 
-  const updateScene = (idx: number, patch: Partial<PovContemplativeSceneUI>) => {
+  const editDraft = (updater: (cur: PovContemplativeRecipeUI) => PovContemplativeRecipeUI) => {
     if (!draft) return;
-    const nextScenes = draft.scenes.map((s, i) => (i === idx ? { ...s, ...patch } : s));
-    setDraft({ ...draft, scenes: nextScenes });
+    editEpochRef.current += 1;
+    setDraft(updater(draft));
     setDirty(true);
+  };
+
+  const updateScene = (idx: number, patch: Partial<PovContemplativeSceneUI>) => {
+    editDraft((cur) => ({ ...cur, scenes: cur.scenes.map((s, i) => (i === idx ? { ...s, ...patch } : s)) }));
   };
 
   const copyCola = async () => {
@@ -291,7 +361,7 @@ export function PovContemplativePanel(props: {
                 <span>Lugar</span>
                 <input
                   value={draft.place}
-                  onChange={(e) => { setDraft({ ...draft, place: e.target.value }); setDirty(true); }}
+                  onChange={(e) => editDraft((cur) => ({ ...cur, place: e.target.value }))}
                   className="w-full bg-slate-900 border border-slate-700 rounded-lg px-2 py-1 text-xs text-white"
                 />
               </label>
@@ -299,7 +369,7 @@ export function PovContemplativePanel(props: {
                 <span>Arco del día / luz</span>
                 <input
                   value={draft.dayArc}
-                  onChange={(e) => { setDraft({ ...draft, dayArc: e.target.value }); setDirty(true); }}
+                  onChange={(e) => editDraft((cur) => ({ ...cur, dayArc: e.target.value }))}
                   className="w-full bg-slate-900 border border-slate-700 rounded-lg px-2 py-1 text-xs text-white"
                 />
               </label>
@@ -311,7 +381,7 @@ export function PovContemplativePanel(props: {
                   max={8}
                   step={0.5}
                   value={draft.openingTextSec}
-                  onChange={(e) => { setDraft({ ...draft, openingTextSec: Number(e.target.value) || 4 }); setDirty(true); }}
+                  onChange={(e) => editDraft((cur) => ({ ...cur, openingTextSec: Number(e.target.value) || 4 }))}
                   className="w-full bg-slate-900 border border-slate-700 rounded-lg px-2 py-1 text-xs text-white"
                 />
               </label>
@@ -319,7 +389,7 @@ export function PovContemplativePanel(props: {
                 <span>Escena más arriesgada (primero)</span>
                 <select
                   value={draft.riskyFirst ?? ''}
-                  onChange={(e) => { setDraft({ ...draft, riskyFirst: e.target.value ? Number(e.target.value) : null }); setDirty(true); }}
+                  onChange={(e) => editDraft((cur) => ({ ...cur, riskyFirst: e.target.value ? Number(e.target.value) : null }))}
                   className="w-full bg-slate-900 border border-slate-700 rounded-lg px-2 py-1 text-xs text-white"
                 >
                   <option value="">En orden (1..7)</option>
@@ -333,7 +403,7 @@ export function PovContemplativePanel(props: {
               <span>Texto único en pantalla (inicio)</span>
               <input
                 value={draft.openingText}
-                onChange={(e) => { setDraft({ ...draft, openingText: e.target.value }); setDirty(true); }}
+                onChange={(e) => editDraft((cur) => ({ ...cur, openingText: e.target.value }))}
                 className="w-full bg-slate-900 border border-amber-500/40 rounded-lg px-2.5 py-1.5 text-xs text-amber-100 font-semibold"
               />
             </label>
@@ -567,16 +637,24 @@ export function PovContemplativePanel(props: {
                     {copied ? '✅ Copiado' : '📋 Copiar para Cola de Videos'}
                   </button>
                 </div>
-                {data.reviews.technical?.result && (
+                {data.reviews.technical?.result ? (
                   <p className="text-[11px] text-emerald-200">
                     Técnica: <b>{data.reviews.technical.result.score ?? 's/n'}/10</b> ({data.reviews.technical.result.verdict || 'pendiente'}) — {data.reviews.technical.result.summary}
                   </p>
-                )}
-                {data.reviews.viewer?.result && (
+                ) : data.reviews.technical?.staleResult ? (
+                  <p className="text-[11px] text-amber-200">
+                    Técnica: revisión anterior (otra versión de video) — vuelve a revisar esta versión.
+                  </p>
+                ) : null}
+                {data.reviews.viewer?.result ? (
                   <p className="text-[11px] text-sky-200">
                     Espectador: <b>{data.reviews.viewer.result.score ?? 's/n'}/10</b> — {data.reviews.viewer.result.about}
                   </p>
-                )}
+                ) : data.reviews.viewer?.staleResult ? (
+                  <p className="text-[11px] text-amber-200">
+                    Espectador: opinión anterior (otra versión de video) — vuelve a revisar esta versión.
+                  </p>
+                ) : null}
                 <p className="text-[10px] text-slate-500">Solo se publica con el OK de Raydel.</p>
               </div>
             </div>

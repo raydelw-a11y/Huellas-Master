@@ -19,7 +19,7 @@ import path from 'node:path';
 import { execFile } from 'node:child_process';
 import ffmpegStatic from 'ffmpeg-static';
 import { checkTextsForForbiddenWords } from '../src/utils/brandSafeWords';
-import type { PovRunResult, PovRunSpec } from './geminiProduction';
+import { sceneFileMark, type PovRunResult, type PovRunSpec } from './geminiProduction';
 import type { ShortPiece, ShortReviewResult } from './shortReview';
 import type { ViewerReviewResult, ViewerReviewTarget } from './viewerReview';
 
@@ -862,18 +862,19 @@ export function buildContemplativeColaSummary(
   state: PovContemplativeState,
   docTitle: string,
   techReview: ShortReviewResult | null,
-  viewerReview: ViewerReviewResult | null
+  viewerReview: ViewerReviewResult | null,
+  opts?: { techMatchesCurrent?: boolean; viewerMatchesCurrent?: boolean }
 ): string {
   const latest = state.renders[state.renders.length - 1] || null;
   if (!latest || !state.recipe) return '';
-  const techLine =
-    techReview && techReview.status === 'done'
-      ? `Técnica Gemini: ${techReview.score ?? 's/n'}/10 (${techReview.verdict || 'sin veredicto'})`
-      : 'Técnica Gemini: pendiente';
-  const viewerLine =
-    viewerReview && viewerReview.status === 'done'
-      ? `Espectador: ${viewerReview.score ?? 's/n'}/10`
-      : 'Espectador: pendiente';
+  const techValid = Boolean(techReview && techReview.status === 'done' && (opts?.techMatchesCurrent ?? (Boolean(latest.fileSha256) && techReview.fileSha256 === latest.fileSha256)));
+  const viewerValid = Boolean(viewerReview && viewerReview.status === 'done' && (opts?.viewerMatchesCurrent ?? (Boolean(latest.fileSha256) && viewerReview.fileSha256 === latest.fileSha256)));
+  const techLine = techValid && techReview
+    ? `Técnica Gemini: ${techReview.score ?? 's/n'}/10 (${techReview.verdict || 'sin veredicto'})`
+    : 'Técnica Gemini: pendiente para esta versión';
+  const viewerLine = viewerValid && viewerReview
+    ? `Espectador: ${viewerReview.score ?? 's/n'}/10`
+    : 'Espectador: pendiente para esta versión';
   return [
     `POV Contemplativo — ${docTitle || state.docId} (${state.recipe.place})`,
     `Texto inicial: «${state.recipe.openingText}»`,
@@ -1006,6 +1007,25 @@ export function registerPovContemplativeRoutes(app: any, deps: PovContemplativeR
     const viewerReview = deps.readViewerReviewResult
       ? deps.readViewerReviewResult(viewerResultFileFor(docId))
       : (readJsonSafe(viewerResultFileFor(docId)) as ViewerReviewResult | null);
+    const latestRender = state.renders[state.renders.length - 1] || null;
+    const latestSha =
+      latestRender && hasDir && isRegularFileConfined(dirs.outputDir, latestRender.filePath)
+        ? sha256File(latestRender.filePath)
+        : '';
+    const techMatchesCurrent = Boolean(
+      techReview &&
+      techReview.status === 'done' &&
+      latestSha &&
+      techReview.fileSha256 &&
+      techReview.fileSha256 === latestSha
+    );
+    const viewerMatchesCurrent = Boolean(
+      viewerReview &&
+      viewerReview.status === 'done' &&
+      latestSha &&
+      viewerReview.fileSha256 &&
+      viewerReview.fileSha256 === latestSha
+    );
     const techWhere = deps.shortReview.where ? deps.shortReview.where('pov_contemplative', docId) : null;
     const viewerWhere = deps.viewerReview.where ? deps.viewerReview.where('pov_contemplative', docId, 'pov') : null;
     return {
@@ -1023,10 +1043,13 @@ export function registerPovContemplativeRoutes(app: any, deps: PovContemplativeR
       renders: state.renders,
       job: jobs.get(docId) || null,
       reviews: {
-        technical: { where: techWhere, result: techReview },
-        viewer: { where: viewerWhere, result: viewerReview },
+        technical: { where: techWhere, result: techMatchesCurrent ? techReview : null, staleResult: !techMatchesCurrent && techReview ? { fileSha256: techReview.fileSha256 || '', score: techReview.score, at: techReview.at } : null, matchesCurrentVideo: techMatchesCurrent },
+        viewer: { where: viewerWhere, result: viewerMatchesCurrent ? viewerReview : null, staleResult: !viewerMatchesCurrent && viewerReview ? { fileSha256: viewerReview.fileSha256 || '', score: viewerReview.score, at: viewerReview.at } : null, matchesCurrentVideo: viewerMatchesCurrent },
       },
-      colaSummary: buildContemplativeColaSummary(state, String(doc.publishTitle || doc.title || ''), techReview, viewerReview),
+      colaSummary: buildContemplativeColaSummary(state, String(doc.publishTitle || doc.title || ''), techReview, viewerReview, {
+        techMatchesCurrent,
+        viewerMatchesCurrent,
+      }),
     };
   };
 
@@ -1101,6 +1124,12 @@ export function registerPovContemplativeRoutes(app: any, deps: PovContemplativeR
     if (!ctx) return;
     const state = loadState(ctx.docId);
     if (!state.recipe) return res.status(400).json({ ok: false, error: 'Primero pide o guarda la receta de 7 escenas.' });
+    if (req.body?.baseVersion !== undefined && Number(req.body.baseVersion) !== state.recipe.version) {
+      return res.status(409).json({ ok: false, conflict: true, error: 'La receta cambió en otra pestaña: recarga antes de crear imágenes.' });
+    }
+    if (renderingDocId === ctx.docId) {
+      return res.status(409).json({ ok: false, error: 'Se está montando este video ahora mismo: espera a que termine.' });
+    }
     const running = jobs.get(ctx.docId);
     if (running?.status === 'running') return res.json({ ok: true, alreadyRunning: true, job: running });
     const dirs = getContemplativeDir(ctx.docId, true);
@@ -1204,6 +1233,12 @@ export function registerPovContemplativeRoutes(app: any, deps: PovContemplativeR
     if (!ctx) return;
     const state = loadState(ctx.docId);
     if (!state.recipe) return res.status(400).json({ ok: false, error: 'Primero pide o guarda la receta.' });
+    if (req.body?.baseVersion !== undefined && Number(req.body.baseVersion) !== state.recipe.version) {
+      return res.status(409).json({ ok: false, conflict: true, error: 'La receta cambió en otra pestaña: recarga antes de animar.' });
+    }
+    if (renderingDocId === ctx.docId) {
+      return res.status(409).json({ ok: false, error: 'Se está montando este video ahora mismo: espera a que termine.' });
+    }
     const running = jobs.get(ctx.docId);
     if (running?.status === 'running') return res.json({ ok: true, alreadyRunning: true, job: running });
     const dirs = getContemplativeDir(ctx.docId, true);
@@ -1260,6 +1295,7 @@ export function registerPovContemplativeRoutes(app: any, deps: PovContemplativeR
           seconds: POV_CONTEMPLATIVE_SCENE_SEC,
           hasPeople: s.hasPeople,
           imageOnly: false,
+          approvedImageMark: sceneFileMark(path.join(dirs.dir, sceneImageFileName(s.n))),
         })),
         progress: (step, pct) => {
           if (!job.cancelRequested) job.step = step;
@@ -1301,40 +1337,49 @@ export function registerPovContemplativeRoutes(app: any, deps: PovContemplativeR
     if (!guard(req, res)) return;
     const ctx = requireDoc(req, res);
     if (!ctx) return;
-    if (renderingDocId && renderingDocId !== ctx.docId) {
-      return res.status(409).json({ ok: false, error: 'Ya hay otro montaje POV Contemplativo en marcha: espera a que termine.' });
+    if (renderingDocId) {
+      return res.status(409).json({ ok: false, error: 'Ya hay un montaje POV Contemplativo en marcha: espera a que termine.' });
+    }
+    if (jobs.get(ctx.docId)?.status === 'running') {
+      return res.status(409).json({ ok: false, error: 'Hay imágenes o escenas generándose ahora mismo: espera a que termine antes de montar.' });
     }
     const state = loadState(ctx.docId);
     if (!state.recipe) return res.status(400).json({ ok: false, error: 'Primero pide o guarda la receta.' });
     const dirs = getContemplativeDir(ctx.docId, true);
     if ('error' in dirs) return res.status(dirs.status).json({ ok: false, error: dirs.error });
 
-    const ffmpeg = resolveContemplativeFfmpegBin(deps.ffmpegBin ? deps.ffmpegBin() : undefined);
-    const minSec = deps.minSceneSec ?? POV_CONTEMPLATIVE_MIN_SCENE_SEC;
-    const clips: Array<{ filePath: string; hasAudio: boolean; durationSec: number }> = [];
-    const problems: string[] = [];
-    for (let n = 1; n <= POV_CONTEMPLATIVE_SCENE_COUNT; n++) {
-      const f = path.join(dirs.dir, sceneVideoFileName(n));
-      if (!isRegularFileConfined(dirs.dir, f)) {
-        problems.push(`Escena ${n}: falta el archivo ${sceneVideoFileName(n)}.`);
-        continue;
-      }
-      const probe = await probeContemplativeClip(ffmpeg, f);
-      const check = validateContemplativeClip(probe, minSec);
-      if (!check.ok) {
-        problems.push(`Escena ${n}: ${check.errors.join(' ')}`);
-        continue;
-      }
-      clips.push({ filePath: fs.realpathSync(f), hasAudio: probe.hasAudio, durationSec: probe.seconds });
-    }
-    if (problems.length > 0) {
-      return res.status(409).json({ ok: false, error: problems.join(' | '), problems });
-    }
-
+    // Lock synchronously BEFORE any await so concurrent requests cannot race past the check.
     renderingDocId = ctx.docId;
-    const job: PovContemplativeJob = { docId: ctx.docId, kind: 'render', status: 'running', step: 'Montando video sin voz ni música…', pct: 20, startedAt: nowFn() };
+    const job: PovContemplativeJob = { docId: ctx.docId, kind: 'render', status: 'running', step: 'Comprobando clips…', pct: 10, startedAt: nowFn() };
     jobs.set(ctx.docId, job);
     try {
+      const ffmpeg = resolveContemplativeFfmpegBin(deps.ffmpegBin ? deps.ffmpegBin() : undefined);
+      const minSec = deps.minSceneSec ?? POV_CONTEMPLATIVE_MIN_SCENE_SEC;
+      const clips: Array<{ filePath: string; hasAudio: boolean; durationSec: number }> = [];
+      const problems: string[] = [];
+      for (let n = 1; n <= POV_CONTEMPLATIVE_SCENE_COUNT; n++) {
+        const f = path.join(dirs.dir, sceneVideoFileName(n));
+        if (!isRegularFileConfined(dirs.dir, f)) {
+          problems.push(`Escena ${n}: falta el archivo ${sceneVideoFileName(n)}.`);
+          continue;
+        }
+        const probe = await probeContemplativeClip(ffmpeg, f);
+        const check = validateContemplativeClip(probe, minSec);
+        if (!check.ok) {
+          problems.push(`Escena ${n}: ${check.errors.join(' ')}`);
+          continue;
+        }
+        clips.push({ filePath: fs.realpathSync(f), hasAudio: probe.hasAudio, durationSec: probe.seconds });
+      }
+      if (problems.length > 0) {
+        job.status = 'error';
+        job.error = problems.join(' | ');
+        job.finishedAt = nowFn();
+        return res.status(409).json({ ok: false, error: job.error, problems });
+      }
+
+      job.step = 'Montando video sin voz ni música…';
+      job.pct = 20;
       const rendered = await renderContemplativeVideo({
         outputDir: dirs.outputDir,
         clips,
@@ -1378,6 +1423,10 @@ export function registerPovContemplativeRoutes(app: any, deps: PovContemplativeR
     if (!isRegularFileConfined(dirs.outputDir, latest.filePath)) {
       return res.status(403).json({ ok: false, error: 'El archivo montado no está dentro de la carpeta segura.' });
     }
+    const curSha = sha256File(latest.filePath);
+    if (!curSha || (latest.fileSha256 && latest.fileSha256 !== curSha)) {
+      return res.status(409).json({ ok: false, error: 'El video montado cambió en disco desde el render: vuelve a montarlo.' });
+    }
     const scenesText = state.recipe.scenes
       .map((s) => `- Escena ${s.n} (~10 s): ${s.image} | Interacción: ${s.interaction} | Sonido: ${s.sound}`)
       .join('\n');
@@ -1388,6 +1437,7 @@ export function registerPovContemplativeRoutes(app: any, deps: PovContemplativeR
       lang: 'en',
       title: `POV Contemplativo — ${state.recipe.place}`,
       file: latest.filePath,
+      fileSha256: curSha,
       resultFile: techResultFileFor(ctx.docId),
       langAsked: true,
       questionFields: {
@@ -1415,6 +1465,10 @@ export function registerPovContemplativeRoutes(app: any, deps: PovContemplativeR
     if ('error' in dirs) return res.status(dirs.status).json({ ok: false, error: dirs.error });
     if (!isRegularFileConfined(dirs.outputDir, latest.filePath)) {
       return res.status(403).json({ ok: false, error: 'El archivo montado no está dentro de la carpeta segura.' });
+    }
+    const curSha = sha256File(latest.filePath);
+    if (!curSha || (latest.fileSha256 && latest.fileSha256 !== curSha)) {
+      return res.status(409).json({ ok: false, error: 'El video montado cambió en disco desde el render: vuelve a montarlo.' });
     }
     const added = deps.viewerReview.add({
       kind: 'pov_contemplative',

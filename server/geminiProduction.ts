@@ -277,6 +277,8 @@ export interface PovShotOrder {
   reviewOnly?: boolean;
   /** Stop after generating and reviewing the opening image (used by POV Contemplativo group image review before animating) */
   imageOnly?: boolean;
+  /** Content fingerprint (`sceneFileMark`) of the approved opening image; refuses to animate if the file changes */
+  approvedImageMark?: string;
 }
 /** What Gemini said of a scene, tied to the very file bytes and prompt it saw. */
 export interface OwnSceneVerdict {
@@ -6808,6 +6810,9 @@ export function registerGeminiProductionRoutes(app: any, deps: GeminiProdDeps) {
   };
 
   async function runPovShots(spec: PovRunSpec): Promise<PovRunResult> {
+    if (!spec.own && spec.shots.some((s) => s.imageOnly)) {
+      return { ok: false, error: 'imageOnly solo está permitido con escenas propias (own).' };
+    }
     const povEngine = normalizePovEngineLane(spec);
     const engineLabel = povEngine === 'FLOW' ? 'Google Flow' : povEngine === 'VIDS' ? 'Google Vids' : 'Gemini';
     const existingOnEngine = povActiveByEngine.get(povEngine);
@@ -7275,7 +7280,16 @@ export function registerGeminiProductionRoutes(app: any, deps: GeminiProdDeps) {
             fs.renameSync(stagingImageFile, path.join(outDir, `${base}_Imagen.cambiado_${Date.now()}.jpg`));
           } catch {}
         };
-        let needFreshImage = Boolean(own && (filesBefore || promptChangedNeedFreshImage));
+        let needFreshImage = Boolean(own && !shot.approvedImageMark && (filesBefore || promptChangedNeedFreshImage));
+        if (shot.approvedImageMark && !shot.imageOnly && !shot.reviewOnly) {
+          const curImgMark = sceneFileMark(imageFile);
+          if (!curImgMark || curImgMark !== shot.approvedImageMark) {
+            return {
+              ok: false,
+              error: `Escena ${shot.n}: la imagen inicial no coincide con la aprobada en la revisión conjunta. Repite «Revisar las 7 imágenes juntas» antes de animar.`,
+            };
+          }
+        }
         const pctBase = 2 + Math.round((i / total) * 96);
         let prevShotEngine = engine;
         for (;;) {
@@ -7300,6 +7314,12 @@ export function registerGeminiProductionRoutes(app: any, deps: GeminiProdDeps) {
           // Switching from Vids (attempts 1–2) to Flow (attempt 3) needs a Flow-native opening frame (flowImgName)
           // WITHOUT deleting the previous Escena_NN_Imagen.jpg until the new one passes review.
           if (own && shotEngine !== prevShotEngine && (isVertical !== isVerticalFor(prevShotEngine) || (shotEngine === 'FLOW' && !s2.flowImgName))) {
+            if (shot.approvedImageMark && !shot.imageOnly) {
+              return {
+                ok: false,
+                error: `Escena ${shot.n}: cambiar de motor requiere una nueva imagen inicial; repite la revisión conjunta antes de animar en ${shotEngine}.`,
+              };
+            }
             needFreshImage = true;
             s2.imageChecks = 0;
           }
@@ -7422,11 +7442,20 @@ export function registerGeminiProductionRoutes(app: any, deps: GeminiProdDeps) {
           }
           needFreshImage = false;
           activeImageFile = imageFile;
-          if (own && shot.imageOnly) {
+          if (shot.imageOnly) {
             files[shot.n] = imageFile;
             s2.imagePrompt = cleanFlowPrompt(shot.imagePrompt);
             save();
             return null;
+          }
+          if (shot.approvedImageMark) {
+            const approvedNow = sceneFileMark(activeImageFile);
+            if (!approvedNow || approvedNow !== shot.approvedImageMark) {
+              return {
+                ok: false,
+                error: `Escena ${shot.n}: la imagen inicial cambió antes de animar; repite la revisión conjunta de las 7 imágenes.`,
+              };
+            }
           }
           s2.attempts += 1;
           save();
