@@ -358,3 +358,84 @@ test('Skeptic R2 #2: documentary VIDS review limit calls noteVidsIssue BEFORE gi
   const giveUpPos = block.indexOf('if (giveUpOnLimit(rev))');
   assert.ok(issuePos > 0 && giveUpPos > issuePos, 'noteVidsIssue must execute before giveUpOnLimit');
 });
+
+test('createVidsLaneController live disk switch: absent=1, adaptive=2->3->1 without restart, noteIssue stays at 1, switch back to 1 clamps immediately, rejects symlinks/corrupt', () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'hm-vids-switch-'));
+  const switchFilePath = path.join(dir, 'vids-pool-adaptativo');
+  const pending = new Map<string, any>();
+  try {
+    const lane = createVidsLaneController({
+      pendingCommands: pending,
+      switchFilePath,
+      initialLimit: 1,
+      maxLimit: 1,
+      promoteAfterCleanStreak: 4,
+    });
+
+    // Absent file -> safe single mode (1)
+    assert.equal(lane.limit(), 1);
+    assert.equal(lane.status().mode, 'single');
+    assert.equal(lane.status().switchPath, switchFilePath);
+
+    // Enable adaptive via JSON without restart -> immediately 2 (max 3)
+    fs.writeFileSync(switchFilePath, JSON.stringify({ mode: 'adaptive' }), 'utf8');
+    assert.equal(lane.limit(), 2);
+    assert.equal(lane.status().mode, 'adaptive');
+    assert.equal(lane.status().maxLimit, 3);
+    const s1 = lane.acquire('shot-1');
+    const s2 = lane.acquire('shot-2');
+    assert.equal(s1.ok && s2.ok, true);
+    assert.equal(lane.acquire('shot-3').ok, false);
+    s1.release?.();
+    s2.release?.();
+
+    // First failure drops to 1 and MUST stay at 1 even while switch file remains adaptive
+    assert.equal(lane.noteIssue('beforeunload hang'), 1);
+    assert.equal(lane.limit(), 1);
+    assert.equal(lane.status().limit, 1);
+    assert.equal(lane.status().mode, 'adaptive');
+    const solo = lane.acquire('solo-after-demote');
+    assert.equal(solo.ok, true);
+    assert.equal(lane.acquire('blocked-after-demote').ok, false);
+    solo.release?.();
+
+    // 4 clean completions recover 1 -> 2, 4 more promote 2 -> 3
+    for (let i = 0; i < 3; i++) assert.equal(lane.noteSuccess(), 1);
+    assert.equal(lane.noteSuccess(), 2);
+    for (let i = 0; i < 3; i++) assert.equal(lane.noteSuccess(), 2);
+    assert.equal(lane.noteSuccess(), 3);
+
+    // Switching back to single clamps immediately to 1 while active owners finish
+    const active1 = lane.acquire('in-flight-1');
+    const active2 = lane.acquire('in-flight-2');
+    assert.equal(active1.ok && active2.ok, true);
+    fs.writeFileSync(switchFilePath, JSON.stringify({ mode: 'single' }), 'utf8');
+    assert.equal(lane.limit(), 1);
+    assert.equal(lane.status().mode, 'single');
+    assert.equal(lane.status().maxLimit, 1);
+    assert.equal(lane.acquire('blocked-by-single').ok, false);
+    active1.release?.();
+    assert.equal(lane.acquire('still-blocked-by-active2').ok, false);
+    active2.release?.();
+    const afterDrain = lane.acquire('clean-single');
+    assert.equal(afterDrain.ok, true);
+    afterDrain.release?.();
+
+    // Plain-text 'adaptive' works; corrupt JSON, >4KB, and symlink all fall back safely to 1
+    fs.writeFileSync(switchFilePath, 'adaptive\n', 'utf8');
+    assert.equal(lane.limit(), 2);
+    fs.writeFileSync(switchFilePath, '{bad json', 'utf8');
+    assert.equal(lane.limit(), 1);
+    assert.equal(lane.status().mode, 'single');
+    fs.writeFileSync(switchFilePath, 'a'.repeat(5000), 'utf8');
+    assert.equal(lane.limit(), 1);
+    const targetFile = path.join(dir, 'target.json');
+    fs.writeFileSync(targetFile, JSON.stringify({ mode: 'adaptive' }), 'utf8');
+    fs.unlinkSync(switchFilePath);
+    fs.symlinkSync(targetFile, switchFilePath);
+    assert.equal(lane.limit(), 1);
+    assert.equal(lane.status().mode, 'single');
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});

@@ -1,3 +1,7 @@
+import fs from 'node:fs';
+
+export const DEFAULT_VIDS_POOL_SWITCH_NAME = 'vids-pool-adaptativo';
+
 export interface VidsLaneCommandLike {
   vidsOrder?: boolean;
   prodKind?: string;
@@ -23,9 +27,17 @@ export interface VidsLaneControllerOptions {
   maxLimit?: number;
   /** Consecutive clean Vids completions required to step up concurrency (default 4). */
   promoteAfterCleanStreak?: number;
+  /**
+   * Optional disk switch file (e.g. ~/Library/Application Support/HuellasMaster/vids-pool-adaptativo).
+   * When provided, allows live switching between single (1) and adaptive (2 -> 3 -> 1) without restarting the server.
+   * Missing, unreadable, symlink, >4KB, or non-adaptive content safely defaults to single (1).
+   */
+  switchFilePath?: string;
 }
 
 export interface VidsLaneStatus {
+  mode: 'single' | 'adaptive';
+  switchPath?: string;
   limit: number;
   initialLimit: number;
   maxLimit: number;
@@ -57,15 +69,72 @@ export function defaultIsPidAlive(pid: number): boolean {
  */
 export function createVidsLaneController(opts: VidsLaneControllerOptions) {
   const isPidAlive = opts.isPidAlive || defaultIsPidAlive;
-  const initialLimit = Math.max(1, Math.min(3, Math.floor(Number(opts.initialLimit) || 1)));
-  const maxLimit = Math.max(initialLimit, Math.min(3, Math.floor(Number(opts.maxLimit) || initialLimit)));
+  const fallbackInitialLimit = Math.max(1, Math.min(3, Math.floor(Number(opts.initialLimit) || 1)));
+  const fallbackMaxLimit = Math.max(fallbackInitialLimit, Math.min(3, Math.floor(Number(opts.maxLimit) || fallbackInitialLimit)));
   const promoteAfterCleanStreak = Math.max(1, Math.floor(Number(opts.promoteAfterCleanStreak) || 4));
+  const switchFilePath = String(opts.switchFilePath || '').trim() || undefined;
 
-  let currentLimit = initialLimit;
+  const readSwitchConfig = (): { mode: 'single' | 'adaptive'; initialLimit: number; maxLimit: number } => {
+    if (!switchFilePath) {
+      return {
+        mode: fallbackMaxLimit > 1 || fallbackInitialLimit > 1 ? 'adaptive' : 'single',
+        initialLimit: fallbackInitialLimit,
+        maxLimit: fallbackMaxLimit,
+      };
+    }
+    try {
+      const st = fs.lstatSync(switchFilePath);
+      if (!st.isFile() || st.isSymbolicLink() || st.size > 4096) {
+        return { mode: 'single', initialLimit: 1, maxLimit: 1 };
+      }
+      const raw = fs.readFileSync(switchFilePath, 'utf8').trim();
+      if (!raw) return { mode: 'single', initialLimit: 1, maxLimit: 1 };
+      const lower = raw.toLowerCase();
+      if (lower === 'adaptive' || lower === '2-3-1') {
+        return { mode: 'adaptive', initialLimit: 2, maxLimit: 3 };
+      }
+      if (raw.startsWith('{')) {
+        const parsed = JSON.parse(raw);
+        if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) {
+          const explicitMode = typeof parsed.mode === 'string' ? parsed.mode.trim().toLowerCase() : '';
+          const isAdaptive =
+            explicitMode === 'adaptive' ||
+            (explicitMode === '' && parsed.enabled === true);
+          if (isAdaptive) {
+            const init = Math.max(1, Math.min(3, Math.floor(Number(parsed.initialLimit ?? 2) || 2)));
+            const max = Math.max(init, Math.min(3, Math.floor(Number(parsed.maxLimit ?? 3) || 3)));
+            return { mode: 'adaptive', initialLimit: init, maxLimit: max };
+          }
+        }
+      }
+    } catch {
+      // Missing or unreadable switch file always falls back safely to 1.
+    }
+    return { mode: 'single', initialLimit: 1, maxLimit: 1 };
+  };
+
+  let effectiveMode: 'single' | 'adaptive' = 'single';
+  let effectiveInitialLimit = fallbackInitialLimit;
+  let effectiveMaxLimit = fallbackMaxLimit;
+  let currentLimit = fallbackInitialLimit;
+  let lastSwitchSignature = '';
   let cleanStreak = 0;
   let lastDemoteReason = '';
   let lastDemoteAt = 0;
   const activeOwners = new Map<symbol, { owner: string; isAlive?: () => boolean; ownerPid?: number }>();
+
+  const refreshSwitch = () => {
+    const cfg = readSwitchConfig();
+    const sig = `${cfg.mode}:${cfg.initialLimit}:${cfg.maxLimit}`;
+    if (sig === lastSwitchSignature) return;
+    lastSwitchSignature = sig;
+    effectiveMode = cfg.mode;
+    effectiveInitialLimit = cfg.initialLimit;
+    effectiveMaxLimit = cfg.maxLimit;
+    currentLimit = cfg.initialLimit;
+    cleanStreak = 0;
+  };
+  refreshSwitch();
 
   const isCommandVids = (cmd: VidsLaneCommandLike | undefined): boolean =>
     Boolean(cmd && (cmd.vidsOrder || cmd.prodKind === 'VIDS'));
@@ -103,6 +172,7 @@ export function createVidsLaneController(opts: VidsLaneControllerOptions) {
   };
 
   const busyReason = (): string => {
+    refreshSwitch();
     const inUse = activeSlotsInUse();
     if (inUse < currentLimit) return '';
     const owners = [...activeOwners.values()].map((e) => e.owner);
@@ -120,6 +190,7 @@ export function createVidsLaneController(opts: VidsLaneControllerOptions) {
     owner: string,
     acquireOpts: VidsLaneAcquireOptions = {}
   ): { ok: boolean; busyReason?: string; release?: () => void } => {
+    refreshSwitch();
     const busy = busyReason();
     if (busy) return { ok: false, busyReason: busy };
     const token = Symbol(owner);
@@ -136,15 +207,17 @@ export function createVidsLaneController(opts: VidsLaneControllerOptions) {
   };
 
   const noteSuccess = (): number => {
+    refreshSwitch();
     cleanStreak += 1;
-    if (currentLimit < maxLimit && cleanStreak >= promoteAfterCleanStreak) {
-      currentLimit = Math.min(maxLimit, currentLimit + 1);
+    if (currentLimit < effectiveMaxLimit && cleanStreak >= promoteAfterCleanStreak) {
+      currentLimit = Math.min(effectiveMaxLimit, currentLimit + 1);
       cleanStreak = 0;
     }
     return currentLimit;
   };
 
   const noteIssue = (reason: string): number => {
+    refreshSwitch();
     currentLimit = 1;
     cleanStreak = 0;
     lastDemoteReason = String(reason || 'fallo o aviso en Vids').slice(0, 200);
@@ -152,14 +225,20 @@ export function createVidsLaneController(opts: VidsLaneControllerOptions) {
     return currentLimit;
   };
 
-  const limit = (): number => currentLimit;
+  const limit = (): number => {
+    refreshSwitch();
+    return currentLimit;
+  };
 
   const status = (): VidsLaneStatus => {
+    refreshSwitch();
     pruneOrphans();
     return {
+      mode: effectiveMode,
+      ...(switchFilePath ? { switchPath: switchFilePath } : {}),
       limit: currentLimit,
-      initialLimit,
-      maxLimit,
+      initialLimit: effectiveInitialLimit,
+      maxLimit: effectiveMaxLimit,
       activeCount: activeSlotsInUse(),
       activeOwners: [...activeOwners.values()].map((e) => e.owner),
       cleanStreak,
