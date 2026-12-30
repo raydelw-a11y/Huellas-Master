@@ -21,6 +21,13 @@ import {
 } from './viralTrailer';
 import { trailerTimePoint } from '../src/utils/trailerTime';
 import { checkTextsForForbiddenWords } from '../src/utils/brandSafeWords';
+import {
+  normalizeVerticalArchiveDisclosure,
+  normalizeVerticalArchiveImages,
+  validateVerticalArchiveRequirement,
+  type VerticalArchiveDisclosure,
+  type VerticalArchiveItem,
+} from './verticalArchive';
 
 /** An epic trailer cuts at least this many times (measured on the published ones; the rejected one had 12). */
 export const EPIC_MIN_CUTS = 40;
@@ -339,7 +346,7 @@ export function estimateTrailerPlan(recipe: TrailerRecipe, minTotalSec: number):
 }
 
 export interface ShortIssue {
-  code: 'documental' | 'frase' | 'eslogan' | 'palabras' | 'cortes' | 'diseno' | 'escenas' | 'guion' | 'fechas';
+  code: 'documental' | 'frase' | 'eslogan' | 'palabras' | 'cortes' | 'diseno' | 'escenas' | 'guion' | 'fechas' | 'archivo';
   text: string;
   /** It stops the montage (until it is put right, or it is asked for anyway) */
   stops: boolean;
@@ -389,7 +396,17 @@ function trailerTexts(recipe: TrailerRecipe): Array<{ where: string; text: strin
  * every language there is) and `otherShorts` what the other shorts of the documentary say. A script from before
  * (without its own scenes) only gets the notice that it uses the documentary's; it is mounted as it always was.
  */
-export function trailerIssues(recipe: TrailerRecipe, ctx: { narration: string[]; otherShorts?: string[]; minTotalSec: number; voiceYears?: number[] }): ShortIssue[] {
+export function trailerIssues(
+  recipe: TrailerRecipe,
+  ctx: {
+    narration: string[];
+    otherShorts?: string[];
+    minTotalSec: number;
+    voiceYears?: number[];
+    requireArchiveImages?: boolean;
+    allowedFileRoots?: string[];
+  }
+): ShortIssue[] {
   const out: ShortIssue[] = [];
   const template: TrailerTemplate = recipe.template || 'epic';
   const own = Boolean(recipe.shots?.length) || template === 'pov';
@@ -472,6 +489,16 @@ export function trailerIssues(recipe: TrailerRecipe, ctx: { narration: string[];
   else if (template === 'epic' && plan.cuts < EPIC_MIN_CUTS) {
     out.push({ code: 'cortes', stops: true, text: `Un épico lleva al menos ${EPIC_MIN_CUTS} cortes y este saldría con unos ${plan.cuts}: añade escenas a las frases o a la ráfaga.` });
   }
+  if (ctx.requireArchiveImages || recipe.archiveImages !== undefined || recipe.archiveDisclosure !== undefined) {
+    const archiveAudit = validateVerticalArchiveRequirement({
+      archiveImages: recipe.archiveImages,
+      archiveDisclosure: recipe.archiveDisclosure,
+      enforce: Boolean(ctx.requireArchiveImages),
+      allowedFileRoots: ctx.allowedFileRoots,
+      kind: 'trailer',
+    });
+    out.push(...archiveAudit.issues);
+  }
   return out;
 }
 
@@ -498,6 +525,10 @@ export interface ViralOriginalRecipe {
   shotsFolder?: string;
   /** Default false/omitted: Vids scene base audio stays muted unless explicitly enabled. */
   keepSceneAudio?: boolean;
+  /** Verified real archive images (2 required per vertical video unless Historian disclosure is recorded). */
+  archiveImages?: VerticalArchiveItem[];
+  /** Explicit Historian-confirmed disclosure when fewer than 2 real archive images exist. */
+  archiveDisclosure?: VerticalArchiveDisclosure;
 }
 
 /** TikTok only pays for videos of more than a minute */
@@ -555,6 +586,10 @@ export function normalizeViralOriginal(raw: any, safe: (t: string) => string = (
     ...(Number(raw?.originalAt) > 0 ? { originalAt: Number(raw.originalAt) } : {}),
     ...(isViralOriginalFolder(raw?.shotsFolder) ? { shotsFolder: String(raw.shotsFolder) } : {}),
     ...(raw?.keepSceneAudio === true ? { keepSceneAudio: true } : {}),
+    ...(Array.isArray(raw?.archiveImages) ? { archiveImages: normalizeVerticalArchiveImages(raw.archiveImages) as unknown as VerticalArchiveItem[] } : {}),
+    ...(normalizeVerticalArchiveDisclosure(raw?.archiveDisclosure)
+      ? { archiveDisclosure: normalizeVerticalArchiveDisclosure(raw?.archiveDisclosure) }
+      : {}),
   };
 }
 
@@ -599,7 +634,16 @@ export function buildViralOriginalOrder(o: {
 }
 
 /** What is wrong with a viral clip's recipe before it is made. */
-export function viralOriginalIssues(r: ViralOriginalRecipe, ctx: { narration: string[]; otherShorts?: string[] }): ShortIssue[] {
+export function viralOriginalIssues(
+  r: ViralOriginalRecipe,
+  ctx: {
+    narration: string[];
+    otherShorts?: string[];
+    requireArchiveImages?: boolean;
+    kind?: 'viral' | 'dyk';
+    allowedFileRoots?: string[];
+  }
+): ShortIssue[] {
   const out: ShortIssue[] = [];
   const texts: Array<[string, string]> = [
     ['el título', r.title],
@@ -634,5 +678,15 @@ export function viralOriginalIssues(r: ViralOriginalRecipe, ctx: { narration: st
   const bare = r.lines.map((l, i) => (l.clips.length ? 0 : i + 1)).filter(Boolean);
   if (bare.length) out.push({ code: 'escenas', stops: true, text: `Hay frases sin escena: ${bare.join(', ')}.` });
   if (!r.musicPrompt) out.push({ code: 'diseno', stops: false, text: 'La receta llegó sin el pedido de su canción.' });
+  if (ctx.requireArchiveImages || r.archiveImages !== undefined || r.archiveDisclosure !== undefined) {
+    const archiveAudit = validateVerticalArchiveRequirement({
+      archiveImages: r.archiveImages,
+      archiveDisclosure: r.archiveDisclosure,
+      enforce: Boolean(ctx.requireArchiveImages),
+      allowedFileRoots: ctx.allowedFileRoots,
+      kind: ctx.kind || 'viral',
+    });
+    out.push(...archiveAudit.issues);
+  }
   return out;
 }

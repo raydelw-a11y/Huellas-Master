@@ -15,12 +15,27 @@ import path from 'node:path';
 import ffmpegStatic from 'ffmpeg-static';
 import { execFileText } from './childPriority';
 import { findForbiddenEditorialWords, suggestBrandSafeReplacement } from '../src/utils/brandSafeWords';
+import {
+  buildArchivePhotoMotionFilter,
+  matchMountedArchiveAgainstHistorian,
+  validateVerticalArchiveRequirement,
+  type ArchiveMotionPreset,
+  type HistorianApprovalRecord,
+  type VerticalArchiveDisclosure,
+  type VerticalArchiveItem,
+} from './verticalArchive';
 
 export interface SplitScreenClip {
   path: string;
   durationSec: number;
   startSec?: number;
   isImage?: boolean;
+  /** True when this still is a verified real archive photograph (gentle motion, unaltered photo, on-screen credit). */
+  isArchivePhoto?: boolean;
+  /** On-screen archive credit text (e.g. "Library of Congress · 1906"). */
+  archiveCredit?: string;
+  /** Gentle motion preset for unaltered archive photos (default 'zoom_in'). */
+  archiveMotion?: ArchiveMotionPreset;
 }
 
 export interface DividerKeyframe {
@@ -84,6 +99,12 @@ export interface SplitScreenSpec {
   shutterBlinks?: ShutterBlink[];
   outputPath: string;
   allowShortForTest?: boolean;
+  /** Verified real archive images (2 required per vertical video unless Historian disclosure is provided). */
+  archiveImages?: VerticalArchiveItem[];
+  /** Explicit Historian-confirmed disclosure when fewer than 2 real archive images exist. */
+  archiveDisclosure?: VerticalArchiveDisclosure;
+  /** When true, enforces 2 verified archive images (or Historian-confirmed disclosure) at preflight. */
+  requireArchiveImages?: boolean;
 }
 
 export interface SplitScreenExecOptions {
@@ -91,6 +112,10 @@ export interface SplitScreenExecOptions {
   allowedOutputRoots: string[];
   ffmpegBin?: string;
   timeoutMs?: number;
+  /** Independent server-side Historian approval record bound to this story (never supplied by the recipe). */
+  historianApproval?: HistorianApprovalRecord | null;
+  /** Expected story key (docId / experimentId) that `historianApproval.storyKey` must match. */
+  storyKey?: string;
 }
 
 export interface SplitScreenPlan {
@@ -494,10 +519,11 @@ export function validateSplitScreenSpec(
       }
       const pRes = resolveSafeConfinedPath(c?.path, opts.allowedInputRoots, 'input');
       if (pRes.ok === false) return pRes;
+      const isStill = Boolean(c?.isImage || c?.isArchivePhoto);
       const extErr = assertAllowedMediaExtension(
         pRes.path,
-        c?.isImage ? ALLOWED_IMAGE_EXTENSIONS : ALLOWED_VIDEO_EXTENSIONS,
-        c?.isImage ? 'imagen' : 'video'
+        isStill ? ALLOWED_IMAGE_EXTENSIONS : ALLOWED_VIDEO_EXTENSIONS,
+        isStill ? 'imagen' : 'video'
       );
       if (extErr) return { ok: false as const, error: `${side}[${i}]: ${extErr}` };
       resolved.push({ ...c, durationSec: dur, startSec, resolvedPath: pRes.path });
@@ -514,6 +540,66 @@ export function validateSplitScreenSpec(
   if (outRes.ok === false) return outRes;
   const outExtErr = assertAllowedMediaExtension(outRes.path, new Set(['.mp4']), 'salida de video');
   if (outExtErr) return { ok: false, error: outExtErr };
+
+  const hasArchiveClip =
+    topRes.resolved.some((c) => Boolean(c.isArchivePhoto)) || botRes.resolved.some((c) => Boolean(c.isArchivePhoto));
+  if (hasArchiveClip || spec.requireArchiveImages) {
+    // Skeptic R2 #2: approval NEVER comes from `spec.archiveImages` — it MUST come from the independent server-side
+    // `opts.historianApproval` record bound to `opts.storyKey` and verified by realPath + SHA-256.
+    const approval = opts.historianApproval;
+    if (!approval || approval.approvedBy !== 'historian') {
+      return {
+        ok: false,
+        error: 'Falta el registro independiente de aprobación del Historiador para montar o validar imágenes de archivo.',
+      };
+    }
+    if (opts.storyKey && approval.storyKey !== opts.storyKey) {
+      return {
+        ok: false,
+        error: `El registro del Historiador pertenece a otra historia («${approval.storyKey}» ≠ «${opts.storyKey}»).`,
+      };
+    }
+    const archiveAudit = validateVerticalArchiveRequirement({
+      archiveImages: approval.items,
+      archiveDisclosure: approval.disclosure,
+      enforce: Boolean(spec.requireArchiveImages),
+      requireFileVerification: true,
+      allowedFileRoots: opts.allowedInputRoots,
+      kind: 'format_explorer',
+    });
+    const blocker = archiveAudit.issues.find((x) => x.stops);
+    if (blocker) return { ok: false, error: blocker.text };
+
+    const mountedArchiveShas = new Set<string>();
+    for (const [side, list] of [
+      ['topClips', topRes.resolved],
+      ['bottomClips', botRes.resolved],
+    ] as const) {
+      for (let i = 0; i < list.length; i += 1) {
+        const c = list[i];
+        if (!c.isArchivePhoto) continue;
+        const matched = matchMountedArchiveAgainstHistorian({
+          filePath: c.resolvedPath,
+          allowedRoots: opts.allowedInputRoots,
+          historianApproval: approval,
+          expectedStoryKey: opts.storyKey,
+        });
+        if (matched.ok === false) {
+          return { ok: false, error: `${side}[${i}]: ${matched.error}` };
+        }
+        // Strictly overwrite credit & motion from the independent Historian-verified record.
+        c.archiveCredit = matched.item.credit;
+        c.archiveMotion = matched.item.motion || c.archiveMotion;
+        mountedArchiveShas.add(matched.sha256);
+      }
+    }
+    if (spec.requireArchiveImages && archiveAudit.validItems.length >= 2 && mountedArchiveShas.size < 2) {
+      return {
+        ok: false,
+        error: `requireArchiveImages exige montar en el video al menos 2 imágenes de archivo reales distintas aprobadas por el Historiador (montadas: ${mountedArchiveShas.size}/2).`,
+      };
+    }
+  }
 
   const allowedFontRoots = [
     ...(opts.allowedInputRoots || []),
@@ -703,17 +789,31 @@ export function buildSplitScreenPlan(
   const addClipInput = (clip: SplitScreenClip & { resolvedPath: string }, targetW: number, targetH: number, prefix: string, idx: number) => {
     const label = `${prefix}${idx}`;
     args.push('-protocol_whitelist', 'file');
-    if (clip.isImage) {
-      args.push('-loop', '1', '-t', fmtNum(clip.durationSec), '-i', clip.resolvedPath);
+    if (clip.isImage || clip.isArchivePhoto) {
+      args.push('-loop', '1', '-framerate', String(v.fps), '-t', fmtNum(clip.durationSec), '-i', clip.resolvedPath);
     } else {
       if (clip.startSec && clip.startSec > 0) {
         args.push('-ss', fmtNum(clip.startSec));
       }
       args.push('-t', fmtNum(clip.durationSec), '-i', clip.resolvedPath);
     }
-    filters.push(
-      `[${inputIdx}:v]scale=${targetW}:${targetH}:force_original_aspect_ratio=increase,crop=${targetW}:${targetH},fps=${v.fps},setsar=1,trim=duration=${fmtNum(clip.durationSec)},setpts=PTS-STARTPTS,format=yuv420p[${label}]`
-    );
+    if (clip.isArchivePhoto) {
+      filters.push(
+        buildArchivePhotoMotionFilter({
+          inputIdx,
+          outW: targetW,
+          outH: targetH,
+          fps: v.fps,
+          durSec: clip.durationSec,
+          motion: clip.archiveMotion,
+          outLabel: label,
+        })
+      );
+    } else {
+      filters.push(
+        `[${inputIdx}:v]scale=${targetW}:${targetH}:force_original_aspect_ratio=increase,crop=${targetW}:${targetH},fps=${v.fps},setsar=1,trim=duration=${fmtNum(clip.durationSec)},setpts=PTS-STARTPTS,format=yuv420p[${label}]`
+      );
+    }
     inputIdx += 1;
     return `[${label}]`;
   };
@@ -784,6 +884,42 @@ export function buildSplitScreenPlan(
       `[${currentLabel}]drawtext=fontfile='${escFfmpegFilterPath(cue.fontFile)}':textfile='${escFfmpegFilterPath(textFilePath)}':reload=0:expansion=none:fontsize=${cue.fontSizePx}:fontcolor=${cue.colorHex}:x=(w-text_w)/2:y=${textY}:enable='${enableExpr}'[${textLabel}]`
     );
     currentLabel = textLabel;
+  }
+
+  // Automatic on-screen archive credit for every verified archive photo clip (via textfile + expansion=none).
+  // Skeptic #3: top-pane credits sit in the top half (6.5% H), bottom-pane credits in the bottom half (89.5% H) so they NEVER overlap.
+  const archiveCreditCues: Array<{ startSec: number; endSec: number; credit: string; pane: 'top' | 'bottom' }> = [];
+  for (const [pane, track] of [
+    ['top', v.topClips],
+    ['bottom', v.bottomClips],
+  ] as const) {
+    let cursor = 0;
+    for (const c of track) {
+      if (c.isArchivePhoto && c.archiveCredit && c.archiveCredit.trim()) {
+        const label = /^archivo\s*:/i.test(c.archiveCredit.trim())
+          ? c.archiveCredit.trim()
+          : `Archivo: ${c.archiveCredit.trim()}`;
+        archiveCreditCues.push({ startSec: cursor, endSec: cursor + c.durationSec, credit: label, pane });
+      }
+      cursor += c.durationSec;
+    }
+  }
+  const creditFontSize = Math.max(22, Math.round(v.height * 0.0155));
+  const creditFont = defaultSubtitleFont('VOICE_A');
+  const creditX = Math.round(v.width * 0.05);
+  const topCreditY = Math.round(v.height * 0.065);
+  const bottomCreditY = Math.round(v.height * 0.895);
+  for (let i = 0; i < archiveCreditCues.length; i += 1) {
+    const ac = archiveCreditCues[i];
+    const creditFilePath = path.join(textDir, `arch_credit_${ac.pane}_${i}.txt`);
+    textFilesToWrite.push({ filePath: creditFilePath, content: ac.credit });
+    const enableExpr = `between(t,${fmtNum(ac.startSec)},${fmtNum(ac.endSec)})`;
+    const creditY = ac.pane === 'top' ? topCreditY : bottomCreditY;
+    const nextLabel = `archc${stepIdx++}`;
+    filters.push(
+      `[${currentLabel}]drawtext=fontfile='${escFfmpegFilterPath(creditFont)}':textfile='${escFfmpegFilterPath(creditFilePath)}':reload=0:expansion=none:fontsize=${creditFontSize}:fontcolor=#F2F2F2:box=1:boxcolor=#000000@0.58:boxborderw=8:x=${creditX}:y=${creditY}:enable='${enableExpr}'[${nextLabel}]`
+    );
+    currentLabel = nextLabel;
   }
 
   // Mobile-legible subtitles (capH >= 2.6% H, rendered via textfile + expansion=none, kept visible on freezes).
