@@ -737,13 +737,13 @@ export async function ensureColaImmutableOriginal(opts: {
     return { ok: false, status: 409, error: 'No se pudo verificar la huella del video.' };
   }
   const cachedPath = path.join(opts.cacheDir, `cola-orig-${shaKey}.mp4`);
-  try {
-    const cst = await fs.promises.stat(cachedPath);
-    if (cst.isFile() && cst.size >= 1024) {
-      registerVerifiedCacheEntry({ id: opts.id, sourcePath: opts.sourcePath, fullSha256: fullSha, kind: 'orig', cachePath: cachedPath });
-      return { ok: true, filePath: cachedPath };
-    }
-  } catch {}
+  const fastKey = `${opts.id}|orig|${fullSha.slice(0, 16)}`;
+  if (verifiedCacheIndex.get(fastKey)?.cachePath === path.resolve(cachedPath)) {
+    try {
+      const cst = await fs.promises.stat(cachedPath);
+      if (cst.isFile() && cst.size >= 1024) return { ok: true, filePath: cachedPath };
+    } catch {}
+  }
 
   if (pendingLightBuilds >= MAX_PENDING_LIGHT_BUILDS) {
     return { ok: false, status: 503, error: 'Preparando otro video; reintenta en unos segundos.' };
@@ -752,9 +752,18 @@ export async function ensureColaImmutableOriginal(opts: {
   try {
     return await withLightBuildLock(async () => {
       if (opts.isAborted?.()) return { ok: false, status: 499, error: 'Cancelado.' };
+      // Skeptic R8 #1: if an unindexed copy exists on disk (e.g. after server restart), verify its FULL SHA-256
+      // inside the lock before registering it; delete & regenerate if corrupted/mismatched!
       try {
         const cst = await fs.promises.stat(cachedPath);
-        if (cst.isFile() && cst.size >= 1024) return { ok: true, filePath: cachedPath };
+        if (cst.isFile() && cst.size >= 1024) {
+          const existingSha = await computeFileSha256Async(cachedPath, { bypassCache: true });
+          if (existingSha === fullSha) {
+            registerVerifiedCacheEntry({ id: opts.id, sourcePath: opts.sourcePath, fullSha256: fullSha, kind: 'orig', cachePath: cachedPath });
+            return { ok: true, filePath: cachedPath };
+          }
+          await fs.promises.rm(cachedPath, { force: true }).catch(() => {});
+        }
       } catch {}
       await fs.promises.mkdir(opts.cacheDir, { recursive: true });
       const unique = `${process.pid}.${Date.now()}.${Math.random().toString(36).slice(2, 6)}`;
@@ -822,13 +831,13 @@ export async function ensureColaLightVideo(opts: {
   }
 
   const cachedPath = path.join(opts.cacheDir, `cola-light-${shaKey}.mp4`);
-  try {
-    const cst = await fs.promises.stat(cachedPath);
-    if (cst.isFile() && cst.size >= 20_000) {
-      registerVerifiedCacheEntry({ id: opts.id, sourcePath: opts.sourcePath, fullSha256: fullSha, kind: 'light', cachePath: cachedPath });
-      return { ok: true, filePath: cachedPath };
-    }
-  } catch {}
+  const fastKey = `${opts.id}|light|${fullSha.slice(0, 16)}`;
+  if (verifiedCacheIndex.get(fastKey)?.cachePath === path.resolve(cachedPath)) {
+    try {
+      const cst = await fs.promises.stat(cachedPath);
+      if (cst.isFile() && cst.size >= 20_000) return { ok: true, filePath: cachedPath };
+    } catch {}
+  }
 
   if (pendingLightBuilds >= MAX_PENDING_LIGHT_BUILDS) {
     return { ok: false, status: 503, error: 'Preparando otra copia ligera; reintenta en unos segundos.' };
@@ -837,10 +846,14 @@ export async function ensureColaLightVideo(opts: {
   try {
     return await withLightBuildLock(async () => {
       if (opts.isAborted?.()) return { ok: false, status: 499, error: 'Cancelado.' };
-      try {
-        const cst = await fs.promises.stat(cachedPath);
-        if (cst.isFile() && cst.size >= 20_000) return { ok: true, filePath: cachedPath };
-      } catch {}
+      // Skeptic R8 #1: NEVER trust an unindexed light copy on disk after restart — only reuse if already verified
+      // in `verifiedCacheIndex` during this process lifetime; otherwise regenerate cleanly from the verified original!
+      if (verifiedCacheIndex.get(fastKey)?.cachePath === path.resolve(cachedPath)) {
+        try {
+          const cst = await fs.promises.stat(cachedPath);
+          if (cst.isFile() && cst.size >= 20_000) return { ok: true, filePath: cachedPath };
+        } catch {}
+      }
 
       await fs.promises.mkdir(opts.cacheDir, { recursive: true });
       const unique = `${process.pid}.${Date.now()}.${Math.random().toString(36).slice(2, 6)}`;
