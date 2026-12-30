@@ -7066,45 +7066,61 @@ export function registerGeminiProductionRoutes(app: any, deps: GeminiProdDeps) {
           return { invalid: true as const, status: 400, error: lockedPathCheck.error || 'Ruta de video inválida.' };
         }
         const verifiedPath = lockedPathCheck.paths[0];
-        let fd = -1;
+        let srcHandle: fs.promises.FileHandle | null = null;
+        let outHandle: fs.promises.FileHandle | null = null;
         let snapshotVideo = '';
         try {
           const openFlags = fs.constants.O_RDONLY | (typeof fs.constants.O_NOFOLLOW === 'number' ? fs.constants.O_NOFOLLOW : 0);
-          fd = fs.openSync(verifiedPath, openFlags);
-          const st = fs.fstatSync(fd);
+          srcHandle = await fs.promises.open(verifiedPath, openFlags);
+          const st = await srcHandle.stat();
           if (!st.isFile() || st.size < 20_000) {
             return { invalid: true as const, status: 400, error: 'El archivo de video está vacío o no es válido.' };
           }
           if (st.size > REVIEW_SOURCE_MAX_BYTES) {
             return { invalid: true as const, status: 413, error: 'El archivo de video es demasiado grande.' };
           }
+          if (st.blocks === 0) {
+            return { invalid: true as const, status: 409, error: 'El video está en iCloud sin descargar: ábrelo una vez en el Finder y vuelve a pedirlo.' };
+          }
           const head = Buffer.alloc(12);
-          const nRead = fs.readSync(fd, head, 0, 12, 0);
-          if (nRead < 12 || head.toString('latin1', 4, 8) !== 'ftyp') {
+          const headRead = await srcHandle.read(head, 0, 12, 0);
+          if (headRead.bytesRead < 12 || head.toString('latin1', 4, 8) !== 'ftyp') {
             return { invalid: true as const, status: 400, error: 'Eso no es un MP4 válido.' };
           }
-          tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'hm-geoflip-'));
+          tmpDir = await fs.promises.mkdtemp(path.join(os.tmpdir(), 'hm-geoflip-'));
           snapshotVideo = path.join(tmpDir, 'input.mp4');
-          const outFd = fs.openSync(snapshotVideo, 'w', 0o600);
-          try {
-            const buf = Buffer.alloc(1024 * 1024);
-            let pos = 0;
-            while (pos < st.size) {
+          outHandle = await fs.promises.open(snapshotVideo, 'w', 0o600);
+          const buf = Buffer.alloc(1024 * 1024);
+          let pos = 0;
+          while (pos < st.size) {
+            if (stopped()) return { aborted: true as const };
+            const { bytesRead } = await srcHandle.read(buf, 0, Math.min(buf.length, st.size - pos), pos);
+            if (bytesRead <= 0) break;
+            let writtenTotal = 0;
+            while (writtenTotal < bytesRead) {
               if (stopped()) return { aborted: true as const };
-              const chunk = fs.readSync(fd, buf, 0, Math.min(buf.length, st.size - pos), pos);
-              if (chunk <= 0) break;
-              fs.writeSync(outFd, buf, 0, chunk);
-              pos += chunk;
+              const { bytesWritten } = await outHandle.write(buf, writtenTotal, bytesRead - writtenTotal, pos + writtenTotal);
+              if (bytesWritten <= 0) {
+                return { invalid: true as const, status: 500, error: 'Error al preparar la copia temporal del video.' };
+              }
+              writtenTotal += bytesWritten;
             }
-          } finally {
-            fs.closeSync(outFd);
+            pos += bytesRead;
+          }
+          if (pos !== st.size) {
+            return { invalid: true as const, status: 409, error: 'El video cambió o quedó incompleto mientras se preparaba.' };
           }
         } catch {
           return { invalid: true as const, status: 400, error: 'No se pudo leer el archivo de video.' };
         } finally {
-          if (fd >= 0) {
+          if (outHandle) {
             try {
-              fs.closeSync(fd);
+              await outHandle.close();
+            } catch {}
+          }
+          if (srcHandle) {
+            try {
+              await srcHandle.close();
             } catch {}
           }
         }
