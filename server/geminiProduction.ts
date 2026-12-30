@@ -7107,7 +7107,8 @@ export function registerGeminiProductionRoutes(app: any, deps: GeminiProdDeps) {
             }
             pos += bytesRead;
           }
-          if (pos !== st.size) {
+          const stAfter = await srcHandle.stat();
+          if (pos !== st.size || stAfter.size !== st.size || stAfter.mtimeMs !== st.mtimeMs) {
             return { invalid: true as const, status: 409, error: 'El video cambió o quedó incompleto mientras se preparaba.' };
           }
         } catch {
