@@ -7366,7 +7366,7 @@ export function registerGeminiProductionRoutes(app: any, deps: GeminiProdDeps) {
               if (useDirectGalleryImg && state.flowPendingDirectOrder) {
                 return {
                   ok: false,
-                  error: `Hay un pedido directo previo sin resolver en este proyecto de Flow (${state.flowPendingDirectOrder.id}): se detiene para no recoger una tarjeta tardía equivocada.`,
+                  error: `Hay un pedido directo previo sin resolver en este proyecto de Flow (${state.flowPendingDirectOrder.id}): se detiene para no recoger una tarjeta tardía equivocada. Para destrabarlo, revisa la galería de Flow y limpia flowPendingDirectOrder en state.json.`,
                   flowCreditsSpent: Number(state.flowCreditsSpent || 0),
                 };
               }
@@ -7588,7 +7588,7 @@ export function registerGeminiProductionRoutes(app: any, deps: GeminiProdDeps) {
               save();
               return {
                 ok: false,
-                error: `Hay un pedido directo previo sin resolver en este proyecto de Flow (${state.flowPendingDirectOrder.id}): se detiene sin enviar.`,
+                error: `Hay un pedido directo previo sin resolver en este proyecto de Flow (${state.flowPendingDirectOrder.id}): se detiene sin enviar. Para destrabarlo, revisa la galería de Flow y limpia flowPendingDirectOrder en state.json.`,
                 flowCreditsSpent: Number(state.flowCreditsSpent || 0),
               };
             }
