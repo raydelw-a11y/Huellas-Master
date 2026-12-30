@@ -1299,16 +1299,15 @@ export function createShortReview(deps: ShortReviewDeps) {
             : 'Bajar la música de fondo o aplicar sidechain ducking para mantener al menos ~14 dB bajo la voz narrativa (comprobación local en modo AVISO).',
         })),
         ...trailingBlackWarnings.map((w) => {
-          const tSec =
+          const hasStart =
             !trailingBlackCheck.skipped &&
             typeof trailingBlackCheck.blackStartSec === 'number' &&
             Number.isFinite(trailingBlackCheck.blackStartSec) &&
-            trailingBlackCheck.blackStartSec >= 0
-              ? trailingBlackCheck.blackStartSec
-              : 0;
+            trailingBlackCheck.blackStartSec >= 0;
+          const tSec = hasStart ? trailingBlackCheck.blackStartSec! : 0;
           return {
             t: tSec,
-            at: clock(tSec),
+            at: hasStart ? clock(tSec) : trailingBlackCheck.skipped ? '0:00' : 'final',
             type: trailingBlackCheck.skipped ? 'final_en_negro_sin_comprobar' : 'final_en_negro',
             severity: 'aviso' as ReviewSeverity,
             sees: w,
