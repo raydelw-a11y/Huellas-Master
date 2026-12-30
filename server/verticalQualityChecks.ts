@@ -1032,7 +1032,9 @@ export function runVoiceMusicBalanceCheck(
           'stems',
           resolvedMedia,
           resolvedMusic,
-          ...(Number.isFinite(Number(opts.musicGain)) && Number(opts.musicGain) > 0 ? ['--music-gain', String(opts.musicGain)] : []),
+          ...(opts.musicGain !== undefined && Number.isFinite(Number(opts.musicGain)) && Number(opts.musicGain) >= 0
+            ? ['--music-gain', String(Number(opts.musicGain))]
+            : []),
           '--min-db',
           String(minDb),
         ]
@@ -1107,23 +1109,44 @@ export function runVoiceMusicBalanceCheck(
           });
           return;
         }
-        const flagged = Boolean(parsed.flagged === true);
-        const estDb =
-          typeof parsed.estimatedVoiceOverMusicDb === 'number' && Number.isFinite(parsed.estimatedVoiceOverMusicDb)
-            ? parsed.estimatedVoiceOverMusicDb
-            : null;
+        // Skeptic R1 #3: require explicit boolean `flagged` and finite numeric `estimatedVoiceOverMusicDb`
+        if (typeof parsed.flagged !== 'boolean' || typeof parsed.estimatedVoiceOverMusicDb !== 'number' || !Number.isFinite(parsed.estimatedVoiceOverMusicDb)) {
+          finish(emptySkip('respuesta incompleta del comprobador de balance voz-música (faltan flagged o medición dB)'));
+          return;
+        }
+        const estDb = parsed.estimatedVoiceOverMusicDb;
+        // Skeptic R1 #1: mono envelope-gap fallback cannot prove background music exists (could be compressed solo voice) -> mark indeterminate
+        if (mode === 'mp4' && parsed.method === 'envelope_gap_fallback') {
+          finish({
+            ok: true,
+            skipped: true,
+            musicTooLoud: false,
+            severity: null,
+            mode,
+            estimatedVoiceOverMusicDb: estDb,
+            minDb,
+            method: 'envelope_gap_fallback',
+            reason: 'mono_cannot_separate_voice_music',
+            ...(parsed.metrics && typeof parsed.metrics === 'object' ? { metrics: parsed.metrics } : {}),
+            warnings: [],
+            raw: parsed,
+            error: 'audio mono sin separación estéreo voz-música (indeterminado)',
+          });
+          return;
+        }
+        const flagged = parsed.flagged;
         const severity: 'alta' | 'media' | null = !flagged
           ? null
-          : parsed.severity === 'alta' || (estDb !== null && estDb < minDb - 4.0)
+          : parsed.severity === 'alta' || estDb < minDb - 4.0
             ? 'alta'
             : 'media';
         const warnings: string[] = [];
         if (flagged) {
-          const dbText = estDb !== null ? `${estDb.toFixed(1)} dB` : `< ${minDb} dB`;
+          const dbText = `${estDb.toFixed(1)} dB`;
           const duckVal = parsed.metrics?.duckDb;
           const duckNote =
             typeof duckVal === 'number' && Number.isFinite(duckVal) && duckVal > 0.5
-              ? ` (sin ducking: +${duckVal.toFixed(1)} dB bajo la voz)`
+              ? ` (la música aumenta +${duckVal.toFixed(1)} dB durante la narración)`
               : '';
           warnings.push(
             severity === 'alta'

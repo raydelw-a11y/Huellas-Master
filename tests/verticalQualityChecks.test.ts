@@ -440,7 +440,7 @@ test('runVoiceMusicBalanceCheck parses alta/media/clean/silent JSON in AVISO mod
     assert.equal(altaRes.severity, 'alta');
     assert.equal(altaRes.estimatedVoiceOverMusicDb, 4.3);
     assert.match(altaRes.warnings[0], /AVISO ALTA/);
-    assert.match(altaRes.warnings[0], /sin ducking/);
+    assert.match(altaRes.warnings[0], /la música aumenta \+2\.7 dB/);
 
     const mediaRes = await runVoiceMusicBalanceCheck(dummyVideo, { mode: 'mp4', scriptPath: mediaScript });
     assert.equal(mediaRes.ok, false);
@@ -456,6 +456,36 @@ test('runVoiceMusicBalanceCheck parses alta/media/clean/silent JSON in AVISO mod
     assert.equal(silentRes.ok, true);
     assert.equal(silentRes.skipped, true);
     assert.equal(silentRes.reason, 'nearly_silent_audio');
+
+    // Skeptic R1 #1: mono envelope_gap_fallback MUST be marked indeterminate (skipped), NEVER false ALTA on solo voice
+    const monoScript = path.join(tmpDir, 'mono.mjs');
+    fs.writeFileSync(
+      monoScript,
+      `console.log(JSON.stringify({ ok: true, mode: "mp4", file: "dummy.mp4", method: "envelope_gap_fallback", minDb: 14, flagged: true, severity: "alta", estimatedVoiceOverMusicDb: 5.1 }));\n`
+    );
+    const monoRes = await runVoiceMusicBalanceCheck(dummyVideo, { mode: 'mp4', scriptPath: monoScript });
+    assert.equal(monoRes.skipped, true);
+    assert.equal(monoRes.musicTooLoud, false);
+    assert.equal(monoRes.reason, 'mono_cannot_separate_voice_music');
+
+    // Skeptic R1 #2: musicGain === 0 MUST be forwarded explicitly as --music-gain 0 in stems mode
+    const dummyMusic = path.join(tmpDir, 'music.mp3');
+    fs.writeFileSync(dummyMusic, 'fake');
+    const gainEchoScript = path.join(tmpDir, 'gain.mjs');
+    fs.writeFileSync(
+      gainEchoScript,
+      `const idx = process.argv.indexOf('--music-gain'); const g = idx >= 0 ? process.argv[idx + 1] : 'MISSING'; console.log(JSON.stringify({ ok: true, mode: "stems", flagged: g !== '0', estimatedVoiceOverMusicDb: g === '0' ? 99 : 0 }));\n`
+    );
+    const zeroGainRes = await runVoiceMusicBalanceCheck(dummyVideo, { mode: 'stems', musicPath: dummyMusic, musicGain: 0, scriptPath: gainEchoScript });
+    assert.equal(zeroGainRes.ok, true);
+    assert.equal(zeroGainRes.musicTooLoud, false);
+
+    // Skeptic R1 #3: incomplete { ok: true } without flagged/measurement MUST return skipped with reason
+    const incompleteScript = path.join(tmpDir, 'incomplete.mjs');
+    fs.writeFileSync(incompleteScript, `console.log(JSON.stringify({ ok: true }));\n`);
+    const incompleteRes = await runVoiceMusicBalanceCheck(dummyVideo, { mode: 'mp4', scriptPath: incompleteScript });
+    assert.equal(incompleteRes.skipped, true);
+    assert.ok(incompleteRes.error);
 
     const missingRes = await runVoiceMusicBalanceCheck(path.join(tmpDir, 'nope.mp4'), { mode: 'mp4', scriptPath: altaScript });
     assert.equal(missingRes.ok, true);
