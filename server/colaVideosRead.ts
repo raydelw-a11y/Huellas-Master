@@ -320,7 +320,7 @@ export async function readColaVideosSnapshot(opts: {
   let updatedBy = '';
   const items: ColaViewItem[] = [];
   const seenIds = new Set<string>();
-  const toInvalidate: Array<{ id: string; reason: string }> = [];
+  const toInvalidate: Array<{ id: string; reason: string; expectedApprovedAt: string; expectedApprovedSha: string }> = [];
 
   if (fs.existsSync(filePath)) {
     sourceExists = true;
@@ -356,24 +356,34 @@ export async function readColaVideosSnapshot(opts: {
           const version = String(it.version || '').trim();
           const filename = String(it.filename || '').trim();
 
-          // Skeptic R1 #2: if `aprobado` has missing video, missing approvedSha256, or sha/version/filename drift,
-          // invalidate BOTH in view AND persistently in `cola.json` under exclusive flock!
+          // Skeptic R1 #2 + R2 #3: strict full-equality check on sha256, version, filename, AND networks.
+          // Any missing/mismatched field invalidates BOTH in view AND persistently in `cola.json` under flock!
           let viewStatus = mapColaRawStatus(it.status);
           let approvalInvalidated = false;
           if (viewStatus === 'aprobado') {
             const approvedSha = String(it.approvedSha256 || '').trim().toLowerCase();
-            const approvedVer = String(it.approvedVersion || '').trim();
-            const approvedFile = String(it.approvedFilename || '').trim();
+            const approvedVer = String(it.approvedVersion ?? '').trim();
+            const approvedFile = String(it.approvedFilename ?? '').trim();
+            const approvedNets = normalizeColaNetworks(it.approvedNetworks);
+            const approvedNetsKey = [...approvedNets].sort().join(',');
+            const targetNetsKey = [...targetNetworks].sort().join(',');
             let invReason = '';
             if (!hasVideo || !videoSha256) invReason = 'archivo ausente o ilegible';
             else if (!approvedSha) invReason = 'aprobación sin huella sha256 verificada';
             else if (approvedSha !== videoSha256) invReason = 'sha256 del video cambió tras aprobar';
-            else if (approvedVer && version && approvedVer !== version) invReason = `versión cambió (${approvedVer} -> ${version})`;
-            else if (approvedFile && filename && approvedFile !== filename) invReason = 'nombre de archivo cambió tras aprobar';
+            else if (approvedVer !== version) invReason = `versión cambió (${approvedVer || 'vacía'} -> ${version || 'vacía'})`;
+            else if (approvedFile !== filename) invReason = 'nombre de archivo cambió tras aprobar';
+            else if (approvedNets.length === 0) invReason = 'aprobación sin redes autorizadas';
+            else if (targetNetworks.length > 0 && approvedNetsKey !== targetNetsKey) invReason = 'redes destino cambiaron tras aprobar';
             if (invReason) {
               viewStatus = 'por_aprobar';
               approvalInvalidated = true;
-              toInvalidate.push({ id, reason: invReason });
+              toInvalidate.push({
+                id,
+                reason: invReason,
+                expectedApprovedAt: String(it.approvedAt || ''),
+                expectedApprovedSha: approvedSha,
+              });
             }
           }
 
@@ -422,7 +432,13 @@ export async function readColaVideosSnapshot(opts: {
   // Persist any detected approval invalidations back to the single source of truth `cola.json` under flock
   if (toInvalidate.length > 0 && opts.persistInvalidations !== false) {
     for (const inv of toInvalidate) {
-      await invalidateStaleApprovalInStore({ colaDir, id: inv.id, reason: inv.reason }).catch(() => {});
+      await invalidateStaleApprovalInStore({
+        colaDir,
+        id: inv.id,
+        reason: inv.reason,
+        expectedApprovedAt: inv.expectedApprovedAt,
+        expectedApprovedSha: inv.expectedApprovedSha,
+      }).catch(() => {});
     }
   }
 
@@ -564,117 +580,170 @@ export async function ensureColaLightVideo(opts: {
   cacheDir: string;
   ffmpegBin: string;
   isAborted?: () => boolean;
-}): Promise<{ filePath: string; busy?: boolean }> {
-  const srcStat = await fs.promises.stat(opts.sourcePath);
-  if (srcStat.size <= 18 * 1024 * 1024) return { filePath: opts.sourcePath };
+}): Promise<
+  | { ok: true; filePath: string }
+  | { ok: false; status: number; error: string }
+> {
   const shaKey = String(opts.sourceSha256 || '').trim().toLowerCase().slice(0, 24);
-  if (!/^[0-9a-f]{24}$/.test(shaKey)) return { filePath: opts.sourcePath };
+  if (!/^[0-9a-f]{24}$/.test(shaKey)) {
+    return { ok: false, status: 409, error: 'No se pudo verificar la huella del video.' };
+  }
 
   const cachedPath = path.join(opts.cacheDir, `cola-light-${shaKey}.mp4`);
   try {
     const cst = await fs.promises.stat(cachedPath);
-    if (cst.isFile() && cst.size >= 20_000) return { filePath: cachedPath };
+    if (cst.isFile() && cst.size >= 20_000) return { ok: true, filePath: cachedPath };
   } catch {}
 
   if (pendingLightBuilds >= MAX_PENDING_LIGHT_BUILDS) {
-    return { filePath: opts.sourcePath, busy: true };
+    return { ok: false, status: 503, error: 'Preparando otra copia ligera; reintenta en unos segundos.' };
   }
   pendingLightBuilds += 1;
   try {
     return await withLightBuildLock(async () => {
-      if (opts.isAborted?.()) return { filePath: opts.sourcePath };
+      if (opts.isAborted?.()) return { ok: false, status: 499, error: 'Cancelado.' };
       try {
         const cst = await fs.promises.stat(cachedPath);
-        if (cst.isFile() && cst.size >= 20_000) return { filePath: cachedPath };
+        if (cst.isFile() && cst.size >= 20_000) return { ok: true, filePath: cachedPath };
       } catch {}
+
       await fs.promises.mkdir(opts.cacheDir, { recursive: true });
-      const tmpOut = `${cachedPath}.${process.pid}.${Date.now()}.tmp.mp4`;
-      const ffArgs = [
-        '-hide_banner',
-        '-nostdin',
-        '-y',
-        '-threads',
-        '2',
-        '-protocol_whitelist',
-        'file',
-        '-f',
-        'mov',
-        '-i',
-        opts.sourcePath,
-        '-map',
-        '0:v:0',
-        '-map',
-        '0:a:0?',
-        '-vf',
-        "scale='if(gt(iw,ih),-2,720)':'if(gt(iw,ih),720,-2)',scale=trunc(iw/2)*2:trunc(ih/2)*2",
-        '-c:v',
-        'libx264',
-        '-preset',
-        'veryfast',
-        '-profile:v',
-        'main',
-        '-crf',
-        '25',
-        '-maxrate',
-        '2200k',
-        '-bufsize',
-        '4400k',
-        '-pix_fmt',
-        'yuv420p',
-        '-c:a',
-        'aac',
-        '-b:a',
-        '128k',
-        '-movflags',
-        '+faststart',
-        tmpOut,
-      ];
-      const useTp = process.platform === 'darwin' && fs.existsSync('/usr/sbin/taskpolicy');
-      const cmd = useTp ? '/usr/sbin/taskpolicy' : opts.ffmpegBin;
-      const args = useTp ? ['-c', 'utility', opts.ffmpegBin, ...ffArgs] : ffArgs;
+      const unique = `${process.pid}.${Date.now()}.${Math.random().toString(36).slice(2, 6)}`;
+      const immutableSrc = path.join(opts.cacheDir, `.src-${shaKey}-${unique}.mp4`);
+      const tmpOut = path.join(opts.cacheDir, `.out-${shaKey}-${unique}.mp4`);
 
-      const ok = await new Promise<boolean>((resolve) => {
-        const proc = spawn(cmd, args, {
-          stdio: ['ignore', 'ignore', 'ignore'],
-          detached: process.platform !== 'win32',
-        });
-        const killGroup = () => {
-          try {
-            if (proc.pid && process.platform !== 'win32') process.kill(-proc.pid, 'SIGKILL');
-            else proc.kill('SIGKILL');
-          } catch {}
-        };
-        const timer = setTimeout(() => {
-          killGroup();
-          resolve(false);
-        }, 90_000);
-        const abortPoll = setInterval(() => {
-          if (!opts.isAborted?.()) return;
-          killGroup();
-          clearTimeout(timer);
-          clearInterval(abortPoll);
-          resolve(false);
-        }, 400);
-        proc.on('error', () => {
-          clearTimeout(timer);
-          clearInterval(abortPoll);
-          resolve(false);
-        });
-        proc.on('close', (code) => {
-          clearTimeout(timer);
-          clearInterval(abortPoll);
-          resolve(code === 0 && !opts.isAborted?.());
-        });
-      });
-
-      if (ok && fs.existsSync(tmpOut) && fs.statSync(tmpOut).size >= 20_000) {
-        await fs.promises.rename(tmpOut, cachedPath);
-        return { filePath: cachedPath };
-      }
       try {
-        await fs.promises.rm(tmpOut, { force: true });
-      } catch {}
-      return { filePath: opts.sourcePath };
+        // Skeptic R2 #4: copy source to an immutable local snapshot while computing its SHA-256 in streaming mode;
+        // abort with 409 if the content changed before/during copy!
+        const actualSha = await new Promise<string>((resolve) => {
+          const h = crypto.createHash('sha256');
+          const rs = fs.createReadStream(opts.sourcePath, { highWaterMark: 1024 * 1024 });
+          const ws = fs.createWriteStream(immutableSrc, { mode: 0o600 });
+          let done = false;
+          const fail = () => {
+            if (done) return;
+            done = true;
+            rs.destroy();
+            ws.destroy();
+            resolve('');
+          };
+          rs.on('data', (chunk) => {
+            if (opts.isAborted?.()) return fail();
+            h.update(chunk);
+          });
+          rs.on('error', fail);
+          ws.on('error', fail);
+          ws.on('finish', () => {
+            if (done) return;
+            done = true;
+            resolve(h.digest('hex').toLowerCase());
+          });
+          rs.pipe(ws);
+        });
+
+        if (opts.isAborted?.()) return { ok: false, status: 499, error: 'Cancelado.' };
+        if (!actualSha || actualSha !== opts.sourceSha256.trim().toLowerCase()) {
+          return { ok: false, status: 409, error: 'El archivo del video cambió mientras se preparaba la copia ligera; recarga la lista.' };
+        }
+
+        // Small files (< 18 MB): persist immutable copy directly under the sha-keyed light cache path so Range requests stay consistent
+        const snapStat = await fs.promises.stat(immutableSrc);
+        if (snapStat.size <= 18 * 1024 * 1024) {
+          await fs.promises.rename(immutableSrc, cachedPath);
+          return { ok: true, filePath: cachedPath };
+        }
+
+        const ffArgs = [
+          '-hide_banner',
+          '-nostdin',
+          '-y',
+          '-threads',
+          '2',
+          '-protocol_whitelist',
+          'file',
+          '-f',
+          'mov',
+          '-i',
+          immutableSrc,
+          '-map',
+          '0:v:0',
+          '-map',
+          '0:a:0?',
+          '-vf',
+          "scale='if(gt(iw,ih),-2,720)':'if(gt(iw,ih),720,-2)',scale=trunc(iw/2)*2:trunc(ih/2)*2",
+          '-c:v',
+          'libx264',
+          '-preset',
+          'veryfast',
+          '-profile:v',
+          'main',
+          '-crf',
+          '25',
+          '-maxrate',
+          '2200k',
+          '-bufsize',
+          '4400k',
+          '-pix_fmt',
+          'yuv420p',
+          '-c:a',
+          'aac',
+          '-b:a',
+          '128k',
+          '-movflags',
+          '+faststart',
+          tmpOut,
+        ];
+        const useTp = process.platform === 'darwin' && fs.existsSync('/usr/sbin/taskpolicy');
+        const cmd = useTp ? '/usr/sbin/taskpolicy' : opts.ffmpegBin;
+        const args = useTp ? ['-c', 'utility', opts.ffmpegBin, ...ffArgs] : ffArgs;
+
+        const ok = await new Promise<boolean>((resolve) => {
+          const proc = spawn(cmd, args, {
+            stdio: ['ignore', 'ignore', 'ignore'],
+            detached: process.platform !== 'win32',
+          });
+          const killGroup = () => {
+            try {
+              if (proc.pid && process.platform !== 'win32') process.kill(-proc.pid, 'SIGKILL');
+              else proc.kill('SIGKILL');
+            } catch {}
+          };
+          const timer = setTimeout(() => {
+            killGroup();
+            resolve(false);
+          }, 90_000);
+          const abortPoll = setInterval(() => {
+            if (!opts.isAborted?.()) return;
+            killGroup();
+            clearTimeout(timer);
+            clearInterval(abortPoll);
+            resolve(false);
+          }, 400);
+          proc.on('error', () => {
+            clearTimeout(timer);
+            clearInterval(abortPoll);
+            resolve(false);
+          });
+          proc.on('close', (code) => {
+            clearTimeout(timer);
+            clearInterval(abortPoll);
+            resolve(code === 0 && !opts.isAborted?.());
+          });
+        });
+
+        if (ok && fs.existsSync(tmpOut) && fs.statSync(tmpOut).size >= 20_000) {
+          await fs.promises.rename(tmpOut, cachedPath);
+          return { ok: true, filePath: cachedPath };
+        }
+        return { ok: false, status: 500, error: 'No se pudo generar la copia ligera para el teléfono.' };
+      } finally {
+        try {
+          await fs.promises.rm(immutableSrc, { force: true });
+        } catch {}
+        try {
+          await fs.promises.rm(tmpOut, { force: true });
+        } catch {}
+      }
     });
   } finally {
     pendingLightBuilds = Math.max(0, pendingLightBuilds - 1);
@@ -825,6 +894,14 @@ with open(lock_file, "a+") as lfp:
             if str(it.get("status") or "") != "aprobado":
                 print(json.dumps({"ok": True, "noop": True}))
                 sys.exit(0)
+            exp_at = str(payload.get("expectedApprovedAt") or "")
+            exp_sha = str(payload.get("expectedApprovedSha") or "").lower()
+            cur_at = str(it.get("approvedAt") or "")
+            cur_app_sha = str(it.get("approvedSha256") or "").lower()
+            # Never clobber a newer approval written concurrently after the stale read!
+            if (exp_at and cur_at != exp_at) or (exp_sha and cur_app_sha != exp_sha):
+                print(json.dumps({"ok": True, "noop": True, "reason": "newer_approval_preserved"}))
+                sys.exit(0)
             reason = str(payload.get("reason") or "archivo cambió tras aprobar")[:200]
             it["approvedAt"] = None
             it["approvedVersion"] = None
@@ -901,6 +978,8 @@ export async function invalidateStaleApprovalInStore(opts: {
   colaDir?: string;
   id: string;
   reason: string;
+  expectedApprovedAt?: string;
+  expectedApprovedSha?: string;
 }): Promise<{ ok: boolean }> {
   const id = String(opts.id || '').trim();
   if (!id || !COLA_ITEM_ID_RE.test(id)) return { ok: false };
@@ -909,6 +988,8 @@ export async function invalidateStaleApprovalInStore(opts: {
     action: 'invalidate_approval',
     id,
     reason: opts.reason,
+    expectedApprovedAt: String(opts.expectedApprovedAt || ''),
+    expectedApprovedSha: String(opts.expectedApprovedSha || ''),
   });
 }
 
