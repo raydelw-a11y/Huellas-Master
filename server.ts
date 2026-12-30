@@ -35,10 +35,12 @@ import { createVidsLaneController, DEFAULT_VIDS_POOL_SWITCH_NAME } from './serve
 import { createFlowLaneController } from './server/flowLaneLock';
 import { ShortLaneQueue, readMacLoadGateFromTelemetry, type ShortLane } from './server/shortLaneQueue';
 import {
+  acquireColaCacheStream,
   approveColaVideoItem,
   computeFileSha256Async,
   ensureColaImmutableOriginal,
   ensureColaLightVideo,
+  findVerifiedColaCacheCopy,
   normalizeColaNetworks,
   parseByteRange,
   readColaVideosSnapshot,
@@ -47469,68 +47471,74 @@ app.get('/api/cola-videos/media/:id', async (req, res) => {
     }
   });
 
-  const sourceStatBefore = await fs.promises.stat(resolved.filePath).catch(() => null);
-  if (!sourceStatBefore || !sourceStatBefore.isFile()) {
-    return res.status(404).json({ ok: false, error: 'Video no encontrado.' });
-  }
-  const sourceSha256 = await computeFileSha256Async(resolved.filePath, { bypassCache: true });
-  if (aborted) return;
-  if (!sourceSha256) {
-    return res.status(500).json({ ok: false, error: 'No se pudo verificar la huella del video.' });
-  }
-  // Skeptic R3 #4: require matching `sha` on BOTH original and light URLs so Range requests never mix versions!
   const askedSha = String(req.query?.sha || '').trim().toLowerCase();
   if (!askedSha || !/^[0-9a-f]{16,64}$/.test(askedSha)) {
     return res.status(400).json({ ok: false, error: 'Falta la huella sha del video en la solicitud.' });
   }
-  if (!sourceSha256.startsWith(askedSha)) {
-    return res.status(409).json({ ok: false, error: 'El video cambió en disco; recarga la lista para ver la versión actual.' });
-  }
-  const etag = `"${sourceSha256.slice(0, 16)}"`;
+  const wantLight = String(req.query?.light || '') === '1';
+  const cacheDir = path.join(HUELLAS_STORE_ROOT, 'cola-videos-light');
+  const etag = `"${askedSha.slice(0, 16)}"`;
   // Skeptic R4 #3 (RFC 9110 §13.1.5): if If-Range does not match ETag, ignore Range and serve full 200 representation
   const ifRange = String(req.headers['if-range'] || '').trim();
   const ignoreRangeHeader = Boolean(ifRange && ifRange !== etag);
 
-  const cacheDir = path.join(HUELLAS_STORE_ROOT, 'cola-videos-light');
-  let servePath = '';
-  if (String(req.query?.light || '') === '1') {
-    const lightRes = await ensureColaLightVideo({
-      sourcePath: resolved.filePath,
-      sourceSha256,
-      cacheDir,
-      ffmpegBin: getFfmpegPath(),
-      isAborted: () => aborted,
-    });
+  // Skeptic R6 #1: fast-path hits already-verified immutable cache copy by `askedSha` without re-hashing the original on every Range seek!
+  let servePath = (await findVerifiedColaCacheCopy({ cacheDir, kind: wantLight ? 'light' : 'orig', shaPrefix: askedSha })) || '';
+  if (aborted) return;
+
+  if (!servePath) {
+    const sourceSha256 = await computeFileSha256Async(resolved.filePath);
     if (aborted) return;
-    if (lightRes.ok === false) {
-      if (lightRes.status === 503) res.setHeader('Retry-After', '3');
-      return res.status(lightRes.status).json({ ok: false, error: lightRes.error });
+    if (!sourceSha256) {
+      return res.status(500).json({ ok: false, error: 'No se pudo verificar la huella del video.' });
     }
-    servePath = lightRes.filePath;
-  } else {
-    // Skeptic R4 #1: serve original from a sha256-verified immutable copy so disk edits can never mix chunks
-    const origRes = await ensureColaImmutableOriginal({
-      sourcePath: resolved.filePath,
-      sourceSha256,
-      cacheDir,
-      isAborted: () => aborted,
-    });
-    if (aborted) return;
-    if (origRes.ok === false) {
-      if (origRes.status === 503) res.setHeader('Retry-After', '3');
-      return res.status(origRes.status).json({ ok: false, error: origRes.error });
+    if (!sourceSha256.startsWith(askedSha)) {
+      return res.status(409).json({ ok: false, error: 'El video cambió en disco; recarga la lista para ver la versión actual.' });
     }
-    servePath = origRes.filePath;
+    if (wantLight) {
+      const lightRes = await ensureColaLightVideo({
+        sourcePath: resolved.filePath,
+        sourceSha256,
+        cacheDir,
+        ffmpegBin: getFfmpegPath(),
+        isAborted: () => aborted,
+      });
+      if (aborted) return;
+      if (lightRes.ok === false) {
+        if (lightRes.status === 503) res.setHeader('Retry-After', '3');
+        return res.status(lightRes.status).json({ ok: false, error: lightRes.error });
+      }
+      servePath = lightRes.filePath;
+    } else {
+      const origRes = await ensureColaImmutableOriginal({
+        sourcePath: resolved.filePath,
+        sourceSha256,
+        cacheDir,
+        isAborted: () => aborted,
+      });
+      if (aborted) return;
+      if (origRes.ok === false) {
+        if (origRes.status === 503) res.setHeader('Retry-After', '3');
+        return res.status(origRes.status).json({ ok: false, error: origRes.error });
+      }
+      servePath = origRes.filePath;
+    }
   }
+  const releaseCacheStream = acquireColaCacheStream(servePath);
   let st: fs.Stats;
   try {
     st = await fs.promises.stat(servePath);
-    if (!st.isFile()) return res.status(404).json({ ok: false, error: 'Video no encontrado.' });
+    if (!st.isFile()) {
+      releaseCacheStream();
+      return res.status(404).json({ ok: false, error: 'Video no encontrado.' });
+    }
   } catch {
+    releaseCacheStream();
     return res.status(404).json({ ok: false, error: 'Video no encontrado.' });
   }
   const rng = parseByteRange(ignoreRangeHeader ? undefined : req.headers.range, st.size);
   if (!rng.ok) {
+    releaseCacheStream();
     res.setHeader('Content-Range', `bytes */${st.size}`);
     return res.status(416).end();
   }
@@ -47540,7 +47548,7 @@ app.get('/api/cola-videos/media/:id', async (req, res) => {
   res.setHeader('Content-Length', String(chunkLen));
   res.setHeader('Cache-Control', 'no-store');
   res.setHeader('ETag', etag);
-  res.setHeader('X-Cola-Video-Sha256', sourceSha256.slice(0, 16));
+  res.setHeader('X-Cola-Video-Sha256', askedSha.slice(0, 16));
   if (rng.partial) {
     res.setHeader('Content-Range', `bytes ${rng.start}-${rng.end}/${st.size}`);
     res.status(206);
@@ -47549,7 +47557,9 @@ app.get('/api/cola-videos/media/:id', async (req, res) => {
   }
   const stream = fs.createReadStream(servePath, { start: rng.start, end: rng.end });
   activeStream = stream;
+  stream.on('close', releaseCacheStream);
   stream.on('error', () => {
+    releaseCacheStream();
     if (!res.headersSent) res.status(500).end();
     else res.end();
   });

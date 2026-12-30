@@ -608,32 +608,84 @@ const withLightBuildLock = async <T>(fn: () => Promise<T>): Promise<T> => {
 const MAX_CACHE_FILES = 20;
 const MAX_CACHE_AGE_MS = 24 * 60 * 60 * 1000;
 const ACTIVE_GRACE_MS = 15 * 60 * 1000;
+const activeCacheStreams = new Map<string, number>();
+const lastCacheAccessMs = new Map<string, number>();
+
+export function acquireColaCacheStream(filePath: string): () => void {
+  const key = path.resolve(filePath);
+  activeCacheStreams.set(key, (activeCacheStreams.get(key) || 0) + 1);
+  lastCacheAccessMs.set(key, Date.now());
+  let released = false;
+  return () => {
+    if (released) return;
+    released = true;
+    const cur = (activeCacheStreams.get(key) || 1) - 1;
+    if (cur <= 0) activeCacheStreams.delete(key);
+    else activeCacheStreams.set(key, cur);
+    lastCacheAccessMs.set(key, Date.now());
+  };
+}
+
+/**
+ * Fast lookup of an already-verified immutable cached copy (`cola-light-<sha>*` or `cola-orig-<sha>*`)
+ * so subsequent Range requests never re-hash the full original file on disk (Skeptic R6 #1).
+ */
+export async function findVerifiedColaCacheCopy(opts: {
+  cacheDir: string;
+  kind: 'light' | 'orig';
+  shaPrefix: string;
+}): Promise<string | null> {
+  const prefix = String(opts.shaPrefix || '').trim().toLowerCase();
+  if (!/^[0-9a-f]{16,64}$/.test(prefix)) return null;
+  const wantPrefix = `cola-${opts.kind}-${prefix.slice(0, 24)}`;
+  try {
+    const names = await fs.promises.readdir(opts.cacheDir);
+    const match = names.find((n) => n.startsWith(wantPrefix) && n.endsWith('.mp4'));
+    if (!match) return null;
+    const full = path.join(opts.cacheDir, match);
+    const st = await fs.promises.stat(full);
+    if (!st.isFile() || st.size < 1024) return null;
+    lastCacheAccessMs.set(path.resolve(full), Date.now());
+    return full;
+  } catch {
+    return null;
+  }
+}
 
 async function pruneColaMediaCache(cacheDir: string, keepPath?: string): Promise<void> {
   try {
     const names = await fs.promises.readdir(cacheDir);
-    const entries: Array<{ full: string; mtimeMs: number }> = [];
+    const keepAbs = keepPath ? path.resolve(keepPath) : '';
+    const allEntries: Array<{ full: string; lastUsed: number; inUse: boolean }> = [];
     const nowMs = Date.now();
     for (const n of names) {
       if (!/^cola-(?:orig|light)-[0-9a-f]+\.mp4$/.test(n)) continue;
-      const full = path.join(cacheDir, n);
-      if (keepPath && full === keepPath) continue;
+      const full = path.resolve(path.join(cacheDir, n));
       try {
         const st = await fs.promises.stat(full);
         if (!st.isFile()) continue;
-        // Never remove files recently touched (active playback grace window)
-        if (nowMs - st.mtimeMs < ACTIVE_GRACE_MS) continue;
-        if (nowMs - st.mtimeMs > MAX_CACHE_AGE_MS) {
-          await fs.promises.rm(full, { force: true }).catch(() => {});
-          continue;
-        }
-        entries.push({ full, mtimeMs: st.mtimeMs });
+        const lastUsed = Math.max(st.mtimeMs, lastCacheAccessMs.get(full) || 0);
+        const inUse = full === keepAbs || (activeCacheStreams.get(full) || 0) > 0 || nowMs - lastUsed < ACTIVE_GRACE_MS;
+        allEntries.push({ full, lastUsed, inUse });
       } catch {}
     }
-    if (entries.length > MAX_CACHE_FILES) {
-      entries.sort((a, b) => a.mtimeMs - b.mtimeMs);
-      for (const old of entries.slice(0, entries.length - MAX_CACHE_FILES)) {
+    // First remove expired entries that are not in use
+    const remaining: typeof allEntries = [];
+    for (const e of allEntries) {
+      if (!e.inUse && nowMs - e.lastUsed > MAX_CACHE_AGE_MS) {
+        await fs.promises.rm(e.full, { force: true }).catch(() => {});
+        lastCacheAccessMs.delete(e.full);
+      } else {
+        remaining.push(e);
+      }
+    }
+    // Enforce global MAX_CACHE_FILES across ALL entries, evicting oldest non-active entries first
+    if (remaining.length > MAX_CACHE_FILES) {
+      const evictable = remaining.filter((e) => !e.inUse).sort((a, b) => a.lastUsed - b.lastUsed);
+      const excess = remaining.length - MAX_CACHE_FILES;
+      for (const old of evictable.slice(0, excess)) {
         await fs.promises.rm(old.full, { force: true }).catch(() => {});
+        lastCacheAccessMs.delete(old.full);
       }
     }
   } catch {}
@@ -793,6 +845,7 @@ export async function ensureColaLightVideo(opts: {
         const snapStat = await fs.promises.stat(immutableSrc);
         if (snapStat.size <= 18 * 1024 * 1024) {
           await fs.promises.rename(immutableSrc, cachedPath);
+          void pruneColaMediaCache(opts.cacheDir, cachedPath);
           return { ok: true, filePath: cachedPath };
         }
 
