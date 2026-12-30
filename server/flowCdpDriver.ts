@@ -1045,7 +1045,7 @@ export interface ParsedFlowCreditsPrompt {
 }
 
 export type FlowDisplayedCreditCheck =
-  | { ok: true; credits: 0 }
+  | { ok: true; credits: number }
   | { ok: false; credits: number | null; reason: string };
 
 export const FLOW_EDITOR_EXCLUDE_SELECTOR = '[role="textbox"], [contenteditable="true"], textarea, input';
@@ -1088,6 +1088,68 @@ export interface FlowZeroCreditSnapshot {
   /** Diagnostic flag ONLY (never authorizes generation): true when Flow is in Agent mode with no visible price control. */
   inAgentModeWithoutPrice?: boolean;
   requireLowerPriority?: boolean;
+  /** Skeptic #3: when true, requires confirmed Video mode in selectedModeText (never Image / Nano Banana). */
+  requireVideoMode?: boolean;
+}
+
+const ALLOWED_DIRECT_IMAGE_MODE_LABELS = new Set([
+  'image',
+  'images',
+  'imagen',
+  'imágenes',
+  'imagenes',
+  'text to image',
+]);
+const ALLOWED_DIRECT_VIDEO_MODE_LABELS = new Set([
+  'video',
+  'videos',
+  'frames to video',
+  'image to video',
+  'text to video',
+  'video from frames',
+]);
+
+/**
+ * Skeptic R2 #2: pure guard ensuring direct-mode option selection inside the opened Settings popup
+ * ONLY accepts explicit selector controls (NEVER submit buttons) with EXACT match against allowed mode labels.
+ */
+export function isSafeDirectModeOption(
+  text: string,
+  ariaLabel: string,
+  mode: 'image' | 'video',
+  controlMeta?: { tagName?: string; type?: string; role?: string; hasSelectionAttr?: boolean }
+): boolean {
+  const txt = String(text || '').replace(/\s+/g, ' ').trim();
+  const aria = String(ariaLabel || '').replace(/\s+/g, ' ').trim();
+  const combined = `${txt} ${aria}`.trim();
+  if (!txt) return false;
+  if (/\b(?:generate|crear|start\s+generation|arrow_forward|send|submit|download|delete|settings\s+trigger)\b/i.test(combined)) {
+    return false;
+  }
+  if (controlMeta) {
+    const tag = String(controlMeta.tagName || '').toLowerCase();
+    const type = String(controlMeta.type || '').toLowerCase();
+    const role = String(controlMeta.role || '').toLowerCase();
+    if (tag === 'button' && (type === 'submit' || type === '')) {
+      // A <button> without type defaults to submit in forms; allow ONLY if explicitly marked as selector role or selection state.
+      const isSelectorRole = role === 'tab' || role === 'radio' || role === 'option' || role === 'menuitemradio' || role === 'menuitem';
+      if (!isSelectorRole && !controlMeta.hasSelectionAttr) return false;
+      if (type === 'submit') return false;
+    }
+    if (type === 'submit') return false;
+    const isAllowedSelector =
+      role === 'tab' ||
+      role === 'radio' ||
+      role === 'option' ||
+      role === 'menuitemradio' ||
+      role === 'menuitem' ||
+      (tag === 'button' && type === 'button' && Boolean(controlMeta.hasSelectionAttr));
+    if (!isAllowedSelector) return false;
+  }
+  const normalized = txt.toLowerCase();
+  return mode === 'image'
+    ? ALLOWED_DIRECT_IMAGE_MODE_LABELS.has(normalized)
+    : ALLOWED_DIRECT_VIDEO_MODE_LABELS.has(normalized);
 }
 
 // Strictly line-scoped ([ \t], never crossing \r\n): prefix labels ("Used: 0 credits") MUST be stripped BEFORE suffix labels ("0 credits used")
@@ -1210,6 +1272,97 @@ export function verifyFlowZeroCreditsSnapshot(snap: FlowZeroCreditSnapshot): Flo
     }
   }
   return { ok: true, credits: 0 };
+}
+
+/**
+ * Pure verifier for bounded-credit Flow Direct Prompting (e.g., short videos authorized up to <= 24 cr/clip).
+ * - When maxCredits <= 0: strictly delegates to verifyFlowZeroCreditsSnapshot (0 cr only).
+ * - When maxCredits > 0:
+ *   - Fails closed if price is missing, unreadable, in Agent mode without price, or ambiguous (>1 distinct amount).
+ *   - Rejects any cost > maxCredits (e.g. > 24 cr) so the owner is alerted before spending.
+ *   - Returns exact parsed integer `credits` (0..maxCredits) so the caller can count spent credits accurately.
+ */
+export function verifyFlowCreditsBudgetSnapshot(
+  snap: FlowZeroCreditSnapshot,
+  opts: { maxCredits?: number } = {}
+): FlowDisplayedCreditCheck {
+  const maxCredits = Math.max(0, Math.floor(Number(opts.maxCredits) || 0));
+  if (maxCredits <= 0) return verifyFlowZeroCreditsSnapshot(snap);
+
+  const textCheck = cleanAndCheckCreditField(snap.buttonText);
+  const ariaCheck = cleanAndCheckCreditField(snap.buttonAriaLabel);
+  const tooltipCheck = cleanAndCheckCreditField(snap.buttonTooltipText || '');
+  const popupCheck = cleanAndCheckCreditField(snap.settingsPopupText || '');
+  const modeCheck = cleanAndCheckCreditField(snap.selectedModeText);
+
+  const distinctAmounts = new Set([
+    ...textCheck.amounts,
+    ...ariaCheck.amounts,
+    ...tooltipCheck.amounts,
+    ...popupCheck.amounts,
+    ...modeCheck.amounts,
+  ]);
+  if (distinctAmounts.size > 1) {
+    return {
+      ok: false,
+      credits: null,
+      reason: 'Flow muestra más de un importe de créditos distinto (precio ambiguo): se detiene sin generar.',
+    };
+  }
+  const primaryAmounts = new Set([
+    ...textCheck.amounts,
+    ...ariaCheck.amounts,
+    ...tooltipCheck.amounts,
+    ...popupCheck.amounts,
+  ]);
+  if (primaryAmounts.size === 0) {
+    if (snap.inAgentModeWithoutPrice === true) {
+      return {
+        ok: false,
+        credits: null,
+        reason:
+          'Flow está en modo Agent y no muestra el costo en créditos antes de generar: pasa a modo directo para confirmar el precio (máx. ' +
+          `${maxCredits} cr). Se detiene por seguridad sin generar.`,
+      };
+    }
+    return {
+      ok: false,
+      credits: null,
+      reason: `No se pudo leer el costo en créditos en Flow (máx. ${maxCredits} cr): se detiene por seguridad sin generar.`,
+    };
+  }
+  const cost = [...primaryAmounts][0];
+  if (cost > maxCredits) {
+    return {
+      ok: false,
+      credits: cost,
+      reason: `Flow pide ${cost} créditos por este clip (máximo autorizado: ${maxCredits} cr): se detiene para avisar al dueño.`,
+    };
+  }
+  if (snap.requireLowerPriority) {
+    const modeClean = modeCheck.clean;
+    if (!modeClean || !/lower\s+priority/i.test(modeClean)) {
+      return {
+        ok: false,
+        credits: cost,
+        reason: 'No se pudo confirmar «Lower Priority» como el modo SELECCIONADO en Flow: se detiene por seguridad sin generar.',
+      };
+    }
+  }
+  if (snap.requireVideoMode) {
+    const modeClean = modeCheck.clean;
+    const withoutTransitionPhrase = modeClean.replace(/\b(?:frames?|image)\s+to\s+video\b/gi, 'video');
+    const isVideoConfirmed = /\b(?:video|veo|omni)\b/i.test(withoutTransitionPhrase);
+    const hasImageConflict = /\b(?:nano\s+banana|imagen|image)\b/i.test(withoutTransitionPhrase);
+    if (!isVideoConfirmed || hasImageConflict) {
+      return {
+        ok: false,
+        credits: cost,
+        reason: 'No se pudo confirmar modo Video seleccionado en Flow antes de autorizar créditos: se detiene sin generar.',
+      };
+    }
+  }
+  return { ok: true, credits: cost };
 }
 
 /**
@@ -2058,18 +2211,148 @@ export class FlowCdpDriver {
     }
   }
 
+  /**
+   * Switches Flow from Agent mode (/chat/...) back to Direct Prompting mode (project URL with `Settings trigger`),
+   * selects image/video + aspect ratio, and tries `Lower Priority` first when requested.
+   */
+  async ensureDirectPromptMode(opts: {
+    projectUrl?: string;
+    mode: 'image' | 'video';
+    preferLowerPriority?: boolean;
+    aspectRatio?: '9:16' | '16:9';
+  }): Promise<{ ok: boolean; directMode: boolean; lowerPrioritySelected: boolean; reason?: string }> {
+    try {
+      const currentUrl = await this.evalJson<string>(`(() => location.href)()`);
+      const targetProjectUrl = String(opts.projectUrl || currentUrl || '').replace(/\/chat\/.*$/i, '').trim();
+      const inAgentNow = await this.evalJson<boolean>(`(() => {
+        const clean = (s) => String(s || '').replace(/\\s+/g, ' ').trim();
+        const hasSettings = Boolean(document.querySelector('button[aria-label="Settings trigger"]'));
+        const hasAgent = Array.from(document.querySelectorAll('button[aria-label]')).some((el) => /^agent settings\\b/i.test(clean(el.getAttribute('aria-label') || '')));
+        return location.href.includes('/chat/') || (hasAgent && !hasSettings);
+      })()`);
+      if (inAgentNow && targetProjectUrl && /^https:\/\/flow\.google\.com\/project\//i.test(targetProjectUrl)) {
+        await this.cdp.send('Page.navigate', { url: targetProjectUrl }, this.sessionId);
+        for (let i = 0; i < 15; i += 1) {
+          await this.sleep(1000);
+          const ready = await this.evalJson<boolean>(
+            `(() => Boolean(document.querySelector('button[aria-label="Settings trigger"]') && document.querySelector('[role="textbox"][contenteditable="true"]')))()`
+          );
+          if (ready) break;
+        }
+      }
+      const cfg = await this.evalJson<{ hasSettings: boolean; modeConfirmed: boolean; lowerSelected: boolean }>(`(async () => {
+        const clean = (s) => String(s || '').replace(/\\s+/g, ' ').trim();
+        const visible = (el) => {
+          if (!el || !el.isConnected) return false;
+          const cs = getComputedStyle(el);
+          if (!cs || cs.display === 'none' || cs.visibility === 'hidden' || parseFloat(cs.opacity) <= 0) return false;
+          const r = el.getBoundingClientRect?.();
+          return Boolean(r && r.width >= 4 && r.height >= 4);
+        };
+        const isForbiddenBtn = (el) => {
+          const combined = clean((el.innerText || el.textContent || '') + ' ' + (el.getAttribute?.('aria-label') || ''));
+          if (/\\b(?:generate|crear|start\\s+generation|arrow_forward|send|submit|download|delete|settings\\s+trigger)\\b/i.test(combined)) return true;
+          const tag = String(el.tagName || '').toLowerCase();
+          const type = String(el.getAttribute?.('type') || '').toLowerCase();
+          if (type === 'submit') return true;
+          const role = String(el.getAttribute?.('role') || '').toLowerCase();
+          const isRoleSel = role === 'tab' || role === 'radio' || role === 'option' || role === 'menuitemradio' || role === 'menuitem';
+          const hasSelAttr =
+            el.hasAttribute?.('aria-selected') ||
+            el.hasAttribute?.('aria-checked') ||
+            el.hasAttribute?.('aria-pressed') ||
+            el.hasAttribute?.('data-state');
+          if (!isRoleSel && !(tag === 'button' && type === 'button' && hasSelAttr)) return true;
+          return false;
+        };
+        const isSelected = (el) =>
+          el.getAttribute?.('aria-selected') === 'true' ||
+          el.getAttribute?.('aria-checked') === 'true' ||
+          el.getAttribute?.('aria-pressed') === 'true' ||
+          el.getAttribute?.('data-state') === 'active' ||
+          el.getAttribute?.('data-state') === 'checked';
+        const stBtn = document.querySelector('button[aria-label="Settings trigger"]');
+        if (!stBtn || !visible(stBtn)) return { hasSettings: false, modeConfirmed: false, lowerSelected: false };
+        // Skeptic #4 & R2 #2: tag pre-existing overlays so we ONLY search selector controls inside the newly opened Settings panel!
+        const preTag = 'hm_pre_direct_' + Date.now();
+        for (const pane of document.querySelectorAll('.cdk-overlay-pane, [role="menu"], [role="listbox"], [role="dialog"]')) {
+          pane.setAttribute('data-hm-pre-direct', preTag);
+        }
+        stBtn.click();
+        await new Promise(r => setTimeout(r, 350));
+        const panelItems = () => {
+          const panes = Array.from(document.querySelectorAll('.cdk-overlay-pane, [role="menu"], [role="listbox"], [role="dialog"]'))
+            .filter((p) => visible(p) && p.getAttribute('data-hm-pre-direct') !== preTag);
+          const out = [];
+          for (const p of panes) {
+            for (const el of p.querySelectorAll('[role="tab"], [role="radio"], [role="option"], [role="menuitemradio"], [role="menuitem"], button[type="button"][aria-selected], button[type="button"][aria-pressed], button[type="button"][aria-checked], button[type="button"][data-state]')) {
+              if (visible(el) && !el.disabled && !isForbiddenBtn(el)) out.push(el);
+            }
+          }
+          return out;
+        };
+        const allowedModeLabels = new Set(${JSON.stringify(
+          opts.mode === 'image'
+            ? [...ALLOWED_DIRECT_IMAGE_MODE_LABELS]
+            : [...ALLOWED_DIRECT_VIDEO_MODE_LABELS]
+        )});
+        const isTargetMode = (txt) => allowedModeLabels.has(clean(txt).toLowerCase());
+        let modeConfirmed = false;
+        const modeEl = panelItems().find((e) => isTargetMode(clean(e.innerText || e.textContent || '')));
+        if (modeEl) {
+          if (!isSelected(modeEl)) {
+            modeEl.click();
+            await new Promise(r => setTimeout(r, 250));
+          }
+          const recheck = panelItems().find((e) => isTargetMode(clean(e.innerText || e.textContent || '')));
+          modeConfirmed = Boolean((recheck && isSelected(recheck)) || isSelected(modeEl));
+        }
+        if (${JSON.stringify(opts.aspectRatio || '')}) {
+          const arEl = panelItems().find((e) => clean(e.innerText || '').includes(${JSON.stringify(opts.aspectRatio || '')}));
+          if (arEl) { arEl.click(); await new Promise(r => setTimeout(r, 200)); }
+        }
+        let lowerSelected = false;
+        if (${Boolean(opts.preferLowerPriority)}) {
+          const lpEl = panelItems().find((e) => /lower\\s+priority/i.test(clean(e.innerText || e.textContent || '')));
+          if (lpEl) {
+            lpEl.click();
+            lowerSelected = true;
+            await new Promise(r => setTimeout(r, 250));
+          }
+        }
+        document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', code: 'Escape', bubbles: true }));
+        await new Promise(r => setTimeout(r, 200));
+        for (const pane of document.querySelectorAll('[data-hm-pre-direct]')) pane.removeAttribute('data-hm-pre-direct');
+        return { hasSettings: true, modeConfirmed, lowerSelected };
+      })()`);
+      await this.ensureDeepThinkingOn();
+      return {
+        ok: Boolean(cfg?.hasSettings && cfg?.modeConfirmed),
+        directMode: Boolean(cfg?.hasSettings),
+        lowerPrioritySelected: Boolean(cfg?.lowerSelected),
+        ...(cfg?.hasSettings
+          ? cfg.modeConfirmed
+            ? {}
+            : { reason: `No se pudo confirmar la selección de modo ${opts.mode} en el panel de Flow.` }
+          : { reason: 'No se encontró el panel de modo directo (Settings trigger) en Flow.' }),
+      };
+    } catch (e: any) {
+      return { ok: false, directMode: false, lowerPrioritySelected: false, reason: String(e?.message || e).slice(0, 160) };
+    }
+  }
+
   /** Sends a prompt to the Flow Agent using ClipboardEvent('paste') + trusted CDP click on Start generation, then waits for completion. */
   async sendPromptAndWait(
     promptText: string,
     /** `again`: the names in this order that Flow may already have something under, which is not what is wanted any more */
-    opts: { timeoutMs?: number; shouldStop?: () => boolean; again?: string[]; projectUrl?: string; maxTotalCredits?: number; maxCreditsPerItem?: number; beforeClickCheck?: (point?: { x: number; y: number }) => Promise<FlowDisplayedCreditCheck> } = {}
+    opts: { timeoutMs?: number; shouldStop?: () => boolean; again?: string[]; projectUrl?: string; maxTotalCredits?: number; maxCreditsPerItem?: number; preferDirectMode?: boolean; beforeClickCheck?: (point?: { x: number; y: number }) => Promise<FlowDisplayedCreditCheck> } = {}
   ): Promise<FlowSendResult> {
     return this.runActiveOp(() => this.sendPromptAndWaitInner(promptText, opts));
   }
 
   private async sendPromptAndWaitInner(
     promptText: string,
-    opts: { timeoutMs?: number; shouldStop?: () => boolean; again?: string[]; projectUrl?: string; maxTotalCredits?: number; maxCreditsPerItem?: number; beforeClickCheck?: (point?: { x: number; y: number }) => Promise<FlowDisplayedCreditCheck> } = {}
+    opts: { timeoutMs?: number; shouldStop?: () => boolean; again?: string[]; projectUrl?: string; maxTotalCredits?: number; maxCreditsPerItem?: number; preferDirectMode?: boolean; beforeClickCheck?: (point?: { x: number; y: number }) => Promise<FlowDisplayedCreditCheck> } = {}
   ): Promise<FlowSendResult> {
     promptText = flowSafeWords(promptText);
     const timeoutMs = opts.timeoutMs || 6 * 60 * 1000;
@@ -2090,7 +2373,9 @@ export class FlowCdpDriver {
     // (if it cannot be looked at, the order goes out all the same)
     if (opts.again?.length) await this.findExistingMediaNames(opts.again, { projectUrl: opts.projectUrl, asOld: true }).catch(() => null);
     this.blockedBefore = this.blockedSeen;
-    await this.ensureChatOpen();
+    if (!opts.preferDirectMode) {
+      await this.ensureChatOpen();
+    }
     // it may have waited for the box: «Parar» pressed meanwhile means nothing is sent
     if (shouldStop()) return { ok: false, error: 'Parado.', sent: false };
     await this.answerOldCreditsQuestion(shouldStop);
@@ -3308,6 +3593,16 @@ export class FlowCdpDriver {
     /** Allow the exact composer button to be disabled ONLY during pre-paste check while the prompt textbox is empty. */
     allowDisabledWhenEmpty?: boolean;
   } = {}): Promise<FlowDisplayedCreditCheck> {
+    return this.verifyCreditsDisplayed({ ...opts, maxCredits: 0 });
+  }
+
+  async verifyCreditsDisplayed(opts: {
+    maxCredits?: number;
+    requireLowerPriority?: boolean;
+    requireVideoMode?: boolean;
+    point?: { x: number; y: number };
+    allowDisabledWhenEmpty?: boolean;
+  } = {}): Promise<FlowDisplayedCreditCheck> {
     try {
       const pt = opts.point && Number.isFinite(opts.point.x) && Number.isFinite(opts.point.y) ? opts.point : null;
       const allowDisabledWhenEmpty = Boolean(!pt && opts.allowDisabledWhenEmpty);
@@ -3581,15 +3876,19 @@ export class FlowCdpDriver {
           }
         }
       }
-      return verifyFlowZeroCreditsSnapshot({
-        buttonText: rawSnap.buttonText,
-        buttonAriaLabel: rawSnap.buttonAriaLabel,
-        selectedModeText,
-        buttonTooltipText,
-        settingsPopupText,
-        inAgentModeWithoutPrice: rawSnap.inAgentModeWithoutPrice,
-        requireLowerPriority,
-      });
+      return verifyFlowCreditsBudgetSnapshot(
+        {
+          buttonText: rawSnap.buttonText,
+          buttonAriaLabel: rawSnap.buttonAriaLabel,
+          selectedModeText,
+          buttonTooltipText,
+          settingsPopupText,
+          inAgentModeWithoutPrice: rawSnap.inAgentModeWithoutPrice,
+          requireLowerPriority,
+          requireVideoMode: Boolean(opts.requireVideoMode),
+        },
+        { maxCredits: opts.maxCredits ?? 0 }
+      );
     } catch (e: any) {
       return {
         ok: false,

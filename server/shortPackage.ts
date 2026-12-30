@@ -1477,23 +1477,13 @@ export async function markShortPublishedIdempotent(opts: MarkPublishedInput): Pr
     if (!item) return { ok: false as const, statusCode: 404, error: `No existe la pieza «${opts.pieceId}» en cola.json.` };
     const shaEval = evaluateShaValidity(item, currentSha);
     if (shaEval.shaChanged || !shaEval.approvalValid) {
-      // Persist expiration immediately if the file on disk no longer matches the approved SHA.
-      if (shaEval.shaChanged || item.approvedAt) {
-        clearApprovalFields(item);
-        item.mp4Sha256 = currentSha;
-        if (item.reviewSha256 && item.reviewSha256.toLowerCase() !== currentSha) item.reviewSha256 = null;
-        if (item.reviewEnqueuedSha256 && item.reviewEnqueuedSha256.toLowerCase() !== currentSha) item.reviewEnqueuedSha256 = null;
-        item.status = 'pendiente_ok';
-        item.updatedAt = tsText;
-        item.updatedBy = actor;
-        writeColaUnlocked(colaDir, store, actor, 'short_package_sha_invalidated', opts.pieceId, `sha_mismatch=${currentSha.slice(0, 12)}`);
-      }
+      // NEVER mutate or erase an existing approval/status in cola.json when returning 409 (read-only rejection).
       return {
         ok: false as const,
         statusCode: 409,
         needsHelp: true,
         error: shaEval.shaChanged
-          ? 'El archivo MP4 cambió después del OK de Raydel (misma versión, distinto SHA-256). OK y revisión caducados.'
+          ? 'El archivo MP4 cambió después del OK de Raydel (misma versión, distinto SHA-256). OK y revisión no coinciden.'
           : 'La pieza no tiene un OK vigente de Raydel para este SHA-256.',
         item,
       };
