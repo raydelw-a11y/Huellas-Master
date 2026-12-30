@@ -47455,7 +47455,8 @@ app.get('/api/cola-videos/media/:id', async (req, res) => {
   if (!authorizeColaRead(req)) {
     return res.status(403).json({ ok: false, error: 'Acceso privado requerido.' });
   }
-  const resolved = resolveColaVideoMediaById(String(req.params.id || ''), {
+  const pieceId = String(req.params.id || '').trim();
+  const resolved = resolveColaVideoMediaById(pieceId, {
     allowedRoots: colaAllowedMediaRoots(),
   });
   if (resolved.ok === false) {
@@ -47482,8 +47483,14 @@ app.get('/api/cola-videos/media/:id', async (req, res) => {
   const ifRange = String(req.headers['if-range'] || '').trim();
   const ignoreRangeHeader = Boolean(ifRange && ifRange !== etag);
 
-  // Skeptic R6 #1: fast-path hits already-verified immutable cache copy by `askedSha` without re-hashing the original on every Range seek!
-  let servePath = (await findVerifiedColaCacheCopy({ cacheDir, kind: wantLight ? 'light' : 'orig', shaPrefix: askedSha })) || '';
+  // Skeptic R6 #1 + R7 #1: fast-path hits verified cache ONLY when `(pieceId, resolved.filePath, kind, shaPrefix)` match!
+  let servePath =
+    (await findVerifiedColaCacheCopy({
+      id: pieceId,
+      sourcePath: resolved.filePath,
+      kind: wantLight ? 'light' : 'orig',
+      shaPrefix: askedSha,
+    })) || '';
   if (aborted) return;
 
   if (!servePath) {
@@ -47497,6 +47504,7 @@ app.get('/api/cola-videos/media/:id', async (req, res) => {
     }
     if (wantLight) {
       const lightRes = await ensureColaLightVideo({
+        id: pieceId,
         sourcePath: resolved.filePath,
         sourceSha256,
         cacheDir,
@@ -47511,6 +47519,7 @@ app.get('/api/cola-videos/media/:id', async (req, res) => {
       servePath = lightRes.filePath;
     } else {
       const origRes = await ensureColaImmutableOriginal({
+        id: pieceId,
         sourcePath: resolved.filePath,
         sourceSha256,
         cacheDir,

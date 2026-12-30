@@ -611,6 +611,22 @@ const ACTIVE_GRACE_MS = 15 * 60 * 1000;
 const activeCacheStreams = new Map<string, number>();
 const lastCacheAccessMs = new Map<string, number>();
 
+interface VerifiedCacheEntry {
+  id: string;
+  sourcePath: string;
+  fullSha256: string;
+  kind: 'light' | 'orig';
+  cachePath: string;
+}
+// Skeptic R7 #1: in-memory registry binding `(id, sourcePath, fullSha256, kind)` to its verified cachePath
+const verifiedCacheIndex = new Map<string, VerifiedCacheEntry>();
+
+function registerVerifiedCacheEntry(entry: VerifiedCacheEntry): void {
+  const key = `${entry.id}|${entry.kind}|${entry.fullSha256.slice(0, 16)}`;
+  if (verifiedCacheIndex.size > 200) verifiedCacheIndex.clear();
+  verifiedCacheIndex.set(key, { ...entry, cachePath: path.resolve(entry.cachePath) });
+}
+
 export function acquireColaCacheStream(filePath: string): () => void {
   const key = path.resolve(filePath);
   activeCacheStreams.set(key, (activeCacheStreams.get(key) || 0) + 1);
@@ -627,27 +643,31 @@ export function acquireColaCacheStream(filePath: string): () => void {
 }
 
 /**
- * Fast lookup of an already-verified immutable cached copy (`cola-light-<sha>*` or `cola-orig-<sha>*`)
- * so subsequent Range requests never re-hash the full original file on disk (Skeptic R6 #1).
+ * Fast lookup of an already-verified immutable cached copy strictly bound to `(id, sourcePath, kind, shaPrefix)`
+ * in `verifiedCacheIndex` (Skeptic R6 #1 + R7 #1).
  */
 export async function findVerifiedColaCacheCopy(opts: {
-  cacheDir: string;
+  id: string;
+  sourcePath: string;
   kind: 'light' | 'orig';
   shaPrefix: string;
 }): Promise<string | null> {
   const prefix = String(opts.shaPrefix || '').trim().toLowerCase();
   if (!/^[0-9a-f]{16,64}$/.test(prefix)) return null;
-  const wantPrefix = `cola-${opts.kind}-${prefix.slice(0, 24)}`;
+  const key = `${opts.id}|${opts.kind}|${prefix.slice(0, 16)}`;
+  const entry = verifiedCacheIndex.get(key);
+  if (!entry) return null;
+  if (entry.sourcePath !== opts.sourcePath || !entry.fullSha256.startsWith(prefix)) return null;
   try {
-    const names = await fs.promises.readdir(opts.cacheDir);
-    const match = names.find((n) => n.startsWith(wantPrefix) && n.endsWith('.mp4'));
-    if (!match) return null;
-    const full = path.join(opts.cacheDir, match);
-    const st = await fs.promises.stat(full);
-    if (!st.isFile() || st.size < 1024) return null;
-    lastCacheAccessMs.set(path.resolve(full), Date.now());
-    return full;
+    const st = await fs.promises.stat(entry.cachePath);
+    if (!st.isFile() || st.size < 1024) {
+      verifiedCacheIndex.delete(key);
+      return null;
+    }
+    lastCacheAccessMs.set(entry.cachePath, Date.now());
+    return entry.cachePath;
   } catch {
+    verifiedCacheIndex.delete(key);
     return null;
   }
 }
@@ -658,6 +678,19 @@ async function pruneColaMediaCache(cacheDir: string, keepPath?: string): Promise
     const keepAbs = keepPath ? path.resolve(keepPath) : '';
     const allEntries: Array<{ full: string; lastUsed: number; inUse: boolean }> = [];
     const nowMs = Date.now();
+    const safeRemoveIfIdle = (fullPath: string) => {
+      // Skeptic R7 #2: atomic single-tick check + unlinkSync so no stream can acquire between check and delete
+      if (fullPath === keepAbs || (activeCacheStreams.get(fullPath) || 0) > 0) return;
+      const lu = lastCacheAccessMs.get(fullPath) || 0;
+      if (Date.now() - lu < ACTIVE_GRACE_MS) return;
+      try {
+        fs.unlinkSync(fullPath);
+        lastCacheAccessMs.delete(fullPath);
+        for (const [k, v] of verifiedCacheIndex.entries()) {
+          if (v.cachePath === fullPath) verifiedCacheIndex.delete(k);
+        }
+      } catch {}
+    };
     for (const n of names) {
       if (!/^cola-(?:orig|light)-[0-9a-f]+\.mp4$/.test(n)) continue;
       const full = path.resolve(path.join(cacheDir, n));
@@ -669,23 +702,19 @@ async function pruneColaMediaCache(cacheDir: string, keepPath?: string): Promise
         allEntries.push({ full, lastUsed, inUse });
       } catch {}
     }
-    // First remove expired entries that are not in use
     const remaining: typeof allEntries = [];
     for (const e of allEntries) {
       if (!e.inUse && nowMs - e.lastUsed > MAX_CACHE_AGE_MS) {
-        await fs.promises.rm(e.full, { force: true }).catch(() => {});
-        lastCacheAccessMs.delete(e.full);
+        safeRemoveIfIdle(e.full);
       } else {
         remaining.push(e);
       }
     }
-    // Enforce global MAX_CACHE_FILES across ALL entries, evicting oldest non-active entries first
     if (remaining.length > MAX_CACHE_FILES) {
       const evictable = remaining.filter((e) => !e.inUse).sort((a, b) => a.lastUsed - b.lastUsed);
       const excess = remaining.length - MAX_CACHE_FILES;
       for (const old of evictable.slice(0, excess)) {
-        await fs.promises.rm(old.full, { force: true }).catch(() => {});
-        lastCacheAccessMs.delete(old.full);
+        safeRemoveIfIdle(old.full);
       }
     }
   } catch {}
@@ -696,19 +725,24 @@ async function pruneColaMediaCache(cacheDir: string, keepPath?: string): Promise
  * so concurrent file replacements on disk can NEVER mix chunks across Range requests.
  */
 export async function ensureColaImmutableOriginal(opts: {
+  id: string;
   sourcePath: string;
   sourceSha256: string;
   cacheDir: string;
   isAborted?: () => boolean;
 }): Promise<{ ok: true; filePath: string } | { ok: false; status: number; error: string }> {
-  const shaKey = String(opts.sourceSha256 || '').trim().toLowerCase().slice(0, 24);
+  const fullSha = String(opts.sourceSha256 || '').trim().toLowerCase();
+  const shaKey = fullSha.slice(0, 24);
   if (!/^[0-9a-f]{24}$/.test(shaKey)) {
     return { ok: false, status: 409, error: 'No se pudo verificar la huella del video.' };
   }
   const cachedPath = path.join(opts.cacheDir, `cola-orig-${shaKey}.mp4`);
   try {
     const cst = await fs.promises.stat(cachedPath);
-    if (cst.isFile() && cst.size >= 1024) return { ok: true, filePath: cachedPath };
+    if (cst.isFile() && cst.size >= 1024) {
+      registerVerifiedCacheEntry({ id: opts.id, sourcePath: opts.sourcePath, fullSha256: fullSha, kind: 'orig', cachePath: cachedPath });
+      return { ok: true, filePath: cachedPath };
+    }
   } catch {}
 
   if (pendingLightBuilds >= MAX_PENDING_LIGHT_BUILDS) {
@@ -756,6 +790,7 @@ export async function ensureColaImmutableOriginal(opts: {
           return { ok: false, status: 409, error: 'El video cambió mientras se preparaba; recarga la lista.' };
         }
         await fs.promises.rename(tmpCopy, cachedPath);
+        registerVerifiedCacheEntry({ id: opts.id, sourcePath: opts.sourcePath, fullSha256: fullSha, kind: 'orig', cachePath: cachedPath });
         void pruneColaMediaCache(opts.cacheDir, cachedPath);
         return { ok: true, filePath: cachedPath };
       } finally {
@@ -770,6 +805,7 @@ export async function ensureColaImmutableOriginal(opts: {
 }
 
 export async function ensureColaLightVideo(opts: {
+  id: string;
   sourcePath: string;
   sourceSha256: string;
   cacheDir: string;
@@ -779,7 +815,8 @@ export async function ensureColaLightVideo(opts: {
   | { ok: true; filePath: string }
   | { ok: false; status: number; error: string }
 > {
-  const shaKey = String(opts.sourceSha256 || '').trim().toLowerCase().slice(0, 24);
+  const fullSha = String(opts.sourceSha256 || '').trim().toLowerCase();
+  const shaKey = fullSha.slice(0, 24);
   if (!/^[0-9a-f]{24}$/.test(shaKey)) {
     return { ok: false, status: 409, error: 'No se pudo verificar la huella del video.' };
   }
@@ -787,7 +824,10 @@ export async function ensureColaLightVideo(opts: {
   const cachedPath = path.join(opts.cacheDir, `cola-light-${shaKey}.mp4`);
   try {
     const cst = await fs.promises.stat(cachedPath);
-    if (cst.isFile() && cst.size >= 20_000) return { ok: true, filePath: cachedPath };
+    if (cst.isFile() && cst.size >= 20_000) {
+      registerVerifiedCacheEntry({ id: opts.id, sourcePath: opts.sourcePath, fullSha256: fullSha, kind: 'light', cachePath: cachedPath });
+      return { ok: true, filePath: cachedPath };
+    }
   } catch {}
 
   if (pendingLightBuilds >= MAX_PENDING_LIGHT_BUILDS) {
@@ -845,6 +885,7 @@ export async function ensureColaLightVideo(opts: {
         const snapStat = await fs.promises.stat(immutableSrc);
         if (snapStat.size <= 18 * 1024 * 1024) {
           await fs.promises.rename(immutableSrc, cachedPath);
+          registerVerifiedCacheEntry({ id: opts.id, sourcePath: opts.sourcePath, fullSha256: fullSha, kind: 'light', cachePath: cachedPath });
           void pruneColaMediaCache(opts.cacheDir, cachedPath);
           return { ok: true, filePath: cachedPath };
         }
@@ -929,6 +970,7 @@ export async function ensureColaLightVideo(opts: {
 
         if (ok && fs.existsSync(tmpOut) && fs.statSync(tmpOut).size >= 20_000) {
           await fs.promises.rename(tmpOut, cachedPath);
+          registerVerifiedCacheEntry({ id: opts.id, sourcePath: opts.sourcePath, fullSha256: fullSha, kind: 'light', cachePath: cachedPath });
           void pruneColaMediaCache(opts.cacheDir, cachedPath);
           return { ok: true, filePath: cachedPath };
         }
