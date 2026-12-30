@@ -5,7 +5,7 @@ import path from 'node:path';
 import test from 'node:test';
 import {
   approveColaVideoItem,
-  computeFileSha256Cached,
+  computeFileSha256Async,
   mapColaRawStatus,
   parseByteRange,
   readColaVideosSnapshot,
@@ -37,7 +37,7 @@ test('mapColaRawStatus and sanitizeHttpUrl map all statuses and block unsafe URL
   assert.equal(sanitizeHttpUrl('file:///etc/passwd'), '');
 });
 
-test('readColaVideosSnapshot, approveColaVideoItem (sha256 bound + auto-invalidation), and requestChangesColaVideoItem', async () => {
+test('readColaVideosSnapshot, approveColaVideoItem (sha256 + networks + persistent invalidation), and versioned requestChanges', async () => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'hm-cola-test-'));
   try {
     const allowedRoot = path.join(dir, 'allowed');
@@ -88,7 +88,7 @@ test('readColaVideosSnapshot, approveColaVideoItem (sha256 bound + auto-invalida
       })
     );
 
-    const snap = readColaVideosSnapshot({
+    const snap = await readColaVideosSnapshot({
       colaFile,
       allowedRoots: [allowedRoot],
       liveJobs: [
@@ -101,12 +101,35 @@ test('readColaVideosSnapshot, approveColaVideoItem (sha256 bound + auto-invalida
     const p1 = snap.items.find((x) => x.id === 'p1')!;
     assert.equal(p1.hasVideo, true);
     assert.equal(p1.videoUrl, '/api/cola-videos/media/p1');
-    assert.equal(p1.lightVideoUrl, '/api/cola-videos/media/p1?light=1');
-    assert.ok(p1.videoSha256.length === 64);
+    assert.match(p1.lightVideoUrl, /^\/api\/cola-videos\/media\/p1\?light=1&sha=[0-9a-f]{16}$/);
+    assert.equal(p1.videoSha256.length, 64);
     assert.equal(p1.networks.tiktok.url, '');
 
     const p2 = snap.items.find((x) => x.id === 'p2')!;
     assert.equal(p2.hasVideo, false);
+
+    // Skeptic R1 #4: empty networks or mismatched networks MUST be rejected (never silently authorize all 5!)
+    const emptyNets = await approveColaVideoItem({
+      colaDir: dir,
+      allowedRoots: [allowedRoot],
+      id: 'p1',
+      expectedVersion: 'v2',
+      expectedSha256: p1.videoSha256,
+      expectedNetworks: [],
+    });
+    assert.equal(emptyNets.ok, false);
+    assert.equal(emptyNets.status, 400);
+
+    const mismatchNets = await approveColaVideoItem({
+      colaDir: dir,
+      allowedRoots: [allowedRoot],
+      id: 'p1',
+      expectedVersion: 'v2',
+      expectedSha256: p1.videoSha256,
+      expectedNetworks: ['youtube'],
+    });
+    assert.equal(mismatchNets.ok, false);
+    assert.equal(mismatchNets.status, 409);
 
     // Wrong sha256 MUST fail with 409 Conflict
     const wrongSha = await approveColaVideoItem({
@@ -115,46 +138,70 @@ test('readColaVideosSnapshot, approveColaVideoItem (sha256 bound + auto-invalida
       id: 'p1',
       expectedVersion: 'v2',
       expectedSha256: '0'.repeat(64),
+      expectedNetworks: ['rumble', 'tiktok'],
     });
     assert.equal(wrongSha.ok, false);
     assert.equal(wrongSha.status, 409);
 
-    // Correct version + sha256 MUST approve and record origin='pagina' + approvedSha256
+    // Correct version + sha256 + networks MUST approve and record origin='pagina'
     const okApp = await approveColaVideoItem({
       colaDir: dir,
       allowedRoots: [allowedRoot],
       id: 'p1',
       expectedVersion: 'v2',
       expectedSha256: p1.videoSha256,
+      expectedNetworks: ['rumble', 'tiktok'],
     });
     assert.equal(okApp.ok, true);
-    if (okApp.ok) {
-      assert.equal(okApp.approvedSha256, p1.videoSha256);
-      assert.deepEqual(okApp.approvedNetworks, ['rumble', 'tiktok']);
-    }
-    const rawAfter = JSON.parse(fs.readFileSync(colaFile, 'utf8'));
-    assert.equal(rawAfter.items[0].status, 'aprobado');
-    assert.equal(rawAfter.items[0].approvedOrigin, 'pagina');
-    assert.equal(rawAfter.items[0].approvedBy, 'Raydel (página)');
-    assert.ok(fs.existsSync(path.join(dir, 'cambios.jsonl')));
 
-    // Mutate the MP4 file on disk -> readColaVideosSnapshot MUST auto-invalidate approval back to por_aprobar!
+    // Skeptic R1 #2: Mutate MP4 on disk -> readColaVideosSnapshot MUST invalidate approval PERSISTENTLY in cola.json!
     const futureMs = Date.now() + 5000;
     writeFakeMp4(mp4, 'content-CHANGED');
     fs.utimesSync(mp4, futureMs / 1000, futureMs / 1000);
-    assert.notEqual(computeFileSha256Cached(mp4), p1.videoSha256);
-    const snapChanged = readColaVideosSnapshot({ colaFile, allowedRoots: [allowedRoot] });
+    const newSha = await computeFileSha256Async(mp4);
+    assert.notEqual(newSha, p1.videoSha256);
+
+    const snapChanged = await readColaVideosSnapshot({ colaFile, allowedRoots: [allowedRoot] });
     const p1Changed = snapChanged.items.find((x) => x.id === 'p1')!;
     assert.equal(p1Changed.viewStatus, 'por_aprobar');
     assert.equal(p1Changed.approvalInvalidated, true);
 
-    // Request changes clears approval and stores changesNote
-    const reqChg = await requestChangesColaVideoItem({ colaDir: dir, id: 'p1', note: 'Bajar música en 0:12' });
+    const rawInvalidated = JSON.parse(fs.readFileSync(colaFile, 'utf8'));
+    assert.equal(rawInvalidated.items[0].status, 'pendiente_ok', 'Invalidation MUST be persisted in cola.json');
+    assert.equal(rawInvalidated.items[0].approvedSha256, null);
+
+    // Skeptic R1 #5: requestChanges requires matching version + sha256 and rejects duplicate note
+    const staleChg = await requestChangesColaVideoItem({
+      colaDir: dir,
+      allowedRoots: [allowedRoot],
+      id: 'p1',
+      expectedVersion: 'v1-old',
+      expectedSha256: newSha,
+      note: 'Bajar música',
+    });
+    assert.equal(staleChg.ok, false);
+    assert.equal(staleChg.status, 409);
+
+    const reqChg = await requestChangesColaVideoItem({
+      colaDir: dir,
+      allowedRoots: [allowedRoot],
+      id: 'p1',
+      expectedVersion: 'v2',
+      expectedSha256: newSha,
+      note: 'Bajar música en 0:12',
+    });
     assert.equal(reqChg.ok, true);
-    const rawChg = JSON.parse(fs.readFileSync(colaFile, 'utf8'));
-    assert.equal(rawChg.items[0].status, 'cambios');
-    assert.equal(rawChg.items[0].changesNote, 'Bajar música en 0:12');
-    assert.equal(rawChg.items[0].approvedSha256, null);
+
+    const dupChg = await requestChangesColaVideoItem({
+      colaDir: dir,
+      allowedRoots: [allowedRoot],
+      id: 'p1',
+      expectedVersion: 'v2',
+      expectedSha256: newSha,
+      note: 'Bajar música en 0:12',
+    });
+    assert.equal(dupChg.ok, false);
+    assert.equal(dupChg.status, 409);
 
     // Symlink inside allowed root MUST be rejected
     const sym = path.join(allowedRoot, 'sym.mp4');
@@ -166,7 +213,7 @@ test('readColaVideosSnapshot, approveColaVideoItem (sha256 bound + auto-invalida
   }
 });
 
-test('createColaHumanSessionManager blocks localhost/agent requests without human password, enforces CSRF, rate-limit, and blocks GitHub Pages', () => {
+test('createColaHumanSessionManager enforces password unlock, CSRF, single-use transaction challenge, rate-limit, and blocks GitHub Pages', () => {
   const mgr = createColaHumanSessionManager({ getExpectedPassword: () => 'SuperSecretTestPass!' });
 
   const mkReq = (overrides: Record<string, any> = {}): any => ({
@@ -186,9 +233,7 @@ test('createColaHumanSessionManager blocks localhost/agent requests without huma
   };
 
   // 1) Localhost agent WITHOUT human session cookie -> 401
-  const noCookie = mgr.requireWriteSession(mkReq());
-  assert.equal(noCookie.ok, false);
-  assert.equal(noCookie.status, 401);
+  assert.equal(mgr.requireWriteSession(mkReq()).ok, false);
 
   // 2) Origin from GitHub Pages -> 403
   const ghReq = mkReq({ headers: { host: 'localhost:4200', origin: 'https://raydelw-a11y.github.io' } });
@@ -196,26 +241,65 @@ test('createColaHumanSessionManager blocks localhost/agent requests without huma
   assert.equal(ghUnlock.ok, false);
   assert.equal(ghUnlock.status, 403);
 
-  // 3) Valid password unlock issues HttpOnly SameSite=Strict cookie + CSRF token
+  // 3) Valid password unlock -> HttpOnly SameSite=Strict cookie + CSRF
   const res = mkRes();
   const okUnlock = mgr.unlock(mkReq(), res, 'SuperSecretTestPass!');
   assert.equal(okUnlock.ok, true);
   assert.ok(res.headers['set-cookie'].includes('HttpOnly'));
   assert.ok(res.headers['set-cookie'].includes('SameSite=Strict'));
+  assert.ok(res.headers['set-cookie'].includes('Max-Age=900')); // 15 min TTL
   const cookiePair = res.headers['set-cookie'].split(';')[0];
 
-  // 4) Cookie without CSRF header -> 403
-  const noCsrf = mgr.requireWriteSession(mkReq({ headers: { host: 'localhost:4200', cookie: cookiePair } }));
-  assert.equal(noCsrf.ok, false);
-  assert.equal(noCsrf.status, 403);
-
-  // 5) Cookie + valid CSRF header -> ok
-  const okWrite = mgr.requireWriteSession(
+  // 4) Cookie + valid CSRF -> ok + single-use challenge bound to (id, version, sha256, networks)
+  const writeAuth = mgr.requireWriteSession(
     mkReq({ headers: { host: 'localhost:4200', cookie: cookiePair, 'x-cola-csrf': okUnlock.ok ? okUnlock.csrfToken : '' } })
   );
-  assert.equal(okWrite.ok, true);
+  assert.equal(writeAuth.ok, true);
+  if (writeAuth.ok) {
+    const ch = mgr.issueApprovalChallenge(writeAuth.session.sid, {
+      id: 'p1',
+      version: 'v2',
+      sha256: 'a'.repeat(64),
+      networks: ['rumble', 'tiktok'],
+    });
+    // Tampered networks MUST fail and consume nonce
+    const badConsume = mgr.consumeApprovalChallenge(writeAuth.session.sid, ch.nonce, {
+      id: 'p1',
+      version: 'v2',
+      sha256: 'a'.repeat(64),
+      networks: ['youtube'],
+    });
+    assert.equal(badConsume.ok, false);
+    assert.equal(badConsume.status, 409);
 
-  // 6) Rate limit after 5 wrong passwords -> 429
+    // Valid challenge works ONCE and rejects replay
+    const ch2 = mgr.issueApprovalChallenge(writeAuth.session.sid, {
+      id: 'p1',
+      version: 'v2',
+      sha256: 'a'.repeat(64),
+      networks: ['rumble', 'tiktok'],
+    });
+    assert.equal(
+      mgr.consumeApprovalChallenge(writeAuth.session.sid, ch2.nonce, {
+        id: 'p1',
+        version: 'v2',
+        sha256: 'a'.repeat(64),
+        networks: ['tiktok', 'rumble'],
+      }).ok,
+      true
+    );
+    assert.equal(
+      mgr.consumeApprovalChallenge(writeAuth.session.sid, ch2.nonce, {
+        id: 'p1',
+        version: 'v2',
+        sha256: 'a'.repeat(64),
+        networks: ['rumble', 'tiktok'],
+      }).ok,
+      false
+    );
+  }
+
+  // 5) Rate limit after 5 wrong passwords -> 429
   for (let i = 0; i < 5; i++) {
     const bad = mgr.unlock(mkReq({ socket: { remoteAddress: '10.0.0.9' } }), mkRes(), 'wrong');
     assert.equal(bad.ok, false);

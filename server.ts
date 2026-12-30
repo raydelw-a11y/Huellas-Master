@@ -36,7 +36,9 @@ import { createFlowLaneController } from './server/flowLaneLock';
 import { ShortLaneQueue, readMacLoadGateFromTelemetry, type ShortLane } from './server/shortLaneQueue';
 import {
   approveColaVideoItem,
+  computeFileSha256Async,
   ensureColaLightVideo,
+  normalizeColaNetworks,
   parseByteRange,
   readColaVideosSnapshot,
   requestChangesColaVideoItem,
@@ -47338,37 +47340,63 @@ function notifyColaPageApproval(info: {
   approvedSha256: string;
   approvedNetworks: string[];
 }): void {
-  try {
-    const noticeLine = JSON.stringify({
-      at: new Date().toISOString(),
-      by: 'Raydel (página)',
-      target: ['Social Media Manager', 'Despachador (Claude)', 'Despachador (Antigravity)'],
-      ...info,
-    });
-    const avisoFile = path.join(resolveColaVideosDir(), 'avisos-pagina.jsonl');
-    fs.mkdirSync(path.dirname(avisoFile), { recursive: true });
-    fs.appendFileSync(avisoFile, `${noticeLine}\n`, 'utf8');
-  } catch {}
-  try {
-    const puenteBin = path.join(os.homedir(), 'claude', 'tools', 'puente');
-    if (fs.existsSync(puenteBin)) {
-      const nets = info.approvedNetworks.length ? info.approvedNetworks.join(', ') : 'redes destino';
-      const msg = [
-        `OK DESDE LA PÁGINA (solo para SMM y Despachadores; sube solo SMM):`,
-        `Pieza: ${info.title} (${info.id}) · ${info.docLabel || 'sin doc'}`,
-        `Versión: ${info.version || 'actual'} · SHA256: ${info.approvedSha256.slice(0, 12)} · Hora: ${info.approvedAt}`,
-        `Redes autorizadas: ${nets}`,
-      ].join('\n');
-      const child = spawn(puenteBin, ['to-claude', 'Despachador', msg, '--from-id', 'pagina-cola'], {
-        stdio: 'ignore',
-        detached: true,
-      });
-      child.unref();
+  const avisoFile = path.join(resolveColaVideosDir(), 'avisos-pagina.jsonl');
+  const logDelivery = (channel: string, ok: boolean, detail = '') => {
+    try {
+      fs.mkdirSync(path.dirname(avisoFile), { recursive: true });
+      fs.appendFileSync(
+        avisoFile,
+        `${JSON.stringify({
+          at: new Date().toISOString(),
+          by: 'Raydel (página)',
+          channel,
+          ok,
+          ...(detail ? { detail: detail.slice(0, 240) } : {}),
+          id: info.id,
+          version: info.version,
+          sha256: info.approvedSha256.slice(0, 12),
+          networks: info.approvedNetworks,
+        })}\n`,
+        'utf8'
+      );
+    } catch (e: any) {
+      console.warn(`[ColaVideos] Error escribiendo aviso (${channel}): ${String(e?.message || e)}`);
     }
-  } catch {}
+    if (!ok) console.warn(`[ColaVideos] Fallo notificando a ${channel} para ${info.id}: ${detail}`);
+  };
+
+  logDelivery('avisos-pagina.jsonl', true);
+
+  const puenteBin = path.join(os.homedir(), 'claude', 'tools', 'puente');
+  if (!fs.existsSync(puenteBin)) {
+    logDelivery('puente', false, 'binario puente no encontrado');
+    return;
+  }
+  const nets = info.approvedNetworks.join(', ');
+  const msg = [
+    `OK DESDE LA PÁGINA (solo para SMM y Despachadores; sube solo SMM):`,
+    `Pieza: ${info.title} (${info.id}) · ${info.docLabel || 'sin doc'}`,
+    `Versión: ${info.version || 'actual'} · SHA256: ${info.approvedSha256.slice(0, 12)} · Hora: ${info.approvedAt}`,
+    `Redes autorizadas: ${nets}`,
+  ].join('\n');
+
+  const targets: Array<{ label: string; args: string[] }> = [
+    { label: 'Despachador (Claude)', args: ['to-claude', 'Despachador', msg, '--from-id', 'pagina-cola'] },
+    { label: 'Despachador (Antigravity)', args: ['to-agy', 'Despachador', msg, '--from-id', 'pagina-cola'] },
+    { label: 'Social Media Manager', args: ['to-agy', 'Social Media Manager', msg, '--from-id', 'pagina-cola'] },
+  ];
+  for (const t of targets) {
+    execFile(puenteBin, t.args, { timeout: 10_000 }, (err, _stdout, stderr) => {
+      if (err) {
+        logDelivery(t.label, false, String(stderr || err.message || err));
+      } else {
+        logDelivery(t.label, true);
+      }
+    });
+  }
 }
 
-app.get('/api/cola-videos', (req, res) => {
+app.get('/api/cola-videos', async (req, res) => {
   if (!authorizeColaRead(req)) {
     return res.status(403).json({ ok: false, error: 'Acceso privado requerido.' });
   }
@@ -47412,7 +47440,7 @@ app.get('/api/cola-videos', (req, res) => {
     }
   } catch {}
 
-  const snap = readColaVideosSnapshot({
+  const snap = await readColaVideosSnapshot({
     allowedRoots: colaAllowedMediaRoots(),
     liveJobs,
   });
@@ -47430,21 +47458,37 @@ app.get('/api/cola-videos/media/:id', async (req, res) => {
   if (resolved.ok === false) {
     return res.status(resolved.status).json({ ok: false, error: resolved.error });
   }
+  let aborted = false;
+  req.on('close', () => {
+    if (!res.writableEnded) aborted = true;
+  });
+
+  const sourceSha256 = await computeFileSha256Async(resolved.filePath);
+  if (aborted) return;
+  const askedSha = String(req.query?.sha || '').trim().toLowerCase();
+  if (askedSha && sourceSha256 && !sourceSha256.startsWith(askedSha)) {
+    return res.status(409).json({ ok: false, error: 'El video cambió en disco; recarga la lista para ver la versión actual.' });
+  }
+
   let servePath = resolved.filePath;
-  if (String(req.query?.light || '') === '1') {
+  if (String(req.query?.light || '') === '1' && sourceSha256) {
     try {
-      servePath = await ensureColaLightVideo({
+      const lightRes = await ensureColaLightVideo({
         sourcePath: resolved.filePath,
+        sourceSha256,
         cacheDir: path.join(HUELLAS_STORE_ROOT, 'cola-videos-light'),
         ffmpegBin: getFfmpegPath(),
+        isAborted: () => aborted,
       });
+      if (aborted) return;
+      servePath = lightRes.filePath;
     } catch {
       servePath = resolved.filePath;
     }
   }
   let st: fs.Stats;
   try {
-    st = fs.statSync(servePath);
+    st = await fs.promises.stat(servePath);
     if (!st.isFile()) return res.status(404).json({ ok: false, error: 'Video no encontrado.' });
   } catch {
     return res.status(404).json({ ok: false, error: 'Video no encontrado.' });
@@ -47459,6 +47503,7 @@ app.get('/api/cola-videos/media/:id', async (req, res) => {
   res.setHeader('Accept-Ranges', 'bytes');
   res.setHeader('Content-Length', String(chunkLen));
   res.setHeader('Cache-Control', 'no-store');
+  if (sourceSha256) res.setHeader('X-Cola-Video-Sha256', sourceSha256.slice(0, 16));
   if (rng.partial) {
     res.setHeader('Content-Range', `bytes ${rng.start}-${rng.end}/${st.size}`);
     res.status(206);
@@ -47502,22 +47547,53 @@ app.post('/api/cola-videos/session/logout', (req, res) => {
   return res.json({ ok: true });
 });
 
-app.post('/api/cola-videos/approve', async (req, res) => {
-  // Strictly requires human Acceso Privado session cookie + CSRF + same-origin (ZERO localhost/agent bypass!)
+app.post('/api/cola-videos/approve-challenge', (req, res) => {
   const auth = colaHumanSession.requireWriteSession(req);
   if (auth.ok === false) return res.status(auth.status).json({ ok: false, error: auth.error });
 
   const id = String(req.body?.id || '').trim();
   const expectedVersion = String(req.body?.expectedVersion ?? '');
   const expectedSha256 = String(req.body?.expectedSha256 || '').trim().toLowerCase();
-  if (!id || !expectedSha256) {
-    return res.status(400).json({ ok: false, error: 'Faltan id o huella sha256 del video.' });
+  const expectedNetworks = normalizeColaNetworks(req.body?.expectedNetworks);
+  if (!id || !expectedSha256 || expectedNetworks.length === 0) {
+    return res.status(400).json({ ok: false, error: 'Faltan id, huella sha256 o redes autorizadas.' });
   }
+  const ch = colaHumanSession.issueApprovalChallenge(auth.session.sid, {
+    id,
+    version: expectedVersion,
+    sha256: expectedSha256,
+    networks: expectedNetworks,
+  });
+  res.setHeader('Cache-Control', 'no-store');
+  return res.json({ ok: true, approvalNonce: ch.nonce, expiresAt: ch.expiresAt });
+});
+
+app.post('/api/cola-videos/approve', async (req, res) => {
+  // Strictly requires human Acceso Privado session cookie + CSRF + single-use transaction challenge + same-origin
+  const auth = colaHumanSession.requireWriteSession(req);
+  if (auth.ok === false) return res.status(auth.status).json({ ok: false, error: auth.error });
+
+  const id = String(req.body?.id || '').trim();
+  const expectedVersion = String(req.body?.expectedVersion ?? '');
+  const expectedSha256 = String(req.body?.expectedSha256 || '').trim().toLowerCase();
+  const expectedNetworks = normalizeColaNetworks(req.body?.expectedNetworks);
+  if (!id || !expectedSha256 || expectedNetworks.length === 0) {
+    return res.status(400).json({ ok: false, error: 'Faltan id, huella sha256 o redes destino confirmadas.' });
+  }
+  const chOk = colaHumanSession.consumeApprovalChallenge(auth.session.sid, req.body?.approvalNonce, {
+    id,
+    version: expectedVersion,
+    sha256: expectedSha256,
+    networks: expectedNetworks,
+  });
+  if (chOk.ok === false) return res.status(chOk.status).json({ ok: false, error: chOk.error });
+
   const out = await approveColaVideoItem({
     allowedRoots: colaAllowedMediaRoots(),
     id,
     expectedVersion,
     expectedSha256,
+    expectedNetworks,
   });
   res.setHeader('Cache-Control', 'no-store');
   if (out.ok === false) return res.status(out.status).json({ ok: false, error: out.error });
@@ -47531,8 +47607,16 @@ app.post('/api/cola-videos/request-changes', async (req, res) => {
   if (auth.ok === false) return res.status(auth.status).json({ ok: false, error: auth.error });
 
   const id = String(req.body?.id || '').trim();
+  const expectedVersion = String(req.body?.expectedVersion ?? '');
+  const expectedSha256 = String(req.body?.expectedSha256 || '').trim().toLowerCase();
   const note = String(req.body?.note || '').trim();
-  const out = await requestChangesColaVideoItem({ id, note });
+  const out = await requestChangesColaVideoItem({
+    allowedRoots: colaAllowedMediaRoots(),
+    id,
+    expectedVersion,
+    expectedSha256,
+    note,
+  });
   res.setHeader('Cache-Control', 'no-store');
   if (out.ok === false) return res.status(out.status).json({ ok: false, error: out.error });
   return res.json(out);

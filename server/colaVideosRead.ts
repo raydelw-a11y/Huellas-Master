@@ -2,14 +2,15 @@
  * Adapter for the shared video queue (`~/Library/Application Support/HuellasMaster/cola-videos/cola.json`)
  * used by `~/claude/tools/cola-videos` and the Antigravity sidecar panel (`huellas-cola`).
  *
- * Single source of truth:
- * - Reads directly from `cola.json` and merges live in-progress / queued jobs in memory.
- * - Computes & caches real MP4 SHA-256 by `(path, size, mtimeMs)` so approval is bound to exact content
- *   and automatically invalidated (`por_aprobar`) if the file or version changes.
- * - Writes (`approveColaVideoItem` / `requestChangesColaVideoItem`) acquire the exact same exclusive
- *   `fcntl.flock` on `.lock` as `~/claude/tools/cola-videos` and append to `cambios.jsonl`.
- * - Generates/reuses 720p faststart light copies under `taskpolicy -c utility` (1 ffmpeg at a time)
- *   for smooth playback on mobile phones.
+ * Security & correctness invariants (Skeptic R1 hardened):
+ * - Single source of truth: reads directly from `cola.json`, NEVER copies it.
+ * - Async streaming SHA-256 (`fs.createReadStream`), cached by `(realPath, size, mtimeMs)` — never blocks event loop.
+ * - Automatic persistent approval invalidation: if an `aprobado` piece has missing/changed MP4, missing/changed
+ *   `approvedSha256`, or version/filename drift, clears approval in `cola.json` under `fcntl.flock` so neither
+ *   the page nor SMM can treat a stale approval as valid.
+ * - Light copies for mobile playback are keyed strictly by source `sha256` (never stale `mtime/size` siblings),
+ *   with bounded queue (max 2 waiting) and abort-on-disconnect support.
+ * - Both `approve` and `request_changes` enforce exact version + sha256 + state + explicit non-empty networks.
  */
 import crypto from 'node:crypto';
 import { execFile, spawn } from 'node:child_process';
@@ -123,6 +124,20 @@ export function sanitizeHttpUrl(raw: unknown): string {
   }
 }
 
+export function normalizeColaNetworks(raw: unknown): ColaNetworkKey[] {
+  if (!Array.isArray(raw)) return [];
+  const out: ColaNetworkKey[] = [];
+  const seen = new Set<string>();
+  for (const x of raw) {
+    const k = String(x || '').trim().toLowerCase();
+    if ((COLA_NETWORK_KEYS as readonly string[]).includes(k) && !seen.has(k)) {
+      seen.add(k);
+      out.push(k as ColaNetworkKey);
+    }
+  }
+  return out;
+}
+
 export function mapColaRawStatus(rawStatus: unknown): ColaViewStatus {
   const s = String(rawStatus || '').trim().toLowerCase();
   if (s === 'pendiente_ok') return 'por_aprobar';
@@ -198,35 +213,38 @@ export function resolveAllowedColaMediaFile(mp4Path: unknown, allowedRoots: read
   return realFile;
 }
 
-// Memoized SHA-256 cache keyed by (realPath, size, mtimeMs) to avoid re-hashing large videos on every 8 s poll
+// Async streaming SHA-256 memoized by (realPath, size, mtimeMs) — never blocks Node's event loop!
 const shaCache = new Map<string, { size: number; mtimeMs: number; sha256: string }>();
+const shaInFlight = new Map<string, Promise<string>>();
 
-export function computeFileSha256Cached(realFilePath: string): string {
+export async function computeFileSha256Async(realFilePath: string): Promise<string> {
   try {
-    const st = fs.statSync(realFilePath);
+    const st = await fs.promises.stat(realFilePath);
     if (!st.isFile()) return '';
     const cached = shaCache.get(realFilePath);
     if (cached && cached.size === st.size && cached.mtimeMs === st.mtimeMs) {
       return cached.sha256;
     }
-    const h = crypto.createHash('sha256');
-    const fd = fs.openSync(realFilePath, 'r');
-    try {
-      const buf = Buffer.alloc(1024 * 1024);
-      let pos = 0;
-      while (pos < st.size) {
-        const n = fs.readSync(fd, buf, 0, Math.min(buf.length, st.size - pos), pos);
-        if (n <= 0) break;
-        h.update(n === buf.length ? buf : buf.subarray(0, n));
-        pos += n;
-      }
-    } finally {
-      fs.closeSync(fd);
-    }
-    const digest = h.digest('hex').toLowerCase();
-    if (shaCache.size > 400) shaCache.clear();
-    shaCache.set(realFilePath, { size: st.size, mtimeMs: st.mtimeMs, sha256: digest });
-    return digest;
+    const key = `${realFilePath}|${st.size}|${st.mtimeMs}`;
+    const existing = shaInFlight.get(key);
+    if (existing) return existing;
+
+    const p = new Promise<string>((resolve) => {
+      const h = crypto.createHash('sha256');
+      const stream = fs.createReadStream(realFilePath, { highWaterMark: 1024 * 1024 });
+      stream.on('data', (chunk) => h.update(chunk));
+      stream.on('error', () => resolve(''));
+      stream.on('end', () => {
+        const digest = h.digest('hex').toLowerCase();
+        if (shaCache.size > 400) shaCache.clear();
+        shaCache.set(realFilePath, { size: st.size, mtimeMs: st.mtimeMs, sha256: digest });
+        resolve(digest);
+      });
+    }).finally(() => {
+      shaInFlight.delete(key);
+    });
+    shaInFlight.set(key, p);
+    return p;
   } catch {
     return '';
   }
@@ -289,22 +307,25 @@ function formatNyShortTime(ms?: number): string {
   }
 }
 
-export function readColaVideosSnapshot(opts: {
+export async function readColaVideosSnapshot(opts: {
   colaFile?: string;
   allowedRoots: readonly string[];
   liveJobs?: readonly LiveQueueJobHint[];
-}): ColaVideosSnapshot {
+  persistInvalidations?: boolean;
+}): Promise<ColaVideosSnapshot> {
   const filePath = opts.colaFile || resolveColaVideosFile();
+  const colaDir = path.dirname(filePath);
   let sourceExists = false;
   let updatedAt = '';
   let updatedBy = '';
   const items: ColaViewItem[] = [];
   const seenIds = new Set<string>();
+  const toInvalidate: Array<{ id: string; reason: string }> = [];
 
   if (fs.existsSync(filePath)) {
     sourceExists = true;
     try {
-      const raw = JSON.parse(fs.readFileSync(filePath, 'utf8'));
+      const raw = JSON.parse(await fs.promises.readFile(filePath, 'utf8'));
       if (raw && typeof raw === 'object') {
         updatedAt = String(raw.updatedAt || '');
         updatedBy = String(raw.updatedBy || '');
@@ -328,31 +349,31 @@ export function readColaVideosSnapshot(opts: {
             }
           }
 
-          const targetNetworks: ColaNetworkKey[] = Array.isArray(it.targetNetworks)
-            ? it.targetNetworks
-                .map((x: any) => String(x || '').trim().toLowerCase())
-                .filter((x: string): x is ColaNetworkKey => (COLA_NETWORK_KEYS as readonly string[]).includes(x))
-            : [];
-
+          const targetNetworks = normalizeColaNetworks(it.targetNetworks);
           const validMedia = resolveAllowedColaMediaFile(it.mp4Path, opts.allowedRoots);
           const hasVideo = Boolean(validMedia);
-          const videoSha256 = validMedia ? computeFileSha256Cached(validMedia) : '';
+          const videoSha256 = validMedia ? await computeFileSha256Async(validMedia) : '';
           const version = String(it.version || '').trim();
           const filename = String(it.filename || '').trim();
 
-          // Automatic approval invalidation if file sha256, version, or filename changed after approval
+          // Skeptic R1 #2: if `aprobado` has missing video, missing approvedSha256, or sha/version/filename drift,
+          // invalidate BOTH in view AND persistently in `cola.json` under exclusive flock!
           let viewStatus = mapColaRawStatus(it.status);
           let approvalInvalidated = false;
           if (viewStatus === 'aprobado') {
             const approvedSha = String(it.approvedSha256 || '').trim().toLowerCase();
             const approvedVer = String(it.approvedVersion || '').trim();
             const approvedFile = String(it.approvedFilename || '').trim();
-            const shaMismatch = Boolean(approvedSha && videoSha256 && approvedSha !== videoSha256);
-            const verMismatch = Boolean(approvedVer && version && approvedVer !== version);
-            const fileMismatch = Boolean(approvedFile && filename && approvedFile !== filename);
-            if (shaMismatch || verMismatch || fileMismatch) {
+            let invReason = '';
+            if (!hasVideo || !videoSha256) invReason = 'archivo ausente o ilegible';
+            else if (!approvedSha) invReason = 'aprobación sin huella sha256 verificada';
+            else if (approvedSha !== videoSha256) invReason = 'sha256 del video cambió tras aprobar';
+            else if (approvedVer && version && approvedVer !== version) invReason = `versión cambió (${approvedVer} -> ${version})`;
+            else if (approvedFile && filename && approvedFile !== filename) invReason = 'nombre de archivo cambió tras aprobar';
+            if (invReason) {
               viewStatus = 'por_aprobar';
               approvalInvalidated = true;
+              toInvalidate.push({ id, reason: invReason });
             }
           }
 
@@ -371,7 +392,7 @@ export function readColaVideosSnapshot(opts: {
             title: String(it.title || filename || id).trim(),
             version,
             viewStatus,
-            rawStatus: String(it.status || '').trim(),
+            rawStatus: approvalInvalidated ? 'pendiente_ok' : String(it.status || '').trim(),
             ...(approvalInvalidated ? { approvalInvalidated: true } : {}),
             durationSec: Number.isFinite(dur) && dur > 0 ? Math.round(dur * 10) / 10 : null,
             geminiScore: String(it.geminiScore || '').trim(),
@@ -387,7 +408,7 @@ export function readColaVideosSnapshot(opts: {
             step: '',
             hasVideo,
             videoUrl: hasVideo ? `/api/cola-videos/media/${encId}` : '',
-            lightVideoUrl: hasVideo ? `/api/cola-videos/media/${encId}?light=1` : '',
+            lightVideoUrl: hasVideo && videoSha256 ? `/api/cola-videos/media/${encId}?light=1&sha=${videoSha256.slice(0, 16)}` : '',
             videoSha256,
             filename,
             targetNetworks,
@@ -396,6 +417,13 @@ export function readColaVideosSnapshot(opts: {
         }
       }
     } catch {}
+  }
+
+  // Persist any detected approval invalidations back to the single source of truth `cola.json` under flock
+  if (toInvalidate.length > 0 && opts.persistInvalidations !== false) {
+    for (const inv of toInvalidate) {
+      await invalidateStaleApprovalInStore({ colaDir, id: inv.id, reason: inv.reason }).catch(() => {});
+    }
   }
 
   if (Array.isArray(opts.liveJobs)) {
@@ -511,7 +539,10 @@ export function resolveColaVideoMediaById(
   return { ok: true, filePath: valid, filename: path.basename(valid) };
 }
 
-// Serialized 1-at-a-time light copy builder for smooth mobile streaming (720p, ~2 Mbps, +faststart)
+// Skeptic R1 #3 & #6: Light copy strictly keyed by source SHA-256 (never unverified sibling by mtime/size),
+// bounded queue (max 2 pending), and cancellable when the client disconnects!
+const MAX_PENDING_LIGHT_BUILDS = 2;
+let pendingLightBuilds = 0;
 let lightBuildChain: Promise<void> = Promise.resolve();
 const withLightBuildLock = async <T>(fn: () => Promise<T>): Promise<T> => {
   const prev = lightBuildChain;
@@ -529,111 +560,125 @@ const withLightBuildLock = async <T>(fn: () => Promise<T>): Promise<T> => {
 
 export async function ensureColaLightVideo(opts: {
   sourcePath: string;
+  sourceSha256: string;
   cacheDir: string;
   ffmpegBin: string;
-}): Promise<string> {
-  const srcStat = fs.statSync(opts.sourcePath);
-  // Small files (< 18 MB) already stream instantaneously on phones without re-encoding
-  if (srcStat.size <= 18 * 1024 * 1024) return opts.sourcePath;
+  isAborted?: () => boolean;
+}): Promise<{ filePath: string; busy?: boolean }> {
+  const srcStat = await fs.promises.stat(opts.sourcePath);
+  if (srcStat.size <= 18 * 1024 * 1024) return { filePath: opts.sourcePath };
+  const shaKey = String(opts.sourceSha256 || '').trim().toLowerCase().slice(0, 24);
+  if (!/^[0-9a-f]{24}$/.test(shaKey)) return { filePath: opts.sourcePath };
 
-  // Reuse an existing sibling `*_ligero.mp4` if it is at least as new as the source
-  const siblingLight = opts.sourcePath.replace(/\.mp4$/i, '_ligero.mp4');
+  const cachedPath = path.join(opts.cacheDir, `cola-light-${shaKey}.mp4`);
   try {
-    const lst = fs.lstatSync(siblingLight);
-    if (lst.isFile() && !lst.isSymbolicLink() && lst.size >= 20_000 && lst.mtimeMs >= srcStat.mtimeMs) {
-      return siblingLight;
-    }
+    const cst = await fs.promises.stat(cachedPath);
+    if (cst.isFile() && cst.size >= 20_000) return { filePath: cachedPath };
   } catch {}
 
-  const key = crypto
-    .createHash('sha1')
-    .update(`${opts.sourcePath}|${srcStat.size}|${Math.round(srcStat.mtimeMs)}`)
-    .digest('hex')
-    .slice(0, 16);
-  const cachedPath = path.join(opts.cacheDir, `cola-light-${key}.mp4`);
+  if (pendingLightBuilds >= MAX_PENDING_LIGHT_BUILDS) {
+    return { filePath: opts.sourcePath, busy: true };
+  }
+  pendingLightBuilds += 1;
   try {
-    const cst = fs.statSync(cachedPath);
-    if (cst.isFile() && cst.size >= 20_000) return cachedPath;
-  } catch {}
+    return await withLightBuildLock(async () => {
+      if (opts.isAborted?.()) return { filePath: opts.sourcePath };
+      try {
+        const cst = await fs.promises.stat(cachedPath);
+        if (cst.isFile() && cst.size >= 20_000) return { filePath: cachedPath };
+      } catch {}
+      await fs.promises.mkdir(opts.cacheDir, { recursive: true });
+      const tmpOut = `${cachedPath}.${process.pid}.${Date.now()}.tmp.mp4`;
+      const ffArgs = [
+        '-hide_banner',
+        '-nostdin',
+        '-y',
+        '-threads',
+        '2',
+        '-protocol_whitelist',
+        'file',
+        '-f',
+        'mov',
+        '-i',
+        opts.sourcePath,
+        '-map',
+        '0:v:0',
+        '-map',
+        '0:a:0?',
+        '-vf',
+        "scale='if(gt(iw,ih),-2,720)':'if(gt(iw,ih),720,-2)',scale=trunc(iw/2)*2:trunc(ih/2)*2",
+        '-c:v',
+        'libx264',
+        '-preset',
+        'veryfast',
+        '-profile:v',
+        'main',
+        '-crf',
+        '25',
+        '-maxrate',
+        '2200k',
+        '-bufsize',
+        '4400k',
+        '-pix_fmt',
+        'yuv420p',
+        '-c:a',
+        'aac',
+        '-b:a',
+        '128k',
+        '-movflags',
+        '+faststart',
+        tmpOut,
+      ];
+      const useTp = process.platform === 'darwin' && fs.existsSync('/usr/sbin/taskpolicy');
+      const cmd = useTp ? '/usr/sbin/taskpolicy' : opts.ffmpegBin;
+      const args = useTp ? ['-c', 'utility', opts.ffmpegBin, ...ffArgs] : ffArgs;
 
-  return withLightBuildLock(async () => {
-    try {
-      const cst = fs.statSync(cachedPath);
-      if (cst.isFile() && cst.size >= 20_000) return cachedPath;
-    } catch {}
-    fs.mkdirSync(opts.cacheDir, { recursive: true });
-    const tmpOut = `${cachedPath}.${process.pid}.${Date.now()}.tmp.mp4`;
-    const ffArgs = [
-      '-hide_banner',
-      '-nostdin',
-      '-y',
-      '-threads',
-      '2',
-      '-protocol_whitelist',
-      'file',
-      '-f',
-      'mov',
-      '-i',
-      opts.sourcePath,
-      '-map',
-      '0:v:0',
-      '-map',
-      '0:a:0?',
-      '-vf',
-      "scale='if(gt(iw,ih),-2,720)':'if(gt(iw,ih),720,-2)',scale=trunc(iw/2)*2:trunc(ih/2)*2",
-      '-c:v',
-      'libx264',
-      '-preset',
-      'veryfast',
-      '-profile:v',
-      'main',
-      '-crf',
-      '25',
-      '-maxrate',
-      '2200k',
-      '-bufsize',
-      '4400k',
-      '-pix_fmt',
-      'yuv420p',
-      '-c:a',
-      'aac',
-      '-b:a',
-      '128k',
-      '-movflags',
-      '+faststart',
-      tmpOut,
-    ];
-    const useTp = process.platform === 'darwin' && fs.existsSync('/usr/sbin/taskpolicy');
-    const cmd = useTp ? '/usr/sbin/taskpolicy' : opts.ffmpegBin;
-    const args = useTp ? ['-c', 'utility', opts.ffmpegBin, ...ffArgs] : ffArgs;
+      const ok = await new Promise<boolean>((resolve) => {
+        const proc = spawn(cmd, args, {
+          stdio: ['ignore', 'ignore', 'ignore'],
+          detached: process.platform !== 'win32',
+        });
+        const killGroup = () => {
+          try {
+            if (proc.pid && process.platform !== 'win32') process.kill(-proc.pid, 'SIGKILL');
+            else proc.kill('SIGKILL');
+          } catch {}
+        };
+        const timer = setTimeout(() => {
+          killGroup();
+          resolve(false);
+        }, 90_000);
+        const abortPoll = setInterval(() => {
+          if (!opts.isAborted?.()) return;
+          killGroup();
+          clearTimeout(timer);
+          clearInterval(abortPoll);
+          resolve(false);
+        }, 400);
+        proc.on('error', () => {
+          clearTimeout(timer);
+          clearInterval(abortPoll);
+          resolve(false);
+        });
+        proc.on('close', (code) => {
+          clearTimeout(timer);
+          clearInterval(abortPoll);
+          resolve(code === 0 && !opts.isAborted?.());
+        });
+      });
 
-    const ok = await new Promise<boolean>((resolve) => {
-      const proc = spawn(cmd, args, { stdio: ['ignore', 'ignore', 'ignore'] });
-      const timer = setTimeout(() => {
-        try {
-          proc.kill('SIGKILL');
-        } catch {}
-        resolve(false);
-      }, 90_000);
-      proc.on('error', () => {
-        clearTimeout(timer);
-        resolve(false);
-      });
-      proc.on('close', (code) => {
-        clearTimeout(timer);
-        resolve(code === 0);
-      });
+      if (ok && fs.existsSync(tmpOut) && fs.statSync(tmpOut).size >= 20_000) {
+        await fs.promises.rename(tmpOut, cachedPath);
+        return { filePath: cachedPath };
+      }
+      try {
+        await fs.promises.rm(tmpOut, { force: true });
+      } catch {}
+      return { filePath: opts.sourcePath };
     });
-
-    if (ok && fs.existsSync(tmpOut) && fs.statSync(tmpOut).size >= 20_000) {
-      fs.renameSync(tmpOut, cachedPath);
-      return cachedPath;
-    }
-    try {
-      fs.rmSync(tmpOut, { force: true });
-    } catch {}
-    return opts.sourcePath;
-  });
+  } finally {
+    pendingLightBuilds = Math.max(0, pendingLightBuilds - 1);
+  }
 }
 
 // Atomic locked mutation helper using the EXACT same `fcntl.flock` `.lock` + `cambios.jsonl` format as `~/claude/tools/cola-videos`
@@ -648,6 +693,7 @@ item_id = payload["id"]
 datos = os.path.join(cola_dir, "cola.json")
 diario = os.path.join(cola_dir, "cambios.jsonl")
 lock_file = os.path.join(cola_dir, ".lock")
+VALID_NETS = {"rumble", "facebook", "instagram", "tiktok", "youtube"}
 
 def ahora():
     d = datetime.datetime.now(ZoneInfo("America/New_York"))
@@ -666,6 +712,16 @@ def sha256_file(p):
             h.update(chunk)
     return h.hexdigest().lower()
 
+def norm_nets(raw):
+    if not isinstance(raw, list):
+        return []
+    out = []
+    for x in raw:
+        k = str(x or "").strip().lower()
+        if k in VALID_NETS and k not in out:
+            out.append(k)
+    return out
+
 os.makedirs(cola_dir, exist_ok=True)
 with open(lock_file, "a+") as lfp:
     fcntl.flock(lfp.fileno(), fcntl.LOCK_EX)
@@ -683,8 +739,19 @@ with open(lock_file, "a+") as lfp:
 
         ts = ahora()
         if action == "approve":
+            if str(it.get("status") or "") not in ("pendiente_ok", "cambios"):
+                print(json.dumps({"ok": False, "status": 409, "error": f"Estado actual ({it.get('status')}) no admite aprobación."}))
+                sys.exit(0)
             expected_ver = str(payload.get("expectedVersion") or "")
             expected_sha = str(payload.get("expectedSha256") or "").lower()
+            expected_nets = norm_nets(payload.get("expectedNetworks"))
+            if not expected_nets:
+                print(json.dumps({"ok": False, "status": 400, "error": "Debes confirmar al menos una red destino autorizada."}))
+                sys.exit(0)
+            stored_nets = norm_nets(it.get("targetNetworks"))
+            if stored_nets and set(expected_nets) != set(stored_nets):
+                print(json.dumps({"ok": False, "status": 409, "error": "Las redes destino de la pieza cambiaron; recarga antes de aprobar."}))
+                sys.exit(0)
             valid_mp4 = str(payload.get("validatedMp4Path") or "")
             if not valid_mp4 or not os.path.isfile(valid_mp4):
                 print(json.dumps({"ok": False, "status": 409, "error": "El archivo de video ya no está disponible para aprobar."}))
@@ -700,9 +767,6 @@ with open(lock_file, "a+") as lfp:
             if not expected_sha or cur_sha != expected_sha:
                 print(json.dumps({"ok": False, "status": 409, "error": "El archivo del video cambió desde que lo viste; recarga y revísalo antes de aprobar."}))
                 sys.exit(0)
-            target_nets = it.get("targetNetworks")
-            if not isinstance(target_nets, list) or not target_nets:
-                target_nets = ["rumble", "facebook", "instagram", "tiktok", "youtube"]
             it["status"] = "aprobado"
             it["approvedAt"] = ts
             it["approvedVersion"] = cur_ver
@@ -712,16 +776,36 @@ with open(lock_file, "a+") as lfp:
             it["approvedBy"] = "Raydel (página)"
             it["approvedOrigin"] = "pagina"
             it["approvedQuote"] = "OK desde la página"
-            it["approvedNetworks"] = list(target_nets)
+            it["approvedNetworks"] = list(expected_nets)
+            it["targetNetworks"] = list(expected_nets)
             it["changesNote"] = ""
             it["updatedAt"] = ts
             it["updatedBy"] = "Raydel (página)"
             action_name = "pagina_aprobar"
-            detail = f"aprobado ver={cur_ver} sha={cur_sha[:12]} redes={','.join(target_nets)}"
+            detail = f"aprobado ver={cur_ver} sha={cur_sha[:12]} redes={','.join(expected_nets)}"
         elif action == "request_changes":
+            cur_status = str(it.get("status") or "")
+            if cur_status == "publicado":
+                print(json.dumps({"ok": False, "status": 409, "error": "Una pieza ya publicada no se puede devolver a arreglo desde aquí."}))
+                sys.exit(0)
+            expected_ver = str(payload.get("expectedVersion") or "")
+            cur_ver = str(it.get("version") or "")
+            if expected_ver != cur_ver:
+                print(json.dumps({"ok": False, "status": 409, "error": f"La versión cambió ({expected_ver} -> {cur_ver}); recarga antes de pedir arreglo."}))
+                sys.exit(0)
+            expected_sha = str(payload.get("expectedSha256") or "").lower()
+            valid_mp4 = str(payload.get("validatedMp4Path") or "")
+            if expected_sha and valid_mp4 and os.path.isfile(valid_mp4):
+                cur_sha = sha256_file(valid_mp4)
+                if cur_sha != expected_sha:
+                    print(json.dumps({"ok": False, "status": 409, "error": "El archivo del video cambió; recarga antes de pedir arreglo."}))
+                    sys.exit(0)
             note = str(payload.get("note") or "").strip()[:800]
             if len(note) < 3:
                 print(json.dumps({"ok": False, "status": 400, "error": "Escribe qué arreglo necesitas (mínimo 3 caracteres)."}))
+                sys.exit(0)
+            if cur_status == "cambios" and str(it.get("changesNote") or "").strip() == note:
+                print(json.dumps({"ok": False, "status": 409, "error": "Esa misma nota de arreglo ya estaba registrada."}))
                 sys.exit(0)
             it["approvedAt"] = None
             it["approvedVersion"] = None
@@ -736,13 +820,31 @@ with open(lock_file, "a+") as lfp:
             it["updatedAt"] = ts
             it["updatedBy"] = "Raydel (página)"
             action_name = "pagina_cambios"
-            detail = note[:120]
+            detail = f"ver={cur_ver} {note[:100]}"
+        elif action == "invalidate_approval":
+            if str(it.get("status") or "") != "aprobado":
+                print(json.dumps({"ok": True, "noop": True}))
+                sys.exit(0)
+            reason = str(payload.get("reason") or "archivo cambió tras aprobar")[:200]
+            it["approvedAt"] = None
+            it["approvedVersion"] = None
+            it["approvedFilename"] = None
+            it["approvedSha256"] = None
+            it["approvedBy"] = None
+            it["approvedOrigin"] = None
+            it["approvedQuote"] = ""
+            it["approvedNetworks"] = None
+            it["status"] = "pendiente_ok"
+            it["updatedAt"] = ts
+            it["updatedBy"] = "Verificación automática (página)"
+            action_name = "pagina_anular_ok"
+            detail = reason
         else:
             print(json.dumps({"ok": False, "status": 400, "error": "Acción inválida."}))
             sys.exit(0)
 
         data["updatedAt"] = ts
-        data["updatedBy"] = "Raydel (página)"
+        data["updatedBy"] = it["updatedBy"]
         tmp = f"{datos}.{os.getpid()}.tmp"
         with open(tmp, "w", encoding="utf-8") as fp:
             json.dump(data, fp, ensure_ascii=False, indent=2)
@@ -752,7 +854,7 @@ with open(lock_file, "a+") as lfp:
         with open(diario, "a", encoding="utf-8") as dfp:
             dfp.write(json.dumps({
                 "at": ahora_iso(),
-                "by": "Raydel (página)",
+                "by": it["updatedBy"],
                 "action": action_name,
                 "id": item_id,
                 "detail": detail,
@@ -795,12 +897,28 @@ function runLockedColaMutation(payload: Record<string, unknown>): Promise<any> {
   });
 }
 
+export async function invalidateStaleApprovalInStore(opts: {
+  colaDir?: string;
+  id: string;
+  reason: string;
+}): Promise<{ ok: boolean }> {
+  const id = String(opts.id || '').trim();
+  if (!id || !COLA_ITEM_ID_RE.test(id)) return { ok: false };
+  return runLockedColaMutation({
+    colaDir: resolveColaVideosDir(opts.colaDir),
+    action: 'invalidate_approval',
+    id,
+    reason: opts.reason,
+  });
+}
+
 export async function approveColaVideoItem(opts: {
   colaDir?: string;
   allowedRoots: readonly string[];
   id: string;
   expectedVersion: string;
   expectedSha256: string;
+  expectedNetworks: readonly string[];
 }): Promise<
   | {
       ok: true;
@@ -818,6 +936,10 @@ export async function approveColaVideoItem(opts: {
   if (!id || !COLA_ITEM_ID_RE.test(id)) {
     return { ok: false, status: 400, error: 'ID de pieza inválido.' };
   }
+  const expectedNetworks = normalizeColaNetworks(opts.expectedNetworks);
+  if (expectedNetworks.length === 0) {
+    return { ok: false, status: 400, error: 'Debes confirmar al menos una red destino autorizada.' };
+  }
   const colaDir = resolveColaVideosDir(opts.colaDir);
   const colaFile = path.join(colaDir, 'cola.json');
   const media = resolveColaVideoMediaById(id, { colaFile, allowedRoots: opts.allowedRoots });
@@ -830,13 +952,17 @@ export async function approveColaVideoItem(opts: {
     id,
     expectedVersion: String(opts.expectedVersion || ''),
     expectedSha256: String(opts.expectedSha256 || '').trim().toLowerCase(),
+    expectedNetworks,
     validatedMp4Path: media.filePath,
   });
 }
 
 export async function requestChangesColaVideoItem(opts: {
   colaDir?: string;
+  allowedRoots: readonly string[];
   id: string;
+  expectedVersion: string;
+  expectedSha256?: string;
   note: string;
 }): Promise<
   | { ok: true; id: string; title: string; docLabel: string; changesNote: string; status: string }
@@ -850,10 +976,16 @@ export async function requestChangesColaVideoItem(opts: {
   if (note.length < 3) {
     return { ok: false, status: 400, error: 'Escribe qué arreglo necesitas (mínimo 3 caracteres).' };
   }
+  const colaDir = resolveColaVideosDir(opts.colaDir);
+  const colaFile = path.join(colaDir, 'cola.json');
+  const media = resolveColaVideoMediaById(id, { colaFile, allowedRoots: opts.allowedRoots });
   return runLockedColaMutation({
-    colaDir: resolveColaVideosDir(opts.colaDir),
+    colaDir,
     action: 'request_changes',
     id,
+    expectedVersion: String(opts.expectedVersion || ''),
+    expectedSha256: String(opts.expectedSha256 || '').trim().toLowerCase(),
+    validatedMp4Path: media.ok ? media.filePath : '',
     note: note.slice(0, 800),
   });
 }

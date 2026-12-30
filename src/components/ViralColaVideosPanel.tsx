@@ -170,6 +170,7 @@ export const ViralColaVideosPanel: React.FC<ViralColaVideosPanelProps> = ({ acti
 
   // Confirm Approve / Request Changes modals
   const [approveTarget, setApproveTarget] = useState<ColaViewItem | null>(null);
+  const [approveNetworks, setApproveNetworks] = useState<ColaNetworkKey[]>([]);
   const [changesTarget, setChangesTarget] = useState<ColaViewItem | null>(null);
   const [changesText, setChangesText] = useState('');
   const [actionBusy, setActionBusy] = useState(false);
@@ -256,6 +257,7 @@ export const ViralColaVideosPanel: React.FC<ViralColaVideosPanelProps> = ({ acti
       setUnlockModalOpen(true);
       return;
     }
+    setApproveNetworks(item.targetNetworks.length > 0 ? [...item.targetNetworks] : []);
     setApproveTarget(item);
   };
 
@@ -294,8 +296,10 @@ export const ViralColaVideosPanel: React.FC<ViralColaVideosPanelProps> = ({ acti
       setUnlockModalOpen(false);
       const pending = pendingActionAfterUnlock;
       setPendingActionAfterUnlock(null);
-      if (pending?.kind === 'approve') setApproveTarget(pending.item);
-      else if (pending?.kind === 'changes') {
+      if (pending?.kind === 'approve') {
+        setApproveNetworks(pending.item.targetNetworks.length > 0 ? [...pending.item.targetNetworks] : []);
+        setApproveTarget(pending.item);
+      } else if (pending?.kind === 'changes') {
         setChangesText('');
         setChangesTarget(pending.item);
       }
@@ -315,9 +319,40 @@ export const ViralColaVideosPanel: React.FC<ViralColaVideosPanelProps> = ({ acti
 
   const handleConfirmApprove = async () => {
     if (!approveTarget || actionBusy) return;
+    if (approveNetworks.length === 0) {
+      setActionError('Selecciona al menos una red destino autorizada antes de confirmar.');
+      return;
+    }
     setActionBusy(true);
     setActionError('');
     try {
+      // Step 1: request single-use transaction challenge bound to exact (id, version, sha256, networks)
+      const chResp = await fetch('/api/cola-videos/approve-challenge', {
+        method: 'POST',
+        credentials: 'same-origin',
+        headers: {
+          'Content-Type': 'application/json',
+          'X-Cola-Csrf': csrfToken,
+        },
+        body: JSON.stringify({
+          id: approveTarget.id,
+          expectedVersion: approveTarget.version,
+          expectedSha256: approveTarget.videoSha256,
+          expectedNetworks: approveNetworks,
+        }),
+      });
+      const chJson = await chResp.json();
+      if (chResp.status === 401 || chResp.status === 403) {
+        setCsrfToken('');
+        setActionError(chJson.error || 'Sesión expirada. Vuelve a desbloquear con tu contraseña.');
+        return;
+      }
+      if (!chResp.ok || !chJson.ok || !chJson.approvalNonce) {
+        setActionError(chJson.error || 'No se pudo iniciar la confirmación de aprobación.');
+        return;
+      }
+
+      // Step 2: submit approval consuming the single-use challenge
       const resp = await fetch('/api/cola-videos/approve', {
         method: 'POST',
         credentials: 'same-origin',
@@ -329,6 +364,8 @@ export const ViralColaVideosPanel: React.FC<ViralColaVideosPanelProps> = ({ acti
           id: approveTarget.id,
           expectedVersion: approveTarget.version,
           expectedSha256: approveTarget.videoSha256,
+          expectedNetworks: approveNetworks,
+          approvalNonce: chJson.approvalNonce,
         }),
       });
       const json = await resp.json();
@@ -369,7 +406,12 @@ export const ViralColaVideosPanel: React.FC<ViralColaVideosPanelProps> = ({ acti
           'Content-Type': 'application/json',
           'X-Cola-Csrf': csrfToken,
         },
-        body: JSON.stringify({ id: changesTarget.id, note }),
+        body: JSON.stringify({
+          id: changesTarget.id,
+          expectedVersion: changesTarget.version,
+          expectedSha256: changesTarget.videoSha256,
+          note,
+        }),
       });
       const json = await resp.json();
       if (resp.status === 401 || resp.status === 403) {
@@ -849,11 +891,40 @@ export const ViralColaVideosPanel: React.FC<ViralColaVideosPanelProps> = ({ acti
             <div className="text-xs text-slate-300 space-y-1 bg-slate-900/80 border border-slate-800 rounded-xl p-3">
               <div>Documental: <strong>{approveTarget.docLabel || approveTarget.docId}</strong></div>
               <div>Versión: <strong>{approveTarget.version || 'actual'}</strong></div>
-              {approveTarget.targetNetworks.length > 0 && (
-                <div>
-                  Redes: <strong>{approveTarget.targetNetworks.map((n) => NETWORK_LABELS[n]).join(', ')}</strong>
+              <div className="pt-1">
+                <div className="text-[11px] text-slate-400 mb-1">
+                  Redes autorizadas (obligatorio confirmar):
                 </div>
-              )}
+                {approveTarget.targetNetworks.length > 0 ? (
+                  <div className="font-bold text-emerald-300">
+                    {approveTarget.targetNetworks.map((n) => NETWORK_LABELS[n]).join(', ')}
+                  </div>
+                ) : (
+                  <div className="flex flex-wrap gap-1.5">
+                    {NETWORK_ORDER.map((net) => {
+                      const activeNet = approveNetworks.includes(net);
+                      return (
+                        <button
+                          key={net}
+                          type="button"
+                          onClick={() =>
+                            setApproveNetworks((prev) =>
+                              prev.includes(net) ? prev.filter((x) => x !== net) : [...prev, net]
+                            )
+                          }
+                          className={`px-2 py-1 rounded-lg text-[11px] font-bold border cursor-pointer ${
+                            activeNet
+                              ? 'bg-emerald-500/25 border-emerald-400 text-emerald-200'
+                              : 'bg-slate-950 border-slate-700 text-slate-400'
+                          }`}
+                        >
+                          {activeNet ? '✓ ' : ''}{NETWORK_LABELS[net]}
+                        </button>
+                      );
+                    })}
+                  </div>
+                )}
+              </div>
               <div className="text-[11px] text-slate-400 pt-1">
                 El OK quedará ligado a este archivo exacto (si el video cambia, se anula solo) y avisará a Social Media Manager para subirlo.
               </div>

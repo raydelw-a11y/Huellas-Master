@@ -1,21 +1,25 @@
 /**
  * Human-only approval session for the shared Video Queue (`cola-videos`).
  *
- * Security invariants (Raydel 12/30/2026 04:26 PM):
+ * Security invariants (Raydel 12/30/2026 04:26 PM + Skeptic R1):
  * - NEVER bypassed by `isDirectLocalRequest` (agents/scripts on localhost CANNOT approve or request changes).
  * - NEVER accepts static tunnel tokens (`huellas_hk` / `X-Huellas-Access`) for approval writes.
  * - Requires entering the Acceso Privado password (`STUDIO_ACCESS_PASSWORD`) into `POST /api/cola-videos/session/unlock`,
- *   rate-limited per IP and globally.
- * - Issues an `HttpOnly; SameSite=Strict` cookie signed with an ephemeral in-memory 256-bit HMAC key (never on disk)
- *   paired with a per-session `csrfToken` required in `X-Cola-Csrf` on every write.
+ *   rate-limited per IP (5 / 15 min) and globally (20 / 15 min).
+ * - Short-lived 15-minute session (`HttpOnly; SameSite=Strict` cookie signed with an ephemeral in-memory 256-bit HMAC key,
+ *   never persisted to disk) paired with per-session `csrfToken` in `X-Cola-Csrf`.
+ * - Every «OK, subir» requires a single-use transaction challenge bound to `(sid, id, version, sha256, networks)`
+ *   (2-minute TTL, consumed immediately upon use so replays or tampered approvals fail).
  * - Enforces same-origin `Origin` / `Sec-Fetch-Site` checks (rejects GitHub Pages and cross-site requests).
  */
 import crypto from 'node:crypto';
 import type express from 'express';
 
 export const COLA_HUMAN_COOKIE_NAME = 'huellas_cola_human';
-const SESSION_TTL_MS = 12 * 60 * 60 * 1000;
+const SESSION_TTL_MS = 15 * 60 * 1000;
+const CHALLENGE_TTL_MS = 2 * 60 * 1000;
 const MAX_ACTIVE_SESSIONS = 16;
+const MAX_ACTIVE_CHALLENGES = 64;
 const RATE_WINDOW_MS = 15 * 60 * 1000;
 const MAX_FAILS_PER_IP = 5;
 const MAX_FAILS_GLOBAL = 20;
@@ -24,6 +28,16 @@ interface HumanSessionRecord {
   sid: string;
   csrfToken: string;
   createdAt: number;
+  expiresAt: number;
+}
+
+interface ApprovalChallengeRecord {
+  nonce: string;
+  sid: string;
+  id: string;
+  version: string;
+  sha256: string;
+  networksKey: string;
   expiresAt: number;
 }
 
@@ -73,6 +87,12 @@ function clientIpKey(req: express.Request): string {
   return String(req.socket?.remoteAddress || 'unknown');
 }
 
+export function canonicalNetworksKey(networks: readonly string[]): string {
+  return Array.from(new Set(networks.map((n) => String(n || '').trim().toLowerCase()).filter(Boolean)))
+    .sort()
+    .join(',');
+}
+
 /**
  * Verifies same-origin browser request headers so cross-site / GitHub Pages origins can never unlock or write.
  */
@@ -104,6 +124,7 @@ export function createColaHumanSessionManager(deps: ColaHumanSessionDeps) {
   // Ephemeral 256-bit key in RAM only — NEVER persisted to disk or exposed anywhere
   const hmacKey = crypto.randomBytes(32);
   const sessions = new Map<string, HumanSessionRecord>();
+  const challenges = new Map<string, ApprovalChallengeRecord>();
   const failByIp = new Map<string, number[]>();
   let globalFails: number[] = [];
 
@@ -114,6 +135,9 @@ export function createColaHumanSessionManager(deps: ColaHumanSessionDeps) {
     const t = now();
     for (const [sid, rec] of sessions.entries()) {
       if (rec.expiresAt <= t) sessions.delete(sid);
+    }
+    for (const [nonce, ch] of challenges.entries()) {
+      if (ch.expiresAt <= t || !sessions.has(ch.sid)) challenges.delete(nonce);
     }
     globalFails = globalFails.filter((ts) => t - ts < RATE_WINDOW_MS);
     for (const [ip, list] of failByIp.entries()) {
@@ -189,7 +213,6 @@ export function createColaHumanSessionManager(deps: ColaHumanSessionDeps) {
       return { ok: false, status: 401, error: 'Contraseña de Acceso Privado incorrecta.' };
     }
 
-    // Evict oldest session if cap reached
     if (sessions.size >= MAX_ACTIVE_SESSIONS) {
       let oldestSid = '';
       let oldestAt = Infinity;
@@ -220,7 +243,12 @@ export function createColaHumanSessionManager(deps: ColaHumanSessionDeps) {
 
   const logout = (req: express.Request, res: express.Response): void => {
     const rec = getValidSession(req);
-    if (rec) sessions.delete(rec.sid);
+    if (rec) {
+      sessions.delete(rec.sid);
+      for (const [nonce, ch] of challenges.entries()) {
+        if (ch.sid === rec.sid) challenges.delete(nonce);
+      }
+    }
     res.setHeader('Set-Cookie', buildCookieHeader(req, '', 0));
   };
 
@@ -245,10 +273,76 @@ export function createColaHumanSessionManager(deps: ColaHumanSessionDeps) {
     return { ok: true, session: rec };
   };
 
+  /**
+   * Issues a short-lived (2 min) single-use confirmation challenge bound to `(sid, id, version, sha256, networks)`.
+   */
+  const issueApprovalChallenge = (
+    sid: string,
+    binding: { id: string; version: string; sha256: string; networks: readonly string[] }
+  ): { nonce: string; expiresAt: number } => {
+    prune();
+    if (challenges.size >= MAX_ACTIVE_CHALLENGES) {
+      const firstKey = challenges.keys().next().value;
+      if (firstKey) challenges.delete(firstKey);
+    }
+    const nonce = crypto.randomBytes(24).toString('base64url');
+    const expiresAt = now() + CHALLENGE_TTL_MS;
+    challenges.set(nonce, {
+      nonce,
+      sid,
+      id: String(binding.id || '').trim(),
+      version: String(binding.version || ''),
+      sha256: String(binding.sha256 || '').trim().toLowerCase(),
+      networksKey: canonicalNetworksKey(binding.networks),
+      expiresAt,
+    });
+    return { nonce, expiresAt };
+  };
+
+  /**
+   * Consumes and verifies a single-use approval challenge against the exact video/version/sha256/networks being approved.
+   */
+  const consumeApprovalChallenge = (
+    sid: string,
+    nonceRaw: unknown,
+    binding: { id: string; version: string; sha256: string; networks: readonly string[] }
+  ): { ok: true } | { ok: false; status: number; error: string } => {
+    prune();
+    const nonce = String(nonceRaw || '').trim();
+    if (!nonce) {
+      return { ok: false, status: 400, error: 'Falta la confirmación de transacción (approvalNonce).' };
+    }
+    const ch = challenges.get(nonce);
+    if (!ch || ch.expiresAt <= now()) {
+      challenges.delete(nonce);
+      return { ok: false, status: 409, error: 'La confirmación expiró; vuelve a abrir el diálogo de «OK, subir».' };
+    }
+    // Always consume immediately (single-use)
+    challenges.delete(nonce);
+    if (ch.sid !== sid) {
+      return { ok: false, status: 403, error: 'La confirmación no pertenece a esta sesión.' };
+    }
+    if (
+      ch.id !== String(binding.id || '').trim() ||
+      ch.version !== String(binding.version || '') ||
+      ch.sha256 !== String(binding.sha256 || '').trim().toLowerCase() ||
+      ch.networksKey !== canonicalNetworksKey(binding.networks)
+    ) {
+      return {
+        ok: false,
+        status: 409,
+        error: 'Los datos del video o redes cambiaron respecto a la confirmación; recarga antes de aprobar.',
+      };
+    }
+    return { ok: true };
+  };
+
   return {
     getValidSession,
     unlock,
     logout,
     requireWriteSession,
+    issueApprovalChallenge,
+    consumeApprovalChallenge,
   };
 }
