@@ -439,3 +439,43 @@ test('createVidsLaneController live disk switch: absent=1, adaptive=2->3->1 with
     fs.rmSync(dir, { recursive: true, force: true });
   }
 });
+
+test('Skeptic #1/#2/#3 on vids-pool-toggle: enabled:false wins, adaptive start capped at 2, transient read failure never erases safety demotion', () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'hm-vids-skeptic-'));
+  const switchFilePath = path.join(dir, 'vids-pool-adaptativo');
+  const pending = new Map<string, any>();
+  try {
+    const lane = createVidsLaneController({
+      pendingCommands: pending,
+      switchFilePath,
+      initialLimit: 1,
+      maxLimit: 1,
+      promoteAfterCleanStreak: 4,
+    });
+
+    // Skeptic #1: contradictory {"mode":"adaptive","enabled":false} MUST stay at 1
+    fs.writeFileSync(switchFilePath, JSON.stringify({ mode: 'adaptive', enabled: false }), 'utf8');
+    assert.equal(lane.limit(), 1);
+    assert.equal(lane.status().mode, 'single');
+
+    // Skeptic #2: {"mode":"adaptive","initialLimit":3} MUST start at 2 (3 only after 4 clean completions)
+    fs.writeFileSync(switchFilePath, JSON.stringify({ mode: 'adaptive', initialLimit: 3, maxLimit: 3 }), 'utf8');
+    assert.equal(lane.limit(), 2);
+    assert.equal(lane.status().initialLimit, 2);
+    assert.equal(lane.status().maxLimit, 3);
+
+    // Skeptic #3: after noteIssue -> 1, transient unreadable/deleted file followed by adaptive re-read MUST stay at 1
+    assert.equal(lane.noteIssue('fallo de prueba'), 1);
+    assert.equal(lane.limit(), 1);
+    fs.unlinkSync(switchFilePath); // transient missing/unreadable
+    assert.equal(lane.limit(), 1);
+    fs.writeFileSync(switchFilePath, JSON.stringify({ mode: 'adaptive' }), 'utf8');
+    assert.equal(lane.limit(), 1, 're-reading adaptive after transient error MUST NOT erase safety demotion');
+    assert.equal(lane.status().mode, 'adaptive');
+    // Only 4 clean completions recover 1 -> 2
+    for (let i = 0; i < 3; i++) assert.equal(lane.noteSuccess(), 1);
+    assert.equal(lane.noteSuccess(), 2);
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});

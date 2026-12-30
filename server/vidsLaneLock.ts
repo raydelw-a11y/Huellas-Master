@@ -96,12 +96,23 @@ export function createVidsLaneController(opts: VidsLaneControllerOptions) {
       if (raw.startsWith('{')) {
         const parsed = JSON.parse(raw);
         if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) {
+          // Skeptic #1: explicit disabled or contradictory enabled flag ALWAYS forces single (1).
+          if (parsed.enabled === false) {
+            return { mode: 'single', initialLimit: 1, maxLimit: 1 };
+          }
+          if (parsed.enabled !== undefined && typeof parsed.enabled !== 'boolean') {
+            return { mode: 'single', initialLimit: 1, maxLimit: 1 };
+          }
           const explicitMode = typeof parsed.mode === 'string' ? parsed.mode.trim().toLowerCase() : '';
+          if (explicitMode !== '' && explicitMode !== 'adaptive') {
+            return { mode: 'single', initialLimit: 1, maxLimit: 1 };
+          }
           const isAdaptive =
             explicitMode === 'adaptive' ||
             (explicitMode === '' && parsed.enabled === true);
           if (isAdaptive) {
-            const init = Math.max(1, Math.min(3, Math.floor(Number(parsed.initialLimit ?? 2) || 2)));
+            // Skeptic #2: adaptive start is strictly capped at 2; 3 is reachable ONLY after clean streak.
+            const init = Math.max(1, Math.min(2, Math.floor(Number(parsed.initialLimit ?? 2) || 2)));
             const max = Math.max(init, Math.min(3, Math.floor(Number(parsed.maxLimit ?? 3) || 3)));
             return { mode: 'adaptive', initialLimit: init, maxLimit: max };
           }
@@ -118,6 +129,7 @@ export function createVidsLaneController(opts: VidsLaneControllerOptions) {
   let effectiveMaxLimit = fallbackMaxLimit;
   let currentLimit = fallbackInitialLimit;
   let lastSwitchSignature = '';
+  let demotedByIssue = false;
   let cleanStreak = 0;
   let lastDemoteReason = '';
   let lastDemoteAt = 0;
@@ -131,6 +143,17 @@ export function createVidsLaneController(opts: VidsLaneControllerOptions) {
     effectiveMode = cfg.mode;
     effectiveInitialLimit = cfg.initialLimit;
     effectiveMaxLimit = cfg.maxLimit;
+    if (cfg.mode === 'single') {
+      currentLimit = 1;
+      cleanStreak = 0;
+      // Skeptic #3: NEVER clear demotedByIssue on a read failure or single transition.
+      return;
+    }
+    if (demotedByIssue) {
+      // Skeptic #3: safety demotion to 1 survives transient read failures / switch re-reads until clean streak recovers.
+      currentLimit = 1;
+      return;
+    }
     currentLimit = cfg.initialLimit;
     cleanStreak = 0;
   };
@@ -212,6 +235,7 @@ export function createVidsLaneController(opts: VidsLaneControllerOptions) {
     if (currentLimit < effectiveMaxLimit && cleanStreak >= promoteAfterCleanStreak) {
       currentLimit = Math.min(effectiveMaxLimit, currentLimit + 1);
       cleanStreak = 0;
+      if (currentLimit >= 2) demotedByIssue = false;
     }
     return currentLimit;
   };
@@ -219,6 +243,7 @@ export function createVidsLaneController(opts: VidsLaneControllerOptions) {
   const noteIssue = (reason: string): number => {
     refreshSwitch();
     currentLimit = 1;
+    demotedByIssue = true;
     cleanStreak = 0;
     lastDemoteReason = String(reason || 'fallo o aviso en Vids').slice(0, 200);
     lastDemoteAt = Date.now();
