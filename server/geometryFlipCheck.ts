@@ -46,7 +46,7 @@ export interface GeometryFlipParsed {
 }
 
 const CAMERA_MOTION_RE =
-  /\b(?:pan(?:s|ning)?|orbit(?:s|ing)?|track(?:s|ing)?|dolly|travelling|traveling|sweep(?:s|ing)?|rotat(?:e|es|ing)|arc(?:s|ing)?|camera\s+(?:move|moves|moving|glid|turn|turns|turning|shifts|circles|pans|orbits)|gira(?:ndo)?|mueve|movi[eé]ndose|recorre|desplaza|paneo|[oó]rbita|c[aá]mara\s+(?:se\s+mueve|gira|rodea|avanza|retrocede))\b/i;
+  /\b(?:pan(?:s|ning)?|orbit(?:s|ing)?|track(?:s|ing)?|dolly|travelling|traveling|sweep(?:s|ing)?|rotat(?:e|es|ing)|arc(?:s|ing)?|camera\s+(?:mov(?:e|es|ing)|glid(?:e|es|ing)|turn(?:s|ing)?|shift(?:s|ing)?|circl(?:e|es|ing)|pan(?:s|ning)?|orbit(?:s|ing)?)|gira(?:ndo)?|mueve|movi[eé]ndose|recorre|desplaza|paneo|[oó]rbita|c[aá]mara\s+(?:se\s+mueve|gira|rodea|avanza|retrocede))\b/i;
 
 const RIGID_STRUCTURE_RE =
   /\b(?:railing|railings|baranda|barandas|barandilla|balustrade|borda|gunwale|deck|cubierta|balcony|balc[oó]n|wall|walls|muro|muros|pared|paredes|bridge|puente|dock|muelle|pier|corridor|pasillo|stairs|staircase|escalera|escaleras|ship|ships|barco|barcos|vessel|parapet|cliff|window|ventana|facade|fachada|shipboard|stern|bow|proa|popa|porch|terrace|terraza|hallway|alley|callej[oó]n|archway|arco)\b/i;
@@ -281,16 +281,19 @@ export function parseGeometryFlipAnswer(rawText: string): GeometryFlipParsed {
     .map((l) => l.replace(/^[\s>|\-•·]+/, '').trim())
     .filter(Boolean);
 
-  let verdict: GeometryFlipVerdict = 'unknown';
+  const seenVerdicts = new Set<Exclude<GeometryFlipVerdict, 'unknown'>>();
+  let sawInvalidTopologia = false;
   let detail = '';
 
   for (const line of lines) {
     const mTop = line.match(/^TOPOLOG[IÍ]A\s*[:|]\s*(.+)$/i);
     if (mTop) {
       const val = mTop[1].trim().toUpperCase();
-      if (/^(?:FALLO|FAIL)\b/.test(val)) verdict = 'fallo';
-      else if (/^(?:AVISO|WARN(?:ING)?)\b/.test(val)) verdict = 'aviso';
-      else if (/^(?:OK|PASS)\b/.test(val)) verdict = 'ok';
+      // Require a single unambiguous verdict token (reject literal template echoes like "OK | AVISO | FALLO")
+      if (/^(?:FALLO|FAIL)\.?$/.test(val)) seenVerdicts.add('fallo');
+      else if (/^(?:AVISO|WARN(?:ING)?)\.?$/.test(val)) seenVerdicts.add('aviso');
+      else if (/^(?:OK|PASS)\.?$/.test(val)) seenVerdicts.add('ok');
+      else sawInvalidTopologia = true;
       continue;
     }
     const mDet = line.match(/^DETALLE\s*[:|]\s*(.+)$/i);
@@ -298,6 +301,9 @@ export function parseGeometryFlipAnswer(rawText: string): GeometryFlipParsed {
       detail = mDet[1].replace(/\s+/g, ' ').trim().slice(0, 320);
     }
   }
+
+  const verdict: GeometryFlipVerdict =
+    !sawInvalidTopologia && seenVerdicts.size === 1 ? [...seenVerdicts][0] : 'unknown';
 
   const flagged = verdict === 'fallo' || verdict === 'aviso';
   const warnings: string[] = [];

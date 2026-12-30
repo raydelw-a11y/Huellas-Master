@@ -25,11 +25,32 @@ function findFfmpeg(): string {
   return '';
 }
 
-test('shouldCheckGeometryFlip triggers on camera motion + rigid structure, cameraTurn, or force', () => {
+function readJpegDimensions(filePath: string): { width: number; height: number } {
+  const buf = fs.readFileSync(filePath);
+  assert.equal(buf[0], 0xff);
+  assert.equal(buf[1], 0xd8);
+  let i = 2;
+  while (i < buf.length - 9) {
+    if (buf[i] !== 0xff) {
+      i += 1;
+      continue;
+    }
+    const marker = buf[i + 1];
+    if (marker === 0xc0 || marker === 0xc1 || marker === 0xc2) {
+      return { height: buf.readUInt16BE(i + 5), width: buf.readUInt16BE(i + 7) };
+    }
+    const len = buf.readUInt16BE(i + 2);
+    i += 2 + len;
+  }
+  throw new Error('SOF marker not found in JPEG');
+}
+
+test('shouldCheckGeometryFlip triggers on camera motion (including glides) + rigid structure, cameraTurn, or force', () => {
   assert.equal(
     shouldCheckGeometryFlip('Slow camera orbit around passengers leaning on the wooden ship railing on deck'),
     true
   );
+  assert.equal(shouldCheckGeometryFlip('Camera glides along the railing of the steamer'), true);
   assert.equal(
     shouldCheckGeometryFlip('La cámara gira alrededor de la pareja apoyada en la baranda de la cubierta del barco'),
     true
@@ -100,6 +121,15 @@ test('parseGeometryFlipAnswer parses FALLO, AVISO, OK, markdown variants, and un
   assert.equal(unkRes.flagged, false);
   assert.equal(unkRes.verdict, 'unknown');
   assert.equal(unkRes.warnings.length, 0);
+
+  // Skeptic R1 #5: literal template echo or contradictory verdicts MUST stay unknown, never false OK
+  const templateEcho = parseGeometryFlipAnswer('TOPOLOGIA: OK | AVISO | FALLO\nDETALLE: plantilla');
+  assert.equal(templateEcho.verdict, 'unknown');
+  assert.equal(templateEcho.flagged, false);
+
+  const contradictory = parseGeometryFlipAnswer('TOPOLOGIA: OK\nTOPOLOGIA: FALLO\nDETALLE: contradictorio');
+  assert.equal(contradictory.verdict, 'unknown');
+  assert.equal(contradictory.flagged, false);
 });
 
 test('createGeometryFlipStrip builds real 1080x640 (vertical) and 1920x360 (horizontal) strips and fails cleanly on missing input', async () => {
@@ -123,6 +153,7 @@ test('createGeometryFlipStrip builds real 1080x640 (vertical) and 1920x360 (hori
     assert.equal(vRes.ok, true);
     assert.ok(vRes.stripPath && fs.existsSync(vRes.stripPath));
     assert.ok(fs.statSync(vRes.stripPath).size >= 2048);
+    assert.deepEqual(readJpegDimensions(vRes.stripPath), { width: 1080, height: 640 });
 
     const horizMp4 = path.join(tmpDir, 'horiz.mp4');
     const horizJpg = path.join(tmpDir, 'horiz_strip.jpg');
@@ -135,6 +166,7 @@ test('createGeometryFlipStrip builds real 1080x640 (vertical) and 1920x360 (hori
     assert.equal(hRes.ok, true);
     assert.ok(hRes.stripPath && fs.existsSync(hRes.stripPath));
     assert.ok(fs.statSync(hRes.stripPath).size >= 2048);
+    assert.deepEqual(readJpegDimensions(hRes.stripPath), { width: 1920, height: 360 });
   } finally {
     fs.rmSync(tmpDir, { recursive: true, force: true });
   }

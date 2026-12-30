@@ -6568,7 +6568,8 @@ export function registerGeminiProductionRoutes(app: any, deps: GeminiProdDeps) {
           Object.assign(body, { verdict, icon, summary, cause });
         }
       }
-      // Advisory-only (AVISO, 0 cr, HELIUM MEDIUM via global 5 s spacer) 3-panel 3D topology check for single shots
+      // Advisory-only (AVISO, 0 cr, HELIUM MEDIUM via global 5 s spacer) 3-panel 3D topology check for single shots.
+      // Fully isolated in try/catch so any failure preserves the primary review verdict and records «geometría sin comprobar».
       if (
         !stopped() &&
         body.verdict !== 'bad' &&
@@ -6579,57 +6580,71 @@ export function registerGeminiProductionRoutes(app: any, deps: GeminiProdDeps) {
           force: opts?.checkGeometryFlip === true,
         })
       ) {
-        const stripOut = path.join(work, 'tira_topologia.jpg');
-        const stripRes = await createGeometryFlipStrip(ffmpeg, copy, stripOut, seconds, { shouldStop: stopped });
-        if (stopped()) return letGo();
-        if (stripRes.ok && stripRes.stripPath) {
-          const releaseGeo = await takeReviewTurn(stopped);
-          if (!releaseGeo) return letGo();
-          let geoOut: OrderOutcome = { ok: false, error: 'Gemini no contestó.' };
-          try {
-            if (stopped()) return letGo();
-            geoOut = await sendOrder(
-              'REVIEW',
-              fr.docId,
-              buildGeometryFlipPrompt({ clipLabel: `Clip ${fr.clipNumber}`, timestamps: stripRes.timestamps }),
-              [stripRes.stripPath],
-              REVIEW_TIMEOUT_MS,
-              {
-                fileReview: true,
-                preferredModel: 'HELIUM',
-                thinkingLevel: 'MEDIUM',
-                enableHighModel: false,
-                enableArgonLow: false,
-                enableCarbonLow: false,
-              }
-            );
-          } finally {
-            releaseGeo();
-          }
-          if (geoOut.ok) reviewSemaphore.noteSuccess();
-          else if (isLimit(geoOut) && fileReviews.size > 1) reviewSemaphore.noteRateLimit();
+        const setUncheckedGeo = (errMsg: string) => {
+          const cleanErr = String(errMsg || 'comprobador no disponible').slice(0, 180);
+          const warnLine = `AVISO (geometría sin comprobar): ${cleanErr}.`;
+          body.geometryFlip = {
+            ok: false,
+            mode: 'warn-only',
+            blocked: false,
+            flagged: false,
+            verdict: 'unknown',
+            detail: '',
+            warnings: [warnLine],
+            error: cleanErr,
+          };
+          body.geometryFlipWarnings = [warnLine];
+        };
+        try {
+          const stripOut = path.join(work, 'tira_topologia.jpg');
+          const stripRes = await createGeometryFlipStrip(ffmpeg, copy, stripOut, seconds, { shouldStop: stopped });
           if (stopped()) return letGo();
-          if (geoOut.ok && geoOut.text) {
-            const parsedGeo = parseGeometryFlipAnswer(geoOut.text);
-            body.geometryFlip = {
-              ...parsedGeo,
-              timestamps: stripRes.timestamps,
-            };
-            if (parsedGeo.warnings.length) {
-              body.geometryFlipWarnings = parsedGeo.warnings;
-            }
+          if (!stripRes.ok || !stripRes.stripPath) {
+            setUncheckedGeo(stripRes.error || 'no se pudo generar la tira de topología');
           } else {
-            body.geometryFlip = {
-              ok: false,
-              mode: 'warn-only',
-              blocked: false,
-              flagged: false,
-              verdict: 'unknown',
-              detail: '',
-              warnings: [],
-              error: String(geoOut.error || 'Gemini no contestó.').slice(0, 200),
-            };
+            const releaseGeo = await takeReviewTurn(stopped);
+            if (!releaseGeo) return letGo();
+            let geoOut: OrderOutcome = { ok: false, error: 'Gemini no contestó.' };
+            try {
+              if (stopped()) return letGo();
+              geoOut = await sendOrder(
+                'REVIEW',
+                fr.docId,
+                buildGeometryFlipPrompt({ clipLabel: `Clip ${fr.clipNumber}`, timestamps: stripRes.timestamps }),
+                [stripRes.stripPath],
+                REVIEW_TIMEOUT_MS,
+                {
+                  fileReview: true,
+                  preferredModel: 'HELIUM',
+                  thinkingLevel: 'MEDIUM',
+                  enableHighModel: false,
+                  enableArgonLow: false,
+                  enableCarbonLow: false,
+                },
+                stopped
+              );
+            } finally {
+              releaseGeo();
+            }
+            if (geoOut.ok) reviewSemaphore.noteSuccess();
+            else if (isLimit(geoOut) && fileReviews.size > 1) reviewSemaphore.noteRateLimit();
+            if (stopped()) return letGo();
+            if (geoOut.ok && geoOut.text) {
+              const parsedGeo = parseGeometryFlipAnswer(geoOut.text);
+              body.geometryFlip = {
+                ...parsedGeo,
+                timestamps: stripRes.timestamps,
+              };
+              if (parsedGeo.warnings.length) {
+                body.geometryFlipWarnings = parsedGeo.warnings;
+              }
+            } else {
+              setUncheckedGeo(String(geoOut.error || 'Gemini no contestó'));
+            }
           }
+        } catch (geoErr: any) {
+          if (stopped()) return letGo();
+          setUncheckedGeo(String(geoErr?.message || geoErr || 'error inesperado'));
         }
       }
       return { status: 200, body };
@@ -6959,9 +6974,34 @@ export function registerGeminiProductionRoutes(app: any, deps: GeminiProdDeps) {
 
   // Standalone local advisory-only (AVISO, 0 cr, HELIUM MEDIUM via global 5 s spacer) 3-panel 3D topology check
   // for any single-shot MP4 clip (Viral Clips, Format Explorer, Trailers, or Documentaries).
+  // Bounded in-flight requests + serialized FFmpeg strip preparation so concurrent local calls cannot pile up ffmpeg.
+  const GEO_FLIP_MAX_IN_FLIGHT = 2;
+  let geoFlipInFlight = 0;
+  let geoFlipFfmpegChain: Promise<void> = Promise.resolve();
+  const withGeoFlipFfmpegLock = async <T>(fn: () => Promise<T>): Promise<T> => {
+    const prev = geoFlipFfmpegChain;
+    let release!: () => void;
+    geoFlipFfmpegChain = new Promise<void>((r) => {
+      release = r;
+    });
+    await prev;
+    try {
+      return await fn();
+    } finally {
+      release();
+    }
+  };
+
   app.post('/api/gemini-prod/geometry-flip-check', async (req: any, res: any) => {
     if (deps.isDirectLocalRequest?.(req) !== true) {
       return res.status(403).json({ ok: false, error: 'Solo peticiones locales directas desde la Mac.' });
+    }
+    if (geoFlipInFlight >= GEO_FLIP_MAX_IN_FLIGHT) {
+      return res.status(429).json({
+        ok: false,
+        busy: true,
+        error: `Ya hay ${geoFlipInFlight} comprobaciones de topología en curso: espera a que terminen.`,
+      });
     }
     const videoPath = String(req.body?.videoPath || '').trim();
     if (!videoPath) {
@@ -6978,7 +7018,7 @@ export function registerGeminiProductionRoutes(app: any, deps: GeminiProdDeps) {
     const checkedVideo = pathCheck.paths[0];
     try {
       const st = fs.lstatSync(checkedVideo);
-      if (!st.isFile() || st.size < 20_000) {
+      if (st.isSymbolicLink() || !st.isFile() || st.size < 20_000) {
         return res.status(400).json({ ok: false, error: 'El archivo de video está vacío o no es válido.' });
       }
       if (st.size > REVIEW_SOURCE_MAX_BYTES) {
@@ -7006,6 +7046,7 @@ export function registerGeminiProductionRoutes(app: any, deps: GeminiProdDeps) {
       return res.status(409).json({ ok: false, busy: true, error: `Gemini web está ocupado (${externalBusy}): vuelve a intentarlo cuando quede libre.` });
     }
 
+    geoFlipInFlight += 1;
     const startedAt = Date.now();
     const auditReqId = `geoflip-${startedAt}-${crypto.randomBytes(4).toString('hex')}`;
     let clientAborted = false;
@@ -7018,15 +7059,44 @@ export function registerGeminiProductionRoutes(app: any, deps: GeminiProdDeps) {
       }
     });
 
+    const replyIfStopped = (): boolean => {
+      if (!stopped()) return false;
+      if (!clientAborted && !res.writableEnded) {
+        res.status(409).json({
+          ok: false,
+          busy: true,
+          error: 'Se inició una producción automática antes de terminar el aviso.',
+          ms: Date.now() - startedAt,
+        });
+      }
+      return true;
+    };
+
     let tmpDir = '';
     try {
       const ffmpeg = deps.ffmpegPath();
-      const seconds = await mp4Seconds(ffmpeg, checkedVideo);
-      if (stopped()) return;
-      if (!seconds) {
+      const prep = await withGeoFlipFfmpegLock(async () => {
+        if (stopped()) return { aborted: true as const };
+        const seconds = await mp4Seconds(ffmpeg, checkedVideo);
+        if (stopped()) return { aborted: true as const };
+        if (!seconds) return { badDuration: true as const };
+        if (seconds < GEOMETRY_FLIP_MIN_SECONDS || seconds > GEOMETRY_FLIP_MAX_SECONDS) {
+          return { outOfRange: true as const, seconds };
+        }
+        tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'hm-geoflip-'));
+        const stripPath = path.join(tmpDir, 'tira_topologia.jpg');
+        const stripRes = await createGeometryFlipStrip(ffmpeg, checkedVideo, stripPath, seconds, { shouldStop: stopped });
+        if (stopped()) return { aborted: true as const };
+        return { seconds, stripRes };
+      });
+      if (replyIfStopped() || 'aborted' in prep) {
+        replyIfStopped();
+        return;
+      }
+      if ('badDuration' in prep) {
         return res.status(422).json({ ok: false, mode: 'warn-only', blocked: false, error: 'No se pudo leer la duración del video.' });
       }
-      if (seconds < GEOMETRY_FLIP_MIN_SECONDS || seconds > GEOMETRY_FLIP_MAX_SECONDS) {
+      if ('outOfRange' in prep) {
         return res.status(200).json({
           ok: true,
           skipped: true,
@@ -7035,17 +7105,13 @@ export function registerGeminiProductionRoutes(app: any, deps: GeminiProdDeps) {
           flagged: false,
           verdict: 'unknown',
           reason: 'duration_out_of_range',
-          seconds: Number(seconds.toFixed(2)),
+          seconds: Number(prep.seconds.toFixed(2)),
           file: path.basename(checkedVideo),
           warnings: [],
           ms: Date.now() - startedAt,
         });
       }
-
-      tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'hm-geoflip-'));
-      const stripPath = path.join(tmpDir, 'tira_topologia.jpg');
-      const stripRes = await createGeometryFlipStrip(ffmpeg, checkedVideo, stripPath, seconds, { shouldStop: stopped });
-      if (stopped()) return;
+      const { seconds, stripRes } = prep;
       if (!stripRes.ok || !stripRes.stripPath) {
         return res.status(500).json({
           ok: false,
@@ -7066,28 +7132,33 @@ export function registerGeminiProductionRoutes(app: any, deps: GeminiProdDeps) {
         return res.status(409).json({ ok: false, busy: true, error: 'Se inició una producción automática antes de enviar el aviso.', ms: Date.now() - startedAt });
       }
       try {
-        if (stopped()) {
-          if (clientAborted) return;
-          return res.status(409).json({ ok: false, busy: true, error: 'Se inició una producción automática antes de enviar el aviso.', ms: Date.now() - startedAt });
-        }
-        out = await sendOrder('REVIEW', '', prompt, [stripRes.stripPath], REVIEW_TIMEOUT_MS, {
-          preferredModel: 'HELIUM',
-          thinkingLevel: 'MEDIUM',
-          enableHighModel: false,
-          enableArgonLow: false,
-          enableCarbonLow: false,
-          parallelNewTab: true,
-          focusTab: false,
-          closeTabAfterAnswer: true,
-          auditPrompt: true,
-          auditReqId,
-        });
+        if (replyIfStopped()) return;
+        out = await sendOrder(
+          'REVIEW',
+          '',
+          prompt,
+          [stripRes.stripPath],
+          REVIEW_TIMEOUT_MS,
+          {
+            preferredModel: 'HELIUM',
+            thinkingLevel: 'MEDIUM',
+            enableHighModel: false,
+            enableArgonLow: false,
+            enableCarbonLow: false,
+            parallelNewTab: true,
+            focusTab: false,
+            closeTabAfterAnswer: true,
+            auditPrompt: true,
+            auditReqId,
+          },
+          stopped
+        );
       } finally {
         release();
       }
       if (out.ok) reviewSemaphore.noteSuccess();
       else if (isLimit(out)) reviewSemaphore.noteRateLimit();
-      if (clientAborted) return;
+      if (replyIfStopped()) return;
       const ms = Date.now() - startedAt;
       if (!out.ok || !out.text) {
         return res.status(isLimit(out) ? 429 : 502).json({
@@ -7108,6 +7179,7 @@ export function registerGeminiProductionRoutes(app: any, deps: GeminiProdDeps) {
         ms,
       });
     } finally {
+      geoFlipInFlight = Math.max(0, geoFlipInFlight - 1);
       if (tmpDir) {
         try {
           fs.rmSync(tmpDir, { recursive: true, force: true });
