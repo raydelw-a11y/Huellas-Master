@@ -29279,8 +29279,8 @@ const viralPublicCopyTimers = new Map<string, NodeJS.Timeout>();
 const viralPublicCopyLastHash = new Map<string, string>();
 function attachOriginalVideoSummary(docId: string, clip: any): any {
   if (!clip || typeof clip !== 'object') return clip;
-  // Skeptic #5: strip any stale `originalVideo` up front so a removed MP4 never leaves old metadata behind
-  const { originalVideo: _dropOrig, ...baseClip } = clip;
+  // Skeptic #5 + R3 #1: strip stale `originalVideo` and `downloaded` up front so removed files never leave old flags behind
+  const { originalVideo: _dropOrig, downloaded: _dropDownloaded, ...baseClip } = clip;
   const clipId = String(baseClip.id || '').trim();
   if (!docId || !clipId) return baseClip;
   try {
