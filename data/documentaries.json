@@ -6,7 +6,7 @@
     "productionType": "DOCUMENTAL_16X9",
     "status": "planificacion",
     "createdAt": "2026-12-19T17:06:14.933Z",
-    "updatedAt": "2026-12-30T06:30:47.414Z",
+    "updatedAt": "2026-12-30T06:32:40.853Z",
     "primaryLanguage": "en",
     "primaryLanguageLocked": true,
     "promptConfig": {
@@ -2726,8 +2726,8 @@
         "videoAuditReason": "",
         "videoAuditIssues": [],
         "videoSavedFileName": "04_Gemini_raw_live_action_35mm_4K.mp4",
-        "videoSavedAt": 1798612247414,
-        "videoDiscardOverriddenAt": 1798612247414,
+        "videoSavedAt": 1798612360853,
+        "videoDiscardOverriddenAt": 1798612360853,
         "reframe9x16Mode": "auto_focus",
         "reframeFocusXStart": 50,
         "reframeFocusXEnd": 50,
@@ -19564,7 +19564,7 @@
         "at": 1798243626771
       }
     },
-    "rev": 1798610192642
+    "rev": 1798610192643
   },
   {
     "id": "doc-1795222673241-r5vg",
