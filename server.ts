@@ -40716,11 +40716,7 @@ app.post('/api/viral-clips/original/render', async (req, res) => {
     const order = req.body?.songOrder;
     const styles = String(order?.styles || '').trim();
     if (!styles && !viralOriginalSongFor(doc, recipe)) return res.status(409).json({ ok: false, needsSong: true, error: 'Este viral todavía no tiene su canción.' });
-    // (looked at last, with nothing to wait for between this and the new job: two presses never start two montages)
-    const running = viralTrailerJobs.get(id);
-    if (running?.status === 'running') return res.json({ ok: true, alreadyRunning: true, job: running });
     const raw = req.body?.look && typeof req.body.look === 'object' ? req.body.look : {};
-    const num = (v: any, lo: number, hi: number, fb: number) => (Number.isFinite(Number(v)) && v !== null && v !== '' ? Math.max(lo, Math.min(hi, Number(v))) : fb);
     const parseOptCoverClipSec = (v: any): { ok: true; value?: number } | { ok: false; error: string } => {
       if (v === undefined) return { ok: true, value: undefined };
       if (typeof v !== 'number' && (typeof v !== 'string' || !v.trim())) {
@@ -40740,6 +40736,10 @@ app.post('/api/viral-clips/original/render', async (req, res) => {
       return res.status(400).json({ ok: false, error: 'coverClipSec contradictorio entre raíz y look.' });
     }
     const coverClipSec = topCover.value !== undefined ? topCover.value : lookCover.value;
+    // (looked at last, with nothing to wait for between this and the new job: two presses never start two montages)
+    const running = viralTrailerJobs.get(id);
+    if (running?.status === 'running') return res.json({ ok: true, alreadyRunning: true, job: running });
+    const num = (v: any, lo: number, hi: number, fb: number) => (Number.isFinite(Number(v)) && v !== null && v !== '' ? Math.max(lo, Math.min(hi, Number(v))) : fb);
     const look: ViralOriginalLook = {
       captionStyle: ['yellow_white', 'opus_gold', 'hormozi_green', 'viral_box', 'huellas_cinema'].includes(raw.captionStyle) ? raw.captionStyle : 'yellow_white',
       wordsPerLine: Math.round(num(raw.wordsPerLine, 1, 6, 3)),
