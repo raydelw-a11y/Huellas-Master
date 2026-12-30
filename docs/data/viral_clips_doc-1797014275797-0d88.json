@@ -183,7 +183,17 @@
       "reframeMode": "center_fill",
       "focusX": 50,
       "captionStyle": "yellow_white",
-      "origin": "gemini"
+      "origin": "gemini",
+      "originalVideo": {
+        "title": "Titanic, 1911: The Bow Rivets That Failed in the Ice",
+        "durationSec": 106.2,
+        "lang": "en",
+        "builtAt": 1798666364973,
+        "url": "/viral-clips-media/exports/Video_16_Viral_Clip_01_Titanic_1911_The_Bow_Rivets_That_Failed_in_the_Ice_Nuevo_EN.mp4?v=1798666364973",
+        "ofThisRecipe": true,
+        "savedInDocFolder": true
+      },
+      "downloaded": true
     },
     {
       "id": "vc-1797017770711-3",
