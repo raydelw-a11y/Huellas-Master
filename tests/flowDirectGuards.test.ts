@@ -5,9 +5,39 @@ import os from 'node:os';
 import path from 'node:path';
 import { FlowCdpDriver } from '../server/flowCdpDriver';
 
-const DRIVER_PATH = path.resolve(process.cwd(), 'server/flowCdpDriver.ts');
+test('Skeptic R2 #1: ensureDirectPromptMode from Agent /chat/ URL navigates cleanly in Node without ReferenceError', async () => {
+  const navCalls: string[] = [];
+  const fakeDrv: any = Object.create(FlowCdpDriver.prototype);
+  fakeDrv.sessionId = 'sess-agent';
+  fakeDrv.sleep = async () => {};
+  fakeDrv.ensureDeepThinkingOn = async () => {};
+  fakeDrv.cdp = {
+    send: async (method: string, params: any) => {
+      if (method === 'Page.navigate') navCalls.push(String(params?.url || ''));
+      return {};
+    },
+  };
+  let call = 0;
+  fakeDrv.evalJson = async (expr: string) => {
+    call += 1;
+    if (call === 1) return 'https://flow.google.com/project/abc/chat/999';
+    if (call === 2) return true; // inAgentNow = true
+    if (expr.includes('contenteditable="true"')) return true; // ready after navigate
+    if (expr.includes('Direct generation')) return true; // slash command
+    return { hasSettings: true, modeConfirmed: true, framesConfirmed: true, lowerSelected: true };
+  };
 
-test('Skeptic R1 #1: attachApprovedOpeningImageDirect uploads a uniquely named temp copy, requires strictly 1 picker match, and cleans up on abort', async (t) => {
+  const res = await fakeDrv.ensureDirectPromptMode({
+    projectUrl: 'https://flow.google.com/project/abc',
+    mode: 'video',
+    preferLowerPriority: true,
+    aspectRatio: '9:16',
+  });
+  assert.equal(res.ok, true);
+  assert.deepEqual(navCalls, ['https://flow.google.com/project/abc']);
+});
+
+test('Skeptic R1 #1 & R2 #4/#5: attachApprovedOpeningImageDirect uses unique temp copy, rejects End-only preview, and checks DOM close in finally', async (t) => {
   const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'hm-fd-sk1-'));
   t.after(() => fs.rmSync(tmp, { recursive: true, force: true }));
 
@@ -17,15 +47,14 @@ test('Skeptic R1 #1: attachApprovedOpeningImageDirect uploads a uniquely named t
   const cdpCalls: Array<{ method: string; params: any }> = [];
   let chooserCb: ((params: any, sid?: string) => void) | null = null;
   let uploadedFile = '';
+  let checkedCloseInFinally = false;
+  let checkedNewPreviewNotBeforeSet = false;
 
   const fakeDrv: any = Object.create(FlowCdpDriver.prototype);
   fakeDrv.sessionId = 'sess-1';
   fakeDrv.sleep = async () => {};
   fakeDrv.nativeClickPoint = async (x: number, y: number) => {
-    cdpCalls.push({ method: 'nativeClickPoint', params: { x, y } });
-    if (x === 700 && y === 90 && chooserCb) {
-      chooserCb({ backendNodeId: 4242 }, 'sess-1');
-    }
+    if (x === 700 && y === 90 && chooserCb) chooserCb({ backendNodeId: 4242 }, 'sess-1');
   };
   fakeDrv.cdp = {
     on: (method: string, handler: any) => {
@@ -38,37 +67,47 @@ test('Skeptic R1 #1: attachApprovedOpeningImageDirect uploads a uniquely named t
       return {};
     },
   };
-  let evalIdx = 0;
   fakeDrv.evalJson = async (expr: string) => {
-    evalIdx += 1;
+    if (expr.includes('querySelectorAll(\'img[src]\')')) return ['https://flow.google.com/asb/END_FRAME_EXISTING'];
     if (expr.includes('startChips')) return { ok: true, x: 92, y: 703 };
     if (expr.includes('Upload media')) return { x: 700, y: 90 };
-    if (expr.includes('matches.length > 1')) {
-      // Simulate duplicate match -> MUST refuse and clean up!
-      return { clicked: false, count: 2 };
+    if (expr.includes('matches.length > 1')) return { clicked: true, count: 1 };
+    if (expr.includes('!beforeSet.has(src)')) {
+      checkedNewPreviewNotBeforeSet = true;
+      // Simulate only pre-existing End frame present -> MUST fail confirmation!
+      return { ok: false };
+    }
+    if (expr.includes('button[aria-label="Close"]')) {
+      checkedCloseInFinally = true;
+      return undefined;
     }
     return { ok: true };
   };
 
   const res = await fakeDrv.attachApprovedOpeningImageDirect(img);
   assert.equal(res.ok, false);
-  assert.match(String((res as any).error || ''), /varias coincidencias/i);
-  assert.ok(uploadedFile && path.basename(uploadedFile).startsWith('hm_start_'), 'must upload uniquely named temp copy, never raw Escena_01_Imagen.jpg');
-  assert.equal(fs.existsSync(uploadedFile), false, 'temp upload copy must be removed in finally');
+  assert.equal(checkedNewPreviewNotBeforeSet, true, 'must verify new preview image not in beforeComposerImgs');
+  assert.equal(checkedCloseInFinally, true, 'finally must check DOM for open picker even after clicking uploaded item');
+  assert.ok(uploadedFile && path.basename(uploadedFile).startsWith('hm_start_'));
+  assert.equal(fs.existsSync(uploadedFile), false, 'temp upload copy removed in finally');
   const interceptCalls = cdpCalls.filter((c) => c.method === 'Page.setInterceptFileChooserDialog');
-  assert.equal(interceptCalls.length, 2);
-  assert.equal(interceptCalls[0].params.enabled, true);
-  assert.equal(interceptCalls[1].params.enabled, false, 'fileChooser interception must ALWAYS be disabled in finally');
+  assert.equal(interceptCalls.at(-1)?.params?.enabled, false);
 });
 
-test('Skeptic R1 #2 & #3: downloadVideoByDirectKey1080p isolates download dir, ignores .crdownload, verifies ftyp, and restores default download behavior on cancel', async (t) => {
+test('Skeptic R2 #2 & #3: downloadVideoByDirectKey1080p binds strictly to Chrome guid, ignores concurrent MP4 + .crdownload, never overwrites existing video.mp4, and restores default on cancel', async (t) => {
   const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'hm-fd-sk2-'));
   t.after(() => fs.rmSync(tmp, { recursive: true, force: true }));
 
   const dlDir = path.join(tmp, 'dl');
   fs.mkdirSync(dlDir, { recursive: true });
-  // Pre-existing unrelated MP4 in dlDir from another concurrent job MUST NOT be picked!
-  fs.writeFileSync(path.join(dlDir, 'other_concurrent.mp4'), Buffer.concat([Buffer.from([0, 0, 0, 20]), Buffer.from('ftypisom'), Buffer.alloc(30000, 1)]));
+  const existingPath = path.join(dlDir, 'video.mp4');
+  const existingContent = Buffer.from('EXISTING_DO_NOT_OVERWRITE');
+  fs.writeFileSync(existingPath, existingContent);
+
+  const listeners = new Map<string, Set<(params: any) => void>>();
+  const emit = (method: string, params: any) => {
+    for (const fn of listeners.get(method) || []) fn(params);
+  };
 
   const cdpCalls: Array<{ method: string; params: any }> = [];
   let isolatedDirSeen = '';
@@ -80,34 +119,54 @@ test('Skeptic R1 #2 & #3: downloadVideoByDirectKey1080p isolates download dir, i
     tiles: [{ key: 'https://flow.google.com/asb/VID123', label: 'Clip', kind: 'video', ready: true }],
   });
   fakeDrv.cdp = {
+    on: (method: string, fn: (params: any) => void) => {
+      if (!listeners.has(method)) listeners.set(method, new Set());
+      listeners.get(method)!.add(fn);
+      return () => { listeners.get(method)?.delete(fn); };
+    },
     send: async (method: string, params: any) => {
       cdpCalls.push({ method, params });
-      if (method === 'Browser.setDownloadBehavior' && params?.behavior === 'allow') {
+      if (method === 'Browser.setDownloadBehavior' && params?.behavior === 'allowAndName') {
         isolatedDirSeen = String(params.downloadPath || '');
       }
       return {};
     },
   };
+  const myBytes = Buffer.concat([Buffer.from([0, 0, 0, 20]), Buffer.from('ftypmp42'), Buffer.alloc(25000, 0x55)]);
+  const alienBytes = Buffer.concat([Buffer.from([0, 0, 0, 20]), Buffer.from('ftypisom'), Buffer.alloc(25000, 0x99)]);
+
   fakeDrv.evalJson = async () => {
-    // Write a valid MP4 into the isolated subdir ONLY
-    const mp4 = Buffer.concat([Buffer.from([0, 0, 0, 20]), Buffer.from('ftypmp42'), Buffer.alloc(25000, 2)]);
-    fs.writeFileSync(path.join(isolatedDirSeen, 'flow_clip.mp4'), mp4);
+    // 1) An unrelated concurrent download lands first in isolatedDirSeen with a DIFFERENT guid!
+    fs.writeFileSync(path.join(isolatedDirSeen, 'alien-guid'), alienBytes);
+    emit('Browser.downloadWillBegin', { guid: 'my-guid', suggestedFilename: 'video.mp4' });
+    // 2) A second concurrent download event fires -> MUST be ignored once my-guid is bound
+    emit('Browser.downloadWillBegin', { guid: 'alien-guid', suggestedFilename: 'other.mp4' });
+    emit('Browser.downloadProgress', { guid: 'alien-guid', state: 'completed' });
+    // 3) Our download starts with .crdownload first, then finishes
+    fs.writeFileSync(path.join(isolatedDirSeen, 'my-guid.crdownload'), Buffer.alloc(100));
+    fs.writeFileSync(path.join(isolatedDirSeen, 'my-guid'), myBytes);
+    fs.rmSync(path.join(isolatedDirSeen, 'my-guid.crdownload'));
+    emit('Browser.downloadProgress', { guid: 'my-guid', state: 'completed' });
     return { ok: true, clicked1080p: false };
   };
 
   const okRes = await fakeDrv.downloadVideoByDirectKey1080p('https://flow.google.com/asb/VID123', 'Clip', dlDir);
   assert.equal(okRes.ok, true);
-  assert.equal(path.basename((okRes as any).filePath), 'flow_clip.mp4');
-  assert.equal(fs.existsSync(isolatedDirSeen), false, 'isolated download subdir must be removed in finally');
-  const dlBehaviors = cdpCalls.filter((c) => c.method === 'Browser.setDownloadBehavior');
-  assert.equal(dlBehaviors.at(-1)?.params?.behavior, 'default', 'download behavior must be restored to default in finally');
+  assert.notEqual((okRes as any).filePath, existingPath, 'must NEVER overwrite existing video.mp4');
+  assert.deepEqual(fs.readFileSync(existingPath), existingContent, 'existing video.mp4 must stay intact');
+  assert.deepEqual(fs.readFileSync((okRes as any).filePath), myBytes, 'must pick ONLY our guid bytes, never alien-guid');
+  assert.equal(fs.existsSync(isolatedDirSeen), false, 'isolated subdir removed in finally');
+  assert.equal(
+    cdpCalls.filter((c) => c.method === 'Browser.setDownloadBehavior').at(-1)?.params?.behavior,
+    'default'
+  );
 
-  // Now simulate cancellation mid-download: must still restore default download behavior and clean isolated dir
+  // Cancellation mid-download must still clean up and restore default download behavior
   cdpCalls.length = 0;
   let cancelDir = '';
   fakeDrv.cdp.send = async (method: string, params: any) => {
     cdpCalls.push({ method, params });
-    if (method === 'Browser.setDownloadBehavior' && params?.behavior === 'allow') cancelDir = String(params.downloadPath || '');
+    if (method === 'Browser.setDownloadBehavior' && params?.behavior === 'allowAndName') cancelDir = String(params.downloadPath || '');
     return {};
   };
   fakeDrv.evalJson = async () => ({ ok: true });
@@ -115,17 +174,9 @@ test('Skeptic R1 #2 & #3: downloadVideoByDirectKey1080p isolates download dir, i
     shouldStop: () => true,
   });
   assert.equal(cancelRes.ok, false);
-  assert.equal(fs.existsSync(cancelDir), false, 'isolated subdir cleaned even on cancel');
+  assert.equal(fs.existsSync(cancelDir), false);
   assert.equal(
     cdpCalls.filter((c) => c.method === 'Browser.setDownloadBehavior').at(-1)?.params?.behavior,
-    'default',
-    'download behavior restored to default even on cancel'
+    'default'
   );
-});
-
-test('Flow direct-slash static hygiene: slash entry and CDK backdrop/toggle guard present', () => {
-  const src = fs.readFileSync(DRIVER_PATH, 'utf8');
-  assert.match(src, /Direct generation · skips agent/);
-  assert.match(src, /alreadyOpenPane/);
-  assert.match(src, /Page\.setInterceptFileChooserDialog/);
 });

@@ -2321,7 +2321,7 @@ export class FlowCdpDriver {
         const hasAgent = Array.from(document.querySelectorAll('button[aria-label]')).some((el) => visible(el) && /^agent settings\\b/i.test(clean(el.getAttribute('aria-label') || '')));
         return location.href.includes('/chat/') || (hasAgent && !hasVisibleSettings);
       })()`);
-      if (inAgentNow && location.href !== targetProjectUrl && targetProjectUrl && /^https:\/\/flow\.google\.com\/project\//i.test(targetProjectUrl) && currentUrl.includes('/chat/')) {
+      if (inAgentNow && currentUrl !== targetProjectUrl && targetProjectUrl && /^https:\/\/flow\.google\.com\/project\//i.test(targetProjectUrl) && currentUrl.includes('/chat/')) {
         await this.cdp.send('Page.navigate', { url: targetProjectUrl }, this.sessionId);
         for (let i = 0; i < 15; i += 1) {
           await this.sleep(1000);
@@ -3370,8 +3370,14 @@ export class FlowCdpDriver {
       const tempUploadDir = fs.mkdtempSync(path.join(os.tmpdir(), 'hm-flow-start-'));
       const tempUploadPath = path.join(tempUploadDir, uniqueUploadName);
       fs.copyFileSync(absPath, tempUploadPath);
-      let pickerOpened = false;
+      let pickerAttempted = false;
       try {
+        const beforeComposerImgs = await this.evalJson<string[]>(`(() => {
+          const box = document.querySelector('[role="textbox"][contenteditable="true"]');
+          const composer = box?.closest?.('flow-base-prompt-box, form, [data-composer]') || document.querySelector('flow-base-prompt-box');
+          if (!composer) return [];
+          return Array.from(composer.querySelectorAll('img[src]')).map((i) => String(i.currentSrc || i.getAttribute('src') || '').trim()).filter(Boolean);
+        })()`).catch(() => []);
         const startBtnPos = await this.evalJson<{ ok: boolean; x?: number; y?: number; error?: string }>(`(() => {
           const clean = (s) => String(s || '').replace(/\\s+/g, ' ').trim();
           const visible = (el) => {
@@ -3399,7 +3405,7 @@ export class FlowCdpDriver {
           return { ok: false, error: startBtnPos?.error || 'No se encontró el control Start en Flow.' };
         }
         await this.nativeClickPoint(startBtnPos.x, startBtnPos.y);
-        pickerOpened = true;
+        pickerAttempted = true;
         let uploadBtnPt: { x: number; y: number } | null = null;
         for (let i = 0; i < 10; i += 1) {
           await this.sleep(200);
@@ -3475,7 +3481,6 @@ export class FlowCdpDriver {
           }
           if (pickRes?.clicked) {
             pickedUploaded = true;
-            pickerOpened = false;
             break;
           }
         }
@@ -3485,7 +3490,8 @@ export class FlowCdpDriver {
         if (!pickedUploaded) {
           return { ok: false, error: `La imagen subida (${baseName}) no apareció en el selector Start de Flow: se detiene sin pagar.` };
         }
-        // 3) Confirm the attachment actually populated the Start slot (no longer empty-chip + loaded preview image)
+        // 3) Confirm the attachment actually populated the Start slot (no longer empty-chip + a NEW loaded preview image
+        // not already present before upload, so a pre-existing End thumbnail can NEVER falsely confirm Start)
         let confirmed = false;
         for (let i = 0; i < 12; i += 1) {
           await this.sleep(500);
@@ -3498,14 +3504,19 @@ export class FlowCdpDriver {
               const r = el.getBoundingClientRect?.();
               return Boolean(r && r.width >= 4 && r.height >= 4);
             };
+            const beforeSet = new Set(${JSON.stringify(beforeComposerImgs)});
             const box = document.querySelector('[role="textbox"][contenteditable="true"]');
             const composer = box?.closest?.('flow-base-prompt-box, form, [data-composer]') || document.querySelector('flow-base-prompt-box');
             if (!composer) return { ok: false };
             const stillEmptyStart = Array.from(composer.querySelectorAll('button.empty-chip'))
               .some((b) => visible(b) && clean(b.innerText || '') === 'Start');
-            const previewImgs = Array.from(composer.querySelectorAll('img[src^="blob:"], img[src^="data:image/"], img[src*="/asb/"]'))
-              .filter((img) => img.naturalWidth >= 16);
-            return { ok: !stillEmptyStart && previewImgs.length >= 1 };
+            const newPreviewImgs = Array.from(composer.querySelectorAll('img[src^="blob:"], img[src^="data:image/"], img[src*="/asb/"]'))
+              .filter((img) => {
+                if (img.naturalWidth < 16) return false;
+                const src = String(img.currentSrc || img.getAttribute('src') || '').trim();
+                return Boolean(src) && !beforeSet.has(src);
+              });
+            return { ok: !stillEmptyStart && newPreviewImgs.length >= 1 };
           })()`).catch(() => ({ ok: false }));
           if (check?.ok) {
             confirmed = true;
@@ -3517,11 +3528,18 @@ export class FlowCdpDriver {
         }
         return { ok: true, attachedName: baseName };
       } finally {
-        if (pickerOpened && this.cdp) {
+        if (pickerAttempted && this.cdp) {
+          // Skeptic R2 #5: always check actual DOM state in finally rather than trusting an optimistic boolean
           await this.evalJson(`(() => {
+            const visible = (el) => {
+              if (!el || !el.isConnected) return false;
+              const cs = getComputedStyle(el);
+              if (!cs || cs.display === 'none' || cs.visibility === 'hidden' || parseFloat(cs.opacity) <= 0) return false;
+              const r = el.getBoundingClientRect?.();
+              return Boolean(r && r.width >= 4 && r.height >= 4);
+            };
             const closeBtn = document.querySelector('.cdk-overlay-container button[aria-label="Close"]');
-            if (closeBtn) closeBtn.click();
-            else document.querySelector('.cdk-overlay-backdrop')?.click();
+            if (closeBtn && visible(closeBtn)) closeBtn.click();
           })()`).catch(() => {});
         }
         try {
@@ -3552,18 +3570,35 @@ export class FlowCdpDriver {
       return { ok: false, error: `Se esperaban 1 tarjeta con el identificador verificado y aparecieron ${matchesByKey.length}: se detiene sin descargar.` };
     }
     // Primary path for Flow 2026 Direct Prompting: locate the exact `<flow-video-tile>` by its verified unique `cleanKey`,
-    // download into a fresh isolated subdirectory (so concurrent downloads can NEVER cross-contaminate), verify stable size
-    // + `ftyp` MP4 header + zero `.crdownload` files, move to `dlDir`, and ALWAYS restore default download behavior in finally.
+    // bind strictly to Chrome's `Browser.downloadWillBegin` / `Browser.downloadProgress` `guid` using `behavior: 'allowAndName'`
+    // inside an isolated subdirectory (so concurrent browser downloads can NEVER cross-contaminate), verify `ftyp` MP4 header,
+    // copy to a unique non-existing destination via `COPYFILE_EXCL` (never overwriting existing files), and restore default download behavior in finally.
     if (this.cdp) {
       fs.mkdirSync(dlDir, { recursive: true });
       const isolatedDlDir = fs.mkdtempSync(path.join(dlDir, '.flow_dl_'));
+      let expectedGuid = '';
+      let suggestedName = '';
+      const dlTrack: { state: 'pending' | 'completed' | 'canceled' } = { state: 'pending' };
+      let armed = false;
+      const offBegin = this.cdp.on('Browser.downloadWillBegin', (params: any) => {
+        if (!armed || expectedGuid) return;
+        const g = String(params?.guid || '').trim();
+        if (!g) return;
+        expectedGuid = g;
+        suggestedName = String(params?.suggestedFilename || '').trim();
+      });
+      const offProg = this.cdp.on('Browser.downloadProgress', (params: any) => {
+        const g = String(params?.guid || '').trim();
+        if (!expectedGuid || g !== expectedGuid) return;
+        const st = String(params?.state || '');
+        if (st === 'completed') dlTrack.state = 'completed';
+        else if (st === 'canceled') dlTrack.state = 'canceled';
+      });
       try {
         await this.cdp
-          .send('Browser.setDownloadBehavior', { behavior: 'allow', downloadPath: isolatedDlDir, eventsEnabled: false })
+          .send('Browser.setDownloadBehavior', { behavior: 'allowAndName', downloadPath: isolatedDlDir, eventsEnabled: true })
           .catch(() => {});
-        await this.cdp
-          .send('Page.setDownloadBehavior', { behavior: 'allow', downloadPath: isolatedDlDir }, this.sessionId)
-          .catch(() => {});
+        armed = true;
         const triggered = await this.evalJson<{ ok: boolean; clicked1080p?: boolean; reason?: string }>(`(async () => {
           const clean = (s) => String(s || '').replace(/\\s+/g, ' ').trim();
           const visible = (el) => {
@@ -3602,37 +3637,40 @@ export class FlowCdpDriver {
           const deadline = Date.now() + Math.min(opts.timeoutMs || 5 * 60 * 1000, 3 * 60 * 1000);
           while (Date.now() < deadline) {
             if (opts.shouldStop?.()) return { ok: false, error: 'Parado.' };
-            await this.sleep(1000);
-            const entries = fs.readdirSync(isolatedDlDir);
-            if (entries.some((f) => f.endsWith('.crdownload') || f.endsWith('.tmp'))) continue;
-            const mp4s = entries.filter((f) => /\.mp4$/i.test(f));
-            if (mp4s.length !== 1) continue;
-            const candPath = path.join(isolatedDlDir, mp4s[0]);
-            const s1 = fs.statSync(candPath).size;
-            if (s1 <= 20_000) continue;
-            await this.sleep(400);
-            const s2 = fs.existsSync(candPath) ? fs.statSync(candPath).size : 0;
-            if (s2 !== s1) continue;
-            const head = Buffer.alloc(12);
-            const fd = fs.openSync(candPath, 'r');
-            try {
-              fs.readSync(fd, head, 0, 12, 0);
-            } finally {
-              fs.closeSync(fd);
+            if (dlTrack.state === 'canceled') {
+              return { ok: false, error: 'La descarga del video fue cancelada por Chrome.' };
             }
-            if (head.toString('latin1', 4, 8) !== 'ftyp') continue;
-            const finalPath = path.join(dlDir, mp4s[0]);
-            fs.renameSync(candPath, finalPath);
-            return { ok: true, filePath: finalPath };
+            if (expectedGuid && dlTrack.state === 'completed') {
+              const guidPath = path.join(isolatedDlDir, expectedGuid);
+              if (fs.existsSync(guidPath) && !fs.existsSync(`${guidPath}.crdownload`)) {
+                const sz = fs.statSync(guidPath).size;
+                if (sz > 20_000) {
+                  const head = Buffer.alloc(12);
+                  const fd = fs.openSync(guidPath, 'r');
+                  try {
+                    fs.readSync(fd, head, 0, 12, 0);
+                  } finally {
+                    fs.closeSync(fd);
+                  }
+                  if (head.toString('latin1', 4, 8) === 'ftyp') {
+                    const safeBase = (path.basename(suggestedName || 'flow_video.mp4').replace(/[^A-Za-z0-9._-]/g, '_') || 'flow_video.mp4').replace(/\.mp4$/i, '');
+                    const uniqueName = `${safeBase}_${Date.now()}_${Math.random().toString(36).slice(2, 8)}.mp4`;
+                    const finalPath = path.join(dlDir, uniqueName);
+                    fs.copyFileSync(guidPath, finalPath, fs.constants.COPYFILE_EXCL);
+                    return { ok: true, filePath: finalPath };
+                  }
+                }
+              }
+            }
+            await this.sleep(400);
           }
           return { ok: false, error: `Tiempo agotado esperando la descarga del video verificado (${cleanKey.slice(-24)}).` };
         }
       } finally {
+        offBegin();
+        offProg();
         await this.cdp
-          .send('Browser.setDownloadBehavior', { behavior: 'default' })
-          .catch(() => {});
-        await this.cdp
-          .send('Page.setDownloadBehavior', { behavior: 'default' }, this.sessionId)
+          .send('Browser.setDownloadBehavior', { behavior: 'default', eventsEnabled: false })
           .catch(() => {});
         try {
           fs.rmSync(isolatedDlDir, { recursive: true, force: true });
