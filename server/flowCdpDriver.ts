@@ -3693,7 +3693,100 @@ export class FlowCdpDriver {
     return { ok: true, filePath: dl.filePath };
   }
 
-  /** Waits for exactly ONE new image tile (not in beforeKeys) and fetches its Data URL inside Flow. */
+  /**
+   * Downloads a `<flow-image-tile>` at full resolution (2K) via its `button[aria-label="Download"]`
+   * using Chrome's `allowAndName` + `guid` in an isolated temp dir, returning a `data:image/...;base64,...` URL.
+   * Avoids Flow's tiny ~288px gallery grid thumbnails that can be < 20 KB on dark scenes.
+   */
+  async downloadDirectImageFullResDataUrl(
+    tileKey: string,
+    opts: { timeoutMs?: number; shouldStop?: () => boolean } = {}
+  ): Promise<string> {
+    if (!this.cdp || !tileKey) return '';
+    const isolatedDlDir = fs.mkdtempSync(path.join(os.tmpdir(), 'hm-flow-imgdl-'));
+    let expectedGuid = '';
+    const dlTrack: { state: 'pending' | 'completed' | 'canceled' } = { state: 'pending' };
+    let armed = false;
+    const offBegin = this.cdp.on('Browser.downloadWillBegin', (params: any) => {
+      if (!armed || expectedGuid) return;
+      const g = String(params?.guid || '').trim();
+      if (g) expectedGuid = g;
+    });
+    const offProg = this.cdp.on('Browser.downloadProgress', (params: any) => {
+      const g = String(params?.guid || '').trim();
+      if (!expectedGuid || g !== expectedGuid) return;
+      const st = String(params?.state || '');
+      if (st === 'completed') dlTrack.state = 'completed';
+      else if (st === 'canceled') dlTrack.state = 'canceled';
+    });
+    try {
+      await this.cdp
+        .send('Browser.setDownloadBehavior', { behavior: 'allowAndName', downloadPath: isolatedDlDir, eventsEnabled: true })
+        .catch(() => {});
+      armed = true;
+      const triggered = await this.evalJson<{ ok: boolean }>(`(async () => {
+        const clean = (s) => String(s || '').replace(/\\s+/g, ' ').trim();
+        const visible = (el) => {
+          if (!el || !el.isConnected) return false;
+          const cs = getComputedStyle(el);
+          if (!cs || cs.display === 'none' || cs.visibility === 'hidden' || parseFloat(cs.opacity) <= 0) return false;
+          const r = el.getBoundingClientRect?.();
+          return Boolean(r && r.width >= 4 && r.height >= 4);
+        };
+        const targetKey = ${JSON.stringify(tileKey)};
+        const tiles = Array.from(document.querySelectorAll('flow-image-tile, flow-media-tile, [data-tile-id]'));
+        const matched = tiles.filter((el) => {
+          const permId = clean(el.getAttribute('data-tile-id') || el.getAttribute('data-asset-id') || el.getAttribute('data-media-id') || '');
+          const img = el.querySelector('img[src]');
+          const imgSrc = img ? String(img.currentSrc || img.getAttribute('src') || '').trim().split('#')[0] : '';
+          return permId === targetKey || imgSrc === targetKey;
+        });
+        if (matched.length !== 1) return { ok: false };
+        const dlBtn = matched[0].querySelector('button[aria-label="Download"]');
+        if (!dlBtn) return { ok: false };
+        dlBtn.click();
+        await new Promise((r) => setTimeout(r, 350));
+        const menuItems = Array.from(document.querySelectorAll('.cdk-overlay-pane button, .cdk-overlay-pane [role="menuitem"]')).filter(visible);
+        const fullOpt = menuItems.find((b) => /2k|original|full|png|jpg/i.test(clean(b.innerText || '')));
+        if (fullOpt) fullOpt.click();
+        return { ok: true };
+      })()`).catch(() => ({ ok: false }));
+      if (!triggered?.ok) return '';
+      const deadline = Date.now() + Math.min(opts.timeoutMs || 30_000, 45_000);
+      while (Date.now() < deadline) {
+        if (opts.shouldStop?.() || dlTrack.state === 'canceled') return '';
+        if (expectedGuid && dlTrack.state === 'completed') {
+          const guidPath = path.join(isolatedDlDir, expectedGuid);
+          if (fs.existsSync(guidPath) && !fs.existsSync(`${guidPath}.crdownload`)) {
+            const buf = fs.readFileSync(guidPath);
+            if (buf.length >= 1024) {
+              const isJpeg = buf[0] === 0xff && buf[1] === 0xd8;
+              const isPng = buf.slice(1, 4).toString('latin1') === 'PNG';
+              const isWebp = buf.slice(8, 12).toString('latin1') === 'WEBP';
+              if (isJpeg || isPng || isWebp) {
+                const mime = isPng ? 'image/png' : isWebp ? 'image/webp' : 'image/jpeg';
+                return `data:${mime};base64,${buf.toString('base64')}`;
+              }
+            }
+          }
+          return '';
+        }
+        await this.sleep(300);
+      }
+      return '';
+    } finally {
+      offBegin();
+      offProg();
+      await this.cdp
+        .send('Browser.setDownloadBehavior', { behavior: 'default', eventsEnabled: false })
+        .catch(() => {});
+      try {
+        fs.rmSync(isolatedDlDir, { recursive: true, force: true });
+      } catch {}
+    }
+  }
+
+  /** Waits for exactly ONE new image tile (not in beforeKeys) and fetches its full-res Data URL inside Flow. */
   async waitAndFetchNewDirectImage(
     beforeKeys: string[],
     opts: { projectUrl?: string; timeoutMs?: number; shouldStop?: () => boolean } = {}
@@ -3715,20 +3808,27 @@ export class FlowCdpDriver {
         return { ok: false, ambiguous: true, error: pick.reason };
       }
       if (pick.status === 'ok') {
-        const src = pick.item.imgSrc || pick.item.key;
-        const dataUrl = await this.evalJson<string>(`(async () => {
-          try {
-            const resp = await fetch(${JSON.stringify(src)}, { credentials: 'include' });
-            if (!resp.ok) return '';
-            const blob = await resp.blob();
-            return await new Promise((resolve) => {
-              const r = new FileReader();
-              r.onload = () => resolve(typeof r.result === 'string' ? r.result : '');
-              r.onerror = () => resolve('');
-              r.readAsDataURL(blob);
-            });
-          } catch { return ''; }
-        })()`).catch(() => '');
+        // Prefer full-res download button (2K PNG/JPG, never <20 KB dark-scene thumbnails); fall back to imgSrc fetch.
+        let dataUrl = await this.downloadDirectImageFullResDataUrl(pick.item.key, {
+          timeoutMs: 30_000,
+          shouldStop: opts.shouldStop,
+        }).catch(() => '');
+        if (!dataUrl) {
+          const src = pick.item.imgSrc || pick.item.key;
+          dataUrl = await this.evalJson<string>(`(async () => {
+            try {
+              const resp = await fetch(${JSON.stringify(src)}, { credentials: 'include' });
+              if (!resp.ok) return '';
+              const blob = await resp.blob();
+              return await new Promise((resolve) => {
+                const r = new FileReader();
+                r.onload = () => resolve(typeof r.result === 'string' ? r.result : '');
+                r.onerror = () => resolve('');
+                r.readAsDataURL(blob);
+              });
+            } catch { return ''; }
+          })()`).catch(() => '');
+        }
         if (dataUrl && dataUrl.startsWith('data:image/')) {
           return { ok: true, dataUrl, label: pick.item.label, key: pick.item.key };
         }
