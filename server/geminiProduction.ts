@@ -1176,6 +1176,7 @@ export function registerGeminiProductionRoutes(app: any, deps: GeminiProdDeps) {
     owner: string;
     shouldStop?: () => boolean;
     isAlive?: () => boolean;
+    useExternalLane?: boolean;
     deadline: number;
     resolve: (release: (() => void) | null) => void;
   }
@@ -1211,7 +1212,7 @@ export function registerGeminiProductionRoutes(app: any, deps: GeminiProdDeps) {
         continue;
       }
       let extRelease: (() => void) | undefined;
-      if (deps.acquireGeminiLane) {
+      if (deps.acquireGeminiLane && (head.useExternalLane || isThreeLaneActiveForRuntime() || povActiveByEngine.size >= 2)) {
         let claim: { ok: boolean; busyReason?: string; release?: () => void };
         try {
           claim = deps.acquireGeminiLane(head.owner, { isAlive: head.isAlive });
@@ -1250,16 +1251,20 @@ export function registerGeminiProductionRoutes(app: any, deps: GeminiProdDeps) {
   const takeGeminiMediaTurn = (
     owner: string,
     shouldStop?: () => boolean,
-    isAlive?: () => boolean
+    isAlive?: () => boolean,
+    opts: { forceLocalSerialize?: boolean } = {}
   ): Promise<(() => void) | null> => {
-    // Skeptic #1: when switch is OFF and not draining, zero new serialization or lane reservation.
-    if (!isThreeLaneActiveForRuntime()) return Promise.resolve(() => {});
+    // Skeptic #1 (Entrega A): when switch is OFF and not draining, single documentary has zero new serialization.
+    // Skeptic #3 (pov-3lanes): concurrent shorts ALWAYS serialize Gemini media even when reparto-vias-activo is OFF.
+    const mustSerialize = Boolean(opts.forceLocalSerialize) || isThreeLaneActiveForRuntime() || povActiveByEngine.size >= 2;
+    if (!mustSerialize) return Promise.resolve(() => {});
     if (shouldStop?.()) return Promise.resolve(null);
     return new Promise<(() => void) | null>((resolve) => {
       geminiMediaQueue.push({
         owner,
         shouldStop,
         isAlive,
+        useExternalLane: isThreeLaneActiveForRuntime() || povActiveByEngine.size >= 2,
         deadline: Date.now() + GEMINI_MEDIA_WAIT_MAX_MS,
         resolve,
       });
@@ -6591,15 +6596,48 @@ export function registerGeminiProductionRoutes(app: any, deps: GeminiProdDeps) {
   // Its own first-person shots: one reference picture of the person's hands and clothes, then for each shot its
   // opening frame (made in Gemini with the reference attached) and its video (Vids with the exact length the montage
   // needs, or Gemini), each one reviewed with frames. A shot that is still wrong after 3 tries stops the whole run.
+  interface DiskPathIdentity {
+    key: string;
+    devIno: string;
+  }
+  const canonicalDiskIdentity = (rawPath: string): DiskPathIdentity => {
+    const abs = path.resolve(rawPath);
+    let real = abs;
+    const tail: string[] = [];
+    let cur = abs;
+    for (let depth = 0; depth < 64; depth += 1) {
+      try {
+        const resolved = fs.realpathSync.native(cur);
+        real = tail.length ? path.join(resolved, ...tail.reverse()) : resolved;
+        break;
+      } catch {
+        const parent = path.dirname(cur);
+        if (parent === cur) break;
+        tail.push(path.basename(cur));
+        cur = parent;
+      }
+    }
+    let devIno = '';
+    try {
+      const st = fs.statSync(abs);
+      devIno = `${st.dev}:${st.ino}`;
+    } catch {}
+    const key = process.platform === 'darwin' || process.platform === 'win32' ? real.toLowerCase() : real;
+    return { key, devIno };
+  };
+  const sameDiskIdentity = (a: DiskPathIdentity, b: DiskPathIdentity): boolean =>
+    a.key === b.key || Boolean(a.devIno && b.devIno && a.devIno === b.devIno);
+
   type PovEngineLane = 'FLOW' | 'VIDS' | 'GEMINI';
   interface PovActiveEntry {
     tid: string;
     docId: string;
     docTitle: string;
-    outDir: string;
-    stateFile: string;
+    outDirId: DiskPathIdentity;
+    stateFileId: DiskPathIdentity;
   }
   const povActiveByEngine = new Map<PovEngineLane, PovActiveEntry>();
+  const activeVidsLaneOwnerGroup = new Map<string, string>();
   const anyPovActive = (): boolean => povActiveByEngine.size > 0;
   const firstPovActiveTid = (): string => povActiveByEngine.values().next().value?.tid || '';
   const isPovTidActive = (tid: string): boolean => {
@@ -6622,10 +6660,11 @@ export function registerGeminiProductionRoutes(app: any, deps: GeminiProdDeps) {
   };
   const tryAcquireVidsLane = (
     owner: string,
-    opts: { ignorePovActive?: boolean; isAlive?: () => boolean } = {}
+    opts: { ignorePovActive?: boolean; isAlive?: () => boolean; groupKey?: string } = {}
   ): { ok: boolean; busyReason: string; release: () => void } => {
     const noop = () => {};
     const limit = vidsConcurrencyNow();
+    const incomingGroup = String(opts.groupKey || owner);
     let pendingVidsCount = 0;
     for (const w of pendingOrders.values()) {
       if (w.kind === 'VIDS') pendingVidsCount += 1;
@@ -6633,6 +6672,17 @@ export function registerGeminiProductionRoutes(app: any, deps: GeminiProdDeps) {
     const localInUse = Math.max(activeVidsLaneOwners.size, pendingVidsCount);
     if (activeVidsLaneOwners.has(owner)) {
       return { ok: false, busyReason: `ya hay otro pedido activo en Google Vids (${owner})`, release: noop };
+    }
+    // Skeptic #1 (pov-3lanes): parallel Vids slots (2->3) are allowed ONLY within the SAME short/group.
+    // Two distinct shorts (e.g. a VIDS short and a FLOW short's hasPeople shot) must NEVER run simultaneously in Vids.
+    for (const [, existingGroup] of activeVidsLaneOwnerGroup.entries()) {
+      if (existingGroup !== incomingGroup) {
+        return {
+          ok: false,
+          busyReason: `Google Vids está ocupado por otra pieza (${existingGroup})`,
+          release: noop,
+        };
+      }
     }
     if (localInUse >= limit) {
       const holders = [...activeVidsLaneOwners].join(', ');
@@ -6665,6 +6715,7 @@ export function registerGeminiProductionRoutes(app: any, deps: GeminiProdDeps) {
       if (extBusy) return { ok: false, busyReason: extBusy, release: noop };
     }
     activeVidsLaneOwners.add(owner);
+    activeVidsLaneOwnerGroup.set(owner, incomingGroup);
     let released = false;
     return {
       ok: true,
@@ -6673,6 +6724,7 @@ export function registerGeminiProductionRoutes(app: any, deps: GeminiProdDeps) {
         if (released) return;
         released = true;
         activeVidsLaneOwners.delete(owner);
+        activeVidsLaneOwnerGroup.delete(owner);
         try {
           extRelease?.();
         } catch {}
@@ -6763,8 +6815,8 @@ export function registerGeminiProductionRoutes(app: any, deps: GeminiProdDeps) {
         error: `${engineLabel} ya está haciendo las escenas de otro tráiler o viral (${existingOnEngine.tid}): espera a que termine.`,
       };
     }
-    const resolvedOutDir = path.resolve(spec.outDir);
-    const resolvedStateFile = path.resolve(spec.stateFile);
+    const outDirId = canonicalDiskIdentity(spec.outDir);
+    const stateFileId = canonicalDiskIdentity(spec.stateFile);
     for (const [otherEngine, entry] of povActiveByEngine.entries()) {
       if (entry.tid === spec.tid) {
         return {
@@ -6772,7 +6824,7 @@ export function registerGeminiProductionRoutes(app: any, deps: GeminiProdDeps) {
           error: `Esta pieza (${spec.tid}) ya está corriendo en ${otherEngine}: espera a que termine.`,
         };
       }
-      if (entry.outDir === resolvedOutDir || entry.stateFile === resolvedStateFile) {
+      if (sameDiskIdentity(entry.outDirId, outDirId) || sameDiskIdentity(entry.stateFileId, stateFileId)) {
         return {
           ok: false,
           error: `Otro trabajo activo en ${otherEngine} (${entry.tid}) usa la misma carpeta o archivo de estado: espera a que termine.`,
@@ -6793,8 +6845,8 @@ export function registerGeminiProductionRoutes(app: any, deps: GeminiProdDeps) {
       tid: spec.tid,
       docId: spec.docId,
       docTitle: povDocTitle,
-      outDir: resolvedOutDir,
-      stateFile: resolvedStateFile,
+      outDirId,
+      stateFileId,
     });
     const own = spec.own;
     const label = own?.label || 'Tráiler 3';
@@ -6829,7 +6881,7 @@ export function registerGeminiProductionRoutes(app: any, deps: GeminiProdDeps) {
           kind === 'REVIEW'
             ? await takeReviewTurn(spec.cancelled)
             : kind === 'IMAGE' || kind === 'VIDEO'
-            ? await takeGeminiMediaTurn(`pov:${spec.tid}:${kind}`, spec.cancelled, () => isPovTidActive(spec.tid))
+            ? await takeGeminiMediaTurn(`pov:${spec.tid}:${kind}`, spec.cancelled, () => isPovTidActive(spec.tid), { forceLocalSerialize: true })
             : null;
         if ((kind === 'REVIEW' || kind === 'IMAGE' || kind === 'VIDEO') && !release) return { ok: false, error: 'Parado.' };
         let out: OrderOutcome;
@@ -7445,6 +7497,7 @@ export function registerGeminiProductionRoutes(app: any, deps: GeminiProdDeps) {
                 }
                 povLane = tryAcquireVidsLane(`pov:${spec.tid}:${shot.n}`, {
                   ignorePovActive: true,
+                  groupKey: `pov:${spec.tid}`,
                   isAlive: () => isPovTidActive(spec.tid),
                 });
                 if (povLane.ok) {

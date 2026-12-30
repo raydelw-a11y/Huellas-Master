@@ -464,3 +464,324 @@ test('runPovShots rejects duplicate tid, outDir, or stateFile across different e
     fs.rmSync(root, { recursive: true, force: true });
   }
 });
+
+test('Skeptic #1: with vidsLane limit=2, a FLOW short hasPeople shot NEVER runs in Vids concurrently with an active VIDS short (only waits until VIDS short finishes)', async () => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'hm-pov-sk1-'));
+  const dirVids = path.join(root, 'vids');
+  const dirFlow = path.join(root, 'flow');
+  for (const d of [dirVids, dirFlow]) {
+    fs.mkdirSync(d, { recursive: true });
+    fs.writeFileSync(path.join(d, 'Escena_01_Imagen.jpg'), FAKE_JPG);
+  }
+
+  const pending = new Map<string, any>();
+  const vidsLane = createVidsLaneController({ pendingCommands: pending, initialLimit: 2, maxLimit: 3 });
+  const routes = new Map<string, (req: any, res: any) => any>();
+  const app = {
+    get: (p: string, fn: any) => routes.set(`GET ${p}`, fn),
+    post: (p: string, fn: any) => routes.set(`POST ${p}`, fn),
+  };
+  const postOrderResult = async (body: Record<string, any>) => {
+    const fn = routes.get('POST /api/gemini-prod/order-result');
+    assert.ok(fn);
+    const res = { status: () => res, json: () => res };
+    await fn({ body, headers: {} }, res);
+  };
+
+  let activeVidsInFlight = 0;
+  let maxSimultaneousVids = 0;
+  let releaseFirstVids: (() => void) | null = null;
+  let firstVidsDispatched = false;
+  let secondVidsDispatched = false;
+
+  const handlers = registerGeminiProductionRoutes(app, {
+    dataDir: root,
+    port: 4200,
+    ffmpegPath: () => '/usr/bin/true',
+    readDocumentaries: () => [{ id: 'doc-prueba', title: 'Prueba', downloadFolderPath: root, clips: [] }],
+    resolveDocFolder: () => root,
+    extensionSeenAgoMs: () => 500,
+    enqueueGeminiOrder: (cmd: any) => {
+      pending.set(String(cmd.commandId), cmd);
+      if (cmd.prodKind === 'IMAGE') {
+        setImmediate(() => void postOrderResult({ commandId: cmd.commandId, ok: true, dataUrl: `data:image/jpeg;base64,${FAKE_JPG.toString('base64')}` }));
+        return;
+      }
+      if (cmd.prodKind === 'REVIEW') {
+        setImmediate(() => handlers.handleRemoteResult({ stageNumber: cmd.stageNumber, remoteCommandId: cmd.commandId, text: 'RESUMEN: ok.\nVEREDICTO: ✅\nCAUSA: ninguna' }));
+        return;
+      }
+      if (cmd.vidsOrder || cmd.prodKind === 'VIDS') {
+        activeVidsInFlight += 1;
+        maxSimultaneousVids = Math.max(maxSimultaneousVids, activeVidsInFlight);
+        if (!firstVidsDispatched) {
+          firstVidsDispatched = true;
+          releaseFirstVids = () => {
+            activeVidsInFlight -= 1;
+            pending.delete(String(cmd.commandId));
+            void postOrderResult({ commandId: cmd.commandId, ok: true, dataUrl: makeFakeMp4('VIDS_FIRST'), vidsDocUrl: 'https://docs.google.com/videos/d/sk1first12345/edit' });
+          };
+        } else {
+          secondVidsDispatched = true;
+          setImmediate(() => {
+            activeVidsInFlight -= 1;
+            pending.delete(String(cmd.commandId));
+            void postOrderResult({ commandId: cmd.commandId, ok: true, dataUrl: makeFakeMp4('FLOW_PEOPLE_SECOND'), vidsDocUrl: 'https://docs.google.com/videos/d/sk1second12345/edit' });
+          });
+        }
+      }
+    },
+    dropGeminiOrder: (id: string) => pending.delete(id),
+    acquireVidsLane: (owner, opts) => vidsLane.acquire(owner, opts),
+    vidsConcurrencyLimit: () => vidsLane.limit(),
+  });
+
+  try {
+    const pVids = handlers.runPovShots({
+      tid: 'tid-vids-holder',
+      docId: 'doc-prueba',
+      outDir: dirVids,
+      stateFile: path.join(dirVids, 'state.json'),
+      person: '',
+      refPrompt: '',
+      engine: 'VIDS',
+      own: { label: 'Vids Holder', about: 'Vids' },
+      shots: [{ n: 1, seconds: 6, imagePrompt: 'A', videoPrompt: 'A' }],
+      cancelled: () => false,
+      progress: () => {},
+    });
+
+    const d1 = Date.now() + 3000;
+    while (!firstVidsDispatched && Date.now() < d1) await new Promise((r) => setTimeout(r, 15));
+    assert.equal(firstVidsDispatched, true);
+
+    // Now launch a FLOW short whose shot has hasPeople: true (attempt 1 routes to Vids)
+    const pFlow = handlers.runPovShots({
+      tid: 'tid-flow-people',
+      docId: 'doc-prueba',
+      outDir: dirFlow,
+      stateFile: path.join(dirFlow, 'state.json'),
+      person: '',
+      refPrompt: '',
+      engine: 'FLOW',
+      own: { label: 'Flow People', about: 'Flow' },
+      shots: [{ n: 1, seconds: 6, hasPeople: true, imagePrompt: 'B', videoPrompt: 'B' }],
+      cancelled: () => false,
+      progress: () => {},
+    });
+
+    // Give pFlow time to finish its IMAGE + REVIEW and attempt Vids acquisition
+    await new Promise((r) => setTimeout(r, 250));
+    assert.equal(secondVidsDispatched, false, 'FLOW hasPeople shot MUST NOT enter Vids while VIDS short holds Vids (even with limit=2)');
+    assert.equal(maxSimultaneousVids, 1, 'max simultaneous Vids across distinct shorts must be strictly 1');
+
+    // Release VIDS short -> FLOW short now acquires Vids and completes!
+    releaseFirstVids?.();
+    const [rVids, rFlow] = await Promise.all([pVids, pFlow]);
+    assert.equal(rVids.ok, true, `VIDS failed: ${rVids.error}`);
+    assert.equal(rFlow.ok, true, `FLOW failed: ${rFlow.error}`);
+    assert.equal(secondVidsDispatched, true);
+    assert.equal(maxSimultaneousVids, 1);
+  } finally {
+    fs.rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test('Skeptic #2: Escenas vs escenas (case-insensitive disk identity) and symlinks are rejected as the same folder', async () => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'hm-pov-sk2-'));
+  const dirUpper = path.join(root, 'Escenas');
+  const dirLower = path.join(root, 'escenas');
+  const dirLink = path.join(root, 'alias-escenas');
+  fs.mkdirSync(dirUpper, { recursive: true });
+  fs.symlinkSync(dirUpper, dirLink);
+  fs.writeFileSync(path.join(dirUpper, 'Escena_01_Imagen.jpg'), FAKE_JPG);
+
+  const pending = new Map<string, any>();
+  const vidsLane = createVidsLaneController({ pendingCommands: pending, initialLimit: 1, maxLimit: 1 });
+  const routes = new Map<string, (req: any, res: any) => any>();
+  const app = { get: (p: string, fn: any) => routes.set(`GET ${p}`, fn), post: (p: string, fn: any) => routes.set(`POST ${p}`, fn) };
+  const postOrderResult = async (body: Record<string, any>) => {
+    const fn = routes.get('POST /api/gemini-prod/order-result');
+    assert.ok(fn);
+    const res = { status: () => res, json: () => res };
+    await fn({ body, headers: {} }, res);
+  };
+
+  let releaseVids: (() => void) | null = null;
+  let vidsReady = false;
+  const handlers = registerGeminiProductionRoutes(app, {
+    dataDir: root,
+    port: 4200,
+    ffmpegPath: () => '/usr/bin/true',
+    readDocumentaries: () => [{ id: 'doc-prueba', title: 'Prueba', downloadFolderPath: root, clips: [] }],
+    resolveDocFolder: () => root,
+    extensionSeenAgoMs: () => 500,
+    enqueueGeminiOrder: (cmd: any) => {
+      pending.set(String(cmd.commandId), cmd);
+      if (cmd.prodKind === 'IMAGE') {
+        setImmediate(() => void postOrderResult({ commandId: cmd.commandId, ok: true, dataUrl: `data:image/jpeg;base64,${FAKE_JPG.toString('base64')}` }));
+      } else if (cmd.prodKind === 'REVIEW') {
+        setImmediate(() => handlers.handleRemoteResult({ stageNumber: cmd.stageNumber, remoteCommandId: cmd.commandId, text: 'RESUMEN: ok.\nVEREDICTO: ✅\nCAUSA: ninguna' }));
+      } else if (cmd.vidsOrder || cmd.prodKind === 'VIDS') {
+        vidsReady = true;
+        releaseVids = () => {
+          pending.delete(String(cmd.commandId));
+          void postOrderResult({ commandId: cmd.commandId, ok: true, dataUrl: makeFakeMp4('SK2_OK'), vidsDocUrl: 'https://docs.google.com/videos/d/sk2ok12345/edit' });
+        };
+      }
+    },
+    dropGeminiOrder: (id: string) => pending.delete(id),
+    acquireVidsLane: (owner, opts) => vidsLane.acquire(owner, opts),
+    vidsConcurrencyLimit: () => vidsLane.limit(),
+  });
+
+  try {
+    const p1 = handlers.runPovShots({
+      tid: 'tid-upper',
+      docId: 'doc-prueba',
+      outDir: dirUpper,
+      stateFile: path.join(dirUpper, 'state.json'),
+      person: '',
+      refPrompt: '',
+      engine: 'VIDS',
+      own: { label: 'Upper', about: 'Upper' },
+      shots: [{ n: 1, seconds: 6, imagePrompt: 'A', videoPrompt: 'A' }],
+      cancelled: () => false,
+      progress: () => {},
+    });
+    const d1 = Date.now() + 3000;
+    while (!vidsReady && Date.now() < d1) await new Promise((r) => setTimeout(r, 15));
+    assert.equal(vidsReady, true);
+
+    const rLower = await handlers.runPovShots({
+      tid: 'tid-lower',
+      docId: 'doc-prueba',
+      outDir: dirLower,
+      stateFile: path.join(root, 'other-state.json'),
+      person: '',
+      refPrompt: '',
+      engine: 'GEMINI',
+      own: { label: 'Lower', about: 'Lower' },
+      shots: [{ n: 1, seconds: 6, imagePrompt: 'B', videoPrompt: 'B' }],
+      cancelled: () => false,
+      progress: () => {},
+    });
+    assert.equal(rLower.ok, false, 'Escenas vs escenas must be rejected as same disk directory');
+
+    const rLink = await handlers.runPovShots({
+      tid: 'tid-link',
+      docId: 'doc-prueba',
+      outDir: dirLink,
+      stateFile: path.join(root, 'other-state-2.json'),
+      person: '',
+      refPrompt: '',
+      engine: 'GEMINI',
+      own: { label: 'Link', about: 'Link' },
+      shots: [{ n: 1, seconds: 6, imagePrompt: 'B', videoPrompt: 'B' }],
+      cancelled: () => false,
+      progress: () => {},
+    });
+    assert.equal(rLink.ok, false, 'symlink to same directory must be rejected');
+
+    releaseVids?.();
+    assert.equal((await p1).ok, true);
+  } finally {
+    fs.rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test('Skeptic #3: with reparto-vias-activo OFF, two concurrent shorts (VIDS + GEMINI) requesting opening images from Gemini are strictly serialized (never 2 IMAGE orders in flight)', async () => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'hm-pov-sk3-'));
+  const dir1 = path.join(root, 's1');
+  const dir2 = path.join(root, 's2');
+  const absentSwitch = path.join(root, 'reparto-vias-activo-OFF');
+  fs.mkdirSync(dir1, { recursive: true });
+  fs.mkdirSync(dir2, { recursive: true });
+
+  const pending = new Map<string, any>();
+  const vidsLane = createVidsLaneController({ pendingCommands: pending, initialLimit: 1, maxLimit: 1 });
+  const routes = new Map<string, (req: any, res: any) => any>();
+  const app = { get: (p: string, fn: any) => routes.set(`GET ${p}`, fn), post: (p: string, fn: any) => routes.set(`POST ${p}`, fn) };
+  const postOrderResult = async (body: Record<string, any>) => {
+    const fn = routes.get('POST /api/gemini-prod/order-result');
+    assert.ok(fn);
+    const res = { status: () => res, json: () => res };
+    await fn({ body, headers: {} }, res);
+  };
+
+  let activeImagesInFlight = 0;
+  let maxSimultaneousImages = 0;
+
+  const handlers = registerGeminiProductionRoutes(app, {
+    dataDir: root,
+    port: 4200,
+    threeLaneSwitchPath: absentSwitch,
+    ffmpegPath: () => '/usr/bin/true',
+    readDocumentaries: () => [{ id: 'doc-prueba', title: 'Prueba', downloadFolderPath: root, clips: [] }],
+    resolveDocFolder: () => root,
+    extensionSeenAgoMs: () => 500,
+    enqueueGeminiOrder: (cmd: any) => {
+      pending.set(String(cmd.commandId), cmd);
+      if (cmd.prodKind === 'IMAGE') {
+        activeImagesInFlight += 1;
+        maxSimultaneousImages = Math.max(maxSimultaneousImages, activeImagesInFlight);
+        setTimeout(() => {
+          activeImagesInFlight -= 1;
+          pending.delete(String(cmd.commandId));
+          void postOrderResult({ commandId: cmd.commandId, ok: true, dataUrl: `data:image/jpeg;base64,${FAKE_JPG.toString('base64')}` });
+        }, 60);
+      } else if (cmd.prodKind === 'REVIEW') {
+        setImmediate(() => handlers.handleRemoteResult({ stageNumber: cmd.stageNumber, remoteCommandId: cmd.commandId, text: 'RESUMEN: ok.\nVEREDICTO: ✅\nCAUSA: ninguna' }));
+      } else if (cmd.vidsOrder || cmd.prodKind === 'VIDS') {
+        setImmediate(() => {
+          pending.delete(String(cmd.commandId));
+          void postOrderResult({ commandId: cmd.commandId, ok: true, dataUrl: makeFakeMp4('SK3_VIDS'), vidsDocUrl: 'https://docs.google.com/videos/d/sk3vids12345/edit' });
+        });
+      } else if (cmd.prodKind === 'VIDEO') {
+        setImmediate(() => {
+          pending.delete(String(cmd.commandId));
+          void postOrderResult({ commandId: cmd.commandId, ok: true, dataUrl: makeFakeMp4('SK3_GEM') });
+        });
+      }
+    },
+    dropGeminiOrder: (id: string) => pending.delete(id),
+    acquireVidsLane: (owner, opts) => vidsLane.acquire(owner, opts),
+    vidsConcurrencyLimit: () => vidsLane.limit(),
+  });
+
+  try {
+    const pVids = handlers.runPovShots({
+      tid: 'tid-sk3-vids',
+      docId: 'doc-prueba',
+      outDir: dir1,
+      stateFile: path.join(dir1, 'state.json'),
+      person: '',
+      refPrompt: '',
+      engine: 'VIDS',
+      own: { label: 'SK3 Vids', about: 'SK3' },
+      shots: [{ n: 1, seconds: 6, imagePrompt: 'Img 1', videoPrompt: 'Vid 1' }],
+      cancelled: () => false,
+      progress: () => {},
+    });
+    const pGem = handlers.runPovShots({
+      tid: 'tid-sk3-gem',
+      docId: 'doc-prueba',
+      outDir: dir2,
+      stateFile: path.join(dir2, 'state.json'),
+      person: '',
+      refPrompt: '',
+      engine: 'GEMINI',
+      own: { label: 'SK3 Gem', about: 'SK3' },
+      shots: [{ n: 1, seconds: 6, imagePrompt: 'Img 2', videoPrompt: 'Vid 2' }],
+      cancelled: () => false,
+      progress: () => {},
+    });
+
+    const [r1, r2] = await Promise.all([pVids, pGem]);
+    assert.equal(r1.ok, true, `VIDS failed: ${r1.error}`);
+    assert.equal(r2.ok, true, `GEMINI failed: ${r2.error}`);
+    assert.equal(maxSimultaneousImages, 1, 'Gemini IMAGE orders from two concurrent shorts MUST serialize even when reparto-vias-activo is OFF');
+  } finally {
+    fs.rmSync(root, { recursive: true, force: true });
+  }
+});
