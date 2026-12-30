@@ -466,9 +466,9 @@ test('runVoiceMusicBalanceCheck parses alta/media/clean/silent JSON in AVISO mod
     const monoRes = await runVoiceMusicBalanceCheck(dummyVideo, { mode: 'mp4', scriptPath: monoScript });
     assert.equal(monoRes.skipped, true);
     assert.equal(monoRes.musicTooLoud, false);
-    assert.equal(monoRes.reason, 'mono_cannot_separate_voice_music');
+    assert.equal(monoRes.reason, 'cannot_separate_voice_music');
 
-    // Skeptic R1 #2: musicGain === 0 MUST be forwarded explicitly as --music-gain 0 in stems mode
+    // Skeptic R1 #2 + R2 #2: musicGain === 0 MUST be forwarded explicitly as --music-gain 0 in stems mode and produce a real non-skipped measurement
     const dummyMusic = path.join(tmpDir, 'music.mp3');
     fs.writeFileSync(dummyMusic, 'fake');
     const gainEchoScript = path.join(tmpDir, 'gain.mjs');
@@ -478,7 +478,9 @@ test('runVoiceMusicBalanceCheck parses alta/media/clean/silent JSON in AVISO mod
     );
     const zeroGainRes = await runVoiceMusicBalanceCheck(dummyVideo, { mode: 'stems', musicPath: dummyMusic, musicGain: 0, scriptPath: gainEchoScript });
     assert.equal(zeroGainRes.ok, true);
+    assert.equal(zeroGainRes.skipped, undefined);
     assert.equal(zeroGainRes.musicTooLoud, false);
+    assert.equal(zeroGainRes.estimatedVoiceOverMusicDb, 99);
 
     // Skeptic R1 #3: incomplete { ok: true } without flagged/measurement MUST return skipped with reason
     const incompleteScript = path.join(tmpDir, 'incomplete.mjs');

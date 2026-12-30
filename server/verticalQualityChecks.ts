@@ -1115,7 +1115,7 @@ export function runVoiceMusicBalanceCheck(
           return;
         }
         const estDb = parsed.estimatedVoiceOverMusicDb;
-        // Skeptic R1 #1: mono envelope-gap fallback cannot prove background music exists (could be compressed solo voice) -> mark indeterminate
+        // Skeptic R1 #1 + R2 #1: envelope-gap fallback cannot reliably separate voice from music (mono or <10 centered speech frames) -> indeterminate
         if (mode === 'mp4' && parsed.method === 'envelope_gap_fallback') {
           finish({
             ok: true,
@@ -1126,11 +1126,11 @@ export function runVoiceMusicBalanceCheck(
             estimatedVoiceOverMusicDb: estDb,
             minDb,
             method: 'envelope_gap_fallback',
-            reason: 'mono_cannot_separate_voice_music',
+            reason: 'cannot_separate_voice_music',
             ...(parsed.metrics && typeof parsed.metrics === 'object' ? { metrics: parsed.metrics } : {}),
             warnings: [],
             raw: parsed,
-            error: 'audio mono sin separación estéreo voz-música (indeterminado)',
+            error: 'No se pudo separar con suficiente fiabilidad la voz de la música',
           });
           return;
         }
