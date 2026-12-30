@@ -5,9 +5,13 @@
  * - Every vertical video carries 2 real archive images (public domain or verified license),
  *   confirmed by the Historian for that exact story & era, with on-screen credit and
  *   gentle camera motion WITHOUT altering the photograph.
+ * - Mounted archive photos are verified by real file path AND SHA-256 against the
+ *   Historian-approved record, and the on-screen credit comes strictly from that record.
  * - If 2 real archive images do not exist, an explicit Historian-confirmed disclosure is
  *   recorded instead of inventing or passing off an AI-generated image as archive.
  */
+import crypto from 'node:crypto';
+import fs from 'node:fs';
 import path from 'node:path';
 
 export const REQUIRED_VERTICAL_ARCHIVE_COUNT = 2;
@@ -20,15 +24,17 @@ export interface VerticalArchiveItem {
   sceneNumber?: number;
   /** Optional clip ID in Format Explorer specs */
   clipId?: string;
-  /** Optional local path to the archive photograph (autonomous image extension only) */
+  /** Local path to the verified archive photograph (autonomous image extension only) */
   filePath?: string;
+  /** Lowercase 64-hex SHA-256 of the verified archive photograph bytes */
+  sha256?: string;
   /** On-screen credit text (e.g. "Library of Congress · 1906") */
   credit: string;
-  /** Verified license (e.g. "Public Domain", "Dominio público", "CC0", "CC BY 4.0") */
+  /** Full recognized license string (e.g. "Public Domain", "Dominio público", "CC0", "CC BY 4.0") */
   license: string;
-  /** Provenance URL or archival catalog reference */
+  /** Verifiable http(s) provenance URL */
   sourceUrl: string;
-  /** Strict origin guard: MUST be 'archive' (AI/generated origins are rejected) */
+  /** Strict explicit origin guard: MUST be explicitly 'archive' */
   origin: 'archive';
   /** Historian confirmation that the photograph belongs to this exact story and era */
   historianVerified: boolean;
@@ -61,17 +67,82 @@ export interface VerticalArchiveAuditResult {
 }
 
 const ARCHIVE_IMAGE_EXT_RE = /\.(?:jpe?g|png|webp)$/i;
+const SHA256_HEX_RE = /^[0-9a-f]{64}$/;
 const DISALLOWED_ORIGIN_RE = /\b(ai|ia|generated|generad[ao]|synthetic|gemini|flow|vids|nano|midjourney|dalle|sora|veo|omni|fake|inventad[ao])\b/i;
-const ALLOWED_LICENSE_RE =
-  /\b(public\s*domain|dominio\s*p[uú]blico|cc0|cc[- ]?by(?:[- ]?sa)?(?:\s*\d(?:\.\d)?)?|wikimedia|commons|library\s+of\s+congress|loc\.gov|national\s+archives|nara|smithsonian|open\s+access|no\s+known\s+restrictions|libre\s+de\s+derechos|sin\s+restricciones)\b/i;
-const DISALLOWED_LICENSE_RE = /\b(all\s+rights\s+reserved|todos\s+los\s+derechos\s+reservados|copyright\s+only|sin\s+licencia|unknown|desconocida|getty|shutterstock|alamy|istock)\b/i;
 const VALID_MOTIONS = new Set<ArchiveMotionPreset>(['zoom_in', 'zoom_out', 'pan_left', 'pan_right']);
 
+/**
+ * Full-string allowlist of recognized public-domain / open archive licenses (Skeptic #2).
+ * Substring matching is forbidden so phrases like "Not public domain" are strictly rejected.
+ */
+const EXACT_ALLOWED_LICENSES_RE =
+  /^(?:public\s+domain(?:\s*\((?:pd-us|pd-old|us-gov|cc0|usa)\))?|dominio\s+p[uú]blico(?:\s*\((?:ee\.?\s*uu\.?|pd-us|pd-old|cc0)\))?|pd-(?:us|old|old-\d+|gov|usgov|art|scan|1923)|cc0(?:\s+1\.0)?|cc[- ]by(?:[- ]sa)?\s+(?:1\.0|2\.0|2\.5|3\.0|4\.0)(?:\s+(?:deed|unported|international))?|no\s+known\s+(?:copyright\s+)?restrictions|sin\s+restricciones(?:\s+de\s+derechos)?\s+conocidas|libre\s+de\s+derechos|smithsonian\s+open\s+access|library\s+of\s+congress\s+public\s+domain|nara\s+public\s+domain|national\s+archives\s+public\s+domain|wikimedia\s+commons\s+public\s+domain)$/i;
+
 export function isAllowedArchiveLicense(license: string): boolean {
-  const s = String(license || '').trim();
+  const s = String(license || '').replace(/\s+/g, ' ').trim();
   if (!s) return false;
-  if (DISALLOWED_LICENSE_RE.test(s)) return false;
-  return ALLOWED_LICENSE_RE.test(s);
+  return EXACT_ALLOWED_LICENSES_RE.test(s);
+}
+
+export function isValidArchiveSourceUrl(rawUrl: string): boolean {
+  const s = String(rawUrl || '').trim();
+  if (!s) return false;
+  try {
+    const u = new URL(s);
+    if (u.protocol !== 'https:' && u.protocol !== 'http:') return false;
+    if (!u.hostname || !u.hostname.includes('.')) return false;
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+export function computeArchiveFileSha256(filePath: string): string {
+  return crypto.createHash('sha256').update(fs.readFileSync(filePath)).digest('hex');
+}
+
+export function resolveSafeArchiveFilePath(
+  candidate: string,
+  allowedRoots?: string[]
+): { ok: true; realPath: string } | { ok: false; error: string } {
+  const raw = String(candidate || '').trim();
+  if (!raw) return { ok: false, error: 'Ruta de imagen de archivo vacía.' };
+  if (raw.includes('\0')) return { ok: false, error: 'Ruta de imagen de archivo inválida.' };
+  const ext = path.extname(raw).toLowerCase();
+  if (!ARCHIVE_IMAGE_EXT_RE.test(ext)) {
+    return { ok: false, error: `Formato de imagen de archivo no permitido («${ext || 'sin extensión'}»): solo .jpg, .png o .webp.` };
+  }
+  const abs = path.resolve(raw);
+  let lstat: fs.Stats;
+  try {
+    lstat = fs.lstatSync(abs);
+  } catch {
+    return { ok: false, error: `No existe la imagen de archivo en disco (${path.basename(abs)}).` };
+  }
+  if (lstat.isSymbolicLink() || !lstat.isFile()) {
+    return { ok: false, error: `La imagen de archivo debe ser un archivo regular (sin enlaces simbólicos): ${path.basename(abs)}.` };
+  }
+  let realPath: string;
+  try {
+    realPath = fs.realpathSync(abs);
+  } catch {
+    return { ok: false, error: `No se pudo resolver la ruta real de la imagen de archivo (${path.basename(abs)}).` };
+  }
+  if (Array.isArray(allowedRoots) && allowedRoots.length > 0) {
+    const inside = allowedRoots.some((root) => {
+      if (!root) return false;
+      try {
+        const realRoot = fs.existsSync(root) ? fs.realpathSync(root) : path.resolve(root);
+        return realPath === realRoot || realPath.startsWith(realRoot + path.sep);
+      } catch {
+        return false;
+      }
+    });
+    if (!inside) {
+      return { ok: false, error: `Imagen de archivo fuera de las carpetas permitidas (${path.basename(abs)}).` };
+    }
+  }
+  return { ok: true, realPath };
 }
 
 export function normalizeArchiveMotion(raw: unknown): ArchiveMotionPreset {
@@ -91,8 +162,8 @@ export function normalizeVerticalArchiveDisclosure(raw: unknown): VerticalArchiv
 }
 
 /**
- * Normalizes raw archive image entries while preserving invalid origin/license fields
- * so `validateVerticalArchiveRequirement` can reject them explicitly (never silently drop fake AI entries).
+ * Normalizes raw archive image entries WITHOUT defaulting omitted `origin` to `'archive'` (Skeptic #2),
+ * preserving missing/invalid fields so `validateVerticalArchiveRequirement` rejects them explicitly.
  */
 export function normalizeVerticalArchiveImages(raw: unknown): Array<Record<string, unknown>> {
   if (!Array.isArray(raw)) return [];
@@ -102,14 +173,16 @@ export function normalizeVerticalArchiveImages(raw: unknown): Array<Record<strin
     .map((item) => {
       const o = item as Record<string, unknown>;
       const sceneNumber = Number(o.sceneNumber);
+      const sha = typeof o.sha256 === 'string' ? o.sha256.trim().toLowerCase().slice(0, 64) : '';
       return {
         ...(Number.isInteger(sceneNumber) && sceneNumber > 0 ? { sceneNumber } : {}),
         ...(typeof o.clipId === 'string' && o.clipId.trim() ? { clipId: o.clipId.trim().slice(0, 80) } : {}),
         ...(typeof o.filePath === 'string' && o.filePath.trim() ? { filePath: o.filePath.trim().slice(0, 500) } : {}),
+        ...(sha ? { sha256: sha } : {}),
         credit: String(o.credit || '').trim().slice(0, 180),
         license: String(o.license || '').trim().slice(0, 140),
         sourceUrl: String(o.sourceUrl || '').trim().slice(0, 500),
-        origin: String(o.origin ?? 'archive').trim().toLowerCase().slice(0, 60),
+        origin: String(o.origin ?? '').trim().toLowerCase().slice(0, 60),
         historianVerified: o.historianVerified === true,
         ...(typeof o.historianNote === 'string' && o.historianNote.trim()
           ? { historianNote: o.historianNote.trim().slice(0, 300) }
@@ -124,6 +197,10 @@ export function validateVerticalArchiveRequirement(opts: {
   archiveDisclosure?: unknown;
   /** When true, fewer than 2 verified archive images without Historian disclosure is a HARD blocker (`stops: true, must: true`). */
   enforce?: boolean;
+  /** When true, every archive item MUST point to an existing real regular file on disk with matching SHA-256. */
+  requireFileVerification?: boolean;
+  /** Optional allowed directory roots for archive image files on disk. */
+  allowedFileRoots?: string[];
   kind: VerticalVideoKind;
 }): VerticalArchiveAuditResult {
   const rawItems = normalizeVerticalArchiveImages(opts.archiveImages);
@@ -132,6 +209,7 @@ export function validateVerticalArchiveRequirement(opts: {
   const validItems: VerticalArchiveItem[] = [];
   const seenSources = new Set<string>();
   const seenFiles = new Set<string>();
+  const seenHashes = new Set<string>();
 
   for (let i = 0; i < rawItems.length; i++) {
     const item = rawItems[i];
@@ -141,6 +219,7 @@ export function validateVerticalArchiveRequirement(opts: {
     const license = String(item.license || '').trim();
     const sourceUrl = String(item.sourceUrl || '').trim();
     const filePath = typeof item.filePath === 'string' ? item.filePath.trim() : '';
+    const declaredSha = typeof item.sha256 === 'string' ? item.sha256.trim().toLowerCase() : '';
     const historianVerified = item.historianVerified === true;
 
     let itemBad = false;
@@ -149,7 +228,7 @@ export function validateVerticalArchiveRequirement(opts: {
         code: 'archivo',
         stops: true,
         must: true,
-        text: `La ${label} no es una foto de archivo real (origen «${origin || 'desconocido'}»): nunca se hace pasar una imagen generada por archivo.`,
+        text: `La ${label} debe declarar explícitamente origin='archive' y ser una foto real (recibido «${origin || 'vacío'}»): nunca se hace pasar una imagen generada por archivo.`,
       });
       itemBad = true;
     }
@@ -167,25 +246,16 @@ export function validateVerticalArchiveRequirement(opts: {
         code: 'archivo',
         stops: true,
         must: true,
-        text: `La ${label} no tiene licencia de dominio público o comprobada («${license || 'sin licencia'}»).`,
+        text: `La ${label} no tiene una licencia de dominio público o abierta reconocida completa («${license || 'sin licencia'}»).`,
       });
       itemBad = true;
     }
-    if (!sourceUrl || sourceUrl.length < 6) {
+    if (!isValidArchiveSourceUrl(sourceUrl)) {
       issues.push({
         code: 'archivo',
         stops: true,
         must: true,
-        text: `A la ${label} le falta la fuente verificable (URL o referencia de archivo).`,
-      });
-      itemBad = true;
-    }
-    if (filePath && !ARCHIVE_IMAGE_EXT_RE.test(path.extname(filePath))) {
-      issues.push({
-        code: 'archivo',
-        stops: true,
-        must: true,
-        text: `La ${label} usa un formato de archivo no válido («${path.extname(filePath) || 'sin extensión'}»): solo .jpg, .png o .webp.`,
+        text: `A la ${label} le falta una URL verificable http(s) de archivo («${sourceUrl || 'vacía'}»).`,
       });
       itemBad = true;
     }
@@ -199,8 +269,59 @@ export function validateVerticalArchiveRequirement(opts: {
       itemBad = true;
     }
 
+    let resolvedRealPath = '';
+    let verifiedSha = '';
+    if (opts.requireFileVerification || filePath) {
+      if (!filePath) {
+        issues.push({
+          code: 'archivo',
+          stops: true,
+          must: true,
+          text: `A la ${label} le falta la ruta al archivo real en disco.`,
+        });
+        itemBad = true;
+      } else {
+        const pathCheck = resolveSafeArchiveFilePath(filePath, opts.allowedFileRoots);
+        if (pathCheck.ok === false) {
+          issues.push({ code: 'archivo', stops: true, must: true, text: `${label}: ${pathCheck.error}` });
+          itemBad = true;
+        } else {
+          resolvedRealPath = pathCheck.realPath;
+          const actualSha = computeArchiveFileSha256(resolvedRealPath);
+          if (!SHA256_HEX_RE.test(declaredSha)) {
+            issues.push({
+              code: 'archivo',
+              stops: true,
+              must: true,
+              text: `A la ${label} le falta la huella SHA-256 registrada por el Historiador para verificar que el archivo montado no cambió.`,
+            });
+            itemBad = true;
+          } else if (declaredSha !== actualSha) {
+            issues.push({
+              code: 'archivo',
+              stops: true,
+              must: true,
+              text: `La ${label} no coincide con la huella SHA-256 aprobada por el Historiador (el archivo en disco fue alterado o sustituido).`,
+            });
+            itemBad = true;
+          } else {
+            verifiedSha = actualSha;
+          }
+        }
+      }
+    } else if (declaredSha && !SHA256_HEX_RE.test(declaredSha)) {
+      issues.push({
+        code: 'archivo',
+        stops: true,
+        must: true,
+        text: `La ${label} tiene una huella SHA-256 inválida.`,
+      });
+      itemBad = true;
+    }
+
     const srcKey = sourceUrl.toLowerCase();
-    const fileKey = filePath ? path.resolve(filePath).toLowerCase() : '';
+    const fileKey = resolvedRealPath ? resolvedRealPath.toLowerCase() : '';
+    const shaKey = verifiedSha || (SHA256_HEX_RE.test(declaredSha) ? declaredSha : '');
     if (srcKey && seenSources.has(srcKey)) {
       issues.push({
         code: 'archivo',
@@ -219,14 +340,25 @@ export function validateVerticalArchiveRequirement(opts: {
       });
       itemBad = true;
     }
+    if (shaKey && seenHashes.has(shaKey)) {
+      issues.push({
+        code: 'archivo',
+        stops: true,
+        must: true,
+        text: `La ${label} repite la misma huella SHA-256 (misma fotografía duplicada): deben ser ${REQUIRED_VERTICAL_ARCHIVE_COUNT} imágenes reales distintas.`,
+      });
+      itemBad = true;
+    }
 
     if (!itemBad) {
       if (srcKey) seenSources.add(srcKey);
       if (fileKey) seenFiles.add(fileKey);
+      if (shaKey) seenHashes.add(shaKey);
       validItems.push({
         ...(typeof item.sceneNumber === 'number' ? { sceneNumber: item.sceneNumber } : {}),
         ...(typeof item.clipId === 'string' ? { clipId: item.clipId } : {}),
-        ...(filePath ? { filePath } : {}),
+        ...(resolvedRealPath ? { filePath: resolvedRealPath } : filePath ? { filePath } : {}),
+        ...(shaKey ? { sha256: shaKey } : {}),
         credit,
         license,
         sourceUrl,

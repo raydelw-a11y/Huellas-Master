@@ -2,6 +2,8 @@ import type { TrailerMusicDrop, TrailerScoreSection, TrailerSfxEvent } from './t
 import {
   buildArchiveCreditAss,
   buildArchivePhotoMotionFilter,
+  computeArchiveFileSha256,
+  resolveSafeArchiveFilePath,
   type ArchiveMotionPreset,
   type VerticalArchiveDisclosure,
   type VerticalArchiveItem,
@@ -1595,6 +1597,10 @@ export interface TrailerGraphInput {
   sfxGain: number;
   /** Gain of the whole mix, in dB (worked out from a first pass so every trailer is as loud) */
   mixGainDb: number;
+  /** Allowed local roots for archive still photographs (Skeptic #4: confines src.file for isArchiveImage). */
+  allowedArchiveRoots?: string[];
+  /** Historian-verified archive items to verify src.file + SHA-256 against when mounting archive photos. */
+  verifiedArchiveImages?: VerticalArchiveItem[];
 }
 
 /**
@@ -1653,8 +1659,30 @@ export function buildTrailerFfmpeg(input: TrailerGraphInput, audioOnly: boolean)
         const src = input.sources[shotIdx++];
         const d = seg.durSec;
         if (src.isArchiveImage) {
+          // Skeptic #4: validate real archive file inside allowedArchiveRoots (non-symlink regular image) + -protocol_whitelist file.
+          if (!Array.isArray(input.allowedArchiveRoots) || input.allowedArchiveRoots.length === 0) {
+            throw new Error('allowedArchiveRoots es obligatorio para montar una imagen de archivo real en el tráiler.');
+          }
+          const safeArchive = resolveSafeArchiveFilePath(src.file, input.allowedArchiveRoots);
+          if (safeArchive.ok === false) {
+            throw new Error(safeArchive.error);
+          }
+          if (Array.isArray(input.verifiedArchiveImages) && input.verifiedArchiveImages.length > 0) {
+            const actualSha = computeArchiveFileSha256(safeArchive.realPath);
+            const matched = input.verifiedArchiveImages.find(
+              (a) =>
+                a.historianVerified === true &&
+                a.origin === 'archive' &&
+                a.filePath &&
+                a.sha256 &&
+                a.sha256.toLowerCase() === actualSha
+            );
+            if (!matched) {
+              throw new Error(`La imagen de archivo (${safeArchive.realPath}) no coincide con ninguna aprobación registrada del Historiador.`);
+            }
+          }
           // Real archive photo: rendered with gentle Ken Burns motion WITHOUT altering the photograph (no crush/eq/vignette)
-          args.push('-loop', '1', '-framerate', String(TRAILER_FPS), '-t', d.toFixed(3), '-i', src.file);
+          args.push('-protocol_whitelist', 'file', '-loop', '1', '-framerate', String(TRAILER_FPS), '-t', d.toFixed(3), '-i', safeArchive.realPath);
           parts.push(
             buildArchivePhotoMotionFilter({
               inputIdx: idx,

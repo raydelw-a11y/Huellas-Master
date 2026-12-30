@@ -17,6 +17,7 @@ import { execFileText } from './childPriority';
 import { findForbiddenEditorialWords, suggestBrandSafeReplacement } from '../src/utils/brandSafeWords';
 import {
   buildArchivePhotoMotionFilter,
+  computeArchiveFileSha256,
   validateVerticalArchiveRequirement,
   type ArchiveMotionPreset,
   type VerticalArchiveDisclosure,
@@ -520,9 +521,6 @@ export function validateSplitScreenSpec(
         isStill ? 'imagen' : 'video'
       );
       if (extErr) return { ok: false as const, error: `${side}[${i}]: ${extErr}` };
-      if (c?.isArchivePhoto && !String(c?.archiveCredit || '').trim()) {
-        return { ok: false as const, error: `${side}[${i}]: toda imagen de archivo real exige archiveCredit para mostrar su crédito en pantalla.` };
-      }
       resolved.push({ ...c, durationSec: dur, startSec, resolvedPath: pRes.path });
     }
     return { ok: true as const, resolved };
@@ -538,15 +536,63 @@ export function validateSplitScreenSpec(
   const outExtErr = assertAllowedMediaExtension(outRes.path, new Set(['.mp4']), 'salida de video');
   if (outExtErr) return { ok: false, error: outExtErr };
 
-  if (spec.requireArchiveImages || spec.archiveImages !== undefined || spec.archiveDisclosure !== undefined) {
+  const hasArchiveClip =
+    topRes.resolved.some((c) => Boolean(c.isArchivePhoto)) || botRes.resolved.some((c) => Boolean(c.isArchivePhoto));
+  if (hasArchiveClip || spec.requireArchiveImages || spec.archiveImages !== undefined || spec.archiveDisclosure !== undefined) {
     const archiveAudit = validateVerticalArchiveRequirement({
       archiveImages: spec.archiveImages,
       archiveDisclosure: spec.archiveDisclosure,
       enforce: Boolean(spec.requireArchiveImages),
+      requireFileVerification: true,
+      allowedFileRoots: opts.allowedInputRoots,
       kind: 'format_explorer',
     });
     const blocker = archiveAudit.issues.find((x) => x.stops);
     if (blocker) return { ok: false, error: blocker.text };
+
+    // Skeptic #1: every mounted isArchivePhoto clip MUST match a Historian-verified record by real path AND SHA-256,
+    // and its on-screen credit comes strictly from that verified record (ignoring any untrusted free-text archiveCredit).
+    const verifiedByPath = new Map<string, VerticalArchiveItem>();
+    for (const item of archiveAudit.validItems) {
+      if (item.filePath && item.sha256) {
+        verifiedByPath.set(path.resolve(item.filePath).toLowerCase(), item);
+      }
+    }
+    const mountedArchiveShas = new Set<string>();
+    for (const [side, list] of [
+      ['topClips', topRes.resolved],
+      ['bottomClips', botRes.resolved],
+    ] as const) {
+      for (let i = 0; i < list.length; i += 1) {
+        const c = list[i];
+        if (!c.isArchivePhoto) continue;
+        const realClipPath = fs.realpathSync(c.resolvedPath);
+        const rec = verifiedByPath.get(path.resolve(realClipPath).toLowerCase());
+        if (!rec || !rec.sha256) {
+          return {
+            ok: false,
+            error: `${side}[${i}]: la imagen de archivo montada no coincide con ninguna aprobación registrada del Historiador.`,
+          };
+        }
+        const actualSha = computeArchiveFileSha256(realClipPath);
+        if (actualSha !== rec.sha256) {
+          return {
+            ok: false,
+            error: `${side}[${i}]: la huella SHA-256 de la imagen de archivo montada no coincide con el registro aprobado del Historiador.`,
+          };
+        }
+        // Strictly overwrite credit & motion from the Historian-verified record.
+        c.archiveCredit = rec.credit;
+        c.archiveMotion = rec.motion || c.archiveMotion;
+        mountedArchiveShas.add(actualSha);
+      }
+    }
+    if (spec.requireArchiveImages && archiveAudit.validItems.length >= 2 && mountedArchiveShas.size < 2) {
+      return {
+        ok: false,
+        error: `requireArchiveImages exige montar en el video al menos 2 imágenes de archivo reales distintas aprobadas por el Historiador (montadas: ${mountedArchiveShas.size}/2).`,
+      };
+    }
   }
 
   const allowedFontRoots = [
@@ -834,16 +880,20 @@ export function buildSplitScreenPlan(
     currentLabel = textLabel;
   }
 
-  // Automatic on-screen archive credit for every real archive photo clip (via textfile + expansion=none).
-  const archiveCreditCues: Array<{ startSec: number; endSec: number; credit: string }> = [];
-  for (const track of [v.topClips, v.bottomClips]) {
+  // Automatic on-screen archive credit for every verified archive photo clip (via textfile + expansion=none).
+  // Skeptic #3: top-pane credits sit in the top half (6.5% H), bottom-pane credits in the bottom half (89.5% H) so they NEVER overlap.
+  const archiveCreditCues: Array<{ startSec: number; endSec: number; credit: string; pane: 'top' | 'bottom' }> = [];
+  for (const [pane, track] of [
+    ['top', v.topClips],
+    ['bottom', v.bottomClips],
+  ] as const) {
     let cursor = 0;
     for (const c of track) {
       if (c.isArchivePhoto && c.archiveCredit && c.archiveCredit.trim()) {
         const label = /^archivo\s*:/i.test(c.archiveCredit.trim())
           ? c.archiveCredit.trim()
           : `Archivo: ${c.archiveCredit.trim()}`;
-        archiveCreditCues.push({ startSec: cursor, endSec: cursor + c.durationSec, credit: label });
+        archiveCreditCues.push({ startSec: cursor, endSec: cursor + c.durationSec, credit: label, pane });
       }
       cursor += c.durationSec;
     }
@@ -851,12 +901,14 @@ export function buildSplitScreenPlan(
   const creditFontSize = Math.max(22, Math.round(v.height * 0.0155));
   const creditFont = defaultSubtitleFont('VOICE_A');
   const creditX = Math.round(v.width * 0.05);
-  const creditY = Math.round(v.height * 0.065);
+  const topCreditY = Math.round(v.height * 0.065);
+  const bottomCreditY = Math.round(v.height * 0.895);
   for (let i = 0; i < archiveCreditCues.length; i += 1) {
     const ac = archiveCreditCues[i];
-    const creditFilePath = path.join(textDir, `arch_credit_${i}.txt`);
+    const creditFilePath = path.join(textDir, `arch_credit_${ac.pane}_${i}.txt`);
     textFilesToWrite.push({ filePath: creditFilePath, content: ac.credit });
     const enableExpr = `between(t,${fmtNum(ac.startSec)},${fmtNum(ac.endSec)})`;
+    const creditY = ac.pane === 'top' ? topCreditY : bottomCreditY;
     const nextLabel = `archc${stepIdx++}`;
     filters.push(
       `[${currentLabel}]drawtext=fontfile='${escFfmpegFilterPath(creditFont)}':textfile='${escFfmpegFilterPath(creditFilePath)}':reload=0:expansion=none:fontsize=${creditFontSize}:fontcolor=#F2F2F2:box=1:boxcolor=#000000@0.58:boxborderw=8:x=${creditX}:y=${creditY}:enable='${enableExpr}'[${nextLabel}]`
