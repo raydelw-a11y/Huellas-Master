@@ -19,6 +19,7 @@ import {
   resolveViewerReviewTarget,
   viewerReviewVersionsDir,
   writeViewerReviewConfig,
+  writeViewerReviewResult,
 } from '../server/viewerReview';
 import { registerViewerReviewRoutes } from '../server/viewerReviewRoutes';
 import { makeTunnelAccessFilter, readCookieValue, tunnelKeyMatches } from '../server/tunnelAccessPaths';
@@ -818,11 +819,13 @@ test('Segundo espectador (Raydel 06:09 PM): archives every round immutably, keep
       assert.deepEqual(fl, { standaloneNewChat: true, noNotebook: true, parallelNewTab: true });
     }
 
-    // Both rounds archived immutably
+    // Both rounds archived immutably WITH full literal `answer` preserved!
     const versions = readViewerReviewVersions(resultFile);
     assert.equal(versions.length, 2);
     assert.equal(versions[0].round, 2);
     assert.equal(versions[1].round, 1);
+    assert.match(versions[0].answer || '', /Historia ágil en el puente/);
+    assert.match(versions[1].answer || '', /Historia inicial en el puente/);
 
     // Comparison helper
     const cmp = compareViewerReviews(r2.previousReview, r2);
@@ -907,6 +910,50 @@ test('Segundo espectador (Raydel 06:09 PM): archives every round immutably, keep
     assert.equal(legVersions[0].round, 2);
     assert.equal(legVersions[1].round, 1);
     assert.equal(legVersions[1].score, 5);
+    assert.equal(legVersions[1].answer, 'legacy');
+
+    // Skeptic #2: symlinked doc folder inside `viewer-review/results/viral/` MUST reject writes (no escape!)
+    const symEscapeTarget = path.join(root, 'escape-dir');
+    fs.mkdirSync(symEscapeTarget, { recursive: true });
+    const viralResultsRoot = path.join(storeDir, 'viewer-review', 'results', 'viral');
+    fs.mkdirSync(viralResultsRoot, { recursive: true });
+    const symDocDir = path.join(viralResultsRoot, 'doc-sym');
+    fs.symlinkSync(symEscapeTarget, symDocDir);
+    assert.throws(
+      () =>
+        writeViewerReviewResult(path.join(symDocDir, 'c1.json'), {
+          ...afterFail,
+          docId: 'doc-sym',
+          answer: 'should never escape',
+        }),
+      /insegura|enlace simbólico|fuera/i
+    );
+    assert.equal(fs.existsSync(path.join(symEscapeTarget, 'c1.json')), false);
+
+    // Skeptic #3: if `<piece>.versions` exists as a regular file, archiving throws and main file stays untouched!
+    const blockedFile = path.join(storeDir, 'viewer-review', 'results', 'viral', 'doc-s', 'blocked.json');
+    const origBlocked = writeViewerReviewResult(blockedFile, { ...afterFail, pieceId: 'blocked', round: undefined, previousReview: null, answer: 'original-intact' });
+    // Replace `.versions` dir with a regular file to force archive failure
+    fs.rmSync(viewerReviewVersionsDir(blockedFile), { recursive: true, force: true });
+    fs.writeFileSync(viewerReviewVersionsDir(blockedFile), 'not-a-directory');
+    assert.throws(
+      () =>
+        writeViewerReviewResult(blockedFile, { ...afterFail, pieceId: 'blocked', score: 9.5, answer: 'new-should-not-write' }),
+      /directorio regular seguro/i
+    );
+    assert.equal(readViewerReviewResult(blockedFile)?.answer, origBlocked.answer);
+
+    // Skeptic #4: if Round 2 is archived in `.versions/` while main file stayed at Round 1, Round 3 compares against Round 2!
+    const driftFile = path.join(storeDir, 'viewer-review', 'results', 'viral', 'doc-s', 'drift.json');
+    const d1 = writeViewerReviewResult(driftFile, { ...afterFail, pieceId: 'drift', score: 5, at: 1000, fileSha256: '111111111111', answer: 'r1' });
+    // Simulate archived Round 2 written while main file stayed on Round 1
+    const d2Snap = { ...d1, round: 2, score: 7, at: 2000, fileSha256: '222222222222', answer: 'r2' };
+    fs.writeFileSync(path.join(viewerReviewVersionsDir(driftFile), 'round_2_222222222222.json'), JSON.stringify(d2Snap));
+    const d3 = writeViewerReviewResult(driftFile, { ...afterFail, pieceId: 'drift', score: 9, at: 3000, fileSha256: '333333333333', answer: 'r3' });
+    assert.equal(d3.round, 3);
+    assert.equal(d3.previousReview?.round, 2, 'must compare against latest valid archived Round 2, not stale main Round 1');
+    assert.equal(d3.previousReview?.score, 7);
+    assert.equal(d3.previousReview?.answer, 'r2');
   } finally {
     fs.rmSync(root, { recursive: true, force: true });
   }

@@ -396,6 +396,8 @@ export interface ViewerReviewSnapshot {
   wouldShare: boolean | null;
   shareReason: string;
   colaSummary: string;
+  /** Full literal response text preserved immutably in `.versions/`. */
+  answer?: string;
 }
 
 export interface ViewerReviewComparison {
@@ -457,6 +459,7 @@ function toViewerReviewSnapshot(r: ViewerReviewResult): ViewerReviewSnapshot {
     wouldShare: r.wouldShare,
     shareReason: r.shareReason,
     colaSummary: r.colaSummary,
+    answer: String(r.answer || ''),
   };
 }
 
@@ -509,21 +512,97 @@ export function readViewerReviewVersions(resultFile: string): ViewerReviewSnapsh
   return out.sort((a, b) => b.round - a.round || b.at - a.at);
 }
 
+/**
+ * Rejects symlinks or non-directory entries in the result path's parent chain before any mkdir/write.
+ * When under `.../viewer-review/results/...`, verifies every component below `viewer-review` stays
+ * strictly inside the real `viewer-review` root.
+ */
+function assertSafeResultAncestors(resultFile: string): void {
+  const absFile = path.resolve(resultFile);
+  const absParent = path.dirname(absFile);
+  const parts = absParent.split(path.sep);
+  const vrIdx = parts.lastIndexOf('viewer-review');
+
+  // If the file itself exists as a symlink or directory, refuse to overwrite it.
+  try {
+    const fst = fs.lstatSync(absFile);
+    if (fst.isSymbolicLink() || fst.isDirectory()) {
+      throw new Error('El archivo de resultado no es un archivo regular seguro.');
+    }
+  } catch (err: any) {
+    if (err?.code !== 'ENOENT') throw err;
+  }
+
+  if (vrIdx >= 0 && parts[vrIdx + 1] === 'results') {
+    const rootDir = parts.slice(0, vrIdx + 1).join(path.sep) || path.sep;
+    let cur = rootDir;
+    let realRoot = '';
+    try {
+      const rst = fs.lstatSync(rootDir);
+      if (rst.isSymbolicLink() || !rst.isDirectory()) {
+        throw new Error('La carpeta viewer-review no es un directorio regular seguro.');
+      }
+      realRoot = fs.realpathSync(rootDir);
+    } catch (err: any) {
+      if (err?.code !== 'ENOENT') throw err;
+    }
+    for (let i = vrIdx + 1; i < parts.length; i += 1) {
+      cur = path.join(cur, parts[i]);
+      try {
+        const st = fs.lstatSync(cur);
+        if (st.isSymbolicLink() || !st.isDirectory()) {
+          throw new Error(`Ruta de resultado insegura (enlace simbólico o archivo): ${cur}`);
+        }
+        if (realRoot) {
+          const rel = path.relative(realRoot, fs.realpathSync(cur));
+          if (!rel || rel.startsWith('..') || path.isAbsolute(rel)) {
+            throw new Error(`Ruta de resultado fuera de viewer-review: ${cur}`);
+          }
+        }
+      } catch (err: any) {
+        if (err?.code !== 'ENOENT') throw err;
+      }
+    }
+    return;
+  }
+
+  // Standalone paths (e.g. unit test temp dirs): still refuse a symlinked immediate parent directory.
+  try {
+    const pst = fs.lstatSync(absParent);
+    if (pst.isSymbolicLink() || !pst.isDirectory()) {
+      throw new Error(`La carpeta destino no es un directorio regular seguro: ${absParent}`);
+    }
+  } catch (err: any) {
+    if (err?.code !== 'ENOENT') throw err;
+  }
+}
+
 function archiveImmutableVersion(
   resultFile: string,
   snap: ViewerReviewSnapshot,
   opts: { allocateNextRound?: boolean } = {}
 ): number {
+  assertSafeResultAncestors(resultFile);
   const vDir = viewerReviewVersionsDir(resultFile);
+  const parentDir = path.dirname(path.resolve(resultFile));
   let dirExists = false;
   try {
     const dst = fs.lstatSync(vDir);
-    if (dst.isSymbolicLink() || !dst.isDirectory()) return snap.round;
+    if (dst.isSymbolicLink() || !dst.isDirectory()) {
+      throw new Error('La carpeta de historial (.versions) no es un directorio regular seguro.');
+    }
     dirExists = true;
   } catch (err: any) {
-    if (err?.code !== 'ENOENT') return snap.round;
+    if (err?.code !== 'ENOENT') throw err;
   }
   if (!dirExists) fs.mkdirSync(vDir, { recursive: true });
+  const realParent = fs.realpathSync(parentDir);
+  const realVDir = fs.realpathSync(vDir);
+  const rel = path.relative(realParent, realVDir);
+  if (!rel || rel.startsWith('..') || path.isAbsolute(rel)) {
+    throw new Error('La carpeta de historial (.versions) sale del directorio permitido.');
+  }
+
   const sha12 = String(snap.fileSha256 || 'nosha0000000').replace(/[^a-f0-9]/gi, '').slice(0, 12) || 'nosha0000000';
   const startRound = Math.max(1, Number(snap.round) || 1);
   const maxAttempts = opts.allocateNextRound ? 50 : 1;
@@ -550,7 +629,7 @@ function archiveImmutableVersion(
       try { fs.rmSync(tmp, { force: true }); } catch {}
     }
   }
-  return startRound;
+  throw new Error('No se pudo archivar la ronda en el historial inmutable.');
 }
 
 export function viewerReviewResultFile(
@@ -602,6 +681,7 @@ export function readViewerReviewResult(file: string): ViewerReviewResult | null 
 }
 
 export function writeViewerReviewResult(file: string, r: ViewerReviewResult): ViewerReviewResult {
+  assertSafeResultAncestors(file);
   const prev = readViewerReviewResult(file);
   const prevDone = prev && prev.status === 'done' && prev.complete ? prev : null;
   const archivedVersions = readViewerReviewVersions(file);
@@ -619,19 +699,28 @@ export function writeViewerReviewResult(file: string, r: ViewerReviewResult): Vi
       }, ...(prev.history || [])].slice(0, 10)
     : [];
 
-  // When saving a new valid completed review, assign next sequential round, capture previousReview,
-  // recompute colaSummary with comparison delta, and archive immutably under `<piece>.versions/`.
+  // When saving a new valid completed review, archive both any unarchived previous round AND the new round
+  // BEFORE updating the main result file. If archiving fails, throw and leave the main file untouched.
   const { lastAttempt: _oldAttempt, ...cleanNext } = r;
   if (r.status === 'done' && r.complete) {
-    // Migrate pre-versioning `prevDone` into `.versions/` so Round 1 is never lost when Round 2 lands.
-    let previousReview: ViewerReviewSnapshot | null = archivedVersions[0] || null;
-    if (prevDone) {
-      const prevSnap = toViewerReviewSnapshot(prevDone);
+    const prevSnap = prevDone ? toViewerReviewSnapshot(prevDone) : null;
+    if (prevSnap) {
       const alreadyArchived = archivedVersions.some(
         (v) => v.round === prevSnap.round && v.fileSha256 === prevSnap.fileSha256
       );
       if (!alreadyArchived) archiveImmutableVersion(file, prevSnap, { allocateNextRound: false });
-      previousReview = prevSnap;
+    }
+    // Always compare against the MOST RECENT valid round across both main file and `.versions/`.
+    const latestArchived = archivedVersions[0] || null;
+    let previousReview: ViewerReviewSnapshot | null = latestArchived;
+    if (prevSnap) {
+      if (
+        !latestArchived ||
+        prevSnap.round > latestArchived.round ||
+        (prevSnap.round === latestArchived.round && prevSnap.at >= latestArchived.at)
+      ) {
+        previousReview = prevSnap;
+      }
     }
     const baseRound = Math.max(maxRound, previousReview ? previousReview.round : 0) + 1;
     const enriched: ViewerReviewResult = {
@@ -641,9 +730,13 @@ export function writeViewerReviewResult(file: string, r: ViewerReviewResult): Vi
       colaSummary: '',
       history,
     };
-    const assignedRound = archiveImmutableVersion(file, toViewerReviewSnapshot(enriched), { allocateNextRound: true });
-    enriched.round = assignedRound;
     enriched.colaSummary = formatViewerReviewForCola(enriched);
+    const assignedRound = archiveImmutableVersion(file, toViewerReviewSnapshot(enriched), { allocateNextRound: true });
+    if (assignedRound !== baseRound) {
+      enriched.round = assignedRound;
+      enriched.colaSummary = formatViewerReviewForCola(enriched);
+    }
+    assertSafeResultAncestors(file);
     writeJsonAtomicSync(file, enriched);
     return enriched;
   }
@@ -664,6 +757,7 @@ export function recordViewerReviewFailure(
   file: string,
   failureResult: ViewerReviewResult
 ): void {
+  assertSafeResultAncestors(file);
   const prev = readViewerReviewResult(file);
   if (prev && prev.status === 'done' && prev.complete) {
     const attempt: ViewerReviewLastAttempt = {
@@ -1334,7 +1428,11 @@ export function createViewerReview(deps: ViewerReviewDeps) {
       colaSummary: '',
     };
     res.colaSummary = formatViewerReviewForCola(res);
-    recordViewerReviewFailure(t.resultFile, res);
+    try {
+      recordViewerReviewFailure(t.resultFile, res);
+    } catch (writeErr: any) {
+      log(`[Espectador] ${targetKey(t)}: no se pudo registrar el fallo (${String(writeErr?.message || writeErr)})`);
+    }
     log(`[Espectador] ${targetKey(t)}: ✗ ${error}`);
   };
 
