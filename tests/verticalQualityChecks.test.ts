@@ -4,6 +4,7 @@ import {
   checkCaptionFontOldstyle,
   checkVoiceCaptionParity,
   extractNonNumericWords,
+  verifyAssSubtitlesCoverWords,
 } from '../server/verticalQualityChecks';
 
 test('checkVoiceCaptionParity allows converting spoken numbers to digits in EN and ES', () => {
@@ -66,4 +67,32 @@ test('extractNonNumericWords strips number connectors only between numbers', () 
     extractNonNumericWords('one hundred and twenty ships and cannons'),
     ['ships', 'and', 'cannons']
   );
+});
+
+test('verifyAssSubtitlesCoverWords passes when every spoken word is painted with positive duration and catches missing words', () => {
+  const words = [
+    { word: 'watched' },
+    { word: 'over' },
+    { word: 'silver' },
+    { word: 'salvaged' },
+  ];
+  const completeAss = [
+    '[Events]',
+    'Dialogue: 2,0:00:10.00,0:00:10.50,OpusMain,,0,0,0,,{\\an2\\pos(720,1920)}{\\1c&H00FFFFFF&}WATCHED{\\1c&H00FFFFFF&} OVER',
+    'Dialogue: 2,0:00:10.50,0:00:11.00,OpusMain,,0,0,0,,{\\an2\\pos(720,1920)}WATCHED {\\1c&H00FFFFFF&}OVER{\\1c&H00FFFFFF&}',
+    'Dialogue: 2,0:00:11.00,0:00:11.60,OpusMain,,0,0,0,,{\\an2\\pos(720,1920)}{\\1c&H00FFFFFF&}SILVER{\\1c&H00FFFFFF&} SALVAGED',
+  ].join('\n');
+  assert.equal(verifyAssSubtitlesCoverWords(completeAss, words).ok, true);
+
+  // Missing "over" and zero-duration Dialogue for "silver" MUST fail!
+  const brokenAss = [
+    '[Events]',
+    'Dialogue: 2,0:00:10.00,0:00:10.50,OpusMain,,0,0,0,,{\\an2\\pos(720,1920)}WATCHED',
+    'Dialogue: 2,0:00:11.00,0:00:11.00,OpusMain,,0,0,0,,{\\an2\\pos(720,1920)}SILVER',
+    'Dialogue: 2,0:00:11.10,0:00:11.60,OpusMain,,0,0,0,,{\\an2\\pos(720,1920)}SALVAGED',
+  ].join('\n');
+  const bad = verifyAssSubtitlesCoverWords(brokenAss, words);
+  assert.equal(bad.ok, false);
+  assert.ok(bad.missingWords.includes('over'));
+  assert.ok(bad.missingWords.includes('silver'));
 });

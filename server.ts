@@ -23,7 +23,7 @@ import { resolveAlignedWordTimes } from './server/viralAlignSpoken';
 import { computeHookBannerTopPct, computeViralSmallTitleTopY } from './server/viralTitleLogoGuard';
 import { ffprobeVideoFieldArgs, toLinear16RawArgs, wavToMp3Args } from './server/noShell';
 import { makeTtsWavFallback } from './server/ttsFilePaths';
-import { checkCaptionFontOldstyle } from './server/verticalQualityChecks';
+import { checkCaptionFontOldstyle, verifyAssSubtitlesCoverWords } from './server/verticalQualityChecks';
 import { makeServableMediaPathCheck } from './server/servableMediaPath';
 import { describeFolderWriteRefusal, isPlainFileName, makeDocFolderWriteCheck, parseExtraDocFolderRoots } from './server/docFolderWrites';
 import { describeFolderOutside, makeFolderConfiner } from './server/docFolderConfine';
@@ -32095,10 +32095,13 @@ function buildOpusClipAssSubtitles(params: {
       docStyle && capAnim === 'slant' ? Math.round(VIRAL_CAPTION_ANIM.slant * 0.8 * baseFontSize * Math.min(1, shrink)) : 0;
 
     for (let activeIdx = 0; activeIdx < chunk.length; activeIdx++) {
-      const wStart = chunk[activeIdx].start;
-      const wEnd =
+      const rawStart = chunk[activeIdx].start;
+      const rawEnd =
         activeIdx + 1 < chunk.length ? chunk[activeIdx + 1].start : chunk[activeIdx].end;
-      if (wEnd <= wStart + 0.01) continue;
+      // Never drop a spoken word because two adjacent words shared the same aligner timestamp:
+      // give every word a minimum visible slice (40 ms) so libass always paints 100% of the narration.
+      const wStart = rawStart;
+      const wEnd = rawEnd > wStart + 0.01 ? rawEnd : Math.max(chunk[activeIdx].end, wStart + 0.04);
 
       const formattedTokens = chunk.map((tokenObj, j) => {
         const cleanWord = String(tokenObj.word || '')
@@ -32927,6 +32930,12 @@ async function renderViralClipMp4Internal(params: {
     docStyle,
   });
 
+  if (params.captionsOff !== true && captionWords.length > 0) {
+    const assCoverage = verifyAssSubtitlesCoverWords(assContent, captionWords);
+    if (!assCoverage.ok) {
+      throw new Error(`Subtítulos incompletos al montar: ${assCoverage.message}`);
+    }
+  }
   const assPath = path.join(os.tmpdir(), `viral_ass_${stamp}.ass`);
   fs.writeFileSync(assPath, assContent, 'utf8');
   const escapedAssPath = assPath.replace(/\\/g, '/').replace(/:/g, '\\:');

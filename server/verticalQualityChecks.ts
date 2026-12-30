@@ -196,6 +196,102 @@ export function checkCaptionFontOldstyle(captionFont: unknown): CaptionFontWarni
   };
 }
 
+export interface AssCoverageResult {
+  ok: boolean;
+  missingWords: string[];
+  message: string;
+}
+
+function parseAssTimeToSec(raw: string): number {
+  const m = /^(\d+):(\d{2}):(\d{2})\.(\d{1,3})$/.exec(String(raw || '').trim());
+  if (!m) return NaN;
+  return Number(m[1]) * 3600 + Number(m[2]) * 60 + Number(m[3]) + Number(m[4].padEnd(2, '0')) / 100;
+}
+
+function normCaptionToken(raw: string): string {
+  return String(raw || '')
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .toLowerCase()
+    .replace(/['’`]/g, '')
+    .replace(/[^a-z0-9]+/g, '')
+    .trim();
+}
+
+/**
+ * Verifies that the actual rendered `.ass` subtitle events (`Dialogue:` on `OpusMain`, layer >= 2)
+ * draw EVERY spoken word with positive visible duration (`end > start`).
+ * Catches rendering bugs where the recipe is complete but words get dropped during chunking/ASS emission.
+ */
+export function verifyAssSubtitlesCoverWords(
+  assContent: string,
+  expectedWords: ReadonlyArray<{ word: string }>
+): AssCoverageResult {
+  const expected: string[] = [];
+  for (const w of expectedWords || []) {
+    const clean = normCaptionToken(w?.word || '');
+    if (clean) expected.push(clean);
+  }
+  if (expected.length === 0) return { ok: true, missingWords: [], message: '' };
+
+  const paintedTokens = new Set<string>();
+  const paintedLines: string[][] = [];
+  for (const line of String(assContent || '').split(/\r?\n/)) {
+    if (!line.startsWith('Dialogue:')) continue;
+    // Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text
+    const body = line.slice('Dialogue:'.length).trim();
+    const parts = body.split(',');
+    if (parts.length < 10) continue;
+    const style = parts[3].trim();
+    if (style !== 'OpusMain') continue;
+    const startSec = parseAssTimeToSec(parts[1]);
+    const endSec = parseAssTimeToSec(parts[2]);
+    if (!Number.isFinite(startSec) || !Number.isFinite(endSec) || endSec <= startSec) continue;
+    const rawText = parts.slice(9).join(',');
+    // Skip invisible reveal-placeholder tokens (alpha FF) and strip ASS override tags `{...}`
+    const stripped = rawText
+      .replace(/\{[^}]*\\alpha&HFF&[^}]*\}[^{]*/gi, ' ')
+      .replace(/\{[^}]*\}/g, ' ')
+      .replace(/\\N/g, ' ');
+    const lineToks = stripped
+      .split(/\s+/)
+      .map(normCaptionToken)
+      .filter(Boolean);
+    if (lineToks.length > 0) {
+      paintedLines.push(lineToks);
+      for (const tok of lineToks) paintedTokens.add(tok);
+    }
+  }
+
+  // Verify every expected word appears in order across the emitted visible Dialogue chunks
+  const missingWords: string[] = [];
+  let lineCursor = 0;
+  for (const w of expected) {
+    let found = false;
+    for (let i = lineCursor; i < paintedLines.length; i += 1) {
+      if (paintedLines[i].includes(w)) {
+        lineCursor = i;
+        found = true;
+        break;
+      }
+    }
+    if (!found && !paintedTokens.has(w)) {
+      missingWords.push(w);
+    } else if (!found) {
+      // Token appeared earlier in the video, but disappeared from its expected chronological chunk
+      missingWords.push(w);
+    }
+  }
+
+  if (missingWords.length === 0) return { ok: true, missingWords: [], message: '' };
+  const sample = [...new Set(missingWords)].slice(0, 8).join(', ');
+  return {
+    ok: false,
+    missingWords,
+    message: `Faltan ${missingWords.length} palabra(s) de la voz en los subtítulos pintados (.ass): ${sample}.`,
+  };
+}
+
 export const DEFAULT_VERTICAL_TITLE_CHECK_BIN = path.join(
   os.homedir(),
   'claude',
