@@ -181,7 +181,18 @@
       "captionStyle": "yellow_white",
       "origin": "gemini",
       "published": true,
-      "publishedChangedAt": 1798648432213
+      "publishedChangedAt": 1798648432213,
+      "originalVideo": {
+        "title": "Palmar de Ays 1716: The Dawn Raid Behind Pirate Nassau",
+        "durationSec": 115.167,
+        "lang": "en",
+        "builtAt": 1798644148546,
+        "url": "/viral-clips-media/exports/Video_35_Viral_Clip_01_Palmar_de_Ays_1716_The_Dawn_Raid_Behind_Pirate_Nassau_Nuevo_EN_7.mp4?v=1798644148546",
+        "lightUrl": "/viral-clips-media/exports/Video_35_Viral_Clip_01_Palmar_de_Ays_1716_The_Dawn_Raid_Behind_Pirate_Nassau_Nuevo_EN_7_ligero.mp4?v=1798644148546",
+        "ofThisRecipe": true,
+        "savedInDocFolder": true
+      },
+      "downloaded": true
     },
     {
       "id": "vc-1797744365734-3",
