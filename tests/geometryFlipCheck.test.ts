@@ -118,18 +118,24 @@ test('parseGeometryFlipAnswer parses FALLO, AVISO, OK, markdown variants, and un
   assert.equal(okRes.warnings.length, 0);
 
   const unkRes = parseGeometryFlipAnswer('Respuesta libre sin formato.');
+  assert.equal(unkRes.ok, false);
   assert.equal(unkRes.flagged, false);
   assert.equal(unkRes.verdict, 'unknown');
-  assert.equal(unkRes.warnings.length, 0);
+  assert.equal(unkRes.warnings.length, 1);
+  assert.match(unkRes.warnings[0], /geometría sin comprobar/);
 
-  // Skeptic R1 #5: literal template echo or contradictory verdicts MUST stay unknown, never false OK
+  // Skeptic R1 #5 & R2 #3: literal template echo or contradictory verdicts stay unknown with explicit unchecked notice
   const templateEcho = parseGeometryFlipAnswer('TOPOLOGIA: OK | AVISO | FALLO\nDETALLE: plantilla');
+  assert.equal(templateEcho.ok, false);
   assert.equal(templateEcho.verdict, 'unknown');
   assert.equal(templateEcho.flagged, false);
+  assert.match(templateEcho.warnings[0], /geometría sin comprobar/);
 
   const contradictory = parseGeometryFlipAnswer('TOPOLOGIA: OK\nTOPOLOGIA: FALLO\nDETALLE: contradictorio');
+  assert.equal(contradictory.ok, false);
   assert.equal(contradictory.verdict, 'unknown');
   assert.equal(contradictory.flagged, false);
+  assert.match(contradictory.warnings[0], /geometría sin comprobar/);
 });
 
 test('createGeometryFlipStrip builds real 1080x640 (vertical) and 1920x360 (horizontal) strips and fails cleanly on missing input', async () => {

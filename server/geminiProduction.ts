@@ -6436,6 +6436,24 @@ export function registerGeminiProductionRoutes(app: any, deps: GeminiProdDeps) {
   // `closer`: also the second look at a turn (closeLook.ts), or only that one, whether it is switched on or not. That is how
   // its question is tried on known clips before it is trusted.
   type Closer = { only: boolean; walks?: boolean; year?: number };
+  // Shared serialized FFmpeg lock for 3-panel geometry-flip strip preparation across BOTH reviewFile and geometry-flip-check
+  const GEO_FLIP_MAX_IN_FLIGHT = 2;
+  let geoFlipInFlight = 0;
+  let geoFlipFfmpegChain: Promise<void> = Promise.resolve();
+  const withGeoFlipFfmpegLock = async <T>(fn: () => Promise<T>): Promise<T> => {
+    const prev = geoFlipFfmpegChain;
+    let release!: () => void;
+    geoFlipFfmpegChain = new Promise<void>((r) => {
+      release = r;
+    });
+    await prev;
+    try {
+      return await fn();
+    } finally {
+      release();
+    }
+  };
+
   type Answer = { status: number; body: Record<string, any> };
   const reviewFile = async (
     fr: FileReview,
@@ -6597,7 +6615,10 @@ export function registerGeminiProductionRoutes(app: any, deps: GeminiProdDeps) {
         };
         try {
           const stripOut = path.join(work, 'tira_topologia.jpg');
-          const stripRes = await createGeometryFlipStrip(ffmpeg, copy, stripOut, seconds, { shouldStop: stopped });
+          const stripRes = await withGeoFlipFfmpegLock(async () => {
+            if (stopped()) return { ok: false, skipped: true, reason: 'cancelled', error: 'Cancelado.' };
+            return createGeometryFlipStrip(ffmpeg, copy, stripOut, seconds, { shouldStop: stopped });
+          });
           if (stopped()) return letGo();
           if (!stripRes.ok || !stripRes.stripPath) {
             setUncheckedGeo(stripRes.error || 'no se pudo generar la tira de topología');
@@ -6974,24 +6995,7 @@ export function registerGeminiProductionRoutes(app: any, deps: GeminiProdDeps) {
 
   // Standalone local advisory-only (AVISO, 0 cr, HELIUM MEDIUM via global 5 s spacer) 3-panel 3D topology check
   // for any single-shot MP4 clip (Viral Clips, Format Explorer, Trailers, or Documentaries).
-  // Bounded in-flight requests + serialized FFmpeg strip preparation so concurrent local calls cannot pile up ffmpeg.
-  const GEO_FLIP_MAX_IN_FLIGHT = 2;
-  let geoFlipInFlight = 0;
-  let geoFlipFfmpegChain: Promise<void> = Promise.resolve();
-  const withGeoFlipFfmpegLock = async <T>(fn: () => Promise<T>): Promise<T> => {
-    const prev = geoFlipFfmpegChain;
-    let release!: () => void;
-    geoFlipFfmpegChain = new Promise<void>((r) => {
-      release = r;
-    });
-    await prev;
-    try {
-      return await fn();
-    } finally {
-      release();
-    }
-  };
-
+  // Uses shared `withGeoFlipFfmpegLock` and copies from the verified open file descriptor to prevent TOCTOU swaps.
   app.post('/api/gemini-prod/geometry-flip-check', async (req: any, res: any) => {
     if (deps.isDirectLocalRequest?.(req) !== true) {
       return res.status(403).json({ ok: false, error: 'Solo peticiones locales directas desde la Mac.' });
@@ -7011,32 +7015,11 @@ export function registerGeminiProductionRoutes(app: any, deps: GeminiProdDeps) {
       return res.status(400).json({ ok: false, error: 'Solo se revisan archivos .mp4.' });
     }
     const roots = deps.auditAttachRoots && deps.auditAttachRoots.length ? deps.auditAttachRoots : defaultAuditAttachRoots();
-    const pathCheck = validateAuditAttachPaths([videoPath], roots);
-    if (!pathCheck.ok || !pathCheck.paths || !pathCheck.paths[0]) {
-      return res.status(400).json({ ok: false, error: pathCheck.error || 'Ruta de video inválida.' });
+    const initialPathCheck = validateAuditAttachPaths([videoPath], roots);
+    if (!initialPathCheck.ok || !initialPathCheck.paths || !initialPathCheck.paths[0]) {
+      return res.status(400).json({ ok: false, error: initialPathCheck.error || 'Ruta de video inválida.' });
     }
-    const checkedVideo = pathCheck.paths[0];
-    try {
-      const st = fs.lstatSync(checkedVideo);
-      if (st.isSymbolicLink() || !st.isFile() || st.size < 20_000) {
-        return res.status(400).json({ ok: false, error: 'El archivo de video está vacío o no es válido.' });
-      }
-      if (st.size > REVIEW_SOURCE_MAX_BYTES) {
-        return res.status(413).json({ ok: false, error: 'El archivo de video es demasiado grande.' });
-      }
-      const head = Buffer.alloc(12);
-      const fd = fs.openSync(checkedVideo, 'r');
-      try {
-        fs.readSync(fd, head, 0, 12, 0);
-      } finally {
-        fs.closeSync(fd);
-      }
-      if (head.toString('latin1', 4, 8) !== 'ftyp') {
-        return res.status(400).json({ ok: false, error: 'Eso no es un MP4 válido.' });
-      }
-    } catch {
-      return res.status(400).json({ ok: false, error: 'No se pudo leer el archivo de video.' });
-    }
+    const checkedBaseName = path.basename(initialPathCheck.paths[0]);
 
     if (activeDocId || anyPovActive()) {
       return res.status(409).json({ ok: false, busy: true, error: 'Hay una producción automática usando Gemini: vuelve a intentarlo cuando termine.' });
@@ -7077,21 +7060,75 @@ export function registerGeminiProductionRoutes(app: any, deps: GeminiProdDeps) {
       const ffmpeg = deps.ffmpegPath();
       const prep = await withGeoFlipFfmpegLock(async () => {
         if (stopped()) return { aborted: true as const };
-        const seconds = await mp4Seconds(ffmpeg, checkedVideo);
+        // Re-validate path inside the FFmpeg lock and open with O_NOFOLLOW, then snapshot from the verified fd to tmpDir.
+        const lockedPathCheck = validateAuditAttachPaths([videoPath], roots);
+        if (!lockedPathCheck.ok || !lockedPathCheck.paths || !lockedPathCheck.paths[0]) {
+          return { invalid: true as const, status: 400, error: lockedPathCheck.error || 'Ruta de video inválida.' };
+        }
+        const verifiedPath = lockedPathCheck.paths[0];
+        let fd = -1;
+        let snapshotVideo = '';
+        try {
+          const openFlags = fs.constants.O_RDONLY | (typeof fs.constants.O_NOFOLLOW === 'number' ? fs.constants.O_NOFOLLOW : 0);
+          fd = fs.openSync(verifiedPath, openFlags);
+          const st = fs.fstatSync(fd);
+          if (!st.isFile() || st.size < 20_000) {
+            return { invalid: true as const, status: 400, error: 'El archivo de video está vacío o no es válido.' };
+          }
+          if (st.size > REVIEW_SOURCE_MAX_BYTES) {
+            return { invalid: true as const, status: 413, error: 'El archivo de video es demasiado grande.' };
+          }
+          const head = Buffer.alloc(12);
+          const nRead = fs.readSync(fd, head, 0, 12, 0);
+          if (nRead < 12 || head.toString('latin1', 4, 8) !== 'ftyp') {
+            return { invalid: true as const, status: 400, error: 'Eso no es un MP4 válido.' };
+          }
+          tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'hm-geoflip-'));
+          snapshotVideo = path.join(tmpDir, 'input.mp4');
+          const outFd = fs.openSync(snapshotVideo, 'w', 0o600);
+          try {
+            const buf = Buffer.alloc(1024 * 1024);
+            let pos = 0;
+            while (pos < st.size) {
+              if (stopped()) return { aborted: true as const };
+              const chunk = fs.readSync(fd, buf, 0, Math.min(buf.length, st.size - pos), pos);
+              if (chunk <= 0) break;
+              fs.writeSync(outFd, buf, 0, chunk);
+              pos += chunk;
+            }
+          } finally {
+            fs.closeSync(outFd);
+          }
+        } catch {
+          return { invalid: true as const, status: 400, error: 'No se pudo leer el archivo de video.' };
+        } finally {
+          if (fd >= 0) {
+            try {
+              fs.closeSync(fd);
+            } catch {}
+          }
+        }
+        if (stopped()) return { aborted: true as const };
+        const seconds = await mp4Seconds(ffmpeg, snapshotVideo);
         if (stopped()) return { aborted: true as const };
         if (!seconds) return { badDuration: true as const };
         if (seconds < GEOMETRY_FLIP_MIN_SECONDS || seconds > GEOMETRY_FLIP_MAX_SECONDS) {
           return { outOfRange: true as const, seconds };
         }
-        tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'hm-geoflip-'));
         const stripPath = path.join(tmpDir, 'tira_topologia.jpg');
-        const stripRes = await createGeometryFlipStrip(ffmpeg, checkedVideo, stripPath, seconds, { shouldStop: stopped });
+        const stripRes = await createGeometryFlipStrip(ffmpeg, snapshotVideo, stripPath, seconds, { shouldStop: stopped });
+        try {
+          fs.rmSync(snapshotVideo, { force: true });
+        } catch {}
         if (stopped()) return { aborted: true as const };
         return { seconds, stripRes };
       });
       if (replyIfStopped() || 'aborted' in prep) {
         replyIfStopped();
         return;
+      }
+      if ('invalid' in prep) {
+        return res.status(prep.status).json({ ok: false, error: prep.error });
       }
       if ('badDuration' in prep) {
         return res.status(422).json({ ok: false, mode: 'warn-only', blocked: false, error: 'No se pudo leer la duración del video.' });
@@ -7106,7 +7143,7 @@ export function registerGeminiProductionRoutes(app: any, deps: GeminiProdDeps) {
           verdict: 'unknown',
           reason: 'duration_out_of_range',
           seconds: Number(prep.seconds.toFixed(2)),
-          file: path.basename(checkedVideo),
+          file: checkedBaseName,
           warnings: [],
           ms: Date.now() - startedAt,
         });
@@ -7122,7 +7159,7 @@ export function registerGeminiProductionRoutes(app: any, deps: GeminiProdDeps) {
         });
       }
 
-      const clipLabel = String(req.body?.clipLabel || path.basename(checkedVideo)).trim();
+      const clipLabel = String(req.body?.clipLabel || checkedBaseName).trim();
       const prompt = buildGeometryFlipPrompt({ clipLabel, timestamps: stripRes.timestamps });
 
       let out: OrderOutcome = { ok: false, error: 'Gemini no contestó.' };
@@ -7175,7 +7212,7 @@ export function registerGeminiProductionRoutes(app: any, deps: GeminiProdDeps) {
         ...parsed,
         timestamps: stripRes.timestamps,
         seconds: Number(seconds.toFixed(2)),
-        file: path.basename(checkedVideo),
+        file: checkedBaseName,
         ms,
       });
     } finally {

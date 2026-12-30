@@ -315,10 +315,14 @@ export function parseGeometryFlipAnswer(rawText: string): GeometryFlipParsed {
     warnings.push(
       `AVISO (topología 3D): posible anomalía de perspectiva en estructura rígida${detail ? ` (${detail})` : ''}.`
     );
+  } else if (verdict === 'unknown') {
+    warnings.push(
+      'AVISO (geometría sin comprobar): Gemini devolvió una respuesta de topología 3D indeterminada o incompleta.'
+    );
   }
 
   return {
-    ok: true,
+    ok: verdict !== 'unknown',
     mode: 'warn-only',
     blocked: false,
     flagged,
