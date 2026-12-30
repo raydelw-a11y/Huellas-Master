@@ -10,6 +10,7 @@ import {
   checkVoiceCaptionParity,
   extractVisibleAssTokens,
   runMusicBedCheck,
+  runTrailingBlackCheck,
   runVerticalCaptionCheck,
   runVoiceMusicBalanceCheck,
   verifyAssSubtitlesCoverWords,
@@ -493,6 +494,61 @@ test('runVoiceMusicBalanceCheck parses alta/media/clean/silent JSON in AVISO mod
     assert.equal(missingRes.ok, true);
     assert.equal(missingRes.skipped, true);
     assert.ok(missingRes.error);
+  } finally {
+    fs.rmSync(tmpDir, { recursive: true, force: true });
+  }
+});
+
+test('runTrailingBlackCheck parses alta/media/clean/incomplete JSON in AVISO mode and skips cleanly when missing', async () => {
+  const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'hm-tbc-'));
+  try {
+    const dummyVideo = path.join(tmpDir, 'dummy.mp4');
+    fs.writeFileSync(dummyVideo, 'fake');
+    const altaScript = path.join(tmpDir, 'alta.mjs');
+    fs.writeFileSync(
+      altaScript,
+      `console.log(JSON.stringify({ ok: false, flagged: true, severity: "alta", rule: "trailingBlack", trailingBlackSec: 3.8, blackStartSec: 102.4, maxAllowedSec: 0.5 }));\n`
+    );
+    const mediaScript = path.join(tmpDir, 'media.mjs');
+    fs.writeFileSync(
+      mediaScript,
+      `console.log(JSON.stringify({ ok: false, flagged: true, severity: "media", rule: "trailingBlack", trailingBlackSec: 0.8, blackStartSec: 59.2, maxAllowedSec: 0.5 }));\n`
+    );
+    const cleanScript = path.join(tmpDir, 'clean.mjs');
+    fs.writeFileSync(
+      cleanScript,
+      `console.log(JSON.stringify({ ok: true, flagged: false, severity: "ninguna", rule: "trailingBlack", trailingBlackSec: 0, blackStartSec: null, maxAllowedSec: 0.5 }));\n`
+    );
+    const badJsonScript = path.join(tmpDir, 'bad.mjs');
+    fs.writeFileSync(badJsonScript, `console.log(JSON.stringify({ ok: true }));\n`);
+
+    const altaRes = await runTrailingBlackCheck(dummyVideo, { scriptPath: altaScript });
+    assert.equal(altaRes.ok, false);
+    assert.equal(altaRes.trailingBlack, true);
+    assert.equal(altaRes.severity, 'alta');
+    assert.equal(altaRes.trailingBlackSec, 3.8);
+    assert.equal(altaRes.blackStartSec, 102.4);
+    assert.match(altaRes.warnings[0], /AVISO ALTA \(final en negro\)/);
+    assert.match(altaRes.warnings[0], /3\.80 s en negro/);
+
+    const mediaRes = await runTrailingBlackCheck(dummyVideo, { scriptPath: mediaScript });
+    assert.equal(mediaRes.ok, false);
+    assert.equal(mediaRes.severity, 'media');
+    assert.match(mediaRes.warnings[0], /AVISO MEDIA \(final en negro\)/);
+
+    const cleanRes = await runTrailingBlackCheck(dummyVideo, { scriptPath: cleanScript });
+    assert.equal(cleanRes.ok, true);
+    assert.equal(cleanRes.trailingBlack, false);
+    assert.equal(cleanRes.severity, null);
+    assert.equal(cleanRes.warnings.length, 0);
+
+    const badRes = await runTrailingBlackCheck(dummyVideo, { scriptPath: badJsonScript });
+    assert.equal(badRes.ok, true);
+    assert.equal(badRes.skipped, true);
+
+    const missingRes = await runTrailingBlackCheck(path.join(tmpDir, 'nope.mp4'), { scriptPath: altaScript });
+    assert.equal(missingRes.ok, true);
+    assert.equal(missingRes.skipped, true);
   } finally {
     fs.rmSync(tmpDir, { recursive: true, force: true });
   }

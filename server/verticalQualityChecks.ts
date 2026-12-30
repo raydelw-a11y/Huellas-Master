@@ -84,6 +84,19 @@ export interface VoiceMusicBalanceCheckResult {
   error?: string;
 }
 
+export interface TrailingBlackCheckResult {
+  ok: boolean;
+  skipped?: boolean;
+  trailingBlack: boolean;
+  severity: 'alta' | 'media' | null;
+  trailingBlackSec: number | null;
+  blackStartSec: number | null;
+  maxAllowedSec: number;
+  warnings: string[];
+  raw?: any;
+  error?: string;
+}
+
 export interface SplitCaptionIssue {
   kind: 'mid_cue_sentence_break' | 'leading_dash_fragment' | 'split_short_quote';
   t: string;
@@ -1278,6 +1291,158 @@ export function runMusicBedCheck(
           mode,
           reasons,
           ...(parsed.metrics && typeof parsed.metrics === 'object' ? { metrics: parsed.metrics } : {}),
+          warnings,
+          raw: parsed,
+        });
+      } catch (parseErr: any) {
+        finish(emptySkip(String(parseErr?.message || parseErr).slice(0, 200)));
+      }
+    });
+  });
+}
+
+export const DEFAULT_TRAILING_BLACK_CHECK_SCRIPT = path.join(
+  os.homedir(),
+  'claude',
+  'fallos-clips',
+  'prototipos',
+  'trailing_black_check.mjs'
+);
+
+/**
+ * Advisory-only (`AVISO`, 0 cr, 2–5 s/video) local check for trailing black frames (> 0.5 s) in vertical shorts
+ * (Video Auditor 12/30/2026 for v16-vc3 v2 «final en negro 3,4 s»).
+ * Runs `trailing_black_check.mjs` under `taskpolicy -c utility`, detached + process-group kill on timeout.
+ */
+export function runTrailingBlackCheck(
+  videoPath: string,
+  opts: {
+    scriptPath?: string;
+    maxSec?: number;
+    windowSec?: number;
+    darkLuma?: number;
+    timeoutMs?: number;
+  } = {}
+): Promise<TrailingBlackCheckResult> {
+  const scriptPath = opts.scriptPath || DEFAULT_TRAILING_BLACK_CHECK_SCRIPT;
+  const maxSec = typeof opts.maxSec === 'number' && Number.isFinite(opts.maxSec) && opts.maxSec > 0 ? opts.maxSec : 0.5;
+  const emptySkip = (error?: string): TrailingBlackCheckResult => ({
+    ok: true,
+    skipped: true,
+    trailingBlack: false,
+    severity: null,
+    trailingBlackSec: null,
+    blackStartSec: null,
+    maxAllowedSec: maxSec,
+    warnings: [],
+    ...(error ? { error } : {}),
+  });
+
+  const absVideo = videoPath ? path.resolve(videoPath) : '';
+  if (!absVideo || !fs.existsSync(absVideo)) {
+    return Promise.resolve(emptySkip('archivo de video no encontrado'));
+  }
+  if (!fs.existsSync(scriptPath)) {
+    return Promise.resolve(emptySkip('comprobador trailing_black_check.mjs no disponible'));
+  }
+
+  const nodeArgs = [scriptPath, absVideo, '--max-sec', String(maxSec), '--json'];
+  if (typeof opts.windowSec === 'number' && Number.isFinite(opts.windowSec) && opts.windowSec > 0) {
+    nodeArgs.push('--window', String(opts.windowSec));
+  }
+  if (typeof opts.darkLuma === 'number' && Number.isFinite(opts.darkLuma) && opts.darkLuma >= 0 && opts.darkLuma <= 255) {
+    nodeArgs.push('--dark-luma', String(Math.round(opts.darkLuma)));
+  }
+
+  const useTp = process.platform === 'darwin' && fs.existsSync('/usr/sbin/taskpolicy');
+  const cmd = useTp ? '/usr/sbin/taskpolicy' : process.execPath;
+  const args = useTp ? ['-c', 'utility', process.execPath, ...nodeArgs] : nodeArgs;
+  const timeoutMs = Math.max(5_000, opts.timeoutMs ?? 60_000);
+
+  return new Promise((resolve) => {
+    let settled = false;
+    let stdout = '';
+    const finish = (res: TrailingBlackCheckResult) => {
+      if (settled) return;
+      settled = true;
+      clearTimeout(timer);
+      resolve(res);
+    };
+    const child = spawn(cmd, args, {
+      detached: process.platform !== 'win32',
+      stdio: ['ignore', 'pipe', 'ignore'],
+    });
+    const killGroup = () => {
+      if (!child.pid) return;
+      try {
+        if (process.platform !== 'win32') process.kill(-child.pid, 'SIGKILL');
+        else child.kill('SIGKILL');
+      } catch {
+        try {
+          child.kill('SIGKILL');
+        } catch {}
+      }
+    };
+    const timer = setTimeout(() => {
+      killGroup();
+      finish(emptySkip(`timeout after ${timeoutMs}ms`));
+    }, timeoutMs);
+    child.stdout?.on('data', (chunk) => {
+      if (stdout.length < 2 * 1024 * 1024) stdout += String(chunk || '');
+    });
+    child.on('error', (err) => {
+      killGroup();
+      finish(emptySkip(String(err?.message || err).slice(0, 200)));
+    });
+    child.on('close', (code) => {
+      if (code !== 0) {
+        finish(emptySkip(`exit ${code}`));
+        return;
+      }
+      try {
+        const text = String(stdout || '').trim();
+        const jsonStart = text.indexOf('{');
+        const parsed = jsonStart >= 0 ? JSON.parse(text.slice(jsonStart)) : null;
+        if (
+          !parsed ||
+          typeof parsed !== 'object' ||
+          typeof parsed.flagged !== 'boolean' ||
+          typeof parsed.trailingBlackSec !== 'number' ||
+          !Number.isFinite(parsed.trailingBlackSec) ||
+          parsed.trailingBlackSec < 0
+        ) {
+          finish(emptySkip('respuesta incompleta o inválida de trailing_black_check.mjs'));
+          return;
+        }
+        const flagged = parsed.flagged === true;
+        const trailingBlackSec = Number(parsed.trailingBlackSec.toFixed(2));
+        const blackStartSec =
+          typeof parsed.blackStartSec === 'number' && Number.isFinite(parsed.blackStartSec) && parsed.blackStartSec >= 0
+            ? Number(parsed.blackStartSec.toFixed(2))
+            : null;
+        const effectiveMax =
+          typeof parsed.maxAllowedSec === 'number' && Number.isFinite(parsed.maxAllowedSec) && parsed.maxAllowedSec > 0
+            ? parsed.maxAllowedSec
+            : maxSec;
+        const severity: 'alta' | 'media' | null = flagged
+          ? parsed.severity === 'alta' || trailingBlackSec >= 1.5
+            ? 'alta'
+            : 'media'
+          : null;
+        const warnings: string[] = [];
+        if (flagged) {
+          const fromTxt = blackStartSec !== null ? ` desde ~${blackStartSec.toFixed(1)} s` : '';
+          warnings.push(
+            `AVISO ${severity === 'alta' ? 'ALTA' : 'MEDIA'} (final en negro): el video termina con ${trailingBlackSec.toFixed(2)} s en negro${fromTxt} (máximo permitido ${effectiveMax.toFixed(2)} s).`
+          );
+        }
+        finish({
+          ok: !flagged,
+          trailingBlack: flagged,
+          severity,
+          trailingBlackSec,
+          blackStartSec,
+          maxAllowedSec: effectiveMax,
           warnings,
           raw: parsed,
         });
