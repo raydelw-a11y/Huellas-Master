@@ -1,8 +1,8 @@
 {
   "docId": "doc-1796304464154-ixuz",
-  "savedAt": 1798576091311,
-  "selectedClipId": "vc-1796603235473-2",
-  "selectedClipAt": 1797921176197,
+  "savedAt": 1798653365976,
+  "selectedClipId": "vc-1796603235473-3",
+  "selectedClipAt": 1798653364965,
   "youtubeUrl": "https://youtu.be/Jt44pw0ulMM",
   "docStyle": {
     "titleFont": "trade_winds",
@@ -202,7 +202,7 @@
     {
       "id": "vc-1796603235473-3",
       "rank": 4,
-      "title": "El hundimiento del galeón San José frente a Cartagena en 1708",
+      "title": "The Sinking of the San José Galleon off Cartagena in 1708",
       "viralityScore": 96,
       "scoreBreakdown": {
         "hook": 95,
@@ -213,12 +213,12 @@
       "viralityReason": "Retrata la explosión misteriosa del pecio más famoso del mundo y sus 11 millones de pesos cayendo a 600 metros de profundidad.",
       "structureMode": "continuous",
       "startSec": 1367.63,
-      "endSec": 1445.69,
-      "durationSec": 78.1,
-      "hookBannerText": "CARTAGENA, 1708: EL FINAL DEL GALEÓN SAN JOSÉ",
-      "socialCaption": "El 8 de junio de 1708, el galeón de 64 cañones San José navegaba hacia Cartagena de Indias cuando fue interceptado cerca de Barú por la escuadra inglesa de Charles Wager. Tras hora y media de combate, una explosión en la santabárbara lo hundió a seiscientos metros con un tesoro cifrado en once millones de pesos que los ingleses jamás tocaron. Si casi todos los barcos lograban llegar a España, ¿por qué se arruinó la Corona?",
-      "hashtags": "#GaleonSanJose #BatallaBaru #CartagenaIndias #TesoroSumergido #HistoriaColombia",
-      "pinnedComment": "💥 ¿Crees que la explosión del galeón San José fue un disparo inglés o un accidente en su propia pólvora? Déjanos tu teoría abajo.",
+      "endSec": 1463.93,
+      "durationSec": 96.3,
+      "hookBannerText": "CARTAGENA, 1708: THE FINAL HOURS OF THE SAN JOSÉ",
+      "socialCaption": "On June 8, 1708, the 64-gun galleon San José was sailing toward Cartagena de Indias when Charles Wager's English squadron intercepted it near Barú. After an hour and a half of fighting, an explosion in its powder magazine sent it 2,000 feet down with treasure valued at 11 million pesos, and the English never got any of it. If almost every ship made it to Spain, why did the Crown go broke?",
+      "hashtags": "#SpanishGalleon #NavalBattle #SunkenTreasure #ColombianHistory #PowderMagazine",
+      "pinnedComment": "💥 Do you think the San José blew up from an English shot or from an accident with its own gunpowder? Share your theory below.",
       "wordsSource": "real",
       "reframeMode": "center_fill",
       "focusX": 50,
@@ -239,7 +239,8 @@
           "hashtags": "#SpanishGalleon #NavalBattle #SunkenTreasure #ColombianHistory #PowderMagazine",
           "pinnedComment": "💥 Do you think the San José blew up from an English shot or from an accident with its own gunpowder? Share your theory below."
         }
-      }
+      },
+      "lang": "en"
     },
     {
       "id": "vc-1796603235473-4",
