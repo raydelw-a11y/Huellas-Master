@@ -2486,6 +2486,12 @@ export class FlowCdpDriver {
             }
           }
         }
+        // Always enforce single output (x1) in direct mode so Flow never generates 2 or 4 tiles at once!
+        const x1El = panelItems().find((e) => /^x\\s*1$/i.test(clean(e.innerText || e.textContent || '')));
+        if (x1El && !isSelected(x1El)) {
+          x1El.click();
+          await new Promise(r => setTimeout(r, 200));
+        }
         let lowerSelected = false;
         if (${Boolean(opts.preferLowerPriority)}) {
           const lpEl = panelItems().find((e) => /lower\\s+priority/i.test(clean(e.innerText || e.textContent || '')));
@@ -3453,12 +3459,21 @@ export class FlowCdpDriver {
           offChooser?.();
           await this.cdp.send('Page.setInterceptFileChooserDialog', { enabled: false }, this.sessionId).catch(() => {});
         }
-        // Wait for the uniquely named uploaded file (`uniqueUploadName`) to appear in the Start picker and require strictly 1 match
+        // Wait for the uniquely named uploaded file (`uniqueUploadName`) to finish uploading in the Start picker
+        // (for 2K JPEGs ~3-4 MB, Flow may close the picker during upload or show the row before its thumbnail loads;
+        // if the picker closed, re-open Start; do NOT click until `!disabled` AND its thumbnail `<img>` has loaded!)
         let pickedUploaded = false;
         let ambiguousMatch = false;
-        for (let i = 0; i < 30; i += 1) {
+        for (let i = 0; i < 90; i += 1) {
           await this.sleep(500);
-          const pickRes = await this.evalJson<{ clicked: boolean; count: number }>(`(() => {
+          const pickRes = await this.evalJson<{
+            ready: boolean;
+            count: number;
+            cx: number;
+            cy: number;
+            uploading: boolean;
+            overlayOpen: boolean;
+          }>(`(() => {
             const clean = (s) => String(s || '').replace(/\\s+/g, ' ').trim();
             const visible = (el) => {
               if (!el || !el.isConnected) return false;
@@ -3469,17 +3484,34 @@ export class FlowCdpDriver {
             };
             const target = ${JSON.stringify(uniqueUploadName)}.toLowerCase();
             const btns = Array.from(document.querySelectorAll('.cdk-overlay-container button')).filter(visible);
+            if (btns.length === 0) {
+              // Picker closed during upload: re-click Start chip to re-open it
+              const startChip = Array.from(document.querySelectorAll('button.empty-chip'))
+                .find((b) => visible(b) && clean(b.innerText || '') === 'Start');
+              if (startChip) startChip.click();
+              return { ready: false, count: 0, cx: 0, cy: 0, uploading: false, overlayOpen: false };
+            }
             const matches = btns.filter((b) => clean(b.innerText || b.getAttribute('aria-label') || '').toLowerCase().includes(target));
-            if (matches.length === 0) return { clicked: false, count: 0 };
-            if (matches.length > 1) return { clicked: false, count: matches.length };
-            matches[0].click();
-            return { clicked: true, count: 1 };
-          })()`).catch(() => ({ clicked: false, count: 0 }));
+            if (matches.length === 0) return { ready: false, count: 0, cx: 0, cy: 0, uploading: false, overlayOpen: true };
+            if (matches.length > 1) return { ready: false, count: matches.length, cx: 0, cy: 0, uploading: false, overlayOpen: true };
+            const btn = matches[0];
+            const btnText = clean(btn.innerText || btn.getAttribute('aria-label') || '');
+            const isDisabled = Boolean(btn.disabled || btn.getAttribute('aria-disabled') === 'true');
+            const isUploading = /\\buploading\\b/i.test(btnText);
+            if (isDisabled || isUploading) {
+              return { ready: false, count: 1, cx: 0, cy: 0, uploading: true, overlayOpen: true };
+            }
+            const r = btn.getBoundingClientRect();
+            return { ready: true, count: 1, cx: Math.round(r.left + r.width / 2), cy: Math.round(r.top + r.height / 2), uploading: false, overlayOpen: true };
+          })()`).catch(() => ({ ready: false, count: 0, cx: 0, cy: 0, uploading: false, overlayOpen: false }));
           if (pickRes?.count > 1) {
             ambiguousMatch = true;
             break;
           }
-          if (pickRes?.clicked) {
+          if (pickRes?.ready && pickRes.cx > 0 && pickRes.cy > 0) {
+            await this.cdp.send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: pickRes.cx, y: pickRes.cy, button: 'none' }, this.sessionId);
+            await this.cdp.send('Input.dispatchMouseEvent', { type: 'mousePressed', x: pickRes.cx, y: pickRes.cy, button: 'left', clickCount: 1 }, this.sessionId);
+            await this.cdp.send('Input.dispatchMouseEvent', { type: 'mouseReleased', x: pickRes.cx, y: pickRes.cy, button: 'left', clickCount: 1 }, this.sessionId);
             pickedUploaded = true;
             break;
           }
@@ -3488,14 +3520,15 @@ export class FlowCdpDriver {
           return { ok: false, error: `Aparecieron varias coincidencias para la imagen subida (${uniqueUploadName}) en Start: se detiene sin pagar.` };
         }
         if (!pickedUploaded) {
-          return { ok: false, error: `La imagen subida (${baseName}) no apareció en el selector Start de Flow: se detiene sin pagar.` };
+          return { ok: false, error: `La imagen subida (${baseName}) no terminó de cargarse en el selector Start de Flow: se detiene sin pagar.` };
         }
         // 3) Confirm the attachment actually populated the Start slot (no longer empty-chip + a NEW loaded preview image
         // not already present before upload, so a pre-existing End thumbnail can NEVER falsely confirm Start)
         let confirmed = false;
-        for (let i = 0; i < 12; i += 1) {
+        let lastDiag = '';
+        for (let i = 0; i < 30; i += 1) {
           await this.sleep(500);
-          const check = await this.evalJson<{ ok: boolean }>(`(() => {
+          const check = await this.evalJson<{ ok: boolean; stillEmptyStart: boolean; newCount: number }>(`(() => {
             const clean = (s) => String(s || '').replace(/\\s+/g, ' ').trim();
             const visible = (el) => {
               if (!el || !el.isConnected) return false;
@@ -3507,7 +3540,7 @@ export class FlowCdpDriver {
             const beforeSet = new Set(${JSON.stringify(beforeComposerImgs)});
             const box = document.querySelector('[role="textbox"][contenteditable="true"]');
             const composer = box?.closest?.('flow-base-prompt-box, form, [data-composer]') || document.querySelector('flow-base-prompt-box');
-            if (!composer) return { ok: false };
+            if (!composer) return { ok: false, stillEmptyStart: true, newCount: 0 };
             const stillEmptyStart = Array.from(composer.querySelectorAll('button.empty-chip'))
               .some((b) => visible(b) && clean(b.innerText || '') === 'Start');
             const newPreviewImgs = Array.from(composer.querySelectorAll('img[src^="blob:"], img[src^="data:image/"], img[src*="/asb/"]'))
@@ -3516,15 +3549,16 @@ export class FlowCdpDriver {
                 const src = String(img.currentSrc || img.getAttribute('src') || '').trim();
                 return Boolean(src) && !beforeSet.has(src);
               });
-            return { ok: !stillEmptyStart && newPreviewImgs.length >= 1 };
-          })()`).catch(() => ({ ok: false }));
+            return { ok: !stillEmptyStart && newPreviewImgs.length >= 1, stillEmptyStart, newCount: newPreviewImgs.length };
+          })()`).catch(() => ({ ok: false, stillEmptyStart: true, newCount: 0 }));
+          lastDiag = `stillEmptyStart=${check?.stillEmptyStart} newImgs=${check?.newCount}`;
           if (check?.ok) {
             confirmed = true;
             break;
           }
         }
         if (!confirmed) {
-          return { ok: false, error: `No se pudo confirmar que la imagen aprobada (${baseName}) quedó adjunta en el compositor de Flow: se detiene sin pagar.` };
+          return { ok: false, error: `No se pudo confirmar que la imagen aprobada (${baseName}) quedó adjunta en el compositor de Flow (${lastDiag}): se detiene sin pagar.` };
         }
         return { ok: true, attachedName: baseName };
       } finally {

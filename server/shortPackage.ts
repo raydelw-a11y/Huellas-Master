@@ -1417,8 +1417,9 @@ export function resolveColaItemClipId(item: Partial<ColaItem> | null | undefined
   if (!item || typeof item !== 'object') return '';
   const pieceType = String(item.pieceType || '').trim().toLowerCase();
   const isTrailerId = (id: string) => /^trailer-\d+$/.test(id);
+  const validClipIdRe = /^[A-Za-z0-9_-]+(?:[.:][A-Za-z0-9_-]+)*$/;
   const compatibleWithType = (id: string): boolean => {
-    if (!id) return false;
+    if (!id || !validClipIdRe.test(id)) return false;
     if (pieceType === 'viral') return !isTrailerId(id);
     if (pieceType === 'trailer') return isTrailerId(id);
     return true;
@@ -1433,22 +1434,24 @@ export function resolveColaItemClipId(item: Partial<ColaItem> | null | undefined
   if (direct) return compatibleWithType(direct) ? direct : '';
   if (rootTrailerId) return compatibleWithType(rootTrailerId) ? rootTrailerId : '';
 
+  // Skeptic R2 #1 & #2: gather ALL legacy identifiers (notes `clipId=`, `trailerSlot=`, and trailer `slotLabel`),
+  // strip trailing sentence punctuation (e.g. `clipId=vc-nuevo.`), reject malformed/empty tokens,
+  // and require strictly ONE unique compatible identifier across every source.
   const combinedNotes = `${String(item.geminiNote || '')}\n${String(item.notes || '')}`;
-  const noteClipMatches = new Set<string>();
-  for (const m of combinedNotes.matchAll(/(?:^|[\s|,;(\[])clipId=([A-Za-z0-9_-]+(?:[.:][A-Za-z0-9_-]+)*)(?=$|[\s|,;)\]])/g)) {
-    if (m[1]) noteClipMatches.add(m[1].trim());
-  }
-  if (noteClipMatches.size > 1) return ''; // Contradictory clipId entries in notes -> force 409
-  if (noteClipMatches.size === 1) {
-    const only = [...noteClipMatches][0];
-    return compatibleWithType(only) ? only : '';
+  const legacyIds = new Set<string>();
+  for (const m of combinedNotes.matchAll(/(?:^|[\s|,;(\[])clipId=([^\s|,;)\]]*)/g)) {
+    const cleaned = String(m[1] || '').trim().replace(/[.:!?]+$/, '');
+    if (!cleaned || !validClipIdRe.test(cleaned)) return '';
+    legacyIds.add(cleaned);
   }
 
   if (pieceType === 'trailer') {
-    const slotIds = new Set<string>();
-    for (const m of combinedNotes.matchAll(/(?:^|[\s|,;(\[])trailerSlot=(\d{1,2})(?=$|[\s|,;)\]])/g)) {
-      const n = Number(m[1]);
-      if (n >= 1 && n <= 20) slotIds.add(`trailer-${n}`);
+    for (const m of combinedNotes.matchAll(/(?:^|[\s|,;(\[])trailerSlot=([^\s|,;)\]]*)/g)) {
+      const cleaned = String(m[1] || '').trim().replace(/[.:!?]+$/, '');
+      if (!/^\d{1,2}$/.test(cleaned)) return '';
+      const n = Number(cleaned);
+      if (n < 1 || n > 20) return '';
+      legacyIds.add(`trailer-${n}`);
     }
     const slotLabel = String(item.slotLabel || '').trim();
     const labelMatch =
@@ -1457,12 +1460,13 @@ export function resolveColaItemClipId(item: Partial<ColaItem> | null | undefined
       /^(\d{1,2})$/.exec(slotLabel);
     if (labelMatch) {
       const n = Number(labelMatch[1]);
-      if (n >= 1 && n <= 20) slotIds.add(`trailer-${n}`);
+      if (n >= 1 && n <= 20) legacyIds.add(`trailer-${n}`);
     }
-    if (slotIds.size === 1) return [...slotIds][0];
-    return '';
   }
-  return '';
+
+  if (legacyIds.size !== 1) return '';
+  const only = [...legacyIds][0];
+  return compatibleWithType(only) ? only : '';
 }
 
 /**

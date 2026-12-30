@@ -67,15 +67,21 @@ test('Skeptic R1 #1 & R2 #4/#5: attachApprovedOpeningImageDirect uses unique tem
       return {};
     },
   };
+  let uploadPolls = 0;
   fakeDrv.evalJson = async (expr: string) => {
     if (expr.includes('querySelectorAll(\'img[src]\')')) return ['https://flow.google.com/asb/END_FRAME_EXISTING'];
     if (expr.includes('startChips')) return { ok: true, x: 92, y: 703 };
     if (expr.includes('Upload media')) return { x: 700, y: 90 };
-    if (expr.includes('matches.length > 1')) return { clicked: true, count: 1 };
+    if (expr.includes('matches.length > 1')) {
+      uploadPolls += 1;
+      // First poll: still uploading (no loaded thumb yet) -> MUST wait! Second poll: ready with loaded thumb!
+      if (uploadPolls === 1) return { ready: false, count: 1, cx: 0, cy: 0, uploading: true };
+      return { ready: true, count: 1, cx: 360, cy: 144, uploading: false };
+    }
     if (expr.includes('!beforeSet.has(src)')) {
       checkedNewPreviewNotBeforeSet = true;
       // Simulate only pre-existing End frame present -> MUST fail confirmation!
-      return { ok: false };
+      return { ok: false, stillEmptyStart: true, newCount: 0 };
     }
     if (expr.includes('button[aria-label="Close"]')) {
       checkedCloseInFinally = true;

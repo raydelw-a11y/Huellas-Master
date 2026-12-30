@@ -179,6 +179,21 @@ test('checkVoiceCaptionParity supports spoken/written decimals in ES (coma/punto
     false
   );
 
+  // Skeptic R2 #3: "cinco metros" MUST NOT match "0,005 metros" (leading 0 is never thousands);
+  // "uno coma dos tres cuatro millones" MUST match "1,234 millones" (original decimal preserved before scaling)!
+  assert.equal(
+    checkVoiceCaptionParity({
+      lines: [{ text: 'Cinco metros.', display: '0,005 metros.' }],
+    }).ok,
+    false
+  );
+  assert.equal(
+    checkVoiceCaptionParity({
+      lines: [{ text: 'Uno coma dos tres cuatro millones.', display: '1,234 millones.' }],
+    }).ok,
+    true
+  );
+
   // Wrong decimal digit MUST still fail!
   assert.equal(
     checkVoiceCaptionParity({

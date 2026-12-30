@@ -237,15 +237,29 @@ function parseNumberSpan(
   const isDecimalWord = (w: string | undefined) =>
     Boolean(w && (lang === 'en' ? w === 'point' : w === 'coma' || w === 'punto'));
 
-  // Ambiguous ES single-group `A~BBB` (e.g. "46,000" -> thousands #46000 OR explicit decimal #46.000)
+  // Ambiguous ES single-group `A~BBB` (e.g. "46,000" -> thousands #46000; "1,234 millones" -> #1234000000 or decimal #1234000;
+  // "0,005" -> strictly decimal #0.005, NEVER thousands #5! Skeptic R2 #3)
   const ambigMatch = /^(\d{1,3})~(\d{3})$/.exec(first);
   if (ambigMatch) {
-    const thousandsRaw = canonicalDecimalString(`${ambigMatch[1]}${ambigMatch[2]}`);
-    const decRaw = canonicalDecimalString(`${ambigMatch[1]}.${ambigMatch[2]}`);
+    const intPart = ambigMatch[1];
+    const fracPart = ambigMatch[2];
+    const decRaw = canonicalDecimalString(`${intPart}.${fracPart}`);
+    const hasOriginalFrac = decRaw.includes('.');
     let idx = start + 1;
-    let hadBig = Number(thousandsRaw) >= 1_000_000;
-    let thTok = thousandsRaw;
     let decTok = decRaw;
+    let hadBig = false;
+    // Leading zero (`0,005`) can NEVER be a thousands group in Spanish
+    if (/^0+$/.test(intPart)) {
+      if (tokens[idx] && multMap[tokens[idx]]) {
+        const m = multMap[tokens[idx]];
+        decTok = scaleDecimalByPowerOf10(decTok, m);
+        if (m >= 1_000_000) hadBig = true;
+        idx += 1;
+      }
+      return { tok: `#${decTok}`, end: idx, hadMillionOrBillion: hadBig };
+    }
+    let thTok = canonicalDecimalString(`${intPart}${fracPart}`);
+    hadBig = Number(thTok) >= 1_000_000;
     if (tokens[idx] && multMap[tokens[idx]]) {
       const m = multMap[tokens[idx]];
       thTok = scaleDecimalByPowerOf10(thTok, m);
@@ -253,7 +267,9 @@ function parseNumberSpan(
       if (m >= 1_000_000) hadBig = true;
       idx += 1;
     }
-    return { tok: `#?${thTok}|${decTok}`, end: idx, hadMillionOrBillion: hadBig };
+    // Preserve `hasOriginalFrac` (`d:` prefix) BEFORE scaling so "1,234 millones" -> decimal 1234000 still matches!
+    const decBranch = hasOriginalFrac ? `d:${decTok}` : decTok;
+    return { tok: `#?${thTok}|${decBranch}`, end: idx, hadMillionOrBillion: hadBig };
   }
 
   // Already a numeric token (e.g. "1910", "46000", "38.9")
@@ -445,15 +461,15 @@ function multisetDiff(a: string[], b: string[]): { onlyInA: string[]; onlyInB: s
 
 function parityTokenMatches(a: string, b: string): boolean {
   if (a === b) return true;
-  // Ambiguous ES single-group `A,BBB` token (`#?46000|46` or `#?3141|3.141`):
-  // matches `#46000` (thousands) OR `#3.141` (non-integer decimal), NEVER matching an integer `#46` against `"46,000"`!
+  // Ambiguous ES single-group `A,BBB` token (`#?46000|46`, `#?3141|d:3.141`, or `#?1234000000|d:1234000`):
+  // matches thousands (`#46000`) OR an originally non-integer decimal branch (`d:...`),
+  // NEVER matching an integer `#46` against `"46,000"`.
   const matchAmbig = (ambig: string, concrete: string): boolean => {
     if (!ambig.startsWith('#?') || !concrete.startsWith('#') || concrete.startsWith('#?')) return false;
-    const [thVal, decVal] = ambig.slice(2).split('|');
+    const [thVal, decRaw] = ambig.slice(2).split('|');
     const cVal = concrete.slice(1);
     if (cVal === thVal) return true;
-    // Allow decimal interpretation ONLY when the decimal value actually has a fractional part (e.g. "3,141" -> "3.141")
-    if (decVal && decVal.includes('.') && cVal === decVal) return true;
+    if (decRaw && decRaw.startsWith('d:') && cVal === decRaw.slice(2)) return true;
     return false;
   };
   return matchAmbig(a, b) || matchAmbig(b, a);
@@ -840,7 +856,7 @@ export function runVerticalCaptionCheck(
     };
     const child = spawn(cmd, args, {
       detached: process.platform !== 'win32',
-      stdio: ['ignore', 'pipe', 'pipe'],
+      stdio: ['ignore', 'pipe', 'ignore'],
     });
     const killGroup = () => {
       if (!child.pid) return;

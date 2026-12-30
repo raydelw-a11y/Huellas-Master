@@ -769,11 +769,20 @@ test('markShortPublishedIdempotent resolves clipId from legacy geminiNote (v16-v
     }),
     'trailer-5'
   );
-  // Skeptic #1: contradictory clipIds in notes OR trailer clipId on a viral piece MUST return '' (triggering 409)
+  // Skeptic #1 & R2 #1/#2: contradictory clipIds (including trailing period), conflicting trailer slotLabel,
+  // or trailer clipId on a viral piece MUST return '' (triggering 409)
   assert.equal(
     resolveColaItemClipId({
       pieceType: 'viral',
-      geminiNote: 'clipId=vc-antiguo | corregido clipId=vc-nuevo',
+      geminiNote: 'clipId=vc-antiguo | corregido clipId=vc-nuevo.',
+    }),
+    ''
+  );
+  assert.equal(
+    resolveColaItemClipId({
+      pieceType: 'trailer',
+      slotLabel: 'Tráiler 5',
+      geminiNote: 'clipId=trailer-2',
     }),
     ''
   );
