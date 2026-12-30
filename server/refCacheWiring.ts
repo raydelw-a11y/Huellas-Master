@@ -22,6 +22,7 @@ import {
 } from './refCache';
 import {
   buildReferenceStrip,
+  MAX_CONTINUITY_ATTACHMENTS,
   MAX_STRIP_REFS,
   type ContinuityRefItem,
 } from './continuityCheck';
@@ -65,6 +66,21 @@ export function inferRefCacheCategory(rawCategory?: string, tag?: string): RefCa
 
 const DATA_URL_RE = /^data:image\/([a-z0-9.+-]+);base64,([\s\S]+)$/i;
 
+function findExistingManualCacheEntry(storeRoot: string, docId: string, tag: string) {
+  const norm = normalizeRefTag(tag);
+  if (!norm) return null;
+  try {
+    const idx = readRefCacheIndex(storeRoot, docId);
+    const entry =
+      idx.entries[norm] ||
+      Object.values(idx.entries).find((e) => e && normalizeRefTag(e.tag).toLowerCase() === norm.toLowerCase());
+    if (entry && entry.source === 'manual') return entry;
+  } catch {
+    // If index is corrupt/foreign, let saveRefToCache fail closed below.
+  }
+  return null;
+}
+
 export async function persistDataUrlRefToCache(opts: {
   storeRoot: string;
   docId: string;
@@ -73,8 +89,19 @@ export async function persistDataUrlRefToCache(opts: {
   source: RefCacheSource;
   dataUrl: string;
   ffmpegBin?: string;
-}): Promise<SaveRefResult> {
+}): Promise<SaveRefResult & { skippedManual?: boolean }> {
   try {
+    if (opts.source !== 'manual') {
+      const manual = findExistingManualCacheEntry(opts.storeRoot, opts.docId, opts.tag);
+      if (manual) {
+        return {
+          ok: false,
+          skippedManual: true,
+          entry: manual,
+          error: 'Ficha manual protegida: no se sobrescribe automáticamente.',
+        };
+      }
+    }
     const m = DATA_URL_RE.exec(String(opts.dataUrl || '').trim());
     if (!m) return { ok: false, error: 'Data URL de imagen inválido para ref-cache.' };
     const buf = Buffer.from(m[2], 'base64');
@@ -101,8 +128,19 @@ export async function persistFileRefToCache(opts: {
   source: RefCacheSource;
   sourcePath: string;
   ffmpegBin?: string;
-}): Promise<SaveRefResult> {
+}): Promise<SaveRefResult & { skippedManual?: boolean }> {
   try {
+    if (opts.source !== 'manual') {
+      const manual = findExistingManualCacheEntry(opts.storeRoot, opts.docId, opts.tag);
+      if (manual) {
+        return {
+          ok: false,
+          skippedManual: true,
+          entry: manual,
+          error: 'Ficha manual protegida: no se sobrescribe automáticamente.',
+        };
+      }
+    }
     return await saveRefToCache({
       storeRoot: opts.storeRoot,
       docId: opts.docId,
@@ -272,4 +310,72 @@ export function evaluateDocContinuityGate(opts: {
     clipTags: opts.clipTags,
     isLegacyInProgress,
   });
+}
+
+/**
+ * Skeptic #4 guard: appends `stripPath` to video review attachments ONLY when doing so
+ * preserves ALL original review frames (either a single true contact sheet, zero frames,
+ * or all individual frames + strip fit within `maxAttachments`). Never drops individual frames!
+ */
+export function mergeStripIntoVideoReviewAttachments(opts: {
+  baseFiles: string[];
+  frames: Array<{ file: string; contactSheet?: boolean }>;
+  stripPath?: string;
+  enabled: boolean;
+  maxAttachments?: number;
+}): { files: string[]; stripAttached: boolean } {
+  const maxAtt = Math.max(1, opts.maxAttachments ?? MAX_CONTINUITY_ATTACHMENTS);
+  if (!opts.enabled || !opts.stripPath || !fs.existsSync(opts.stripPath)) {
+    return { files: opts.baseFiles, stripAttached: false };
+  }
+  if (opts.baseFiles.length + 1 > maxAtt) {
+    return { files: opts.baseFiles, stripAttached: false };
+  }
+  return { files: [...opts.baseFiles, opts.stripPath], stripAttached: true };
+}
+
+/**
+ * Skeptic #1 & #3 guard: tracks temporary Flow sheet files separately from permanent
+ * `04_Referencias` / `ref-cache` paths so cleanup ONLY ever deletes owned temp files,
+ * and turning off the hot switch immediately invalidates all cached entries from the map.
+ */
+export function createSheetFileTracker() {
+  const map = new Map<string, string>();
+  const ownedTempFiles = new Set<string>();
+  const cacheOriginTags = new Set<string>();
+
+  return {
+    has: (tag: string) => map.has(tag),
+    get: (tag: string) => map.get(tag),
+    setTemp(tag: string, tempFilePath: string) {
+      cacheOriginTags.delete(tag);
+      map.set(tag, tempFilePath);
+      if (tempFilePath) ownedTempFiles.add(tempFilePath);
+    },
+    setCached(tag: string, permanentPath: string) {
+      map.set(tag, permanentPath);
+      cacheOriginTags.add(tag);
+    },
+    delete(tag: string) {
+      map.delete(tag);
+      cacheOriginTags.delete(tag);
+    },
+    /** Drops all entries sourced from ref-cache / 04_Referencias when the hot switch is OFF. */
+    invalidateCachedEntries() {
+      for (const tag of cacheOriginTags) map.delete(tag);
+      cacheOriginTags.clear();
+    },
+    /** Deletes ONLY owned temp files created by Flow review; NEVER touches permanent sheets. */
+    cleanupOwnedTempFiles() {
+      for (const file of ownedTempFiles) {
+        if (file) {
+          try {
+            fs.rmSync(file, { force: true });
+          } catch {}
+        }
+      }
+      ownedTempFiles.clear();
+    },
+    ownedTempCount: () => ownedTempFiles.size,
+  };
 }

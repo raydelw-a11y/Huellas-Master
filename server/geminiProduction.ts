@@ -48,13 +48,14 @@ import {
   buildContinuityPreAnimatePrompt,
   computeContinuityPreAnimateFingerprint,
   selectPreAnimateAttachments,
-  selectVideoReviewAttachments,
 } from './continuityCheck';
 import {
   appendContinuityAddendumToPrompt,
+  createSheetFileTracker,
   defaultRefCacheStoreRoot,
   evaluateDocContinuityGate,
   isRefCacheWiringEnabled,
+  mergeStripIntoVideoReviewAttachments,
   persistDataUrlRefToCache,
   persistFileRefToCache,
   prepareClipRefStrip,
@@ -1978,13 +1979,13 @@ export function registerGeminiProductionRoutes(app: any, deps: GeminiProdDeps) {
               outJpgPath: path.join(preTmp, 'tira_refs.jpg'),
               ffmpegBin: deps.ffmpegPath(),
             });
-            if (strip.stripPath) {
+            if (strip.stripPath && refCacheOn()) {
               const sel = selectPreAnimateAttachments({
                 initialImagePath: initial.imgPath,
                 prevClipLastFramePath: nbFile || undefined,
                 refStripPath: strip.stripPath,
               });
-              if (sel.paths.length > 0) {
+              if (sel.paths.length > 0 && refCacheOn()) {
                 attach = sel.paths;
                 p1Prompt = buildContinuityPreAnimatePrompt({
                   videoPrompt: initial.videoPrompt,
@@ -2180,9 +2181,12 @@ export function registerGeminiProductionRoutes(app: any, deps: GeminiProdDeps) {
               references: doc.references,
             }).isPeopleClip
         );
-      // Gemini looks at each picture next to the sheets it was made with. A sheet is brought once per run ('' = it did not come)
-      const sheetFiles = new Map<string, string>();
+      // Gemini looks at each picture next to the sheets it was made with. A sheet is brought once per run ('' = it did not come).
+      // Skeptic #1 & #3: permanent files from ref-cache/04_Referencias are NEVER added to the temp cleanup set,
+      // and cached entries are immediately invalidated if the hot switch is turned off mid-run.
+      const sheetFiles = createSheetFileTracker();
       const sheetsToReview = async (list: PictureSheet[]) => {
+        if (!refCacheOn()) sheetFiles.invalidateCachedEntries();
         const out: Array<{ who: string; file: string }> = [];
         for (const { tag, who } of list) {
           if (!sheetFiles.has(tag)) {
@@ -2194,8 +2198,8 @@ export function registerGeminiProductionRoutes(app: any, deps: GeminiProdDeps) {
                 docFolder: root,
                 preferCache: true,
               });
-              if (cached.ok && cached.filePath) {
-                sheetFiles.set(tag, cached.filePath);
+              if (cached.ok && cached.filePath && refCacheOn()) {
+                sheetFiles.setCached(tag, cached.filePath);
               }
             }
             if (!sheetFiles.has(tag)) {
@@ -2213,14 +2217,14 @@ export function registerGeminiProductionRoutes(app: any, deps: GeminiProdDeps) {
                   dataUrl,
                   ffmpegBin: deps.ffmpegPath(),
                 });
-                if (saved.ok && saved.filePath) {
-                  sheetFiles.set(tag, saved.filePath);
-                } else if (saved.error) {
+                if (saved.ok && saved.filePath && refCacheOn()) {
+                  sheetFiles.setCached(tag, saved.filePath);
+                } else if (saved.error && !saved.skippedManual) {
                   say(job, `⚠️ ref-cache (${tag}): ${saved.error}`);
                 }
               }
               if (!sheetFiles.has(tag)) {
-                sheetFiles.set(tag, dataUrl ? await writeTempImageFromDataUrl(dataUrl, `ficha_${tag.slice(1)}`) : '');
+                sheetFiles.setTemp(tag, dataUrl ? await writeTempImageFromDataUrl(dataUrl, `ficha_${tag.slice(1)}`) : '');
               }
               if (!sheetFiles.get(tag)) say(job, `⚠️ No se pudo traer de Flow la ficha de ${humanName(tag)}: Gemini revisa sus imágenes sin compararlas con ella.`);
             }
@@ -2358,8 +2362,8 @@ export function registerGeminiProductionRoutes(app: any, deps: GeminiProdDeps) {
                             sourcePath: tmpFile,
                             ffmpegBin: deps.ffmpegPath(),
                           });
-                          if (saved.ok && saved.filePath) sheetFiles.set(r.tag, saved.filePath);
-                          else if (saved.error) say(job, `⚠️ ref-cache (${r.tag}): ${saved.error}`);
+                          if (saved.ok && saved.filePath && refCacheOn()) sheetFiles.setCached(r.tag, saved.filePath);
+                          else if (saved.error && !saved.skippedManual) say(job, `⚠️ ref-cache (${r.tag}): ${saved.error}`);
                         }
                       }
                     }
@@ -2425,8 +2429,8 @@ export function registerGeminiProductionRoutes(app: any, deps: GeminiProdDeps) {
                       dataUrl,
                       ffmpegBin: deps.ffmpegPath(),
                     });
-                    if (saved.ok && saved.filePath) sheetFiles.set(r.tag, saved.filePath);
-                    else if (saved.error) say(job, `⚠️ ref-cache (${r.tag}): ${saved.error}`);
+                    if (saved.ok && saved.filePath && refCacheOn()) sheetFiles.setCached(r.tag, saved.filePath);
+                    else if (saved.error && !saved.skippedManual) say(job, `⚠️ ref-cache (${r.tag}): ${saved.error}`);
                   }
                 }
               }
@@ -4014,15 +4018,15 @@ export function registerGeminiProductionRoutes(app: any, deps: GeminiProdDeps) {
                     outJpgPath: path.join(framesDir, 'tira_refs.jpg'),
                     ffmpegBin: deps.ffmpegPath(),
                   });
-                  if (strip.stripPath) {
-                    const sel = selectVideoReviewAttachments({
-                      videoPath: savedFull,
-                      initialImagePath: initTmp && fs.existsSync(initTmp) ? initTmp : undefined,
-                      contactSheetPath: frames[0]?.file,
-                      refStripPath: strip.stripPath,
+                  if (strip.stripPath && refCacheOn()) {
+                    const merged = mergeStripIntoVideoReviewAttachments({
+                      baseFiles: reviewFiles,
+                      frames,
+                      stripPath: strip.stripPath,
+                      enabled: refCacheOn(),
                     });
-                    if (sel.paths.length > 0) {
-                      reviewFiles = sel.paths;
+                    if (merged.stripAttached) {
+                      reviewFiles = merged.files;
                       continuityRefs = strip.refs;
                     }
                   }
@@ -4890,7 +4894,7 @@ export function registerGeminiProductionRoutes(app: any, deps: GeminiProdDeps) {
         finishPreAnimateQueue();
         driver.close();
         flowLaneClaim.release?.();
-        for (const file of sheetFiles.values()) if (file) fs.rmSync(file, { force: true });
+        sheetFiles.cleanupOwnedTempFiles();
       }
     }
 
@@ -4952,7 +4956,7 @@ export function registerGeminiProductionRoutes(app: any, deps: GeminiProdDeps) {
               sourcePath: saved.savedPath || path.join(refsDir, saved.fileName),
               ffmpegBin: deps.ffmpegPath(),
             });
-            if (!cached.ok && cached.error) say(job, `⚠️ ref-cache (${tagKey}): ${cached.error}`);
+            if (!cached.ok && cached.error && !cached.skippedManual) say(job, `⚠️ ref-cache (${tagKey}): ${cached.error}`);
           }
           say(job, `✅ Referencia ${tagKey} guardada.`);
         } catch (e: any) {
@@ -5755,15 +5759,15 @@ export function registerGeminiProductionRoutes(app: any, deps: GeminiProdDeps) {
                 outJpgPath: path.join(clipFramesDir, 'tira_refs.jpg'),
                 ffmpegBin: deps.ffmpegPath(),
               });
-              if (strip.stripPath) {
-                const sel = selectVideoReviewAttachments({
-                  videoPath: clipVideoFull,
-                  initialImagePath: imageFile ? path.join(clipsDir, imageFile) : undefined,
-                  contactSheetPath: frames[0]?.file,
-                  refStripPath: strip.stripPath,
+              if (strip.stripPath && refCacheOn()) {
+                const merged = mergeStripIntoVideoReviewAttachments({
+                  baseFiles: reviewFiles,
+                  frames,
+                  stripPath: strip.stripPath,
+                  enabled: refCacheOn(),
                 });
-                if (sel.paths.length > 0) {
-                  reviewFiles = sel.paths;
+                if (merged.stripAttached) {
+                  reviewFiles = merged.files;
                   continuityRefs = strip.refs;
                 }
               }
@@ -6497,14 +6501,15 @@ export function registerGeminiProductionRoutes(app: any, deps: GeminiProdDeps) {
           outJpgPath: path.join(work, 'tira_refs.jpg'),
           ffmpegBin: ffmpeg,
         });
-        if (strip.stripPath) {
-          const sel = selectVideoReviewAttachments({
-            videoPath: copy,
-            contactSheetPath: frames[0]?.file,
-            refStripPath: strip.stripPath,
+        if (strip.stripPath && refCacheOn()) {
+          const merged = mergeStripIntoVideoReviewAttachments({
+            baseFiles: reviewAttachments,
+            frames,
+            stripPath: strip.stripPath,
+            enabled: refCacheOn(),
           });
-          if (sel.paths.length > 0) {
-            reviewAttachments = sel.paths;
+          if (merged.stripAttached) {
+            reviewAttachments = merged.files;
             continuityRefs = strip.refs;
           }
         }
