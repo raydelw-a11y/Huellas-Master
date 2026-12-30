@@ -355,13 +355,17 @@ test('shortLaneQueue wheel: full doc-by-doc cycle (no repeat until all pass), 5-
   await q.tick();
   assert.equal(launched[4]?.id, 'd1-v2');
 
-  // Skeptic R1 #2: reject mismatched pieceKind & non-Raydel format_explorer
+  // Skeptic R1 #2 + R2 #3: reject mismatched pieceKind & spoofed/non-Raydel format_explorer
   assert.equal(
     q.enqueue({ id: 'bad-tr', docId: 'doc-1', clipId: 'c9', pieceKind: 'trailer', baseAt: 100, allowedLanes: ['VIDS'], authorized: true, authorizedBy: 'Raydel' }).ok,
     false
   );
   assert.equal(
     q.enqueue({ id: 'bad-fe', docId: 'doc-1', clipId: 'c9', pieceKind: 'format_explorer', baseAt: 100, allowedLanes: ['VIDS'], authorized: true, authorizedBy: 'Bot' }).ok,
+    false
+  );
+  assert.equal(
+    q.enqueue({ id: 'bad-fe-neg', docId: 'doc-1', clipId: 'c9', pieceKind: 'format_explorer', baseAt: 100, allowedLanes: ['VIDS'], authorized: true, authorizedBy: 'Sin autorización de Raydel' }).ok,
     false
   );
 
@@ -398,6 +402,27 @@ test('shortLaneQueue wheel: full doc-by-doc cycle (no repeat until all pass), 5-
   const idxB = launched2.findIndex((x) => x.id === 'b-flow');
   assert.ok(idxA >= 0 && idxB >= 0 && idxA < idxB, 'doc-A (VIDS) MUST launch before doc-B (FLOW) under fixed docOrder');
   assert.equal(q2.wheelStatus().wheel.nextTrailerSlot, 4, 'executing T3 MUST advance nextTrailerSlot to 4');
+
+  // Skeptic R2 #2: when VIDS is busy and doc-A needs VIDS, doc-B (FLOW) MUST NOT jump ahead of doc-A
+  const onFile3 = path.join(dir, 'on3');
+  const launched3: string[] = [];
+  const q3 = new ShortLaneQueue({
+    queueFile: path.join(dir, 'queue3.json'),
+    enableSwitchPath: onFile3,
+    killSwitchPath: killFile,
+    getLaneBusy: (lane) => (lane === 'VIDS' ? 'busy-other' : null),
+    checkMacLoad: () => ({ ok: true }),
+    dispatchToLane: async (item) => {
+      launched3.push(item.id);
+      return { ok: true, waitCompletion: new Promise(() => {}) };
+    },
+  });
+  q3.configureWheel({ docOrder: ['doc-A', 'doc-B'], nextIndex: 0 });
+  q3.enqueue({ id: 'a-needs-vids', docId: 'doc-A', clipId: 'ca', pieceKind: 'viral_clip', baseAt: 100, allowedLanes: ['VIDS'], authorized: true, authorizedBy: 'Raydel' });
+  q3.enqueue({ id: 'b-wants-flow', docId: 'doc-B', clipId: 'cb', pieceKind: 'viral_clip', baseAt: 100, allowedLanes: ['FLOW'], authorized: true, authorizedBy: 'Raydel' });
+  fs.writeFileSync(onFile3, '1');
+  await q3.tick();
+  assert.deepEqual(launched3, [], 'doc-B MUST NOT jump ahead of doc-A while doc-A waits for busy VIDS');
 
   fs.rmSync(dir, { recursive: true, force: true });
 });

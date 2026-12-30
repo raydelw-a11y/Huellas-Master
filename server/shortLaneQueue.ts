@@ -164,6 +164,8 @@ export interface ShortLaneQueueDeps {
     | { ok: false; error: string; retryable?: boolean; deferred?: boolean }
   >;
   cancelRunningItem?: (item: ShortLaneQueueItem) => void;
+  /** Optional server-side validator confirming the queued item matches a real recipe/authorization on disk. */
+  validateItem?: (item: ShortLaneQueueItem) => { ok: true } | { ok: false; reason: string };
   onAlert?: (alert: ShortLaneQueueAlert) => void;
   log?: (msg: string) => void;
 }
@@ -683,17 +685,18 @@ export class ShortLaneQueue {
       if (!normKind) {
         return { ok: false, statusCode: 400, error: `pieceKind inválido: «${String(input.pieceKind)}».` };
       }
-      // Skeptic R1 #2: validate pieceKind against target shape and require Raydel authorization for format_explorer
-      if (normKind === 'trailer' && (clipId || !slot || slot < 1 || slot > 4)) {
-        return { ok: false, statusCode: 400, error: 'pieceKind=trailer requiere slot 1..4 y sin clipId.' };
-      }
-      if (normKind !== 'trailer' && !clipId) {
-        return { ok: false, statusCode: 400, error: `pieceKind=${normKind} requiere clipId.` };
-      }
-      if (normKind === 'format_explorer' && !/raydel/i.test(authorizedBy)) {
-        return { ok: false, statusCode: 400, error: 'format_explorer solo puede saltar la rueda cuando lo autoriza Raydel.' };
-      }
       pieceKind = normKind;
+    }
+    const effectiveKind = pieceKind || (!clipId && slot ? 'trailer' : 'viral_clip');
+    // Skeptic R1 #2 + R2 #3/#4: validate effective kind against target shape and forbid spoofed format_explorer authorization
+    if (effectiveKind === 'trailer' && (clipId || !slot || slot < 1)) {
+      return { ok: false, statusCode: 400, error: 'pieceKind=trailer requiere slot >= 1 y sin clipId.' };
+    }
+    if (effectiveKind !== 'trailer' && (!clipId || slot !== undefined)) {
+      return { ok: false, statusCode: 400, error: `pieceKind=${effectiveKind} requiere clipId y sin slot.` };
+    }
+    if (effectiveKind === 'format_explorer' && !this.deps.validateItem && authorizedBy.trim().toLowerCase() !== 'raydel') {
+      return { ok: false, statusCode: 400, error: 'format_explorer solo puede saltar la rueda cuando lo autoriza explícitamente Raydel.' };
     }
 
     const item: ShortLaneQueueItem = {
@@ -716,6 +719,13 @@ export class ShortLaneQueue {
       maxAttempts: MAX_ALLOWED_ATTEMPTS,
       enqueuedAt: this.now(),
     };
+
+    if (this.deps.validateItem) {
+      const vr = this.deps.validateItem(item);
+      if (vr.ok === false) {
+        return { ok: false, statusCode: 400, error: vr.reason };
+      }
+    }
 
     // Skeptic R2 #3: require unique ID across ALL retained items (prevents cancel/retry hitting an older item!)
     if (this.state.items.some((x) => x.id === item.id)) {
@@ -922,12 +932,11 @@ export class ShortLaneQueue {
     }
     w.nextIndex = (w.nextIndex + matchedOffset + 1) % SHORT_QUEUE_WHEEL_KINDS.length;
     if (kind === 'trailer') {
-      // Skeptic R1 #3: advance from the trailer slot actually executed (1->2->3->4->1)
-      const executedSlot =
-        Number.isInteger(Number(item.slot)) && Number(item.slot) >= 1 && Number(item.slot) <= 4
-          ? (Number(item.slot) as ShortTrailerType)
-          : w.nextTrailerSlot;
-      w.nextTrailerSlot = ((executedSlot % 4) + 1) as ShortTrailerType;
+      // Skeptic R1 #3 + R2 #4: advance from the trailer type actually executed (mapped 1->2->3->4->1)
+      const rawSlot = Number(item.slot);
+      const executedType =
+        Number.isInteger(rawSlot) && rawSlot >= 1 ? ((((rawSlot - 1) % 4) + 1) as ShortTrailerType) : w.nextTrailerSlot;
+      w.nextTrailerSlot = ((executedType % 4) + 1) as ShortTrailerType;
     }
     if (w.docOrder.includes(item.docId)) {
       if (!w.docsUsedInCycle.includes(item.docId)) {
@@ -954,6 +963,7 @@ export class ShortLaneQueue {
       if (it.status === 'running') runningTargets.add(targetKeyOfItem(it));
     }
 
+    const allReadyQueued: ShortLaneQueueItem[] = [];
     const eligibleItems: Array<{ item: ShortLaneQueueItem; compatibleLanes: ShortLane[] }> = [];
     for (const it of this.state.items) {
       if (it.status !== 'queued') continue;
@@ -968,6 +978,7 @@ export class ShortLaneQueue {
       }
       if (it.retryAfterMs && nowMs < it.retryAfterMs) continue;
       if (runningTargets.has(targetKeyOfItem(it))) continue;
+      allReadyQueued.push(it);
       const compatibleLanes = freeLanes.filter(
         (l) => it.allowedLanes.includes(l) && !(deferredPairs && deferredPairs.has(`${l}|${it.id}`))
       );
@@ -991,9 +1002,26 @@ export class ShortLaneQueue {
       w.docOrder.length >= 2 &&
       (!docOrderSet.has(it.docId) || usedInCycleSet.has(it.docId) || it.docId === plan.avoidDocId);
 
+    // Skeptic R2 #2: determine the next documentary in fixed docOrder BEFORE filtering by freeLanes so doc-B never jumps
+    // ahead of doc-A just because doc-A's lane is temporarily busy!
+    let requiredNextDocId: string | null = null;
+    if (w.docOrder.length >= 2) {
+      const queuedDocsInCycle = new Set(
+        allReadyQueued
+          .filter((it) => !isFormatExplorer(it) && !isContinuationOrReview(it) && !blockedByDocCycle(it))
+          .map((it) => it.docId)
+      );
+      requiredNextDocId = plan.remainingDocsInCycle.find((d) => queuedDocsInCycle.has(d)) || null;
+    }
+
     let pool = eligibleItems;
     if (w.docOrder.length >= 2) {
-      pool = eligibleItems.filter(({ item }) => !blockedByDocCycle(item));
+      pool = eligibleItems.filter(({ item }) => {
+        if (isFormatExplorer(item) || isContinuationOrReview(item)) return true;
+        if (blockedByDocCycle(item)) return false;
+        if (requiredNextDocId && item.docId !== requiredNextDocId) return false;
+        return true;
+      });
       if (!pool.length) return null;
     } else if (plan.avoidDocId) {
       const nonSameDoc = eligibleItems.filter(
@@ -1102,9 +1130,10 @@ export class ShortLaneQueue {
       }
       this.lastSkipReason = '';
 
-      // Skeptic R1 #1: select globally across all free lanes so fixed docOrder (A->B->C) is never skipped because FLOW ran before VIDS
+      // Skeptic R1 #1 + R2 #5: visit all pending (item, lane) combinations at most once per tick (never starve after 30 defers)
       const deferredPairs = new Set<string>();
-      for (let guard = 0; guard < 30; guard++) {
+      const maxSteps = Math.max(3, this.state.items.length * ALL_SHORT_LANES.length + ALL_SHORT_LANES.length);
+      for (let guard = 0; guard < maxSteps; guard++) {
         // Skeptic #8: re-check kill/enable switch AND Mac load right before EACH lane launch!
         if (!this.isEnabled()) {
           this.lastSkipReason = 'interruptor apagado durante el despacho';

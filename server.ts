@@ -40983,22 +40983,32 @@ app.post('/api/viral-clips/original/order-from-text', (req, res) => {
         error: `El texto tiene ${story.length} frases (máximo ${MAX_VIRAL_TEXT_STORY_LINES}): recórtalo para evitar truncar parte de la historia.`,
       });
     }
-    // Skeptic R1 #6: never silently overwrite an unrelated saved source on slug collision
+    // Skeptic R1 #6 + R2 #6: resolve requested sourceId first (never duplicate on edit), and verify unique filename before creating a new one
     const requestedSourceId = String(req.body?.sourceId || '').trim();
+    const reqIdMatch = /^texto-([a-z0-9-]+)$/.exec(requestedSourceId);
     let slug = safeTextSourceSlug(docTitle);
     let sourceId = `texto-${slug}`;
     if (saveSource) {
       fs.mkdirSync(VIRAL_TEXT_SOURCES_DIR, { recursive: true });
-      const candidateFile = path.join(VIRAL_TEXT_SOURCES_DIR, `${slug}.json`);
-      if (fs.existsSync(candidateFile)) {
-        const existing = readJsonSafe(candidateFile);
-        const sameSource =
-          existing &&
-          (existing.id === requestedSourceId ||
-            (String(existing.title || '').trim().toLowerCase() === docTitle.toLowerCase() && req.body?.overwrite === true));
-        if (!sameSource) {
-          slug = `${slug}-${Date.now().toString(36).slice(-4)}`;
-          sourceId = `texto-${slug}`;
+      if (reqIdMatch && fs.existsSync(path.join(VIRAL_TEXT_SOURCES_DIR, `${reqIdMatch[1]}.json`))) {
+        slug = reqIdMatch[1];
+        sourceId = `texto-${slug}`;
+      } else {
+        const baseFile = path.join(VIRAL_TEXT_SOURCES_DIR, `${slug}.json`);
+        if (fs.existsSync(baseFile)) {
+          const existing = readJsonSafe(baseFile);
+          const allowOverwrite =
+            existing &&
+            String(existing.title || '').trim().toLowerCase() === docTitle.toLowerCase() &&
+            req.body?.overwrite === true;
+          if (!allowOverwrite) {
+            let candidate = `${slug}-2`;
+            for (let n = 2; fs.existsSync(path.join(VIRAL_TEXT_SOURCES_DIR, `${candidate}.json`)) && n < 500; n++) {
+              candidate = `${slug}-${n + 1}`;
+            }
+            slug = candidate;
+            sourceId = `texto-${slug}`;
+          }
         }
       }
       writeFileAtomicUtf8(
@@ -47119,6 +47129,29 @@ const shortLaneQueue = new ShortLaneQueue({
       checkFailed = true;
     }
     return readMacLoadGateFromTelemetry(undefined, Date.now(), { running: blenderRunning, checkFailed });
+  },
+  validateItem: (item) => {
+    const kind = item.pieceKind || (!item.clipId && item.slot ? 'trailer' : 'viral_clip');
+    if (kind === 'trailer') {
+      const tid = viralTrailerId(item.docId, viralTrailerSlotParam(item.slot));
+      const draft = readJsonSafe(viralTrailerDraftFile(tid));
+      const saved = readJsonSafe(path.join(viralTrailerDirFor(tid), 'trailer.json'));
+      if (!draft?.recipe && !saved?.recipe) {
+        return { ok: false, reason: `No existe receta de tráiler guardada para ${tid}.` };
+      }
+      return { ok: true };
+    }
+    const orig = item.clipId ? readViralOriginal(item.docId, item.clipId) : null;
+    if (!orig?.recipe) {
+      return { ok: false, reason: `No existe receta original guardada para ${item.docId}#${item.clipId || ''}.` };
+    }
+    if (kind === 'format_explorer') {
+      const auth = String(item.authorizedBy || '').trim();
+      if (!/^raydel\b/i.test(auth) || /\b(?:sin|no)\b/i.test(auth)) {
+        return { ok: false, reason: 'format_explorer solo se admite cuando lo autoriza directamente Raydel.' };
+      }
+    }
+    return { ok: true };
   },
   cancelRunningItem: (item) => {
     const tid = item.clipId

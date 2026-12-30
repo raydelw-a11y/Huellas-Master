@@ -853,8 +853,14 @@ export const ViralClipsStudio: React.FC<ViralClipsStudioProps> = ({
   const [textRecipeBusy, setTextRecipeBusy] = useState<boolean>(false);
   const [textRecipeErr, setTextRecipeErr] = useState<string>('');
   const textRecipeReqIdRef = useRef<number>(0);
+  const textRecipeAbortRef = useRef<AbortController | null>(null);
   const invalidateTextRecipePrompt = () => {
     textRecipeReqIdRef.current += 1;
+    try {
+      textRecipeAbortRef.current?.abort();
+    } catch {}
+    textRecipeAbortRef.current = null;
+    setTextRecipeBusy(false);
     setTextRecipePrompt('');
     setTextRecipeMeta(null);
     setTextRecipeErr('');
@@ -4699,6 +4705,11 @@ export const ViralClipsStudio: React.FC<ViralClipsStudioProps> = ({
                     disabled={textRecipeBusy}
                     onClick={async () => {
                       const reqId = ++textRecipeReqIdRef.current;
+                      try {
+                        textRecipeAbortRef.current?.abort();
+                      } catch {}
+                      const ac = new AbortController();
+                      textRecipeAbortRef.current = ac;
                       setTextRecipeErr('');
                       setTextRecipePrompt('');
                       setTextRecipeMeta(null);
@@ -4707,6 +4718,7 @@ export const ViralClipsStudio: React.FC<ViralClipsStudioProps> = ({
                         const r = await fetch(viralApi('/api/viral-clips/original/order-from-text'), {
                           method: 'POST',
                           headers: { 'Content-Type': 'application/json' },
+                          signal: ac.signal,
                           body: JSON.stringify({
                             docTitle: textRecipeTitle,
                             clipTitle: textRecipeClipTitle,
