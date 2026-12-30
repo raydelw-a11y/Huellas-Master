@@ -3185,7 +3185,7 @@ export class FlowCdpDriver {
           const vidSrc = vid ? String(vid.currentSrc || vid.getAttribute('src') || '').trim().split('#')[0] : '';
           const vidPoster = vid ? String(vid.getAttribute('poster') || '').trim().split('#')[0] : '';
           const permId = clean(el.getAttribute('data-tile-id') || el.getAttribute('data-asset-id') || el.getAttribute('data-media-id') || '');
-          const stableAsb = [imgSrc, vidPoster, vidSrc].find((u) => /\/asb\//i.test(u)) || '';
+          const stableAsb = [imgSrc, vidPoster, vidSrc].find((u) => /\\/asb\\//i.test(u)) || '';
           const rawKey = permId || stableAsb || vidSrc || imgSrc || vidPoster;
           if (!rawKey || /ssl\\.gstatic\\.com|googleusercontent\\.com\\/a\\//i.test(rawKey) || seen.has(rawKey)) continue;
           seen.add(rawKey);
