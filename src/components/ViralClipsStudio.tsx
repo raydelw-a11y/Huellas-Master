@@ -245,6 +245,15 @@ export interface ViralClipSuggestion {
   savedDocFolderPath?: string;
   /** In the copy of the texts read with the Mac off (it carries no file paths): the clip's MP4 was saved */
   downloaded?: boolean;
+  /** Rendered original viral video (new script, scenes & music) attached dynamically by the server */
+  originalVideo?: {
+    title: string;
+    durationSec: number;
+    lang: ViralLang;
+    builtAt: number;
+    url: string;
+    lightUrl?: string;
+  };
   /** Who picked this clip: Gemini Web or the local engine (lists saved before this field count as local). */
   origin?: 'gemini' | 'local';
 }
@@ -5137,12 +5146,17 @@ export const ViralClipsStudio: React.FC<ViralClipsStudioProps> = ({
                     <div className="flex items-start justify-between gap-2">
                       <div className="min-w-0 space-y-1">
                         <div className="text-xs font-black text-slate-100 leading-snug">
-                          #{clipListIdx + 1} • {clip.title}
+                          #{clipListIdx + 1} • {clip.originalVideo?.title || clip.title}
                         </div>
                         {/* Set by itself once the clip's MP4 has been saved (networks are marked by hand) */}
-                        {((clip.renderedReelUrl || clip.downloaded) || clip.published) && (
+                        {((clip.originalVideo || clip.renderedReelUrl || clip.downloaded) || clip.published) && (
                           <div className="flex items-center gap-1 flex-wrap">
-                            {(clip.renderedReelUrl || clip.downloaded) && (
+                            {clip.originalVideo && (
+                              <span className="px-1.5 py-0.5 rounded bg-emerald-500/20 border border-emerald-400/40 text-[9px] font-black text-emerald-200">
+                                🆕 Original
+                              </span>
+                            )}
+                            {(clip.originalVideo || clip.renderedReelUrl || clip.downloaded) && (
                               <ViralDownloadedBadge size="xs" title="Descargado en 07_Viral_Clips" />
                             )}
                             <ViralPublishedIconsSummary
@@ -5166,7 +5180,9 @@ export const ViralClipsStudio: React.FC<ViralClipsStudioProps> = ({
 
                     <div className="flex items-center justify-between text-[10px] text-slate-400 font-mono">
                       <span>
-                        ⏱ {formatMMSS(clip.startSec)} → {formatMMSS(clip.endSec)} ({clip.durationSec}s)
+                        {clip.originalVideo && clip.originalVideo.durationSec > 0
+                          ? `🎬 ${formatMMSS(clip.originalVideo.durationSec)} (${Math.round(clip.originalVideo.durationSec)}s)`
+                          : `⏱ ${formatMMSS(clip.startSec)} → ${formatMMSS(clip.endSec)} (${clip.durationSec}s)`}
                       </span>
                       {(() => {
                         const cutCount = normalizeViralSegments(clip).length - 1;
@@ -5191,15 +5207,53 @@ export const ViralClipsStudio: React.FC<ViralClipsStudioProps> = ({
 
             {/* CENTER 4 COLS: Interactive 9:16 Vertical Preview Player + Word-by-Word Karaoke Captions */}
             <div className="lg:col-span-4 bg-[#14110d] border border-amber-500/25 rounded-2xl p-4 flex flex-col items-center space-y-3">
-              <div className="w-full flex items-center justify-between text-xs">
-                <span className="font-black text-amber-300">📱 Visor 9:16 en Vivo</span>
+              <div className="w-full flex items-center justify-between gap-2 text-xs">
+                <span className="font-black text-amber-300">
+                  {selectedClip.originalVideo ? '📱 Visor 9:16 · Video Original' : '📱 Visor 9:16 en Vivo'}
+                </span>
+                {selectedClip.originalVideo && selectedClip.originalVideo.durationSec > 0 && (
+                  <span className="font-mono text-[11px] font-bold text-emerald-300">
+                    {formatMMSS(selectedClip.originalVideo.durationSec)} ({Math.round(selectedClip.originalVideo.durationSec)}s)
+                  </span>
+                )}
               </div>
+              {selectedClip.originalVideo?.title && (
+                <div className="w-full text-center text-xs font-black text-amber-100 leading-snug">
+                  {selectedClip.originalVideo.title}
+                </div>
+              )}
 
               {/* 9:16 Vertical Frame */}
               <div
                 ref={previewFrameRef}
                 className="relative w-full max-w-[310px] aspect-[9/16] rounded-2xl overflow-hidden bg-black border-2 border-amber-500/40 shadow-2xl"
               >
+                {selectedClip.originalVideo ? (
+                  (() => {
+                    const orig = selectedClip.originalVideo;
+                    const canServeOrig = !isRemoteViralDevice || Boolean(getViralServerOrigin());
+                    const origSrc = canServeOrig ? viralMedia(orig.lightUrl || orig.url) : '';
+                    return origSrc ? (
+                      <video
+                        key={origSrc}
+                        controls
+                        playsInline
+                        preload="metadata"
+                        src={origSrc}
+                        className="w-full h-full object-cover bg-black"
+                      />
+                    ) : (
+                      <div className="w-full h-full flex flex-col items-center justify-center p-6 text-center bg-gradient-to-b from-slate-900 via-slate-950 to-black">
+                        <Film className="w-10 h-10 text-emerald-400/70 mb-2" />
+                        <p className="text-xs font-bold text-emerald-200">{orig.title || selectedClip.title}</p>
+                        <p className="text-[11px] text-slate-400 mt-1">
+                          Video original listo ({Math.round(orig.durationSec)}s). Conecta con la Mac para reproducirlo aquí.
+                        </p>
+                      </div>
+                    );
+                  })()
+                ) : (
+                  <>
                 {/* Official logo: same size and place as in the documentary's 9:16 Reel */}
                 {officialLogoDataUrl && look916 && !useMasterSource && (
                   <img
@@ -5459,11 +5513,15 @@ export const ViralClipsStudio: React.FC<ViralClipsStudioProps> = ({
                     </div>
                   ) : null /* Pausa de la voz: sin caption, igual que el render (antes volvían a salir las primeras palabras) */}
                 </div>
+                  </>
+                )}
 
               </div>
 
-              {/* Playback & Trim Bar */}
+              {/* Playback & Trim Bar (documentary-cut mode only; original video uses native <video controls>) */}
               <div className="w-full space-y-2">
+                {!selectedClip.originalVideo && (
+                  <>
                 <div className="flex items-center justify-between gap-2">
                   <button
                     type="button"
@@ -5490,6 +5548,8 @@ export const ViralClipsStudio: React.FC<ViralClipsStudioProps> = ({
                   className="w-full accent-amber-400 cursor-pointer"
                   aria-label="Posición dentro del clip"
                 />
+                  </>
+                )}
 
                 {/* Speed of all the documentary's clips (picture and voice; the voice keeps its pitch) */}
                 {sourceMode === 'doc' && selectedDocId && (
@@ -5853,7 +5913,7 @@ export const ViralClipsStudio: React.FC<ViralClipsStudioProps> = ({
                     <div className="flex items-center justify-between gap-2 pt-1 flex-wrap">
                       <span className="text-[11px] font-bold text-slate-300">📣 Estado de este clip:</span>
                       <div className="flex items-center gap-1.5 flex-wrap">
-                        {(selectedClip.renderedReelUrl || selectedClip.downloaded) && (
+                        {(selectedClip.originalVideo || selectedClip.renderedReelUrl || selectedClip.downloaded) && (
                           <ViralDownloadedBadge size="sm" title="Descargado en 07_Viral_Clips" />
                         )}
                         {selectedClip.published && (
@@ -5881,14 +5941,14 @@ export const ViralClipsStudio: React.FC<ViralClipsStudioProps> = ({
                     </div>
                   );
                 })()}
-                {sourceMode === 'doc' && selectedDocId && selectedClip && !trailersView && (selectedClip.renderedReelUrl || selectedClip.downloaded) && (
+                {sourceMode === 'doc' && selectedDocId && selectedClip && !trailersView && (selectedClip.originalVideo || selectedClip.renderedReelUrl || selectedClip.downloaded) && (
                   <div className="pt-1">
                     <ViewerReviewCard
                       key={`vr-${selectedDocId}-${selectedClip.id}`}
                       kind="viral"
                       docId={selectedDocId}
                       pieceId={selectedClip.id}
-                      title={selectedClip.hookBannerText || selectedClip.title}
+                      title={selectedClip.originalVideo?.title || selectedClip.hookBannerText || selectedClip.title}
                       api={viralApi}
                       notify={setActionToast}
                       showDocToggle

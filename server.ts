@@ -29277,6 +29277,30 @@ const viralSavedFileFor = (docId: string) =>
 // run of edits is one upload, not one per edit), and only when something changed.
 const viralPublicCopyTimers = new Map<string, NodeJS.Timeout>();
 const viralPublicCopyLastHash = new Map<string, string>();
+function attachOriginalVideoSummary(docId: string, clip: any): any {
+  if (!clip || typeof clip !== 'object') return clip;
+  const clipId = String(clip.id || '').trim();
+  if (!docId || !clipId) return clip;
+  try {
+    const savedOrig = readViralOriginal(docId, clipId);
+    const v = viralOriginalVideoView(savedOrig);
+    if (!v) return clip;
+    return {
+      ...clip,
+      originalVideo: {
+        title: String(v.title || '').trim(),
+        durationSec: Number(v.durationSec) || 0,
+        lang: v.lang === 'en' ? 'en' : 'es',
+        builtAt: Number(v.builtAt) || 0,
+        url: v.url,
+        ...(v.lightUrl ? { lightUrl: v.lightUrl } : {}),
+      },
+    };
+  } catch {
+    return clip;
+  }
+}
+
 function buildViralPublicCopy(docId: string): string | null {
   try {
     const f = viralSavedFileFor(docId);
@@ -29284,9 +29308,10 @@ function buildViralPublicCopy(docId: string): string | null {
     const data = JSON.parse(fs.readFileSync(f, 'utf8'));
     const clips = (Array.isArray(data?.clips) ? data.clips : []).map((c: any) => {
       // Not needed away from the Mac, and they carry its folder paths
-      const { words, transcriptExcerpt, savedDocFolderPath, renderedReelUrl, ...rest } = c || {};
-      // "Descargado" still shows with the Mac off: whether the clip's MP4 was saved, without its path
-      return renderedReelUrl ? { ...rest, downloaded: true } : rest;
+      const { words, transcriptExcerpt, savedDocFolderPath, renderedReelUrl, originalVideo: _dropOrig, ...rest } = c || {};
+      const withOrig = attachOriginalVideoSummary(docId, rest);
+      // "Descargado" still shows with the Mac off: whether the clip's MP4 was saved (or has an original video), without its Mac path
+      return renderedReelUrl || withOrig?.originalVideo ? { ...withOrig, downloaded: true } : withOrig;
     });
     if (clips.length === 0) return null;
     // (the look comes from the documentary's design; older pages on the phone still read it here)
@@ -29416,9 +29441,11 @@ app.get('/api/viral-clips/saved', (req, res) => {
     const f = viralSavedFileFor(docId);
     if (!fs.existsSync(f)) return res.json({ ok: true, clips: [], selectedClipId: '', savedAt: 0 });
     const data = JSON.parse(fs.readFileSync(f, 'utf8'));
+    const rawClips = Array.isArray(data?.clips) ? data.clips : [];
+    const clips = rawClips.map((c: any) => attachOriginalVideoSummary(docId, c));
     res.json({
       ok: true,
-      clips: Array.isArray(data?.clips) ? data.clips : [],
+      clips,
       selectedClipId: String(data?.selectedClipId || ''),
       // When that clip was chosen (on whichever device chose it last)
       selectedClipAt: Number(data?.selectedClipAt || 0),
@@ -29936,7 +29963,12 @@ app.post('/api/viral-clips/saved', (req, res) => {
       f,
       JSON.stringify({
         docId,
-        clips,
+        // Never persist transient `originalVideo` computed from `readViralOriginal` (always attached fresh on read)
+        clips: clips.map((c: any) => {
+          if (!c || typeof c !== 'object' || !('originalVideo' in c)) return c;
+          const { originalVideo: _dropOrig, ...clean } = c;
+          return clean;
+        }),
         selectedClipId,
         ...(selectedClipAt > 0 ? { selectedClipAt } : {}),
         savedAt: Date.now(),
@@ -39906,6 +39938,8 @@ async function renderViralOriginal(docId: string, clipId: string, lang: ViralLan
       },
     });
     console.log(`[Viral] Montado con material nuevo: ${fileName} (${result.durationSec} s, ${shots.length} planos)`);
+    // Sync GitHub Pages copy so the card & 9:16 viewer show the new original video, title & duration remotely too
+    scheduleViralPublicCopy(docId, 5000);
   } finally {
     job.stopExport = undefined;
     fs.rmSync(cleanFile, { force: true });
