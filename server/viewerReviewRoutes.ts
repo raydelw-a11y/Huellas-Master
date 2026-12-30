@@ -7,11 +7,13 @@
  * - Symlink-safe confinement handled by `resolveViewerReviewTarget`.
  */
 import {
+  compareViewerReviews,
   formatViewerReviewForCola,
   isViewerReviewEnabledFor,
   isViewerReviewKind,
   readViewerReviewConfig,
   readViewerReviewResult,
+  readViewerReviewVersions,
   resolveViewerReviewTarget,
   sha256OfFile,
   viewerReviewResultFile,
@@ -140,6 +142,11 @@ export function registerViewerReviewRoutes(app: any, deps: ViewerReviewRouteDeps
       ? okTarget.resultFile
       : errRes?.resultFile || (scope && pieceId ? viewerReviewResultFile(deps.storeDir, kindRaw, scope, pieceId) : '');
     const saved = resultFile ? readViewerReviewResult(resultFile) : null;
+    const versions = resultFile ? readViewerReviewVersions(resultFile) : [];
+    const comparison =
+      saved && saved.status === 'done' && saved.complete && saved.previousReview
+        ? compareViewerReviews(saved.previousReview, saved)
+        : null;
     const currentSha = okTarget ? sha256OfFile(okTarget.file) : '';
     const matchesCurrentVideo = Boolean(saved && saved.status === 'done' && saved.complete && saved.fileSha256 && currentSha && saved.fileSha256 === currentSha);
     const where = scope && pieceId ? deps.review.where(kindRaw, scope, pieceId) : { running: false, position: 0, step: '', waitingFor: '' };
@@ -151,6 +158,8 @@ export function registerViewerReviewRoutes(app: any, deps: ViewerReviewRouteDeps
       unavailableReason: okTarget ? '' : (errRes?.error || ''),
       ...where,
       result: saved,
+      versions,
+      comparison,
       matchesCurrentVideo,
       colaSummary: saved && matchesCurrentVideo ? (saved.colaSummary || formatViewerReviewForCola(saved)) : '',
     });

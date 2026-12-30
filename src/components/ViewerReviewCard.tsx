@@ -2,6 +2,33 @@ import React, { useCallback, useEffect, useRef, useState } from 'react';
 
 export type ViewerReviewKind = 'documental' | 'viral' | 'trailer' | 'dyk' | 'format_explorer';
 
+interface ViewerReviewSnapshotUI {
+  round: number;
+  at?: number;
+  atText: string;
+  file: string;
+  fileSha256: string;
+  score: number | null;
+  about: string;
+  boredAt: string;
+  wouldWatchFull: boolean | null;
+  watchFullReason: string;
+  unclear: string;
+  wantedMore: string;
+  wouldShare: boolean | null;
+  shareReason: string;
+}
+
+interface ViewerReviewComparisonUI {
+  prevRound: number;
+  currRound: number;
+  scoreDelta: number | null;
+  sameVideo: boolean;
+  watchFullChanged: 'improved' | 'regressed' | 'unchanged' | 'unknown';
+  shareChanged: 'improved' | 'regressed' | 'unchanged' | 'unknown';
+  boredChanged: boolean;
+}
+
 interface ViewerReviewResultUI {
   status: 'done' | 'failed' | 'limit';
   error: string;
@@ -19,6 +46,8 @@ interface ViewerReviewResultUI {
   colaSummary: string;
   chunksCount: number;
   complete: boolean;
+  round?: number;
+  previousReview?: ViewerReviewSnapshotUI | null;
   lastAttempt?: { atText: string; status: 'failed' | 'limit'; error: string };
 }
 
@@ -31,6 +60,8 @@ interface ViewerReviewStatusUI {
   step: string;
   waitingFor: string;
   result: ViewerReviewResultUI | null;
+  versions: ViewerReviewSnapshotUI[];
+  comparison: ViewerReviewComparisonUI | null;
   matchesCurrentVideo: boolean;
   colaSummary: string;
 }
@@ -56,6 +87,7 @@ export function ViewerReviewCard(props: ViewerReviewCardProps): React.ReactEleme
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const [showFull, setShowFull] = useState(false);
+  const [showVersions, setShowVersions] = useState(false);
   const [copied, setCopied] = useState(false);
   const alive = useRef(true);
   const reqIdRef = useRef(0);
@@ -118,6 +150,8 @@ export function ViewerReviewCard(props: ViewerReviewCardProps): React.ReactEleme
         step: String(data.step || ''),
         waitingFor: String(data.waitingFor || ''),
         result: data.result || null,
+        versions: Array.isArray(data.versions) ? data.versions : [],
+        comparison: data.comparison || null,
         matchesCurrentVideo: Boolean(data.matchesCurrentVideo),
         colaSummary: String(data.colaSummary || ''),
       });
@@ -130,6 +164,7 @@ export function ViewerReviewCard(props: ViewerReviewCardProps): React.ReactEleme
     setError('');
     setBusy(false);
     setShowFull(false);
+    setShowVersions(false);
     setCopied(false);
     setStatus(null);
     void load(currentIdentity);
@@ -235,6 +270,12 @@ export function ViewerReviewCard(props: ViewerReviewCardProps): React.ReactEleme
 
   const res = status?.result || null;
   const done = res?.status === 'done' ? res : null;
+  const prevDone = done?.previousReview || null;
+  const prevRoundNum = prevDone?.round && prevDone.round > 0 ? prevDone.round : 1;
+  const cmp = status?.comparison || null;
+  const roundNum = done?.round || 1;
+  const nextRoundNum = done ? roundNum + 1 : 1;
+  const versions = status?.versions || [];
   const enabled = status ? status.enabledForDoc : true;
   const blockedReason =
     props.disabledReason ||
@@ -247,6 +288,23 @@ export function ViewerReviewCard(props: ViewerReviewCardProps): React.ReactEleme
           ? 'bg-amber-500/20 border-amber-500/40 text-amber-100'
           : 'bg-rose-500/20 border-rose-500/40 text-rose-200'
       : 'bg-slate-800 border-slate-700 text-slate-300';
+  const deltaText =
+    cmp?.scoreDelta !== null && cmp?.scoreDelta !== undefined
+      ? cmp.scoreDelta > 0
+        ? `+${cmp.scoreDelta}`
+        : cmp.scoreDelta < 0
+          ? `${cmp.scoreDelta}`
+          : '='
+      : '';
+  const deltaClass =
+    cmp?.scoreDelta !== null && cmp?.scoreDelta !== undefined
+      ? cmp.scoreDelta > 0
+        ? 'text-emerald-300'
+        : cmp.scoreDelta < 0
+          ? 'text-rose-300'
+          : 'text-slate-300'
+      : 'text-slate-300';
+  const yesNo = (v: boolean | null | undefined) => (v === null || v === undefined ? '—' : v ? 'Sí' : 'No');
 
   return (
     <div
@@ -258,9 +316,15 @@ export function ViewerReviewCard(props: ViewerReviewCardProps): React.ReactEleme
       <div className="flex items-center justify-between gap-2 flex-wrap">
         <div className="flex items-center gap-1.5 flex-wrap">
           <span className="font-black text-indigo-200">👁️ Revisión como espectador (chat limpio)</span>
+          {done && (
+            <span className="px-1.5 py-0.5 rounded border border-indigo-400/40 bg-indigo-900/40 text-indigo-200 text-[10px] font-bold">
+              Ronda #{roundNum}
+            </span>
+          )}
           {done?.score !== null && done?.score !== undefined && (
             <span className={`px-1.5 py-0.5 rounded border text-[10px] font-black ${scoreClass}`}>
               {done.score}/10
+              {deltaText ? <span className={`ml-1 ${deltaClass}`}>({deltaText})</span> : null}
             </span>
           )}
           {done && (
@@ -299,11 +363,15 @@ export function ViewerReviewCard(props: ViewerReviewCardProps): React.ReactEleme
             <button
               type="button"
               disabled={busy || Boolean(blockedReason)}
-              title={blockedReason || 'Abre un chat nuevo en Gemini sin guion ni contexto del agente'}
+              title={blockedReason || 'Abre otro chat nuevo en Gemini sin saber nada del anterior ni de los arreglos'}
               onClick={() => void run()}
               className="px-2.5 py-1 rounded-lg bg-indigo-600 hover:bg-indigo-500 text-[11px] font-bold disabled:opacity-45"
             >
-              {done ? 'Pedir otra opinión' : 'Pedir opinión de espectador'}
+              {done
+                ? !status?.matchesCurrentVideo
+                  ? `Pedir espectador #${nextRoundNum} (video nuevo)`
+                  : `Pedir espectador #${nextRoundNum} (chat nuevo)`
+                : 'Pedir opinión de espectador'}
             </button>
           )}
         </div>
@@ -352,6 +420,36 @@ export function ViewerReviewCard(props: ViewerReviewCardProps): React.ReactEleme
             <div><span className="text-slate-400 font-bold">¿Qué no entendió?:</span> {done.unclear || 'Todo claro'}</div>
             <div><span className="text-slate-400 font-bold">¿Qué le faltó ver?:</span> {done.wantedMore || '—'}</div>
           </div>
+          {prevDone && (
+            <div className="bg-slate-900/70 border border-indigo-500/30 rounded-lg p-2 space-y-1">
+              <div className="flex items-center justify-between gap-2 flex-wrap text-[10px]">
+                <span className="font-black text-indigo-200">
+                  Comparación: Ronda #{prevRoundNum} ({cmp?.sameVideo ? 'misma versión' : 'versión anterior'}) → Ronda #{roundNum} (nueva)
+                </span>
+                {cmp?.scoreDelta !== null && cmp?.scoreDelta !== undefined && (
+                  <span className={`font-black ${deltaClass}`}>
+                    Nota: {prevDone.score ?? '—'}/10 → {done.score ?? '—'}/10 ({deltaText})
+                  </span>
+                )}
+              </div>
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 text-[10px] text-slate-300">
+                <div className="bg-slate-950/60 border border-slate-800/80 rounded p-1.5 space-y-0.5">
+                  <div className="font-bold text-slate-400">Antes (Ronda #{prevRoundNum} · {prevDone.atText})</div>
+                  <div>Nota: {prevDone.score ?? '—'}/10 · Completo: {yesNo(prevDone.wouldWatchFull)} · Comparte: {yesNo(prevDone.wouldShare)}</div>
+                  <div>Aburrimiento: {prevDone.boredAt || 'Ninguno'}</div>
+                  <div>Confuso: {prevDone.unclear || 'Todo claro'}</div>
+                  <div>Faltó: {prevDone.wantedMore || '—'}</div>
+                </div>
+                <div className="bg-slate-950/60 border border-emerald-500/20 rounded p-1.5 space-y-0.5">
+                  <div className="font-bold text-emerald-300">Ahora (Ronda #{roundNum} · {done.atText})</div>
+                  <div>Nota: {done.score ?? '—'}/10 · Completo: {yesNo(done.wouldWatchFull)} · Comparte: {yesNo(done.wouldShare)}</div>
+                  <div>Aburrimiento: {done.boredAt || 'Ninguno'}</div>
+                  <div>Confuso: {done.unclear || 'Todo claro'}</div>
+                  <div>Faltó: {done.wantedMore || '—'}</div>
+                </div>
+              </div>
+            </div>
+          )}
           <div className="flex items-center gap-2 flex-wrap pt-0.5">
             {done.complete && status?.matchesCurrentVideo && status?.colaSummary && (
               <button
@@ -369,10 +467,29 @@ export function ViewerReviewCard(props: ViewerReviewCardProps): React.ReactEleme
             >
               {showFull ? 'Ocultar opinión completa' : 'Ver opinión completa'}
             </button>
+            {versions.length > 1 && (
+              <button
+                type="button"
+                onClick={() => setShowVersions((v) => !v)}
+                className="px-2 py-0.5 rounded bg-slate-900 hover:bg-slate-800 border border-slate-800 text-[10px] text-indigo-200"
+              >
+                {showVersions ? 'Ocultar historial' : `Historial de opiniones (${versions.length})`}
+              </button>
+            )}
             <span className="text-[10px] text-slate-500">
               {done.atText}{done.chunksCount > 1 ? ` · ${done.chunksCount} tramos` : ''}
             </span>
           </div>
+          {showVersions && versions.length > 1 && (
+            <div className="space-y-1 bg-slate-950/80 border border-slate-800 rounded-lg p-2 text-[10px]">
+              {versions.map((v, idx) => (
+                <div key={`${v.round}-${v.fileSha256}-${v.at}-${idx}`} className="border-b border-slate-800/70 last:border-b-0 pb-1 last:pb-0 text-slate-300">
+                  <span className="font-bold text-indigo-200">Ronda #{v.round}</span> · {v.score ?? '—'}/10 · Completo: {yesNo(v.wouldWatchFull)} · Comparte: {yesNo(v.wouldShare)} · {v.atText}
+                  <div className="text-slate-400">Aburrimiento: {v.boredAt || 'Ninguno'} · Faltó: {v.wantedMore || '—'}</div>
+                </div>
+              ))}
+            </div>
+          )}
           {showFull && (
             <pre className="whitespace-pre-wrap bg-slate-950 border border-slate-800 rounded-lg p-2 text-[10px] text-slate-300 font-sans max-h-56 overflow-y-auto">
               {done.answer}

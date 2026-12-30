@@ -7,6 +7,7 @@ import {
   VIEWER_REVIEW_MIN_SPACING_MS,
   aggregateViewerChunks,
   buildViewerReviewPrompt,
+  compareViewerReviews,
   createViewerReview,
   formatViewerReviewForCola,
   isViewerReviewEnabledFor,
@@ -14,7 +15,9 @@ import {
   planViewerChunks,
   readViewerReviewConfig,
   readViewerReviewResult,
+  readViewerReviewVersions,
   resolveViewerReviewTarget,
+  viewerReviewVersionsDir,
   writeViewerReviewConfig,
 } from '../server/viewerReview';
 import { registerViewerReviewRoutes } from '../server/viewerReviewRoutes';
@@ -703,6 +706,207 @@ test('Skeptic fixes: strict ownership, stale light copy rejection, incomplete an
     }
     assert.equal(lightMade, true, 'must always regenerate light copy from immutable snapshot');
     assert.notEqual(attachedPath, staleLight);
+  } finally {
+    fs.rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test('Segundo espectador (Raydel 06:09 PM): archives every round immutably, keeps prompt blind, compares old vs new & preserves on failure', async () => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'hm-segundo-espectador-'));
+  try {
+    const storeDir = path.join(root, 'store');
+    const viralDir = path.join(root, 'viral');
+    const docRevRoot = path.join(storeDir, 'doc-review');
+    fs.mkdirSync(docRevRoot, { recursive: true });
+    const vid = path.join(root, 'short.mp4');
+    fs.writeFileSync(vid, 'version-1-before-fixes');
+    const resultFile = path.join(storeDir, 'viewer-review', 'results', 'viral', 'doc-s', 'c1.json');
+
+    const sentPrompts: string[] = [];
+    const sentFlags: Array<{ standaloneNewChat: boolean; noNotebook: boolean; parallelNewTab: boolean }> = [];
+    let roundMode: 'r1' | 'r2' | 'fail3' = 'r1';
+
+    const engine = createViewerReview({
+      storeDir,
+      workDir: path.join(storeDir, 'work'),
+      ffmpegPath: () => 'ffmpeg',
+      minSpacingMs: 0,
+      pollMs: 10,
+      busyReason: () => '',
+      probeDuration: async () => 62,
+      enqueueOrder: (cmd) => {
+        sentPrompts.push(cmd.prompt);
+        sentFlags.push({
+          standaloneNewChat: cmd.standaloneNewChat,
+          noNotebook: cmd.noNotebook,
+          parallelNewTab: cmd.parallelNewTab,
+        });
+        setImmediate(() => {
+          if (roundMode === 'r1') {
+            engine.handleRemoteResult({
+              remoteCommandId: cmd.commandId,
+              text: [
+                'TEMA: Historia inicial en el puente.',
+                'ABURRIMIENTO: 0:25 — pausa larga',
+                'COMPLETO: No — pierde ritmo',
+                'CONFUSO: Falta contexto del año',
+                'FALTO: Mostrar el final del puente',
+                'COMPARTIR: No — cierre flojo',
+                'NOTA_ESPECTADOR: 6/10',
+              ].join('\n'),
+            });
+          } else if (roundMode === 'r2') {
+            engine.handleRemoteResult({
+              remoteCommandId: cmd.commandId,
+              text: [
+                'TEMA: Historia ágil en el puente.',
+                'ABURRIMIENTO: Ninguno',
+                'COMPLETO: Sí — mantiene tensión',
+                'CONFUSO: Todo claro',
+                'FALTO: Nada',
+                'COMPARTIR: Sí — sorprendente',
+                'NOTA_ESPECTADOR: 8.5/10',
+              ].join('\n'),
+            });
+          } else {
+            engine.handleRemoteResult({
+              remoteCommandId: cmd.commandId,
+              rateLimited: true,
+              text: 'Demasiadas solicitudes',
+            });
+          }
+        });
+      },
+      dropOrder: () => {},
+      log: () => {},
+    });
+
+    const waitIdle = async () => {
+      for (let i = 0; i < 60; i += 1) {
+        if (!engine.list().active && engine.list().queue.length === 0) break;
+        await new Promise((r) => setTimeout(r, 10));
+      }
+    };
+
+    // Round 1 on version 1
+    engine.add({ kind: 'viral', docId: 'doc-s', pieceId: 'c1', scope: 'doc-s', title: 'C1', file: vid, resultFile });
+    await waitIdle();
+    const r1 = readViewerReviewResult(resultFile);
+    assert.ok(r1 && r1.status === 'done' && r1.round === 1 && r1.score === 6);
+    assert.equal(r1.previousReview, null);
+    assert.equal(readViewerReviewVersions(resultFile).length, 1);
+
+    // Replace video with version 2 (after Raydel approved fixes)
+    fs.writeFileSync(vid, 'version-2-after-approved-fixes');
+
+    // Round 2 on version 2: MUST be a fresh blind chat with exact same prompt (no leak of Round 1 or fixes!)
+    roundMode = 'r2';
+    engine.add({ kind: 'viral', docId: 'doc-s', pieceId: 'c1', scope: 'doc-s', title: 'C1', file: vid, resultFile });
+    await waitIdle();
+    const r2 = readViewerReviewResult(resultFile);
+    assert.ok(r2 && r2.status === 'done' && r2.round === 2 && r2.score === 8.5);
+    assert.ok(r2.previousReview);
+    assert.equal(r2.previousReview.round, 1);
+    assert.equal(r2.previousReview.score, 6);
+    assert.notEqual(r2.previousReview.fileSha256, r2.fileSha256);
+    assert.match(r2.colaSummary, /Espectador #2 8\.5\/10 \(antes 6\/10, \+2\.5\)/);
+
+    // Fresh chat flags + byte-identical blind prompt
+    assert.equal(sentPrompts.length, 2);
+    assert.equal(sentPrompts[1], sentPrompts[0], 'second viewer prompt must NOT leak first opinion or fixes');
+    for (const fl of sentFlags) {
+      assert.deepEqual(fl, { standaloneNewChat: true, noNotebook: true, parallelNewTab: true });
+    }
+
+    // Both rounds archived immutably
+    const versions = readViewerReviewVersions(resultFile);
+    assert.equal(versions.length, 2);
+    assert.equal(versions[0].round, 2);
+    assert.equal(versions[1].round, 1);
+
+    // Comparison helper
+    const cmp = compareViewerReviews(r2.previousReview, r2);
+    assert.equal(cmp.scoreDelta, 2.5);
+    assert.equal(cmp.sameVideo, false);
+    assert.equal(cmp.watchFullChanged, 'improved');
+    assert.equal(cmp.shareChanged, 'improved');
+    assert.equal(cmp.boredChanged, true);
+
+    // Route exposes `versions` and `comparison`
+    const routes = new Map<string, any>();
+    registerViewerReviewRoutes(
+      { get: (p: string, fn: any) => routes.set(`GET ${p}`, fn), post: (p: string, fn: any) => routes.set(`POST ${p}`, fn) },
+      { storeDir, viralDir, review: engine, authorize: () => true }
+    );
+    let statusBody: any = null;
+    routes.get('GET /api/viewer-review/status')(
+      { query: { kind: 'viral', docId: 'doc-s', pieceId: 'c1' } },
+      { status() { return this; }, json(b: any) { statusBody = b; return this; } }
+    );
+    assert.equal(statusBody.ok, true);
+    assert.equal(statusBody.versions.length, 2);
+    assert.equal(statusBody.comparison.scoreDelta, 2.5);
+
+    // Round 3 rate-limit failure preserves Round 2 + previousReview (Round 1) + both archived versions
+    roundMode = 'fail3';
+    engine.add({ kind: 'viral', docId: 'doc-s', pieceId: 'c1', scope: 'doc-s', title: 'C1', file: vid, resultFile });
+    await waitIdle();
+    const afterFail = readViewerReviewResult(resultFile);
+    assert.ok(afterFail && afterFail.status === 'done' && afterFail.round === 2 && afterFail.score === 8.5);
+    assert.equal(afterFail.previousReview?.round, 1);
+    assert.equal(afterFail.lastAttempt?.status, 'limit');
+    assert.equal(readViewerReviewVersions(resultFile).length, 2);
+
+    // Symlinks inside `.versions/` are ignored safely
+    const outside = path.join(root, 'outside.json');
+    fs.writeFileSync(outside, JSON.stringify({ round: 99, at: Date.now() }));
+    fs.symlinkSync(outside, path.join(viewerReviewVersionsDir(resultFile), 'round_99_aaaaaaaaaaaa.json'));
+    assert.equal(readViewerReviewVersions(resultFile).length, 2);
+
+    // Legacy migration: pre-versioning `done` review (no `round`, empty `.versions/`) is archived as Round 1 when Round 2 lands
+    const legacyFile = path.join(storeDir, 'viewer-review', 'results', 'viral', 'doc-s', 'legacy1.json');
+    fs.mkdirSync(path.dirname(legacyFile), { recursive: true });
+    fs.writeFileSync(
+      legacyFile,
+      JSON.stringify({
+        kind: 'viral',
+        docId: 'doc-s',
+        pieceId: 'legacy1',
+        title: 'Legacy',
+        file: 'short.mp4',
+        fileSha256: 'aaaaaaaaaaaaaaaaaaaa',
+        sent: 'original',
+        chunksCount: 1,
+        via: 'Gemini web (espectador)',
+        model: 'Helium (High)',
+        at: 1000,
+        atText: '12/29/2026 5:00 PM',
+        tookMs: 500,
+        status: 'done',
+        error: '',
+        about: 'Tema viejo',
+        boredAt: '0:12',
+        boredTimestamps: ['0:12'],
+        wouldWatchFull: false,
+        watchFullReason: 'lento',
+        unclear: 'Todo claro',
+        wantedMore: 'más ritmo',
+        wouldShare: false,
+        shareReason: 'no',
+        score: 5,
+        complete: true,
+        answer: 'legacy',
+        colaSummary: 'Espectador 5/10',
+      })
+    );
+    roundMode = 'r2';
+    engine.add({ kind: 'viral', docId: 'doc-s', pieceId: 'legacy1', scope: 'doc-s', title: 'Legacy', file: vid, resultFile: legacyFile });
+    await waitIdle();
+    const legVersions = readViewerReviewVersions(legacyFile);
+    assert.equal(legVersions.length, 2, 'legacy Round 1 must be migrated into .versions/ before Round 2');
+    assert.equal(legVersions[0].round, 2);
+    assert.equal(legVersions[1].round, 1);
+    assert.equal(legVersions[1].score, 5);
   } finally {
     fs.rmSync(root, { recursive: true, force: true });
   }

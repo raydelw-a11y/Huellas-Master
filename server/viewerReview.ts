@@ -380,6 +380,34 @@ export interface ViewerReviewLastAttempt {
   fileSha256: string;
 }
 
+export interface ViewerReviewSnapshot {
+  round: number;
+  at: number;
+  atText: string;
+  file: string;
+  fileSha256: string;
+  score: number | null;
+  about: string;
+  boredAt: string;
+  wouldWatchFull: boolean | null;
+  watchFullReason: string;
+  unclear: string;
+  wantedMore: string;
+  wouldShare: boolean | null;
+  shareReason: string;
+  colaSummary: string;
+}
+
+export interface ViewerReviewComparison {
+  prevRound: number;
+  currRound: number;
+  scoreDelta: number | null;
+  sameVideo: boolean;
+  watchFullChanged: 'improved' | 'regressed' | 'unchanged' | 'unknown';
+  shareChanged: 'improved' | 'regressed' | 'unchanged' | 'unknown';
+  boredChanged: boolean;
+}
+
 export interface ViewerReviewResult extends ViewerReviewParsed {
   kind: ViewerReviewKind;
   docId: string;
@@ -398,8 +426,131 @@ export interface ViewerReviewResult extends ViewerReviewParsed {
   error: string;
   answer: string;
   colaSummary: string;
+  /** 1-based completed spectator opinion round (incremented on each fresh-chat completed review). */
+  round?: number;
+  /** Immediately preceding completed opinion (from a prior round/version) for side-by-side comparison. */
+  previousReview?: ViewerReviewSnapshot | null;
   lastAttempt?: ViewerReviewLastAttempt;
-  history?: Array<{ at: number; atText: string; status: string; score: number | null; wouldWatchFull: boolean | null }>;
+  history?: Array<{ at: number; atText: string; status: string; score: number | null; wouldWatchFull: boolean | null; round?: number; fileSha256?: string }>;
+}
+
+export function viewerReviewVersionsDir(resultFile: string): string {
+  const dir = path.dirname(resultFile);
+  const base = path.basename(resultFile, '.json');
+  return path.join(dir, `${base}.versions`);
+}
+
+function toViewerReviewSnapshot(r: ViewerReviewResult): ViewerReviewSnapshot {
+  return {
+    round: Number(r.round) > 0 ? Number(r.round) : 1,
+    at: r.at,
+    atText: r.atText,
+    file: r.file,
+    fileSha256: r.fileSha256,
+    score: r.score,
+    about: r.about,
+    boredAt: r.boredAt,
+    wouldWatchFull: r.wouldWatchFull,
+    watchFullReason: r.watchFullReason,
+    unclear: r.unclear,
+    wantedMore: r.wantedMore,
+    wouldShare: r.wouldShare,
+    shareReason: r.shareReason,
+    colaSummary: r.colaSummary,
+  };
+}
+
+function trendChange(prev: boolean | null, curr: boolean | null): 'improved' | 'regressed' | 'unchanged' | 'unknown' {
+  if (prev === null || curr === null) return 'unknown';
+  if (prev === curr) return 'unchanged';
+  return curr ? 'improved' : 'regressed';
+}
+
+/** Compares two completed spectator opinions (e.g. before vs after approved fixes). */
+export function compareViewerReviews(
+  prev: Pick<ViewerReviewSnapshot, 'round' | 'score' | 'fileSha256' | 'wouldWatchFull' | 'wouldShare' | 'boredAt'>,
+  curr: Pick<ViewerReviewResult, 'round' | 'score' | 'fileSha256' | 'wouldWatchFull' | 'wouldShare' | 'boredAt'>
+): ViewerReviewComparison {
+  const hasPrevScore = typeof prev.score === 'number' && Number.isFinite(prev.score);
+  const hasCurrScore = typeof curr.score === 'number' && Number.isFinite(curr.score);
+  const scoreDelta =
+    hasPrevScore && hasCurrScore
+      ? Math.round(((curr.score as number) - (prev.score as number)) * 10) / 10
+      : null;
+  return {
+    prevRound: Number(prev.round) > 0 ? Number(prev.round) : 1,
+    currRound: Number(curr.round) > 0 ? Number(curr.round) : (Number(prev.round) || 1) + 1,
+    scoreDelta,
+    sameVideo: Boolean(prev.fileSha256 && curr.fileSha256 && prev.fileSha256 === curr.fileSha256),
+    watchFullChanged: trendChange(prev.wouldWatchFull ?? null, curr.wouldWatchFull ?? null),
+    shareChanged: trendChange(prev.wouldShare ?? null, curr.wouldShare ?? null),
+    boredChanged: String(prev.boredAt || '').trim().toLowerCase() !== String(curr.boredAt || '').trim().toLowerCase(),
+  };
+}
+
+/** Reads all immutably archived completed spectator opinions for a piece (newest round first), ignoring symlinks. */
+export function readViewerReviewVersions(resultFile: string): ViewerReviewSnapshot[] {
+  const vDir = viewerReviewVersionsDir(resultFile);
+  if (!isSafeDir(vDir)) return [];
+  let names: string[] = [];
+  try {
+    names = fs.readdirSync(vDir).filter((n) => /^round_\d+_[a-f0-9]+\.json$/i.test(n));
+  } catch {
+    return [];
+  }
+  const out: ViewerReviewSnapshot[] = [];
+  for (const name of names) {
+    const full = path.join(vDir, name);
+    if (!isRegularFileInside(vDir, full, false)) continue;
+    const raw = readJsonSafe(full);
+    if (!raw || typeof raw !== 'object' || typeof raw.round !== 'number') continue;
+    out.push(raw as ViewerReviewSnapshot);
+  }
+  return out.sort((a, b) => b.round - a.round || b.at - a.at);
+}
+
+function archiveImmutableVersion(
+  resultFile: string,
+  snap: ViewerReviewSnapshot,
+  opts: { allocateNextRound?: boolean } = {}
+): number {
+  const vDir = viewerReviewVersionsDir(resultFile);
+  let dirExists = false;
+  try {
+    const dst = fs.lstatSync(vDir);
+    if (dst.isSymbolicLink() || !dst.isDirectory()) return snap.round;
+    dirExists = true;
+  } catch (err: any) {
+    if (err?.code !== 'ENOENT') return snap.round;
+  }
+  if (!dirExists) fs.mkdirSync(vDir, { recursive: true });
+  const sha12 = String(snap.fileSha256 || 'nosha0000000').replace(/[^a-f0-9]/gi, '').slice(0, 12) || 'nosha0000000';
+  const startRound = Math.max(1, Number(snap.round) || 1);
+  const maxAttempts = opts.allocateNextRound ? 50 : 1;
+
+  for (let offset = 0; offset < maxAttempts; offset += 1) {
+    const roundNum = startRound + offset;
+    const payload = roundNum === snap.round ? snap : { ...snap, round: roundNum };
+    const target = path.join(vDir, `round_${roundNum}_${sha12}.json`);
+    const tmp = `${target}.${process.pid}.${crypto.randomBytes(3).toString('hex')}.tmp`;
+    const fd = fs.openSync(tmp, 'wx');
+    try {
+      fs.writeFileSync(fd, JSON.stringify(payload, null, 2), 'utf8');
+      fs.fsyncSync(fd);
+    } finally {
+      fs.closeSync(fd);
+    }
+    try {
+      fs.linkSync(tmp, target);
+      return roundNum;
+    } catch (err: any) {
+      if (err?.code !== 'EEXIST') throw err;
+      if (!opts.allocateNextRound) return roundNum;
+    } finally {
+      try { fs.rmSync(tmp, { force: true }); } catch {}
+    }
+  }
+  return startRound;
 }
 
 export function viewerReviewResultFile(
@@ -413,13 +564,23 @@ export function viewerReviewResultFile(
 
 export function formatViewerReviewForCola(r: Pick<
   ViewerReviewResult,
-  'score' | 'wouldWatchFull' | 'wouldShare' | 'boredAt' | 'unclear' | 'wantedMore' | 'status' | 'error'
+  'score' | 'wouldWatchFull' | 'wouldShare' | 'boredAt' | 'unclear' | 'wantedMore' | 'status' | 'error' | 'round' | 'previousReview'
 >): string {
   if (r.status !== 'done') {
     return `Espectador: sin completar (${r.error || r.status})`;
   }
   const parts: string[] = [];
-  if (r.score !== null) parts.push(`Espectador ${r.score}/10`);
+  if (r.score !== null) {
+    const roundTag = Number(r.round) > 1 ? ` #${Number(r.round)}` : '';
+    const prevScore = r.previousReview?.score;
+    if (typeof prevScore === 'number' && Number.isFinite(prevScore)) {
+      const delta = Math.round((r.score - prevScore) * 10) / 10;
+      const deltaText = delta > 0 ? `+${delta}` : delta < 0 ? `${delta}` : '=';
+      parts.push(`Espectador${roundTag} ${r.score}/10 (antes ${prevScore}/10, ${deltaText})`);
+    } else {
+      parts.push(`Espectador${roundTag} ${r.score}/10`);
+    }
+  }
   if (r.wouldWatchFull !== null) parts.push(`¿Completo?: ${r.wouldWatchFull ? 'Sí' : 'No'}`);
   if (r.wouldShare !== null) parts.push(`¿Comparte?: ${r.wouldShare ? 'Sí' : 'No'}`);
   if (r.boredAt) parts.push(`Aburrimiento: ${r.boredAt}`);
@@ -440,14 +601,60 @@ export function readViewerReviewResult(file: string): ViewerReviewResult | null 
   return raw as ViewerReviewResult;
 }
 
-export function writeViewerReviewResult(file: string, r: ViewerReviewResult): void {
+export function writeViewerReviewResult(file: string, r: ViewerReviewResult): ViewerReviewResult {
   const prev = readViewerReviewResult(file);
+  const prevDone = prev && prev.status === 'done' && prev.complete ? prev : null;
+  const archivedVersions = readViewerReviewVersions(file);
+  const maxRound = Math.max(prevDone ? (Number(prevDone.round) || 1) : 0, ...archivedVersions.map((v) => v.round));
+
   const history = prev
-    ? [{ at: prev.at, atText: prev.atText, status: prev.status, score: prev.score, wouldWatchFull: prev.wouldWatchFull }, ...(prev.history || [])].slice(0, 10)
+    ? [{
+        at: prev.at,
+        atText: prev.atText,
+        status: prev.status,
+        score: prev.score,
+        wouldWatchFull: prev.wouldWatchFull,
+        ...(prev.round ? { round: prev.round } : {}),
+        ...(prev.fileSha256 ? { fileSha256: prev.fileSha256 } : {}),
+      }, ...(prev.history || [])].slice(0, 10)
     : [];
-  // When saving a new valid completed review, clear any stale lastAttempt.
+
+  // When saving a new valid completed review, assign next sequential round, capture previousReview,
+  // recompute colaSummary with comparison delta, and archive immutably under `<piece>.versions/`.
   const { lastAttempt: _oldAttempt, ...cleanNext } = r;
-  writeJsonAtomicSync(file, { ...cleanNext, ...(r.status === 'done' ? {} : r.lastAttempt ? { lastAttempt: r.lastAttempt } : {}), history });
+  if (r.status === 'done' && r.complete) {
+    // Migrate pre-versioning `prevDone` into `.versions/` so Round 1 is never lost when Round 2 lands.
+    let previousReview: ViewerReviewSnapshot | null = archivedVersions[0] || null;
+    if (prevDone) {
+      const prevSnap = toViewerReviewSnapshot(prevDone);
+      const alreadyArchived = archivedVersions.some(
+        (v) => v.round === prevSnap.round && v.fileSha256 === prevSnap.fileSha256
+      );
+      if (!alreadyArchived) archiveImmutableVersion(file, prevSnap, { allocateNextRound: false });
+      previousReview = prevSnap;
+    }
+    const baseRound = Math.max(maxRound, previousReview ? previousReview.round : 0) + 1;
+    const enriched: ViewerReviewResult = {
+      ...cleanNext,
+      round: baseRound,
+      previousReview,
+      colaSummary: '',
+      history,
+    };
+    const assignedRound = archiveImmutableVersion(file, toViewerReviewSnapshot(enriched), { allocateNextRound: true });
+    enriched.round = assignedRound;
+    enriched.colaSummary = formatViewerReviewForCola(enriched);
+    writeJsonAtomicSync(file, enriched);
+    return enriched;
+  }
+
+  const saved: ViewerReviewResult = {
+    ...cleanNext,
+    ...(r.lastAttempt ? { lastAttempt: r.lastAttempt } : {}),
+    history,
+  };
+  writeJsonAtomicSync(file, saved);
+  return saved;
 }
 
 /**
