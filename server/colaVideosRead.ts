@@ -94,6 +94,7 @@ export interface ColaVideosSnapshot {
   sourceExists: boolean;
   updatedAt: string;
   updatedBy: string;
+  invalidationErrors?: string[];
   counts: Record<'all' | ColaViewStatus, number>;
   items: ColaViewItem[];
 }
@@ -320,7 +321,13 @@ export async function readColaVideosSnapshot(opts: {
   let updatedBy = '';
   const items: ColaViewItem[] = [];
   const seenIds = new Set<string>();
-  const toInvalidate: Array<{ id: string; reason: string; expectedApprovedAt: string; expectedApprovedSha: string }> = [];
+  const toInvalidate: Array<{
+    id: string;
+    reason: string;
+    expectedApprovedAt: string;
+    expectedApprovedSha: string;
+    expectedApprovedId: string;
+  }> = [];
 
   if (fs.existsSync(filePath)) {
     sourceExists = true;
@@ -374,7 +381,7 @@ export async function readColaVideosSnapshot(opts: {
             else if (approvedVer !== version) invReason = `versión cambió (${approvedVer || 'vacía'} -> ${version || 'vacía'})`;
             else if (approvedFile !== filename) invReason = 'nombre de archivo cambió tras aprobar';
             else if (approvedNets.length === 0) invReason = 'aprobación sin redes autorizadas';
-            else if (targetNetworks.length > 0 && approvedNetsKey !== targetNetsKey) invReason = 'redes destino cambiaron tras aprobar';
+            else if (targetNetworks.length === 0 || approvedNetsKey !== targetNetsKey) invReason = 'redes destino cambiaron o quedaron vacías tras aprobar';
             if (invReason) {
               viewStatus = 'por_aprobar';
               approvalInvalidated = true;
@@ -383,6 +390,7 @@ export async function readColaVideosSnapshot(opts: {
                 reason: invReason,
                 expectedApprovedAt: String(it.approvedAt || ''),
                 expectedApprovedSha: approvedSha,
+                expectedApprovedId: String(it.approvedId || ''),
               });
             }
           }
@@ -417,7 +425,7 @@ export async function readColaVideosSnapshot(opts: {
             lane: '',
             step: '',
             hasVideo,
-            videoUrl: hasVideo ? `/api/cola-videos/media/${encId}` : '',
+            videoUrl: hasVideo && videoSha256 ? `/api/cola-videos/media/${encId}?sha=${videoSha256.slice(0, 16)}` : '',
             lightVideoUrl: hasVideo && videoSha256 ? `/api/cola-videos/media/${encId}?light=1&sha=${videoSha256.slice(0, 16)}` : '',
             videoSha256,
             filename,
@@ -429,16 +437,29 @@ export async function readColaVideosSnapshot(opts: {
     } catch {}
   }
 
-  // Persist any detected approval invalidations back to the single source of truth `cola.json` under flock
+  // Skeptic R3 #3: NEVER swallow invalidation failures — log and surface explicit invalidationErrors
+  const invalidationErrors: string[] = [];
   if (toInvalidate.length > 0 && opts.persistInvalidations !== false) {
     for (const inv of toInvalidate) {
-      await invalidateStaleApprovalInStore({
-        colaDir,
-        id: inv.id,
-        reason: inv.reason,
-        expectedApprovedAt: inv.expectedApprovedAt,
-        expectedApprovedSha: inv.expectedApprovedSha,
-      }).catch(() => {});
+      try {
+        const res = await invalidateStaleApprovalInStore({
+          colaDir,
+          id: inv.id,
+          reason: inv.reason,
+          expectedApprovedAt: inv.expectedApprovedAt,
+          expectedApprovedSha: inv.expectedApprovedSha,
+          expectedApprovedId: inv.expectedApprovedId,
+        });
+        if (!res || !res.ok) {
+          const msg = `No se pudo persistir la anulación del OK de ${inv.id}: ${res?.error || 'error desconocido'}`;
+          console.warn(`[ColaVideos] ${msg}`);
+          invalidationErrors.push(msg);
+        }
+      } catch (e: any) {
+        const msg = `Error anulando OK de ${inv.id}: ${String(e?.message || e)}`;
+        console.warn(`[ColaVideos] ${msg}`);
+        invalidationErrors.push(msg);
+      }
     }
   }
 
@@ -520,6 +541,7 @@ export async function readColaVideosSnapshot(opts: {
     sourceExists,
     updatedAt,
     updatedBy,
+    ...(invalidationErrors.length ? { invalidationErrors } : {}),
     counts,
     items,
   };
@@ -752,7 +774,7 @@ export async function ensureColaLightVideo(opts: {
 
 // Atomic locked mutation helper using the EXACT same `fcntl.flock` `.lock` + `cambios.jsonl` format as `~/claude/tools/cola-videos`
 const PY_MUTATE_COLA = `
-import datetime, fcntl, hashlib, json, os, sys
+import datetime, fcntl, hashlib, json, os, secrets, sys
 from zoneinfo import ZoneInfo
 
 payload = json.loads(sys.stdin.read())
@@ -837,6 +859,7 @@ with open(lock_file, "a+") as lfp:
                 print(json.dumps({"ok": False, "status": 409, "error": "El archivo del video cambió desde que lo viste; recarga y revísalo antes de aprobar."}))
                 sys.exit(0)
             it["status"] = "aprobado"
+            it["approvedId"] = secrets.token_hex(12)
             it["approvedAt"] = ts
             it["approvedVersion"] = cur_ver
             it["approvedFilename"] = str(it.get("filename") or os.path.basename(valid_mp4))
@@ -876,6 +899,7 @@ with open(lock_file, "a+") as lfp:
             if cur_status == "cambios" and str(it.get("changesNote") or "").strip() == note:
                 print(json.dumps({"ok": False, "status": 409, "error": "Esa misma nota de arreglo ya estaba registrada."}))
                 sys.exit(0)
+            it["approvedId"] = None
             it["approvedAt"] = None
             it["approvedVersion"] = None
             it["approvedFilename"] = None
@@ -894,15 +918,18 @@ with open(lock_file, "a+") as lfp:
             if str(it.get("status") or "") != "aprobado":
                 print(json.dumps({"ok": True, "noop": True}))
                 sys.exit(0)
+            exp_id = str(payload.get("expectedApprovedId") or "")
             exp_at = str(payload.get("expectedApprovedAt") or "")
             exp_sha = str(payload.get("expectedApprovedSha") or "").lower()
+            cur_id = str(it.get("approvedId") or "")
             cur_at = str(it.get("approvedAt") or "")
             cur_app_sha = str(it.get("approvedSha256") or "").lower()
-            # Never clobber a newer approval written concurrently after the stale read!
-            if (exp_at and cur_at != exp_at) or (exp_sha and cur_app_sha != exp_sha):
+            # Skeptic R3 #2: match unique approvedId + timestamp + sha so a stale read NEVER clobbers a newer approval!
+            if (exp_id != cur_id) or (exp_at and cur_at != exp_at) or (exp_sha and cur_app_sha != exp_sha):
                 print(json.dumps({"ok": True, "noop": True, "reason": "newer_approval_preserved"}))
                 sys.exit(0)
             reason = str(payload.get("reason") or "archivo cambió tras aprobar")[:200]
+            it["approvedId"] = None
             it["approvedAt"] = None
             it["approvedVersion"] = None
             it["approvedFilename"] = None
@@ -980,9 +1007,10 @@ export async function invalidateStaleApprovalInStore(opts: {
   reason: string;
   expectedApprovedAt?: string;
   expectedApprovedSha?: string;
-}): Promise<{ ok: boolean }> {
+  expectedApprovedId?: string;
+}): Promise<{ ok: boolean; error?: string }> {
   const id = String(opts.id || '').trim();
-  if (!id || !COLA_ITEM_ID_RE.test(id)) return { ok: false };
+  if (!id || !COLA_ITEM_ID_RE.test(id)) return { ok: false, error: 'ID inválido' };
   return runLockedColaMutation({
     colaDir: resolveColaVideosDir(opts.colaDir),
     action: 'invalidate_approval',
@@ -990,6 +1018,7 @@ export async function invalidateStaleApprovalInStore(opts: {
     reason: opts.reason,
     expectedApprovedAt: String(opts.expectedApprovedAt || ''),
     expectedApprovedSha: String(opts.expectedApprovedSha || ''),
+    expectedApprovedId: String(opts.expectedApprovedId || ''),
   });
 }
 

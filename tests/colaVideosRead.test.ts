@@ -100,7 +100,7 @@ test('readColaVideosSnapshot, approveColaVideoItem (sha256 + networks + persiste
 
     const p1 = snap.items.find((x) => x.id === 'p1')!;
     assert.equal(p1.hasVideo, true);
-    assert.equal(p1.videoUrl, '/api/cola-videos/media/p1');
+    assert.match(p1.videoUrl, /^\/api\/cola-videos\/media\/p1\?sha=[0-9a-f]{16}$/);
     assert.match(p1.lightVideoUrl, /^\/api\/cola-videos\/media\/p1\?light=1&sha=[0-9a-f]{16}$/);
     assert.equal(p1.videoSha256.length, 64);
     assert.equal(p1.networks.tiktok.url, '');

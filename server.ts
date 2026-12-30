@@ -47468,14 +47468,27 @@ app.get('/api/cola-videos/media/:id', async (req, res) => {
     }
   });
 
+  const sourceStatBefore = await fs.promises.stat(resolved.filePath).catch(() => null);
+  if (!sourceStatBefore || !sourceStatBefore.isFile()) {
+    return res.status(404).json({ ok: false, error: 'Video no encontrado.' });
+  }
   const sourceSha256 = await computeFileSha256Async(resolved.filePath);
   if (aborted) return;
   if (!sourceSha256) {
     return res.status(500).json({ ok: false, error: 'No se pudo verificar la huella del video.' });
   }
+  // Skeptic R3 #4: require matching `sha` on BOTH original and light URLs so Range requests never mix versions!
   const askedSha = String(req.query?.sha || '').trim().toLowerCase();
-  if (askedSha && !sourceSha256.startsWith(askedSha)) {
+  if (!askedSha || !/^[0-9a-f]{16,64}$/.test(askedSha)) {
+    return res.status(400).json({ ok: false, error: 'Falta la huella sha del video en la solicitud.' });
+  }
+  if (!sourceSha256.startsWith(askedSha)) {
     return res.status(409).json({ ok: false, error: 'El video cambió en disco; recarga la lista para ver la versión actual.' });
+  }
+  const etag = `"${sourceSha256.slice(0, 16)}"`;
+  const ifRange = String(req.headers['if-range'] || '').trim();
+  if (ifRange && ifRange !== etag) {
+    return res.status(409).json({ ok: false, error: 'El video cambió durante la reproducción; recarga.' });
   }
 
   let servePath = resolved.filePath;
@@ -47499,6 +47512,9 @@ app.get('/api/cola-videos/media/:id', async (req, res) => {
   try {
     st = await fs.promises.stat(servePath);
     if (!st.isFile()) return res.status(404).json({ ok: false, error: 'Video no encontrado.' });
+    if (servePath === resolved.filePath && (st.size !== sourceStatBefore.size || st.mtimeMs !== sourceStatBefore.mtimeMs)) {
+      return res.status(409).json({ ok: false, error: 'El archivo original cambió mientras se preparaba; recarga.' });
+    }
   } catch {
     return res.status(404).json({ ok: false, error: 'Video no encontrado.' });
   }
@@ -47512,6 +47528,7 @@ app.get('/api/cola-videos/media/:id', async (req, res) => {
   res.setHeader('Accept-Ranges', 'bytes');
   res.setHeader('Content-Length', String(chunkLen));
   res.setHeader('Cache-Control', 'no-store');
+  res.setHeader('ETag', etag);
   res.setHeader('X-Cola-Video-Sha256', sourceSha256.slice(0, 16));
   if (rng.partial) {
     res.setHeader('Content-Range', `bytes ${rng.start}-${rng.end}/${st.size}`);
