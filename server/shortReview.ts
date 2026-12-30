@@ -1162,6 +1162,9 @@ export function createShortReview(deps: ShortReviewDeps) {
         missingTopTitle: false,
         warnings: [] as string[],
       }));
+      if (expectedSha && sha256OfFile(piece.file) !== expectedSha) {
+        return fail('failed', 'El video cambió mientras se comprobaban los títulos: el resultado se descarta para no aprobar otro archivo.', sent);
+      }
       const combinedFailures = [
         ...parsed.failures,
         ...titleCheck.warnings.map((w) => ({

@@ -32094,14 +32094,17 @@ function buildOpusClipAssSubtitles(params: {
     const slantPad =
       docStyle && capAnim === 'slant' ? Math.round(VIRAL_CAPTION_ANIM.slant * 0.8 * baseFontSize * Math.min(1, shrink)) : 0;
 
+    const MIN_VISIBLE_WORD_SEC = 0.04;
+    let prevEndSec = -1;
     for (let activeIdx = 0; activeIdx < chunk.length; activeIdx++) {
       const rawStart = chunk[activeIdx].start;
       const rawEnd =
         activeIdx + 1 < chunk.length ? chunk[activeIdx + 1].start : chunk[activeIdx].end;
-      // Never drop a spoken word because two adjacent words shared the same aligner timestamp:
-      // give every word a minimum visible slice (40 ms) so libass always paints 100% of the narration.
-      const wStart = rawStart;
-      const wEnd = rawEnd > wStart + 0.01 ? rawEnd : Math.max(chunk[activeIdx].end, wStart + 0.04);
+      // Skeptic R1 #6: guarantee at least one full 30 fps frame (>= 40 ms) for every word and
+      // advance monotonically when consecutive words share a timestamp so libass paints 100% of them.
+      const wStart = prevEndSec > rawStart ? prevEndSec : rawStart;
+      const wEnd = rawEnd >= wStart + MIN_VISIBLE_WORD_SEC ? rawEnd : Math.max(chunk[activeIdx].end, wStart + MIN_VISIBLE_WORD_SEC);
+      prevEndSec = wEnd;
 
       const formattedTokens = chunk.map((tokenObj, j) => {
         const cleanWord = String(tokenObj.word || '')

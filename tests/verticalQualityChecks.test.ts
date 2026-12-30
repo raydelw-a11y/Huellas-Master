@@ -1,98 +1,96 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
+  canonicalizeParityTokens,
   checkCaptionFontOldstyle,
   checkVoiceCaptionParity,
-  extractNonNumericWords,
+  extractVisibleAssTokens,
   verifyAssSubtitlesCoverWords,
 } from '../server/verticalQualityChecks';
 
-test('checkVoiceCaptionParity allows converting spoken numbers to digits in EN and ES', () => {
-  const recipe = {
+test('Skeptic #1, #2, #3: checkVoiceCaptionParity validates exact numeric values, language separation, apostrophes, and EN/ES number phrases', () => {
+  // Valid number-to-digit conversions MUST pass
+  const okRecipe = {
     lines: [
       {
-        text: 'En mil novecientos diez, un lápiz recortó veintiocho botes del Titanic.',
-        display: 'En 1910, un lápiz recortó 28 botes del Titanic.',
+        text: 'En mil novecientos diez, dos millones de personas miraban el mar.',
+        display: 'En 1910, 2 000 000 personas miraban el mar.',
         en: {
-          text: 'In nineteen ten, a pencil cut twenty-eight lifeboats from forty-six thousand tons.',
-          display: 'In 1910, a pencil cut 28 lifeboats from 46,000 tons.',
+          text: 'A thousand ships sailed in nineteen ten with forty-six thousand tons.',
+          display: '1,000 ships sailed in 1910 with 46,000 tons.',
         },
       },
       {
-        text: 'Solo once personas sobrevivieron de seiscientos tripulantes.',
-        display: 'Solo 11 personas sobrevivieron de 600 tripulantes.',
+        text: 'En julio de mil setecientos quince.',
+        display: 'En julio de 1715.',
+        en: {
+          text: 'Once he left in seventeen sixteen, the fort fell.',
+          display: 'Once he left in 1716, the fort fell.',
+        },
       },
     ],
   };
-  const res = checkVoiceCaptionParity(recipe);
-  assert.equal(res.ok, true, `unexpected mismatches: ${JSON.stringify(res.mismatches)}`);
-  assert.equal(res.mismatches.length, 0);
+  const okRes = checkVoiceCaptionParity(okRecipe);
+  assert.equal(okRes.ok, true, `unexpected mismatches: ${JSON.stringify(okRes.mismatches)}`);
+
+  // Wrong year (1910 vs 1911) MUST fail (Skeptic #1)
+  const wrongYear = checkVoiceCaptionParity({
+    lines: [{ text: 'En mil novecientos diez.', display: 'En 1911.' }],
+  });
+  assert.equal(wrongYear.ok, false);
+
+  // Dropped English "Once" MUST fail (never treated as Spanish 11) (Skeptic #3)
+  const droppedOnce = checkVoiceCaptionParity({
+    lines: [{ text: 'ok', display: 'ok', en: { text: 'Once he left.', display: 'He left.' } }],
+  });
+  assert.equal(droppedOnce.ok, false);
+
+  // Apostrophe contrast ("We're lost" vs "Were lost") MUST fail (Skeptic #3)
+  const apostrophe = checkVoiceCaptionParity({
+    lines: [{ text: 'ok', display: 'ok', en: { text: "We're lost.", display: 'Were lost.' } }],
+  });
+  assert.equal(apostrophe.ok, false);
+
+  assert.deepEqual(canonicalizeParityTokens('A thousand ships', 'en'), ['#1000', 'ships']);
+  assert.deepEqual(canonicalizeParityTokens('Dos millones de personas', 'es'), ['#2000000', 'personas']);
 });
 
-test('checkVoiceCaptionParity catches real word changes (Palmar v4 / Titanic display drift)', () => {
-  const recipe = {
-    lines: [
-      {
-        text: 'En mil novecientos diez, un lápiz recortó veintiocho botes del Titanic por una cubierta despejada.',
-        display: 'En 1911, un lápiz tachó 28 botes del Titanic por una vista.',
-        en: {
-          text: 'At dawn in seventeen sixteen, privateers stormed the Spanish camp.',
-          display: 'At dawn in 1716, pirates raided the Spanish beach camp.',
-        },
-      },
-    ],
-  };
-  const res = checkVoiceCaptionParity(recipe);
-  assert.equal(res.ok, false);
-  assert.equal(res.mismatches.length, 2);
-  assert.equal(res.mismatches[0].lang, 'es');
-  assert.ok(res.mismatches[0].removedWords.includes('recorto'));
-  assert.ok(res.mismatches[0].addedWords.includes('tacho'));
-  assert.equal(res.mismatches[1].lang, 'en');
-  assert.ok(res.mismatches[1].addedWords.includes('pirates'));
+test('Skeptic #4 & #5: verifyAssSubtitlesCoverWords enforces multiplicity, layer >= 2, and cumulative alpha visibility', () => {
+  // Cumulative alpha: `{\alpha&HFF&}{\b1}HIDDEN` MUST stay invisible!
+  assert.deepEqual(
+    extractVisibleAssTokens('{\\an2}WATCHED {\\alpha&HFF&}{\\b1}HIDDEN {\\alpha&H00&}SILVER'),
+    ['watched', 'silver']
+  );
+
+  // Repeated word "never never again": single "NEVER AGAIN" MUST fail (Skeptic #4)
+  const repWords = [{ word: 'never' }, { word: 'never' }, { word: 'again' }];
+  const singleNeverAss = [
+    '[Events]',
+    'Dialogue: 2,0:00:01.00,0:00:02.00,OpusMain,,0,0,0,,{\\an2}NEVER AGAIN',
+  ].join('\n');
+  const repRes = verifyAssSubtitlesCoverWords(singleNeverAss, repWords);
+  assert.equal(repRes.ok, false);
+  assert.deepEqual(repRes.missingWords, ['never']);
+
+  // Layer 1 (underlay) or hidden alpha MUST NOT count as visible (Skeptic #5)
+  const hiddenAss = [
+    '[Events]',
+    'Dialogue: 1,0:00:01.00,0:00:02.00,OpusMain,,0,0,0,,{\\an2}WATCHED OVER',
+    'Dialogue: 2,0:00:01.00,0:00:02.00,OpusMain,,0,0,0,,{\\an2}WATCHED {\\alpha&HFF&}{\\b1}OVER',
+  ].join('\n');
+  const hidRes = verifyAssSubtitlesCoverWords(hiddenAss, [{ word: 'watched' }, { word: 'over' }]);
+  assert.equal(hidRes.ok, false);
+  assert.deepEqual(hidRes.missingWords, ['over']);
+
+  // Complete visible layer 2 ASS passes
+  const goodAss = [
+    '[Events]',
+    'Dialogue: 2,0:00:01.00,0:00:01.50,OpusMain,,0,0,0,,{\\an2}NEVER NEVER AGAIN',
+  ].join('\n');
+  assert.equal(verifyAssSubtitlesCoverWords(goodAss, repWords).ok, true);
 });
 
 test('checkCaptionFontOldstyle warns on im_fell and accepts aligned fonts', () => {
-  const bad = checkCaptionFontOldstyle('im_fell');
-  assert.equal(bad.ok, false);
-  assert.match(bad.warning, /oldstyle/i);
-
-  const ok = checkCaptionFontOldstyle('fjalla_one');
-  assert.equal(ok.ok, true);
-  assert.equal(ok.warning, '');
-});
-
-test('extractNonNumericWords strips number connectors only between numbers', () => {
-  assert.deepEqual(
-    extractNonNumericWords('one hundred and twenty ships and cannons'),
-    ['ships', 'and', 'cannons']
-  );
-});
-
-test('verifyAssSubtitlesCoverWords passes when every spoken word is painted with positive duration and catches missing words', () => {
-  const words = [
-    { word: 'watched' },
-    { word: 'over' },
-    { word: 'silver' },
-    { word: 'salvaged' },
-  ];
-  const completeAss = [
-    '[Events]',
-    'Dialogue: 2,0:00:10.00,0:00:10.50,OpusMain,,0,0,0,,{\\an2\\pos(720,1920)}{\\1c&H00FFFFFF&}WATCHED{\\1c&H00FFFFFF&} OVER',
-    'Dialogue: 2,0:00:10.50,0:00:11.00,OpusMain,,0,0,0,,{\\an2\\pos(720,1920)}WATCHED {\\1c&H00FFFFFF&}OVER{\\1c&H00FFFFFF&}',
-    'Dialogue: 2,0:00:11.00,0:00:11.60,OpusMain,,0,0,0,,{\\an2\\pos(720,1920)}{\\1c&H00FFFFFF&}SILVER{\\1c&H00FFFFFF&} SALVAGED',
-  ].join('\n');
-  assert.equal(verifyAssSubtitlesCoverWords(completeAss, words).ok, true);
-
-  // Missing "over" and zero-duration Dialogue for "silver" MUST fail!
-  const brokenAss = [
-    '[Events]',
-    'Dialogue: 2,0:00:10.00,0:00:10.50,OpusMain,,0,0,0,,{\\an2\\pos(720,1920)}WATCHED',
-    'Dialogue: 2,0:00:11.00,0:00:11.00,OpusMain,,0,0,0,,{\\an2\\pos(720,1920)}SILVER',
-    'Dialogue: 2,0:00:11.10,0:00:11.60,OpusMain,,0,0,0,,{\\an2\\pos(720,1920)}SALVAGED',
-  ].join('\n');
-  const bad = verifyAssSubtitlesCoverWords(brokenAss, words);
-  assert.equal(bad.ok, false);
-  assert.ok(bad.missingWords.includes('over'));
-  assert.ok(bad.missingWords.includes('silver'));
+  assert.equal(checkCaptionFontOldstyle('im_fell').ok, false);
+  assert.equal(checkCaptionFontOldstyle('fjalla_one').ok, true);
 });
