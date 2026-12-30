@@ -80,6 +80,12 @@ test('Skeptic #3, #4, #9: ShortLaneQueue starts OFF, rejects unauthorized/missin
     false
   );
 
+  // Skeptic R2 #6: unknown `what` (e.g. 'REVIEW') MUST be rejected (never silently turned into generation)
+  assert.equal(
+    q.enqueue({ docId: 'doc-1', clipId: 'vc-1', baseAt: 1000, what: 'REVIEW' as any, authorized: true, authorizedBy: 'Despachador' }).ok,
+    false
+  );
+
   // Valid item enqueues; duplicate with different ID for same target+baseAt+only MUST be rejected (Skeptic #9)
   const ok1 = q.enqueue({ id: 'a1', docId: 'doc-1', clipId: 'vc-1', baseAt: 1000, only: [1, 2], authorized: true, authorizedBy: 'Despachador' });
   assert.equal(ok1.ok, true);
@@ -259,6 +265,11 @@ test('Skeptic #5, #6, #7: boot recovery blocks unauthorized queued items, fails 
   assert.equal(readMacLoadGateFromTelemetry(cargaDir, nowMs, false).ok, true);
   // Blender check failed -> fail CLOSED
   assert.equal(readMacLoadGateFromTelemetry(cargaDir, nowMs, { running: false, checkFailed: true }).ok, false);
+  // Skeptic R2 #5: null values (`Number(null) === 0`) and future timestamps MUST fail CLOSED!
+  fs.writeFileSync(path.join(cargaDir, fname), JSON.stringify({ ts: nowMs - 10_000, pressure: 1, swapMB: null, apiMs: null }) + '\n');
+  assert.equal(readMacLoadGateFromTelemetry(cargaDir, nowMs, false).ok, false);
+  fs.writeFileSync(path.join(cargaDir, fname), JSON.stringify({ ts: nowMs + 5 * 60 * 1000, pressure: 1, swapMB: 10, apiMs: 10 }) + '\n');
+  assert.equal(readMacLoadGateFromTelemetry(cargaDir, nowMs, false).ok, false);
   // Corrupt JSON -> fail CLOSED
   fs.writeFileSync(path.join(cargaDir, fname), '{bad json\n');
   assert.equal(readMacLoadGateFromTelemetry(cargaDir, nowMs, false).ok, false);

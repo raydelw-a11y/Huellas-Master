@@ -46888,8 +46888,27 @@ const shortLaneQueue = new ShortLaneQueue({
     }
     geminiProdHandlers.stopPovShots(tid);
   },
-  dispatchToLane: async (item, lane) => {
+  dispatchToLane: async (item, lane, ctx) => {
     try {
+      // Skeptic R2 note: if VIDS is paused and this FLOW item has people shots (which runPovShots routes to VIDS first),
+      // defer cleanly until VIDS is unpaused rather than bypassing the VIDS pause.
+      if (lane === 'FLOW' && ctx.pausedLanes.VIDS) {
+        try {
+          const t = ownScenesTarget({
+            docId: item.docId,
+            ...(item.clipId ? { clipId: item.clipId } : { slot: item.slot }),
+          });
+          const shots = normalizeOwnShots(t.recipe?.shots);
+          const subset = item.only?.length ? shots.filter((sh) => item.only!.includes(sh.n)) : shots;
+          if (subset.some((sh) => sh.hasPeople)) {
+            return {
+              ok: false,
+              deferred: true,
+              error: 'VIDS está pausado y esta pieza tiene escenas con personas (primeros 2 intentos van por VIDS).',
+            };
+          }
+        } catch {}
+      }
       const out = launchOwnScenesJob({
         docId: item.docId,
         ...(item.clipId ? { clipId: item.clipId } : { slot: item.slot }),

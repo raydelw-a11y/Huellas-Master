@@ -108,10 +108,11 @@ export interface ShortLaneQueueDeps {
   checkMacLoad: () => MacLoadGateSnapshot;
   dispatchToLane: (
     item: ShortLaneQueueItem,
-    lane: ShortLane
+    lane: ShortLane,
+    ctx: { pausedLanes: Record<ShortLane, boolean> }
   ) => Promise<
     | { ok: true; waitCompletion: Promise<{ ok: boolean; error?: string; nonRetryable?: boolean }> }
-    | { ok: false; error: string; retryable?: boolean }
+    | { ok: false; error: string; retryable?: boolean; deferred?: boolean }
   >;
   cancelRunningItem?: (item: ShortLaneQueueItem) => void;
   onAlert?: (alert: ShortLaneQueueAlert) => void;
@@ -228,15 +229,28 @@ export function readMacLoadGateFromTelemetry(
     if (!Number.isFinite(sampleMs)) {
       sampleMs = fs.statSync(file).mtimeMs;
     }
-    if (!Number.isFinite(sampleMs) || nowMs - sampleMs > MAX_TELEMETRY_AGE_MS) {
-      return { ok: false, reason: 'Telemetría de carga desactualizada (>5 min; bloqueo por seguridad).' };
+    if (!Number.isFinite(sampleMs) || sampleMs > nowMs + 60_000 || nowMs - sampleMs > MAX_TELEMETRY_AGE_MS) {
+      return { ok: false, reason: 'Telemetría de carga fuera de ventana válida (>5 min o fecha futura; bloqueo por seguridad).' };
     }
-    const pressure = Number((sample as any).pressure);
-    const swapMB = Number((sample as any).swapMB);
-    const apiMs = Number((sample as any).apiMs);
-    if (!Number.isFinite(pressure) || !Number.isFinite(swapMB) || !Number.isFinite(apiMs)) {
-      return { ok: false, reason: 'Telemetría de carga incompleta (faltan pressure/swapMB/apiMs).' };
+    const rawPressure = (sample as any).pressure;
+    const rawSwap = (sample as any).swapMB;
+    const rawApi = (sample as any).apiMs;
+    if (
+      typeof rawPressure !== 'number' ||
+      typeof rawSwap !== 'number' ||
+      typeof rawApi !== 'number' ||
+      !Number.isFinite(rawPressure) ||
+      !Number.isFinite(rawSwap) ||
+      !Number.isFinite(rawApi) ||
+      rawPressure < 0 ||
+      rawSwap < 0 ||
+      rawApi < 0
+    ) {
+      return { ok: false, reason: 'Telemetría de carga incompleta o no numérica (faltan pressure/swapMB/apiMs).' };
     }
+    const pressure = rawPressure;
+    const swapMB = rawSwap;
+    const apiMs = rawApi;
     if (pressure !== 1) {
       return { ok: false, reason: `Memoria en presión ${pressure} (esperando verde).`, pressure, swapMB, apiMs };
     }
@@ -305,12 +319,30 @@ export class ShortLaneQueue {
     if (!Number.isFinite(Number(it.baseAt)) || Number(it.baseAt) <= 0) {
       return { ok: false, reason: 'Pedido sin versión de receta verificada (baseAt).' };
     }
+    // Skeptic R2 #4: require non-negative integer attempts, valid `what`, valid `only`, and valid lanes
+    if (!Number.isInteger(it.attempts) || it.attempts < 0) {
+      return { ok: false, reason: `Contador de intentos inválido (${String(it.attempts)}).` };
+    }
     const maxA = Math.min(MAX_ALLOWED_ATTEMPTS, Math.max(1, Number(it.maxAttempts) || MAX_ALLOWED_ATTEMPTS));
-    if (Number(it.attempts || 0) >= maxA) {
+    if (it.attempts >= maxA) {
       return { ok: false, reason: `Límite de intentos alcanzado (${it.attempts}/${maxA}).` };
+    }
+    if (it.what !== undefined && it.what !== 'review') {
+      return { ok: false, reason: `Operación what inválida (${String(it.what)}).` };
+    }
+    if (it.only !== undefined) {
+      if (!Array.isArray(it.only) || it.only.length === 0 || it.only.some((n: any) => !Number.isInteger(n) || n <= 0)) {
+        return { ok: false, reason: 'Filtro only inválido en pedido recuperado.' };
+      }
     }
     if (!Array.isArray(it.allowedLanes) || it.allowedLanes.length === 0) {
       return { ok: false, reason: 'Sin vías permitidas válidas.' };
+    }
+    if (it.allowedLanes.some((l: any) => normalizeLane(l) === null)) {
+      return { ok: false, reason: 'allowedLanes contiene una vía inválida.' };
+    }
+    if (it.preferredLane !== 'auto' && !it.allowedLanes.includes(it.preferredLane)) {
+      return { ok: false, reason: 'preferredLane incompatible con allowedLanes.' };
     }
     return { ok: true };
   }
@@ -500,13 +532,22 @@ export class ShortLaneQueue {
       };
     }
 
+    // Skeptic R2 #6: reject any unknown `what` value (e.g. 'REVIEW') so a review can NEVER silently become generation
+    let what: 'review' | undefined;
+    if (input.what !== undefined && String(input.what).trim() !== '') {
+      if (input.what !== 'review') {
+        return { ok: false, statusCode: 400, error: `Valor de what inválido: «${String(input.what)}» (solo se admite 'review' u omitido).` };
+      }
+      what = 'review';
+    }
+
     const item: ShortLaneQueueItem = {
       id: String(input.id || `slq_${this.now()}_${Math.random().toString(36).slice(2, 7)}`).trim(),
       docId,
       ...(clipId ? { clipId } : { slot }),
       ...(input.label ? { label: String(input.label).trim().slice(0, 120) } : {}),
       ...(only ? { only } : {}),
-      ...(input.what === 'review' ? { what: 'review' } : {}),
+      ...(what ? { what } : {}),
       baseAt,
       ...(input.expectedMarks && typeof input.expectedMarks === 'object' ? { expectedMarks: { ...input.expectedMarks } } : {}),
       preferredLane,
@@ -520,10 +561,14 @@ export class ShortLaneQueue {
       enqueuedAt: this.now(),
     };
 
-    // Skeptic #9: deduplicate active items by ID AND by `(targetKey, baseAt, what, only)`
+    // Skeptic R2 #3: require unique ID across ALL retained items (prevents cancel/retry hitting an older item!)
+    if (this.state.items.some((x) => x.id === item.id)) {
+      return { ok: false, statusCode: 409, error: `Ya existe un pedido con id «${item.id}» en el historial de la cola.` };
+    }
+    // Skeptic #9: deduplicate active items by `(targetKey, baseAt, what, only)`
     const newDedup = dedupKeyOfItem(item);
     const duplicate = this.state.items.find(
-      (x) => (x.status === 'queued' || x.status === 'running') && (x.id === item.id || dedupKeyOfItem(x) === newDedup)
+      (x) => (x.status === 'queued' || x.status === 'running') && dedupKeyOfItem(x) === newDedup
     );
     if (duplicate) {
       return {
@@ -533,9 +578,11 @@ export class ShortLaneQueue {
       };
     }
 
+    // Skeptic R2 #1: snapshot full list BEFORE mutating so a persist() failure rolls back cleanly even with terminal items!
+    const prevItems = [...this.state.items];
     this.state.items.push(item);
     if (!this.persist()) {
-      this.state.items.pop();
+      this.state.items = prevItems;
       return { ok: false, statusCode: 500, error: 'No se pudo guardar el pedido en disco.' };
     }
     void this.tick();
@@ -548,10 +595,23 @@ export class ShortLaneQueue {
     if (item.status === 'done' || item.status === 'cancelled') {
       return { ok: true, item };
     }
-    const wasRunning = item.status === 'running';
+    const prevStatus = item.status;
+    const prevFinishedAt = item.finishedAt;
+    const wasRunning = prevStatus === 'running';
     item.status = 'cancelled';
     item.finishedAt = this.now();
-    this.persist();
+    // Skeptic R2 #2: persist cancellation strictly; if disk write fails on a queued item, revert and return 500!
+    if (!this.persist()) {
+      if (!wasRunning) {
+        item.status = prevStatus;
+        item.finishedAt = prevFinishedAt;
+      } else {
+        try {
+          this.deps.cancelRunningItem?.(item);
+        } catch {}
+      }
+      return { ok: false, statusCode: 500, error: 'No se pudo guardar la cancelación en disco.' };
+    }
     // Skeptic #1: actively stop the live scene generation job so it cannot keep running or spending credits
     if (wasRunning) {
       try {
@@ -747,9 +807,14 @@ export class ShortLaneQueue {
         this.dispatchingTargets.add(targetKey);
         this.idleSinceMs[lane] = null;
 
+        const pausedLanes: Record<ShortLane, boolean> = {
+          FLOW: Boolean(this.state.pausedLanes.FLOW?.paused),
+          VIDS: Boolean(this.state.pausedLanes.VIDS?.paused),
+          GEMINI: Boolean(this.state.pausedLanes.GEMINI?.paused),
+        };
         let launchRes: Awaited<ReturnType<ShortLaneQueueDeps['dispatchToLane']>>;
         try {
-          launchRes = await this.deps.dispatchToLane(item, lane);
+          launchRes = await this.deps.dispatchToLane(item, lane, { pausedLanes });
         } catch (err: any) {
           launchRes = { ok: false, error: String(err?.message || err || 'Error al arrancar pedido.'), retryable: lane !== 'FLOW' };
         }
@@ -757,6 +822,16 @@ export class ShortLaneQueue {
         if (launchRes.ok === false) {
           this.dispatchingLanes.delete(lane);
           this.dispatchingTargets.delete(targetKey);
+          if (launchRes.deferred) {
+            // Deferred before launching anything (e.g. people-shot waiting for paused VIDS): revert cleanly without consuming an attempt
+            item.status = prevStatus;
+            item.attempts = prevAttempts;
+            item.assignedLane = prevAssignedLane;
+            item.startedAt = prevStartedAt;
+            this.persist();
+            this.lastSkipReason = launchRes.error;
+            continue;
+          }
           this.handleItemFailure(item, launchRes.error, launchRes.retryable !== false && lane !== 'FLOW');
           continue;
         }
