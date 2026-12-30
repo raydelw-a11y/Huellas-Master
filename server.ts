@@ -47055,6 +47055,7 @@ const geminiProdHandlers = registerGeminiProductionRoutes(app, {
   isDirectLocalRequest: (req) => isDirectLocalRequest(req),
   auditAttachRoots: [
     path.join(process.cwd(), 'Videos'),
+    VIRAL_CLIPS_DIR,
     path.join(os.homedir(), 'Library', 'Mobile Documents', 'com~apple~CloudDocs', '0YouTube'),
     ...parseExtraDocFolderRoots(ENV_DOC_FOLDER_ROOTS),
     path.join(os.homedir(), 'claude', 'fallos-clips'),
@@ -47379,6 +47380,7 @@ registerClipAvisoRoutes(app, {
   ffmpegPath: () => getFfmpegPath(),
   auditAttachRoots: [
     path.join(process.cwd(), 'Videos'),
+    VIRAL_CLIPS_DIR,
     path.join(os.homedir(), 'Library', 'Mobile Documents', 'com~apple~CloudDocs', '0YouTube'),
     ...parseExtraDocFolderRoots(ENV_DOC_FOLDER_ROOTS),
     path.join(os.homedir(), 'claude', 'fallos-clips'),

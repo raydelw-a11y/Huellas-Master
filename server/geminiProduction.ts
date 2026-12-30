@@ -64,6 +64,7 @@ import {
 import {
   REVIEW_COPY_MAX_BYTES,
   REVIEW_MAX_SECONDS,
+  REVIEW_SOURCE_MAX_BYTES,
   checkReviewFile,
   fileReviewPrompt,
   hasVerdict,
@@ -72,6 +73,14 @@ import {
   runInBackground,
   sceneRequestOf,
 } from './reviewFile';
+import {
+  GEOMETRY_FLIP_MAX_SECONDS,
+  GEOMETRY_FLIP_MIN_SECONDS,
+  buildGeometryFlipPrompt,
+  createGeometryFlipStrip,
+  parseGeometryFlipAnswer,
+  shouldCheckGeometryFlip,
+} from './geometryFlipCheck';
 import { characterSheetsOf, pictureSheetsOf, resolveClipFlowVideoEngine } from '../src/utils/smartParsers';
 import {
   decideClipVideoRoute,
@@ -6428,7 +6437,16 @@ export function registerGeminiProductionRoutes(app: any, deps: GeminiProdDeps) {
   // its question is tried on known clips before it is trusted.
   type Closer = { only: boolean; walks?: boolean; year?: number };
   type Answer = { status: number; body: Record<string, any> };
-  const reviewFile = async (fr: FileReview, file: string, clip: any, request: string, closer?: Closer, docForRefs?: any, docFolderForRefs?: string): Promise<Answer> => {
+  const reviewFile = async (
+    fr: FileReview,
+    file: string,
+    clip: any,
+    request: string,
+    closer?: Closer,
+    docForRefs?: any,
+    docFolderForRefs?: string,
+    opts?: { checkGeometryFlip?: boolean }
+  ): Promise<Answer> => {
     const work = path.join(fileReviewDir, fr.id);
     const stopped = () => Boolean(fr.cancelled);
     const failed = (status: number, error: string, more: Record<string, any> = {}) => ({ status, body: { ok: false, error, ...more } });
@@ -6550,6 +6568,70 @@ export function registerGeminiProductionRoutes(app: any, deps: GeminiProdDeps) {
           Object.assign(body, { verdict, icon, summary, cause });
         }
       }
+      // Advisory-only (AVISO, 0 cr, HELIUM MEDIUM via global 5 s spacer) 3-panel 3D topology check for single shots
+      if (
+        !stopped() &&
+        body.verdict !== 'bad' &&
+        seconds >= GEOMETRY_FLIP_MIN_SECONDS &&
+        seconds <= GEOMETRY_FLIP_MAX_SECONDS &&
+        shouldCheckGeometryFlip(request, {
+          cameraTurn: Boolean(cameraTurnOf(clip)),
+          force: opts?.checkGeometryFlip === true,
+        })
+      ) {
+        const stripOut = path.join(work, 'tira_topologia.jpg');
+        const stripRes = await createGeometryFlipStrip(ffmpeg, copy, stripOut, seconds, { shouldStop: stopped });
+        if (stopped()) return letGo();
+        if (stripRes.ok && stripRes.stripPath) {
+          const releaseGeo = await takeReviewTurn(stopped);
+          if (!releaseGeo) return letGo();
+          let geoOut: OrderOutcome = { ok: false, error: 'Gemini no contestó.' };
+          try {
+            if (stopped()) return letGo();
+            geoOut = await sendOrder(
+              'REVIEW',
+              fr.docId,
+              buildGeometryFlipPrompt({ clipLabel: `Clip ${fr.clipNumber}`, timestamps: stripRes.timestamps }),
+              [stripRes.stripPath],
+              REVIEW_TIMEOUT_MS,
+              {
+                fileReview: true,
+                preferredModel: 'HELIUM',
+                thinkingLevel: 'MEDIUM',
+                enableHighModel: false,
+                enableArgonLow: false,
+                enableCarbonLow: false,
+              }
+            );
+          } finally {
+            releaseGeo();
+          }
+          if (geoOut.ok) reviewSemaphore.noteSuccess();
+          else if (isLimit(geoOut) && fileReviews.size > 1) reviewSemaphore.noteRateLimit();
+          if (stopped()) return letGo();
+          if (geoOut.ok && geoOut.text) {
+            const parsedGeo = parseGeometryFlipAnswer(geoOut.text);
+            body.geometryFlip = {
+              ...parsedGeo,
+              timestamps: stripRes.timestamps,
+            };
+            if (parsedGeo.warnings.length) {
+              body.geometryFlipWarnings = parsedGeo.warnings;
+            }
+          } else {
+            body.geometryFlip = {
+              ok: false,
+              mode: 'warn-only',
+              blocked: false,
+              flagged: false,
+              verdict: 'unknown',
+              detail: '',
+              warnings: [],
+              error: String(geoOut.error || 'Gemini no contestó.').slice(0, 200),
+            };
+          }
+        }
+      }
       return { status: 200, body };
     } catch (e: any) {
       return stopped() ? letGo() : failed(500, `No se pudo revisar el archivo (${String(e?.message || e).slice(0, 160)}).`);
@@ -6628,7 +6710,9 @@ export function registerGeminiProductionRoutes(app: any, deps: GeminiProdDeps) {
     console.log(`[GeminiProd] ${clock()} ${docId}: 🔍 revisión de un archivo del clip ${n} (${fr.fileName})`);
     let out: { status: number; body: Record<string, any> };
     try {
-      out = await reviewFile(fr, chk.file, clip, request, closer, doc, root);
+      out = await reviewFile(fr, chk.file, clip, request, closer, doc, root, {
+        checkGeometryFlip: req.body?.checkGeometryFlip === true,
+      });
     } finally {
       fr.step = 'terminada';
       fileReviews.delete(fr);
@@ -6864,6 +6948,165 @@ export function registerGeminiProductionRoutes(app: any, deps: GeminiProdDeps) {
         ms,
       });
       return res.status(200).json({ ok: true, ...result });
+    } finally {
+      if (tmpDir) {
+        try {
+          fs.rmSync(tmpDir, { recursive: true, force: true });
+        } catch {}
+      }
+    }
+  });
+
+  // Standalone local advisory-only (AVISO, 0 cr, HELIUM MEDIUM via global 5 s spacer) 3-panel 3D topology check
+  // for any single-shot MP4 clip (Viral Clips, Format Explorer, Trailers, or Documentaries).
+  app.post('/api/gemini-prod/geometry-flip-check', async (req: any, res: any) => {
+    if (deps.isDirectLocalRequest?.(req) !== true) {
+      return res.status(403).json({ ok: false, error: 'Solo peticiones locales directas desde la Mac.' });
+    }
+    const videoPath = String(req.body?.videoPath || '').trim();
+    if (!videoPath) {
+      return res.status(400).json({ ok: false, error: 'Falta videoPath.' });
+    }
+    if (!/\.mp4$/i.test(videoPath)) {
+      return res.status(400).json({ ok: false, error: 'Solo se revisan archivos .mp4.' });
+    }
+    const roots = deps.auditAttachRoots && deps.auditAttachRoots.length ? deps.auditAttachRoots : defaultAuditAttachRoots();
+    const pathCheck = validateAuditAttachPaths([videoPath], roots);
+    if (!pathCheck.ok || !pathCheck.paths || !pathCheck.paths[0]) {
+      return res.status(400).json({ ok: false, error: pathCheck.error || 'Ruta de video inválida.' });
+    }
+    const checkedVideo = pathCheck.paths[0];
+    try {
+      const st = fs.lstatSync(checkedVideo);
+      if (!st.isFile() || st.size < 20_000) {
+        return res.status(400).json({ ok: false, error: 'El archivo de video está vacío o no es válido.' });
+      }
+      if (st.size > REVIEW_SOURCE_MAX_BYTES) {
+        return res.status(413).json({ ok: false, error: 'El archivo de video es demasiado grande.' });
+      }
+      const head = Buffer.alloc(12);
+      const fd = fs.openSync(checkedVideo, 'r');
+      try {
+        fs.readSync(fd, head, 0, 12, 0);
+      } finally {
+        fs.closeSync(fd);
+      }
+      if (head.toString('latin1', 4, 8) !== 'ftyp') {
+        return res.status(400).json({ ok: false, error: 'Eso no es un MP4 válido.' });
+      }
+    } catch {
+      return res.status(400).json({ ok: false, error: 'No se pudo leer el archivo de video.' });
+    }
+
+    if (activeDocId || anyPovActive()) {
+      return res.status(409).json({ ok: false, busy: true, error: 'Hay una producción automática usando Gemini: vuelve a intentarlo cuando termine.' });
+    }
+    const externalBusy = deps.externalGeminiBusyReason?.() || '';
+    if (externalBusy) {
+      return res.status(409).json({ ok: false, busy: true, error: `Gemini web está ocupado (${externalBusy}): vuelve a intentarlo cuando quede libre.` });
+    }
+
+    const startedAt = Date.now();
+    const auditReqId = `geoflip-${startedAt}-${crypto.randomBytes(4).toString('hex')}`;
+    let clientAborted = false;
+    const stopped = () => clientAborted || Boolean(activeDocId || anyPovActive());
+    res.on?.('close', () => {
+      if (res.writableEnded) return;
+      clientAborted = true;
+      for (const [id, w] of Array.from(pendingOrders.entries())) {
+        if (w.auditReqId === auditReqId) settle(id, { ok: false, error: 'Cliente desconectado.' });
+      }
+    });
+
+    let tmpDir = '';
+    try {
+      const ffmpeg = deps.ffmpegPath();
+      const seconds = await mp4Seconds(ffmpeg, checkedVideo);
+      if (stopped()) return;
+      if (!seconds) {
+        return res.status(422).json({ ok: false, mode: 'warn-only', blocked: false, error: 'No se pudo leer la duración del video.' });
+      }
+      if (seconds < GEOMETRY_FLIP_MIN_SECONDS || seconds > GEOMETRY_FLIP_MAX_SECONDS) {
+        return res.status(200).json({
+          ok: true,
+          skipped: true,
+          mode: 'warn-only',
+          blocked: false,
+          flagged: false,
+          verdict: 'unknown',
+          reason: 'duration_out_of_range',
+          seconds: Number(seconds.toFixed(2)),
+          file: path.basename(checkedVideo),
+          warnings: [],
+          ms: Date.now() - startedAt,
+        });
+      }
+
+      tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'hm-geoflip-'));
+      const stripPath = path.join(tmpDir, 'tira_topologia.jpg');
+      const stripRes = await createGeometryFlipStrip(ffmpeg, checkedVideo, stripPath, seconds, { shouldStop: stopped });
+      if (stopped()) return;
+      if (!stripRes.ok || !stripRes.stripPath) {
+        return res.status(500).json({
+          ok: false,
+          mode: 'warn-only',
+          blocked: false,
+          error: stripRes.error || 'No se pudo generar la tira de topología.',
+          ms: Date.now() - startedAt,
+        });
+      }
+
+      const clipLabel = String(req.body?.clipLabel || path.basename(checkedVideo)).trim();
+      const prompt = buildGeometryFlipPrompt({ clipLabel, timestamps: stripRes.timestamps });
+
+      let out: OrderOutcome = { ok: false, error: 'Gemini no contestó.' };
+      const release = await takeReviewTurn(stopped);
+      if (!release) {
+        if (clientAborted) return;
+        return res.status(409).json({ ok: false, busy: true, error: 'Se inició una producción automática antes de enviar el aviso.', ms: Date.now() - startedAt });
+      }
+      try {
+        if (stopped()) {
+          if (clientAborted) return;
+          return res.status(409).json({ ok: false, busy: true, error: 'Se inició una producción automática antes de enviar el aviso.', ms: Date.now() - startedAt });
+        }
+        out = await sendOrder('REVIEW', '', prompt, [stripRes.stripPath], REVIEW_TIMEOUT_MS, {
+          preferredModel: 'HELIUM',
+          thinkingLevel: 'MEDIUM',
+          enableHighModel: false,
+          enableArgonLow: false,
+          enableCarbonLow: false,
+          parallelNewTab: true,
+          focusTab: false,
+          closeTabAfterAnswer: true,
+          auditPrompt: true,
+          auditReqId,
+        });
+      } finally {
+        release();
+      }
+      if (out.ok) reviewSemaphore.noteSuccess();
+      else if (isLimit(out)) reviewSemaphore.noteRateLimit();
+      if (clientAborted) return;
+      const ms = Date.now() - startedAt;
+      if (!out.ok || !out.text) {
+        return res.status(isLimit(out) ? 429 : 502).json({
+          ok: false,
+          mode: 'warn-only',
+          blocked: false,
+          ...(isLimit(out) ? { limit: true } : {}),
+          error: String(out.error || 'Gemini no contestó.').slice(0, 300),
+          ms,
+        });
+      }
+      const parsed = parseGeometryFlipAnswer(out.text);
+      return res.status(200).json({
+        ...parsed,
+        timestamps: stripRes.timestamps,
+        seconds: Number(seconds.toFixed(2)),
+        file: path.basename(checkedVideo),
+        ms,
+      });
     } finally {
       if (tmpDir) {
         try {
