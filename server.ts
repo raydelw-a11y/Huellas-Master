@@ -30,7 +30,7 @@ import { makeOriginWatch } from './server/originWatch';
 import { isOwnPageOrLocalTool } from './server/ownPageOnly';
 import { makeUserContentHeaders } from './server/userContentHeaders';
 import { parseBase64DataUrl } from './server/dataUrl';
-import { createVidsLaneController } from './server/vidsLaneLock';
+import { createVidsLaneController, DEFAULT_VIDS_POOL_SWITCH_NAME } from './server/vidsLaneLock';
 import { createFlowLaneController } from './server/flowLaneLock';
 import { currentRssMB, formatVideoSaveErrorLog, removeVideoRescueCopy, saveVideoRescueCopy } from './server/videoRescue';
 import multer from 'multer';
@@ -46665,7 +46665,8 @@ registerShortPackageRoutes(app, {
 const vidsLane = createVidsLaneController({
   pendingCommands: pendingGeminiCommands as Map<string, any>,
   isProdOrderAlive: (commandId: string) => geminiProdHandlers.hasLiveOrder(commandId),
-  // Temporal en 1 hasta que salga ext v2.9.129 (cierre seguro de pestañas Vids + POST resultado antes de cerrar)
+  // Interruptor en Application Support/HuellasMaster/vids-pool-adaptativo: ausente o single = 1; adaptive = 2 -> 3 -> 1 sin reiniciar
+  switchFilePath: path.join(HUELLAS_STORE_ROOT, DEFAULT_VIDS_POOL_SWITCH_NAME),
   initialLimit: 1,
   maxLimit: 1,
   promoteAfterCleanStreak: 4,
