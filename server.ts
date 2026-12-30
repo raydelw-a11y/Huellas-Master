@@ -39629,7 +39629,7 @@ const VIRAL_ORIGINAL_VOICE_STYLE =
 type ViralOriginalLook = Partial<
   Pick<
     Parameters<typeof renderViralClipMp4Internal>[0],
-    'captionStyle' | 'wordsPerLine' | 'fontSizeScale' | 'captionYPercent' | 'showHookBanner' | 'titleStyle' | 'showYoutubeNotice' | 'showCover' | 'docStyle' | 'captionsOff' | 'clipNumber'
+    'captionStyle' | 'wordsPerLine' | 'fontSizeScale' | 'captionYPercent' | 'showHookBanner' | 'titleStyle' | 'showYoutubeNotice' | 'showCover' | 'docStyle' | 'captionsOff' | 'clipNumber' | 'coverClipSec'
   >
 >;
 const viralOriginalJobId = (docId: string, clipId: string): string => `${docId}#${clipId}`;
@@ -40721,6 +40721,25 @@ app.post('/api/viral-clips/original/render', async (req, res) => {
     if (running?.status === 'running') return res.json({ ok: true, alreadyRunning: true, job: running });
     const raw = req.body?.look && typeof req.body.look === 'object' ? req.body.look : {};
     const num = (v: any, lo: number, hi: number, fb: number) => (Number.isFinite(Number(v)) && v !== null && v !== '' ? Math.max(lo, Math.min(hi, Number(v))) : fb);
+    const parseOptCoverClipSec = (v: any): { ok: true; value?: number } | { ok: false; error: string } => {
+      if (v === undefined) return { ok: true, value: undefined };
+      if (typeof v !== 'number' && (typeof v !== 'string' || !v.trim())) {
+        return { ok: false, error: 'coverClipSec debe ser un número finito en segundos (>= 0 y <= 600).' };
+      }
+      const n = Number(v);
+      if (!Number.isFinite(n) || n < 0 || n > 600) {
+        return { ok: false, error: 'coverClipSec debe estar entre 0 y 600 segundos.' };
+      }
+      return { ok: true, value: n };
+    };
+    const topCover = parseOptCoverClipSec(req.body?.coverClipSec);
+    const lookCover = parseOptCoverClipSec(raw.coverClipSec);
+    if (topCover.ok === false) return res.status(400).json({ ok: false, error: topCover.error });
+    if (lookCover.ok === false) return res.status(400).json({ ok: false, error: lookCover.error });
+    if (topCover.value !== undefined && lookCover.value !== undefined && topCover.value !== lookCover.value) {
+      return res.status(400).json({ ok: false, error: 'coverClipSec contradictorio entre raíz y look.' });
+    }
+    const coverClipSec = topCover.value !== undefined ? topCover.value : lookCover.value;
     const look: ViralOriginalLook = {
       captionStyle: ['yellow_white', 'opus_gold', 'hormozi_green', 'viral_box', 'huellas_cinema'].includes(raw.captionStyle) ? raw.captionStyle : 'yellow_white',
       wordsPerLine: Math.round(num(raw.wordsPerLine, 1, 6, 3)),
@@ -40733,6 +40752,7 @@ app.post('/api/viral-clips/original/render', async (req, res) => {
       docStyle: raw.docStyle,
       captionsOff: raw.captionsOff === true,
       clipNumber: Math.round(num(raw.clipNumber, 0, 999, 0)),
+      ...(coverClipSec !== undefined ? { coverClipSec } : {}),
     };
     const sceneAudio = parseOriginalSceneAudioOptions(req.body?.sceneAudio);
     const job: ViralTrailerJob = { docId, status: 'running', step: styles ? 'Esperando que la Mac pida la canción' : 'En cola', pct: 0, startedAt: Date.now() };
