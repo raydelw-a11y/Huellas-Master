@@ -155,6 +155,30 @@ test('checkVoiceCaptionParity supports spoken/written decimals in ES (coma/punto
   });
   assert.equal(sanJoseRes.ok, true, `unexpected decimal mismatches: ${JSON.stringify(sanJoseRes.mismatches)}`);
 
+  // Skeptic #3: exact decimal scaling ("four point one million" === "4,100,000", no IEEE-754 float drift!)
+  assert.equal(
+    checkVoiceCaptionParity({
+      lines: [
+        {
+          text: 'Cuarenta y seis mil toneladas y tres coma uno cuatro uno metros.',
+          display: '46,000 toneladas y 3,141 metros.',
+          en: {
+            text: 'Four point one million coins weighed forty-six thousand tons.',
+            display: '4,100,000 coins weighed 46,000 tons.',
+          },
+        },
+      ],
+    }).ok,
+    true
+  );
+  // Skeptic #4: "cuarenta y seis" (46) MUST NOT match "46,000"!
+  assert.equal(
+    checkVoiceCaptionParity({
+      lines: [{ text: 'Cuarenta y seis toneladas.', display: '46,000 toneladas.' }],
+    }).ok,
+    false
+  );
+
   // Wrong decimal digit MUST still fail!
   assert.equal(
     checkVoiceCaptionParity({

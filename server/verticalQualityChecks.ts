@@ -9,7 +9,7 @@
  * 4) Local Vision/OCR title check (`runVerticalTitleCheck`): runs `vertical_title_check` under
  *    `taskpolicy -c utility` (0 cr, advisory-only `AVISO` mode) to flag `titleOverFace` and `missingTopTitle`.
  */
-import { execFile } from 'node:child_process';
+import { execFile, spawn } from 'node:child_process';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -75,10 +75,42 @@ const ES_SMALL: Record<string, number> = {
 };
 const ES_MULT: Record<string, number> = { mil: 1000, millon: 1_000_000, millones: 1_000_000, billon: 1_000_000_000_000, billones: 1_000_000_000_000 };
 
+/**
+ * Exact decimal-by-power-of-10 scaling using string arithmetic (Skeptic #3):
+ * avoids IEEE-754 float drift such as `4.1 * 1_000_000 === 4099999.9999999995`.
+ */
+function canonicalDecimalString(raw: string): string {
+  const s = String(raw || '').trim();
+  if (!/^\d+(?:\.\d+)?$/.test(s)) return s;
+  const [intRaw, fracRaw = ''] = s.split('.');
+  const intPart = intRaw.replace(/^0+(?=\d)/, '') || '0';
+  const fracPart = fracRaw.replace(/0+$/, '');
+  return fracPart ? `${intPart}.${fracPart}` : intPart;
+}
+
+function scaleDecimalByPowerOf10(raw: string, mult: number): string {
+  const norm = canonicalDecimalString(raw);
+  const exp = Math.round(Math.log10(mult));
+  if (!Number.isInteger(exp) || exp <= 0 || Math.pow(10, exp) !== mult) {
+    return canonicalDecimalString(String(Number(norm) * mult));
+  }
+  const [intPart, fracPart = ''] = norm.split('.');
+  if (exp >= fracPart.length) {
+    const digits = `${intPart}${fracPart}${'0'.repeat(exp - fracPart.length)}`.replace(/^0+(?=\d)/, '') || '0';
+    return digits;
+  }
+  const splitAt = exp;
+  const newInt = `${intPart}${fracPart.slice(0, splitAt)}`.replace(/^0+(?=\d)/, '') || '0';
+  const newFrac = fracPart.slice(splitAt).replace(/0+$/, '');
+  return newFrac ? `${newInt}.${newFrac}` : newInt;
+}
+
 function tokenizeForParity(raw: string, lang: 'es' | 'en'): string[] {
   // Preserve meaningful internal apostrophes (e.g. "we're" !== "were", "it's" !== "its"),
   // collapse language-appropriate thousands separators ("46,000" / "1,234.56" in EN; "46.000" / "1.234,56" in ES; "2 000 000"),
-  // preserve decimal numbers ("38,9" / "38.9" -> "38.9"),
+  // keep single-group Spanish `d{1,3},d{3}` (e.g. "46,000" vs "3,141") marked as `d~d` so parity can match
+  // EITHER thousands (46000) OR explicit spoken decimal (3.141) without regressions (Skeptic #4),
+  // preserve clear decimal numbers ("38,9" / "38.9" -> "38.9"),
   // and keep punctuation boundaries (`|` sentinel) so adjacent numbers across a comma ("diez, dos millones") never merge!
   let s = String(raw || '')
     .normalize('NFD')
@@ -90,12 +122,13 @@ function tokenizeForParity(raw: string, lang: 'es' | 'en'): string[] {
     // In EN, comma groups thousands (46,000; 1,234.56) while dot is decimal (38.9; 3.141)
     s = s.replace(/\b\d{1,3}(?:,\d{3})+(?=\.\d|\b|[^\d,])/g, (m) => m.replace(/,/g, ''));
   } else {
-    // In ES, dot groups thousands (46.000; 1.234,56) and comma is decimal (38,9; 3,141);
-    // also collapse comma thousands if followed by dot decimal (1,234.56) or 2+ groups (1,000,000).
+    // In ES, dot groups thousands (46.000; 1.234,56); multi-group comma (1,000,000) or comma+dot (1,234.56) are thousands;
+    // single-group `1-3 digits,3 digits` (e.g. "46,000" or "3,141") is preserved as `A~B` for exact disambiguation.
     s = s
       .replace(/\b\d{1,3}(?:\.\d{3})+(?=,\d|\b|[^\d.])/g, (m) => m.replace(/\./g, ''))
       .replace(/\b\d{1,3}(?:,\d{3})+(?=\.\d)/g, (m) => m.replace(/,/g, ''))
-      .replace(/\b\d{1,3}(?:,\d{3}){2,}(?=\b|[^\d,])/g, (m) => m.replace(/,/g, ''));
+      .replace(/\b\d{1,3}(?:,\d{3}){2,}(?=\b|[^\d,])/g, (m) => m.replace(/,/g, ''))
+      .replace(/\b(\d{1,3}),(\d{3})(?=\b|[^\d,])/g, '$1~$2');
   }
 
   const normalized = s
@@ -104,7 +137,7 @@ function tokenizeForParity(raw: string, lang: 'es' | 'en'): string[] {
     .replace(/(?<=\d),(?=\d)/g, '.')
     // Keep sentence/clause punctuation as boundary sentinels, without breaking decimal dots inside digits
     .replace(/(?<!\d)\.(?!\d)|(?<=\d)\.(?!\d)|(?<!\d)\.(?=\d)|[,;:!?—–]+/g, ' | ')
-    .replace(/[^a-z0-9'.|]+/g, ' ')
+    .replace(/[^a-z0-9'.~|]+/g, ' ')
     .replace(/(^|\s)'+|'+(\s|$)/g, ' ')
     .trim();
   if (!normalized) return [];
@@ -192,7 +225,11 @@ function parseSpokenDecimalFraction(
  * - ES "mil setecientos quince" -> 1715, "dos millones de" -> 2000000 (optional trailing "de" before noun)
  * - Decimals in EN ("thirty-eight point nine" -> 38.9) and ES ("treinta y ocho coma/punto nueve" -> 38.9)
  */
-function parseNumberSpan(tokens: string[], start: number, lang: 'es' | 'en'): { value: number; end: number; hadMillionOrBillion: boolean } | null {
+function parseNumberSpan(
+  tokens: string[],
+  start: number,
+  lang: 'es' | 'en'
+): { tok: string; end: number; hadMillionOrBillion: boolean } | null {
   const first = tokens[start];
   if (!first) return null;
 
@@ -200,25 +237,44 @@ function parseNumberSpan(tokens: string[], start: number, lang: 'es' | 'en'): { 
   const isDecimalWord = (w: string | undefined) =>
     Boolean(w && (lang === 'en' ? w === 'point' : w === 'coma' || w === 'punto'));
 
+  // Ambiguous ES single-group `A~BBB` (e.g. "46,000" -> thousands #46000 OR explicit decimal #46.000)
+  const ambigMatch = /^(\d{1,3})~(\d{3})$/.exec(first);
+  if (ambigMatch) {
+    const thousandsRaw = canonicalDecimalString(`${ambigMatch[1]}${ambigMatch[2]}`);
+    const decRaw = canonicalDecimalString(`${ambigMatch[1]}.${ambigMatch[2]}`);
+    let idx = start + 1;
+    let hadBig = Number(thousandsRaw) >= 1_000_000;
+    let thTok = thousandsRaw;
+    let decTok = decRaw;
+    if (tokens[idx] && multMap[tokens[idx]]) {
+      const m = multMap[tokens[idx]];
+      thTok = scaleDecimalByPowerOf10(thTok, m);
+      decTok = scaleDecimalByPowerOf10(decTok, m);
+      if (m >= 1_000_000) hadBig = true;
+      idx += 1;
+    }
+    return { tok: `#?${thTok}|${decTok}`, end: idx, hadMillionOrBillion: hadBig };
+  }
+
   // Already a numeric token (e.g. "1910", "46000", "38.9")
   if (/^\d+(?:\.\d+)?$/.test(first)) {
-    let val = Number(first);
+    let valStr = canonicalDecimalString(first);
     let idx = start + 1;
-    let hadBig = val >= 1_000_000;
+    let hadBig = Number(valStr) >= 1_000_000;
     if (!first.includes('.') && isDecimalWord(tokens[idx])) {
       const frac = parseSpokenDecimalFraction(tokens, idx + 1, lang);
       if (frac) {
-        val = Number(`${first}.${frac.fracStr}`);
+        valStr = canonicalDecimalString(`${valStr}.${frac.fracStr}`);
         idx = frac.end;
       }
     }
     if (tokens[idx] && multMap[tokens[idx]]) {
       const m = multMap[tokens[idx]];
-      val *= m;
+      valStr = scaleDecimalByPowerOf10(valStr, m);
       if (m >= 1_000_000) hadBig = true;
       idx += 1;
     }
-    return { value: val, end: idx, hadMillionOrBillion: hadBig };
+    return { tok: `#${valStr}`, end: idx, hadMillionOrBillion: hadBig };
   }
 
   const small = lang === 'en' ? EN_SMALL : ES_SMALL;
@@ -248,10 +304,10 @@ function parseNumberSpan(tokens: string[], start: number, lang: 'es' | 'en'): { 
         yr += small[tokens[endIdx]];
         endIdx += 1;
       }
-      return { value: yr, end: endIdx, hadMillionOrBillion: false };
+      return { tok: `#${yr}`, end: endIdx, hadMillionOrBillion: false };
     }
     if (next === 'oh' && tokens[start + 2] && small[tokens[start + 2]] !== undefined && small[tokens[start + 2]] >= 1 && small[tokens[start + 2]] <= 9) {
-      return { value: small[first] * 100 + small[tokens[start + 2]], end: start + 3, hadMillionOrBillion: false };
+      return { tok: `#${small[first] * 100 + small[tokens[start + 2]]}`, end: start + 3, hadMillionOrBillion: false };
     }
   }
 
@@ -314,22 +370,22 @@ function parseNumberSpan(tokens: string[], start: number, lang: 'es' | 'en'): { 
   }
 
   if (!consumed) return null;
-  let value = total + current;
-  // Handle spoken decimals like "treinta y ocho coma nueve" (38.9) or "one point five million" (1500000)
+  let valStr = String(total + current);
+  // Handle spoken decimals like "treinta y ocho coma nueve" (38.9) or "four point one million" (4100000, exact!)
   if (isDecimalWord(tokens[i])) {
     const frac = parseSpokenDecimalFraction(tokens, i + 1, lang);
     if (frac) {
-      value = Number(`${value}.${frac.fracStr}`);
+      valStr = canonicalDecimalString(`${valStr}.${frac.fracStr}`);
       i = frac.end;
       if (tokens[i] && mult[tokens[i]]) {
         const m = mult[tokens[i]];
-        value *= m;
+        valStr = scaleDecimalByPowerOf10(valStr, m);
         if (m >= 1_000_000) hadBig = true;
         i += 1;
       }
     }
   }
-  return { value, end: i, hadMillionOrBillion: hadBig };
+  return { tok: `#${valStr}`, end: i, hadMillionOrBillion: hadBig };
 }
 
 /**
@@ -357,7 +413,7 @@ export function canonicalizeParityTokens(raw: string, lang: 'es' | 'en'): string
     }
     const parsed = parseNumberSpan(tokens, i, lang);
     if (parsed) {
-      out.push(`#${parsed.value}`);
+      out.push(parsed.tok);
       i = parsed.end;
       // In Spanish, "dos millones de personas" -> "2,000,000 personas": skip optional "de" right after >= 1,000,000
       if (lang === 'es' && parsed.hadMillionOrBillion && tokens[i] === 'de') {
@@ -387,6 +443,22 @@ function multisetDiff(a: string[], b: string[]): { onlyInA: string[]; onlyInB: s
   return { onlyInA, onlyInB };
 }
 
+function parityTokenMatches(a: string, b: string): boolean {
+  if (a === b) return true;
+  // Ambiguous ES single-group `A,BBB` token (`#?46000|46` or `#?3141|3.141`):
+  // matches `#46000` (thousands) OR `#3.141` (non-integer decimal), NEVER matching an integer `#46` against `"46,000"`!
+  const matchAmbig = (ambig: string, concrete: string): boolean => {
+    if (!ambig.startsWith('#?') || !concrete.startsWith('#') || concrete.startsWith('#?')) return false;
+    const [thVal, decVal] = ambig.slice(2).split('|');
+    const cVal = concrete.slice(1);
+    if (cVal === thVal) return true;
+    // Allow decimal interpretation ONLY when the decimal value actually has a fractional part (e.g. "3,141" -> "3.141")
+    if (decVal && decVal.includes('.') && cVal === decVal) return true;
+    return false;
+  };
+  return matchAmbig(a, b) || matchAmbig(b, a);
+}
+
 /**
  * Checks that every line in a vertical recipe (`text` vs `display` and `en.text` vs `en.display`)
  * keeps the exact same words AND numeric values/positions between spoken narration and on-screen captions.
@@ -403,7 +475,7 @@ export function checkVoiceCaptionParity(recipe: any): VoiceCaptionParityResult {
     const displayToks = canonicalizeParityTokens(displayed, lang);
     const sameExact =
       spokenToks.length === displayToks.length &&
-      spokenToks.every((t, idx) => t === displayToks[idx]);
+      spokenToks.every((t, idx) => parityTokenMatches(t, displayToks[idx]));
     if (!sameExact) {
       const { onlyInA: removedWords, onlyInB: addedWords } = multisetDiff(spokenToks, displayToks);
       const detailParts: string[] = [];
@@ -758,9 +830,43 @@ export function runVerticalCaptionCheck(
   const timeoutMs = Math.max(5000, opts.timeoutMs ?? 90_000);
 
   return new Promise((resolve) => {
-    execFile(cmd, args, { timeout: timeoutMs, maxBuffer: 4 * 1024 * 1024 }, (err, stdout) => {
-      if (err) {
-        resolve(emptySkip(String(err?.message || err).slice(0, 200)));
+    let settled = false;
+    let stdout = '';
+    const finish = (res: VerticalCaptionCheckResult) => {
+      if (settled) return;
+      settled = true;
+      clearTimeout(timer);
+      resolve(res);
+    };
+    const child = spawn(cmd, args, {
+      detached: process.platform !== 'win32',
+      stdio: ['ignore', 'pipe', 'pipe'],
+    });
+    const killGroup = () => {
+      if (!child.pid) return;
+      try {
+        if (process.platform !== 'win32') process.kill(-child.pid, 'SIGKILL');
+        else child.kill('SIGKILL');
+      } catch {
+        try {
+          child.kill('SIGKILL');
+        } catch {}
+      }
+    };
+    const timer = setTimeout(() => {
+      killGroup();
+      finish(emptySkip(`timeout after ${timeoutMs}ms`));
+    }, timeoutMs);
+    child.stdout?.on('data', (chunk) => {
+      if (stdout.length < 4 * 1024 * 1024) stdout += String(chunk || '');
+    });
+    child.on('error', (err) => {
+      killGroup();
+      finish(emptySkip(String(err?.message || err).slice(0, 200)));
+    });
+    child.on('close', (code) => {
+      if (code !== 0) {
+        finish(emptySkip(`exit ${code}`));
         return;
       }
       try {
@@ -768,7 +874,7 @@ export function runVerticalCaptionCheck(
         const jsonStart = text.indexOf('{');
         const parsed = jsonStart >= 0 ? JSON.parse(text.slice(jsonStart)) : null;
         if (!parsed || typeof parsed !== 'object' || parsed.skipped) {
-          resolve(emptySkip());
+          finish(emptySkip());
           return;
         }
         const sd = parsed.smallCaptionDigits || {};
@@ -782,7 +888,7 @@ export function runVerticalCaptionCheck(
             `AVISO (cifras pequeñas en subtítulos): los números quemados en pantalla se ven más bajos que las letras${ratioStr}; revisa la fuente de subtítulos.`
           );
         }
-        resolve({
+        finish({
           ok: warnings.length === 0,
           smallCaptionDigits: flagged,
           medianInkRatio,
@@ -791,7 +897,7 @@ export function runVerticalCaptionCheck(
           raw: parsed,
         });
       } catch (parseErr: any) {
-        resolve(emptySkip(String(parseErr?.message || parseErr).slice(0, 200)));
+        finish(emptySkip(String(parseErr?.message || parseErr).slice(0, 200)));
       }
     });
   });

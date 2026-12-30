@@ -1415,30 +1415,52 @@ export function checkShortProvenance(
  */
 export function resolveColaItemClipId(item: Partial<ColaItem> | null | undefined): string {
   if (!item || typeof item !== 'object') return '';
+  const pieceType = String(item.pieceType || '').trim().toLowerCase();
+  const isTrailerId = (id: string) => /^trailer-\d+$/.test(id);
+  const compatibleWithType = (id: string): boolean => {
+    if (!id) return false;
+    if (pieceType === 'viral') return !isTrailerId(id);
+    if (pieceType === 'trailer') return isTrailerId(id);
+    return true;
+  };
+
   const direct = String(item.clipId || '').trim();
-  if (direct) return direct;
-  if (item.trailerSlot !== undefined && item.trailerSlot !== null) {
-    const slotNum = Number(item.trailerSlot);
-    if (Number.isInteger(slotNum) && slotNum >= 1) return `trailer-${slotNum}`;
-  }
+  const rootTrailerId =
+    item.trailerSlot !== undefined && item.trailerSlot !== null && Number.isInteger(Number(item.trailerSlot)) && Number(item.trailerSlot) >= 1
+      ? `trailer-${Number(item.trailerSlot)}`
+      : '';
+  if (direct && rootTrailerId && direct !== rootTrailerId) return '';
+  if (direct) return compatibleWithType(direct) ? direct : '';
+  if (rootTrailerId) return compatibleWithType(rootTrailerId) ? rootTrailerId : '';
+
   const combinedNotes = `${String(item.geminiNote || '')}\n${String(item.notes || '')}`;
-  const noteClipMatch = /(?:^|[\s|,;(\[])clipId=([A-Za-z0-9_-]+(?:[.:][A-Za-z0-9_-]+)*)/.exec(combinedNotes);
-  if (noteClipMatch && noteClipMatch[1]) {
-    return noteClipMatch[1].trim();
+  const noteClipMatches = new Set<string>();
+  for (const m of combinedNotes.matchAll(/(?:^|[\s|,;(\[])clipId=([A-Za-z0-9_-]+(?:[.:][A-Za-z0-9_-]+)*)(?=$|[\s|,;)\]])/g)) {
+    if (m[1]) noteClipMatches.add(m[1].trim());
   }
-  if (String(item.pieceType || '').trim().toLowerCase() === 'trailer') {
-    const noteSlotMatch = /(?:^|[\s|,;(\[])trailerSlot=(\d{1,2})\b/.exec(combinedNotes);
-    if (noteSlotMatch && Number(noteSlotMatch[1]) >= 1) {
-      return `trailer-${Number(noteSlotMatch[1])}`;
+  if (noteClipMatches.size > 1) return ''; // Contradictory clipId entries in notes -> force 409
+  if (noteClipMatches.size === 1) {
+    const only = [...noteClipMatches][0];
+    return compatibleWithType(only) ? only : '';
+  }
+
+  if (pieceType === 'trailer') {
+    const slotIds = new Set<string>();
+    for (const m of combinedNotes.matchAll(/(?:^|[\s|,;(\[])trailerSlot=(\d{1,2})(?=$|[\s|,;)\]])/g)) {
+      const n = Number(m[1]);
+      if (n >= 1 && n <= 20) slotIds.add(`trailer-${n}`);
     }
     const slotLabel = String(item.slotLabel || '').trim();
     const labelMatch =
       /^T#?(\d{1,2})\b/i.exec(slotLabel) ||
       /\btr[aá]iler\s*#?(\d{1,2})\b/i.exec(slotLabel) ||
       /^(\d{1,2})$/.exec(slotLabel);
-    if (labelMatch && Number(labelMatch[1]) >= 1 && Number(labelMatch[1]) <= 20) {
-      return `trailer-${Number(labelMatch[1])}`;
+    if (labelMatch) {
+      const n = Number(labelMatch[1]);
+      if (n >= 1 && n <= 20) slotIds.add(`trailer-${n}`);
     }
+    if (slotIds.size === 1) return [...slotIds][0];
+    return '';
   }
   return '';
 }
@@ -1716,6 +1738,14 @@ export async function markShortPublishedIdempotent(opts: MarkPublishedInput): Pr
       if (lockShaEval.shaChanged || !lockShaEval.approvalValid) {
         staleInLock = true;
         throw new Error('La pieza o su aprobación cambió en cola.json durante el marcado.');
+      }
+      // Skeptic #2: re-resolve and verify docId + clipId INSIDE the write lock so a concurrent note/clipId fix
+      // never backfills or marks a stale clipId.
+      const lockDocId = String(item.docId || '').trim();
+      const lockClipId = resolveColaItemClipId(item);
+      if (!lockDocId || !lockClipId || lockDocId !== check.docId || lockClipId !== check.clipId) {
+        staleInLock = true;
+        throw new Error('El docId o clipId de la pieza cambió en cola.json durante el marcado.');
       }
       // Repeat reference-conflict check INSIDE the lock so two concurrent confirmations (e.g. url A vs postId B)
       // can never silently merge into one record.

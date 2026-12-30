@@ -769,6 +769,21 @@ test('markShortPublishedIdempotent resolves clipId from legacy geminiNote (v16-v
     }),
     'trailer-5'
   );
+  // Skeptic #1: contradictory clipIds in notes OR trailer clipId on a viral piece MUST return '' (triggering 409)
+  assert.equal(
+    resolveColaItemClipId({
+      pieceType: 'viral',
+      geminiNote: 'clipId=vc-antiguo | corregido clipId=vc-nuevo',
+    }),
+    ''
+  );
+  assert.equal(
+    resolveColaItemClipId({
+      pieceType: 'viral',
+      geminiNote: 'clipId=trailer-2',
+    }),
+    ''
+  );
   assert.equal(
     resolveColaItemClipId({
       pieceType: 'viral',
@@ -842,6 +857,54 @@ test('markShortPublishedIdempotent resolves clipId from legacy geminiNote (v16-v
     });
     assert.equal(mismatch.ok, false);
     assert.equal(mismatch.statusCode, 409);
+
+    // Skeptic #2: if another session updates clipId in cola.json while :4200 is marking,
+    // markShortPublishedIdempotent MUST roll back :4200 and return 409 without writing stale clipId!
+    const racePieceId = 'v16-race-clipid';
+    const curCola = JSON.parse(fs.readFileSync(path.join(env.colaDir, 'cola.json'), 'utf8'));
+    curCola.items.push({
+      id: racePieceId,
+      docId: 'doc-1797014275797-0d88',
+      pieceType: 'viral',
+      version: 'v2',
+      status: 'aprobado',
+      mp4Path: mp4,
+      mp4Sha256: sha,
+      approvedAt: '12/30 10:02 AM',
+      approvedSha256: sha,
+      approvedVersion: 'v2',
+      geminiNote: 'clipId=vc-old-1',
+      networks: {},
+    });
+    fs.writeFileSync(path.join(env.colaDir, 'cola.json'), JSON.stringify(curCola));
+    let rolledBack = false;
+    const raceRes = await markShortPublishedIdempotent({
+      colaDir: env.colaDir,
+      pieceId: racePieceId,
+      network: 'facebook',
+      publishedUrl: 'https://www.facebook.com/reel/999',
+      mp4Path: mp4,
+      applyLocalPublishedMark: async () => {
+        // Concurrent session fixes clipId in cola.json while :4200 is in flight
+        const c = JSON.parse(fs.readFileSync(path.join(env.colaDir, 'cola.json'), 'utf8'));
+        const target = c.items.find((x: any) => x.id === racePieceId);
+        target.geminiNote = 'clipId=vc-new-2';
+        fs.writeFileSync(path.join(env.colaDir, 'cola.json'), JSON.stringify(c));
+        return {
+          ok: true,
+          publishedNetworks: ['facebook'],
+          rollback: async () => {
+            rolledBack = true;
+          },
+        };
+      },
+    });
+    assert.equal(raceRes.ok, false);
+    assert.equal(raceRes.statusCode, 409);
+    assert.equal(rolledBack, true);
+    const afterRace = JSON.parse(fs.readFileSync(path.join(env.colaDir, 'cola.json'), 'utf8'));
+    const raceItem = afterRace.items.find((x: any) => x.id === racePieceId);
+    assert.equal(raceItem.clipId, undefined);
   } finally {
     fs.rmSync(env.root, { recursive: true, force: true });
   }
