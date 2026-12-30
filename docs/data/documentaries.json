@@ -6,7 +6,7 @@
     "productionType": "DOCUMENTAL_16X9",
     "status": "planificacion",
     "createdAt": "2026-12-19T17:06:14.933Z",
-    "updatedAt": "2026-12-30T07:11:09.022Z",
+    "updatedAt": "2026-12-30T07:12:20.417Z",
     "primaryLanguage": "en",
     "primaryLanguageLocked": true,
     "promptConfig": {
@@ -11202,8 +11202,8 @@
         "auditStatus": "ok",
         "auditReason": "Sincronizado con el tramo de voz narrativa.",
         "videoSavedFileName": "255_Gemini_candid_35mm_historical_documentary_4K.mp4",
-        "videoSavedAt": 1798614344656,
-        "videoDiscardOverriddenAt": 1798614344656,
+        "videoSavedAt": 1798614740417,
+        "videoDiscardOverriddenAt": 1798614740417,
         "videoAuditStatus": "idle",
         "videoAuditReason": "",
         "videoAuditIssues": [],
@@ -19564,7 +19564,7 @@
         "at": 1798243626771
       }
     },
-    "rev": 1798610192655
+    "rev": 1798610192656
   },
   {
     "id": "doc-1795222673241-r5vg",
