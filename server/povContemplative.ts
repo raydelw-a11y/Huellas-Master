@@ -771,7 +771,8 @@ export function isGroupReviewWarnEligibleFor(
 ): boolean {
   if (!review || !recipe) return false;
   if (review.verdict !== 'warn') return false;
-  if (Array.isArray(review.inconsistentScenes) && review.inconsistentScenes.length > 0) return false;
+  // Skeptic #3: require inconsistentScenes to be an explicit empty array (never missing/null/non-array)
+  if (!Array.isArray(review.inconsistentScenes) || review.inconsistentScenes.length > 0) return false;
   if (!Array.isArray(review.imagesSeen) || ![1, 2, 3, 4, 5, 6, 7].every((n) => review.imagesSeen.includes(n))) return false;
   if (review.recipeVersion !== recipe.version) return false;
   for (let n = 1; n <= POV_CONTEMPLATIVE_SCENE_COUNT; n++) {
@@ -793,7 +794,9 @@ export function isGroupReviewApprovedWithOverride(
   if (!isGroupReviewWarnEligibleFor(review, recipe, currentMarks)) return false;
   if (override.reviewAt !== review.at) return false;
   if (override.recipeVersion !== recipe.version) return false;
-  if (!String(override.by || '').trim() || String(override.reason || '').trim().length < 10) return false;
+  // Skeptic #2: require real strings (never String({}) -> "[object Object]")
+  if (typeof override.by !== 'string' || typeof override.reason !== 'string') return false;
+  if (!override.by.trim() || override.reason.trim().length < 10) return false;
   return true;
 }
 
@@ -1147,12 +1150,13 @@ export function registerPovContemplativeRoutes(app: any, deps: PovContemplativeR
         docId,
         recipe: raw.recipe || null,
         groupReview: raw.groupReview || null,
+        groupWarnOverride: raw.groupWarnOverride && typeof raw.groupWarnOverride === 'object' ? raw.groupWarnOverride : null,
         clipReviews: raw.clipReviews && typeof raw.clipReviews === 'object' ? raw.clipReviews : {},
         renders: Array.isArray(raw.renders) ? raw.renders : [],
         updatedAt: Number(raw.updatedAt) || 0,
       };
     }
-    return { docId, recipe: null, groupReview: null, clipReviews: {}, renders: [], updatedAt: 0 };
+    return { docId, recipe: null, groupReview: null, groupWarnOverride: null, clipReviews: {}, renders: [], updatedAt: 0 };
   };
 
   const saveState = (st: PovContemplativeState): void => {
@@ -1529,11 +1533,18 @@ export function registerPovContemplativeRoutes(app: any, deps: PovContemplativeR
     if (missingImages.length > 0) {
       return res.status(409).json({ ok: false, error: `Faltan imágenes iniciales (${missingImages.join(', ')}): créalas antes de animar.` });
     }
-    if (!isGroupReviewApprovedWithOverride(state.groupReview, state.groupWarnOverride, state.recipe, currentMarks)) {
+    // Skeptic #1: EVERY scenes/generate call against a `warn` MUST confirm explicitly (never reuse saved groupWarnOverride silently)
+    if (!isGroupReviewValidFor(state.groupReview, state.recipe, currentMarks)) {
       const warnEligible = isGroupReviewWarnEligibleFor(state.groupReview, state.recipe, currentMarks);
       if (warnEligible && req.body?.anyway === true) {
-        const confirmedBy = String(req.body?.confirmedBy || '').trim().slice(0, 120);
-        const confirmedReason = String(req.body?.confirmedReason || '').trim().slice(0, 500);
+        if (typeof req.body?.confirmedBy !== 'string' || typeof req.body?.confirmedReason !== 'string') {
+          return res.status(400).json({
+            ok: false,
+            error: 'confirmedBy y confirmedReason deben ser cadenas de texto reales.',
+          });
+        }
+        const confirmedBy = req.body.confirmedBy.trim().slice(0, 120);
+        const confirmedReason = req.body.confirmedReason.trim().slice(0, 500);
         const confirmedReviewAt = Number(req.body?.confirmedReviewAt);
         if (!confirmedBy || confirmedReason.length < 10) {
           return res.status(400).json({

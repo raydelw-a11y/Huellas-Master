@@ -991,6 +991,14 @@ test('POV Contemplativo groupReview warn override: requires anyway+confirmedBy+c
   });
   assert.equal(rNoReason.status, 400);
 
+  // 4b) Skeptic #2: non-string objects `{}` MUST be rejected with 400 (never coerced to "[object Object]")
+  const rObjReason = await fetch(`${base}/api/pov-contemplative/doc-35/scenes/generate`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ anyway: true, confirmedBy: {}, confirmedReason: {}, confirmedReviewAt: 20261230 }),
+  });
+  assert.equal(rObjReason.status, 400);
+
   // 5) warn with stale confirmedReviewAt -> 409
   const rStale = await fetch(`${base}/api/pov-contemplative/doc-35/scenes/generate`, {
     method: 'POST',
@@ -1010,4 +1018,18 @@ test('POV Contemplativo groupReview warn override: requires anyway+confirmedBy+c
   assert.equal(saved.groupWarnOverride?.by, 'Viral Clips');
   assert.equal(saved.groupWarnOverride?.reviewAt, 20261230);
   assert.equal(startedCount, 1);
+
+  // 7) Skeptic #1 & loadState: GET state reloads groupWarnOverride -> groupReviewValid === true,
+  //    AND a subsequent scenes/generate call without anyway MUST STILL require explicit confirmation (409)!
+  await new Promise((r) => setTimeout(r, 20));
+  const rGet = await fetch(`${base}/api/pov-contemplative/doc-35`);
+  assert.equal(rGet.status, 200);
+  assert.equal((await rGet.json()).groupReviewValid, true);
+
+  const rSecondNoAnyway = await fetch(`${base}/api/pov-contemplative/doc-35/scenes/generate`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ only: [2] }),
+  });
+  assert.equal(rSecondNoAnyway.status, 409);
 });
