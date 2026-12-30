@@ -1,6 +1,6 @@
 {
   "docId": "doc-1796304464154-ixuz",
-  "savedAt": 1798653365976,
+  "savedAt": 1798654618979,
   "selectedClipId": "vc-1796603235473-3",
   "selectedClipAt": 1798653364965,
   "youtubeUrl": "https://youtu.be/Jt44pw0ulMM",
@@ -240,7 +240,9 @@
           "pinnedComment": "💥 Do you think the San José blew up from an English shot or from an accident with its own gunpowder? Share your theory below."
         }
       },
-      "lang": "en"
+      "lang": "en",
+      "published": true,
+      "publishedChangedAt": 1798654618974
     },
     {
       "id": "vc-1796603235473-4",
