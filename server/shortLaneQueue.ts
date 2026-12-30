@@ -683,6 +683,16 @@ export class ShortLaneQueue {
       if (!normKind) {
         return { ok: false, statusCode: 400, error: `pieceKind inválido: «${String(input.pieceKind)}».` };
       }
+      // Skeptic R1 #2: validate pieceKind against target shape and require Raydel authorization for format_explorer
+      if (normKind === 'trailer' && (clipId || !slot || slot < 1 || slot > 4)) {
+        return { ok: false, statusCode: 400, error: 'pieceKind=trailer requiere slot 1..4 y sin clipId.' };
+      }
+      if (normKind !== 'trailer' && !clipId) {
+        return { ok: false, statusCode: 400, error: `pieceKind=${normKind} requiere clipId.` };
+      }
+      if (normKind === 'format_explorer' && !/raydel/i.test(authorizedBy)) {
+        return { ok: false, statusCode: 400, error: 'format_explorer solo puede saltar la rueda cuando lo autoriza Raydel.' };
+      }
       pieceKind = normKind;
     }
 
@@ -828,47 +838,63 @@ export class ShortLaneQueue {
     lastDocId?: string;
     resetCountedTargets?: boolean;
   }): { ok: true; wheel: ShortQueueWheelState; next: ShortQueueWheelPlan } | { ok: false; error: string } {
-    const w = this.state.wheel;
+    // Skeptic R1 #4: validate and build full copy BEFORE mutating state; roll back if persist() fails
+    const prev = this.state.wheel;
+    const next: ShortQueueWheelState = {
+      nextIndex: prev.nextIndex,
+      nextTrailerSlot: prev.nextTrailerSlot,
+      docOrder: [...prev.docOrder],
+      docsUsedInCycle: [...prev.docsUsedInCycle],
+      nextDocIndex: prev.nextDocIndex,
+      lastDocId: prev.lastDocId,
+      countedTargets: [...prev.countedTargets],
+    };
     if (opts.docOrder !== undefined) {
       if (!Array.isArray(opts.docOrder)) return { ok: false, error: 'docOrder debe ser una lista de docId.' };
-      w.docOrder = [...new Set(opts.docOrder.map((d) => String(d || '').trim()).filter(Boolean))];
-      const set = new Set(w.docOrder);
-      w.docsUsedInCycle = w.docsUsedInCycle.filter((d) => set.has(d));
-      if (w.docOrder.length > 0 && w.docsUsedInCycle.length >= w.docOrder.length) w.docsUsedInCycle = [];
-      const firstUnused = w.docOrder.findIndex((d) => !w.docsUsedInCycle.includes(d));
-      w.nextDocIndex = firstUnused >= 0 ? firstUnused : 0;
+      next.docOrder = Array.from(new Set<string>(opts.docOrder.map((d) => String(d || '').trim()).filter(Boolean)));
+      const set = new Set<string>(next.docOrder);
+      next.docsUsedInCycle = next.docsUsedInCycle.filter((d) => set.has(d));
+      if (next.docOrder.length > 0 && next.docsUsedInCycle.length >= next.docOrder.length) next.docsUsedInCycle = [];
+      const firstUnused = next.docOrder.findIndex((d) => !next.docsUsedInCycle.includes(d));
+      next.nextDocIndex = firstUnused >= 0 ? firstUnused : 0;
     }
     if (opts.docsUsedInCycle !== undefined) {
       if (!Array.isArray(opts.docsUsedInCycle)) return { ok: false, error: 'docsUsedInCycle debe ser una lista de docId.' };
-      const set = new Set(w.docOrder);
-      w.docsUsedInCycle = [...new Set(opts.docsUsedInCycle.map((d) => String(d || '').trim()).filter((d) => d && (!w.docOrder.length || set.has(d))))];
-      if (w.docOrder.length > 0 && w.docsUsedInCycle.length >= w.docOrder.length) w.docsUsedInCycle = [];
-      const firstUnused = w.docOrder.findIndex((d) => !w.docsUsedInCycle.includes(d));
-      w.nextDocIndex = firstUnused >= 0 ? firstUnused : 0;
+      const set = new Set<string>(next.docOrder);
+      next.docsUsedInCycle = Array.from(
+        new Set<string>(opts.docsUsedInCycle.map((d) => String(d || '').trim()).filter((d) => Boolean(d) && (!next.docOrder.length || set.has(d))))
+      );
+      if (next.docOrder.length > 0 && next.docsUsedInCycle.length >= next.docOrder.length) next.docsUsedInCycle = [];
+      const firstUnused = next.docOrder.findIndex((d) => !next.docsUsedInCycle.includes(d));
+      next.nextDocIndex = firstUnused >= 0 ? firstUnused : 0;
     }
     if (opts.nextIndex !== undefined) {
       const idx = Math.floor(Number(opts.nextIndex));
       if (!Number.isInteger(idx) || idx < 0 || idx >= SHORT_QUEUE_WHEEL_KINDS.length) {
         return { ok: false, error: `nextIndex debe estar entre 0 y ${SHORT_QUEUE_WHEEL_KINDS.length - 1}.` };
       }
-      w.nextIndex = idx;
+      next.nextIndex = idx;
     }
     if (opts.nextTrailerSlot !== undefined) {
       const ts = Math.floor(Number(opts.nextTrailerSlot));
       if (!Number.isInteger(ts) || ts < 1 || ts > 4) {
         return { ok: false, error: 'nextTrailerSlot debe estar entre 1 y 4.' };
       }
-      w.nextTrailerSlot = ts as ShortTrailerType;
+      next.nextTrailerSlot = ts as ShortTrailerType;
     }
     if (opts.lastDocId !== undefined) {
-      w.lastDocId = String(opts.lastDocId || '').trim();
+      next.lastDocId = String(opts.lastDocId || '').trim();
     }
     if (opts.resetCountedTargets) {
-      w.countedTargets = [];
+      next.countedTargets = [];
     }
-    if (!this.persist()) return { ok: false, error: 'No se pudo guardar el estado de la rueda en disco.' };
+    this.state.wheel = next;
+    if (!this.persist()) {
+      this.state.wheel = prev;
+      return { ok: false, error: 'No se pudo guardar el estado de la rueda en disco.' };
+    }
     void this.tick();
-    return { ok: true, wheel: w, next: planNextWheelSlot(w) };
+    return { ok: true, wheel: next, next: planNextWheelSlot(next) };
   }
 
   wheelStatus() {
@@ -876,6 +902,8 @@ export class ShortLaneQueue {
   }
 
   private advanceWheelForLaunchedItem(item: ShortLaneQueueItem): void {
+    // Skeptic R1 #5: review-only orders never consume a wheel slot or documentary turn
+    if (item.what === 'review') return;
     const kind = inferPieceKindOfItem(item);
     // Format Explorer jumps ahead without disturbing the 5-slot wheel or full documentary cycle
     if (kind === 'format_explorer') return;
@@ -894,7 +922,12 @@ export class ShortLaneQueue {
     }
     w.nextIndex = (w.nextIndex + matchedOffset + 1) % SHORT_QUEUE_WHEEL_KINDS.length;
     if (kind === 'trailer') {
-      w.nextTrailerSlot = ((w.nextTrailerSlot % 4) + 1) as ShortTrailerType;
+      // Skeptic R1 #3: advance from the trailer slot actually executed (1->2->3->4->1)
+      const executedSlot =
+        Number.isInteger(Number(item.slot)) && Number(item.slot) >= 1 && Number(item.slot) <= 4
+          ? (Number(item.slot) as ShortTrailerType)
+          : w.nextTrailerSlot;
+      w.nextTrailerSlot = ((executedSlot % 4) + 1) as ShortTrailerType;
     }
     if (w.docOrder.includes(item.docId)) {
       if (!w.docsUsedInCycle.includes(item.docId)) {
@@ -910,16 +943,20 @@ export class ShortLaneQueue {
     }
   }
 
-  private pickNextItemForLane(lane: ShortLane, nowMs: number, excludeIds?: ReadonlySet<string>): ShortLaneQueueItem | null {
+  private pickNextGlobalDispatch(
+    freeLanes: ShortLane[],
+    nowMs: number,
+    deferredPairs?: ReadonlySet<string>
+  ): { item: ShortLaneQueueItem; lane: ShortLane } | null {
+    if (!freeLanes.length) return null;
     const runningTargets = new Set<string>(this.dispatchingTargets);
     for (const it of this.state.items) {
       if (it.status === 'running') runningTargets.add(targetKeyOfItem(it));
     }
 
-    const candidates: ShortLaneQueueItem[] = [];
+    const eligibleItems: Array<{ item: ShortLaneQueueItem; compatibleLanes: ShortLane[] }> = [];
     for (const it of this.state.items) {
       if (it.status !== 'queued') continue;
-      if (excludeIds && excludeIds.has(it.id)) continue;
       // Skeptic #7: re-validate authorization, baseAt, and attempt cap before dispatch
       const valid = this.isItemDispatchValid(it);
       if (valid.ok === false) {
@@ -930,34 +967,38 @@ export class ShortLaneQueue {
         continue;
       }
       if (it.retryAfterMs && nowMs < it.retryAfterMs) continue;
-      if (!it.allowedLanes.includes(lane)) continue;
       if (runningTargets.has(targetKeyOfItem(it))) continue;
-      candidates.push(it);
+      const compatibleLanes = freeLanes.filter(
+        (l) => it.allowedLanes.includes(l) && !(deferredPairs && deferredPairs.has(`${l}|${it.id}`))
+      );
+      if (!compatibleLanes.length) continue;
+      eligibleItems.push({ item: it, compatibleLanes });
     }
 
-    if (!candidates.length) return null;
+    if (!eligibleItems.length) return null;
 
     const w = this.state.wheel;
     const plan = planNextWheelSlot(w);
     const countedSet = new Set(w.countedTargets);
     const usedInCycleSet = new Set(w.docsUsedInCycle);
-    const isContinuation = (it: ShortLaneQueueItem) => countedSet.has(targetKeyOfItem(it));
+    const docOrderSet = new Set(w.docOrder);
+    const isContinuationOrReview = (it: ShortLaneQueueItem) => it.what === 'review' || countedSet.has(targetKeyOfItem(it));
     const isFormatExplorer = (it: ShortLaneQueueItem) => inferPieceKindOfItem(it) === 'format_explorer';
-    const docAlreadyUsedInCycle = (it: ShortLaneQueueItem) =>
+    // Skeptic R1 #1: when fixed docOrder has >=2 docs, NEW wheel pieces MUST come from remaining docs in docOrder (never outsiders or already-used docs)
+    const blockedByDocCycle = (it: ShortLaneQueueItem) =>
       !isFormatExplorer(it) &&
-      !isContinuation(it) &&
+      !isContinuationOrReview(it) &&
       w.docOrder.length >= 2 &&
-      w.docOrder.includes(it.docId) &&
-      (usedInCycleSet.has(it.docId) || it.docId === plan.avoidDocId);
+      (!docOrderSet.has(it.docId) || usedInCycleSet.has(it.docId) || it.docId === plan.avoidDocId);
 
-    // Full-cycle documentary rotation (Raydel 12/30/2026 02:35 PM):
-    // When docOrder has >=2 documentaries, NO documentary repeats a NEW piece until EVERY documentary in docOrder has had its turn.
-    let pool = candidates;
+    let pool = eligibleItems;
     if (w.docOrder.length >= 2) {
-      pool = candidates.filter((it) => !docAlreadyUsedInCycle(it));
+      pool = eligibleItems.filter(({ item }) => !blockedByDocCycle(item));
       if (!pool.length) return null;
     } else if (plan.avoidDocId) {
-      const nonSameDoc = candidates.filter((it) => isFormatExplorer(it) || isContinuation(it) || it.docId !== plan.avoidDocId);
+      const nonSameDoc = eligibleItems.filter(
+        ({ item }) => isFormatExplorer(item) || isContinuationOrReview(item) || item.docId !== plan.avoidDocId
+      );
       if (nonSameDoc.length > 0) pool = nonSameDoc;
     }
 
@@ -972,8 +1013,9 @@ export class ShortLaneQueue {
       if (kind === 'format_explorer') return -2;
       for (let off = 0; off < SHORT_QUEUE_WHEEL_KINDS.length; off++) {
         if (SHORT_QUEUE_WHEEL_KINDS[(plan.wheelIndex + off) % SHORT_QUEUE_WHEEL_KINDS.length] === kind) {
-          if (off === 0 && kind === 'trailer' && plan.expectedTrailerSlot !== null) {
-            return (Number(it.slot) || 1) === plan.expectedTrailerSlot ? 0 : 0.5;
+          // Skeptic R1 #3: apply trailer slot rotation preference whether trailer is the primary OR fallback type
+          if (kind === 'trailer') {
+            return (Number(it.slot) || 1) === w.nextTrailerSlot ? off : off + 0.5;
           }
           return off;
         }
@@ -981,31 +1023,31 @@ export class ShortLaneQueue {
       return 10;
     };
 
+    // Skeptic R1 #1: pick globally by Format Explorer -> continuation/review -> fixed doc order -> 5-type wheel -> priority -> FIFO,
+    // THEN pick the best compatible free lane for that chosen item!
     pool.sort((a, b) => {
-      // 1) Format Explorer jumps ahead of the wheel when Raydel asks for one
-      const aFe = isFormatExplorer(a) ? 0 : 1;
-      const bFe = isFormatExplorer(b) ? 0 : 1;
+      const aFe = isFormatExplorer(a.item) ? 0 : 1;
+      const bFe = isFormatExplorer(b.item) ? 0 : 1;
       if (aFe !== bFe) return aFe - bFe;
-      // 2) Finish remaining scenes of an already-started piece before starting a brand-new one
-      const aCont = isContinuation(a) ? 0 : 1;
-      const bCont = isContinuation(b) ? 0 : 1;
+      const aCont = isContinuationOrReview(a.item) ? 0 : 1;
+      const bCont = isContinuationOrReview(b.item) ? 0 : 1;
       if (aCont !== bCont) return aCont - bCont;
-      // 3) Strict documentary rotation order (1st unused doc in docOrder goes next!)
-      const da = docRank(a.docId);
-      const db = docRank(b.docId);
+      const da = docRank(a.item.docId);
+      const db = docRank(b.item.docId);
       if (da !== db) return da - db;
-      // 4) 5-type wheel order (if that doc doesn't have the exact type, take the next type in the wheel!)
-      const ka = wheelKindDistance(a);
-      const kb = wheelKindDistance(b);
+      const ka = wheelKindDistance(a.item);
+      const kb = wheelKindDistance(b.item);
       if (ka !== kb) return ka - kb;
-      // 5) Lane preference, manual priority, FIFO
-      const aPref = a.preferredLane === lane ? 1 : 0;
-      const bPref = b.preferredLane === lane ? 1 : 0;
-      if (aPref !== bPref) return bPref - aPref;
-      if (a.priority !== b.priority) return b.priority - a.priority;
-      return a.enqueuedAt - b.enqueuedAt;
+      if (a.item.priority !== b.item.priority) return b.item.priority - a.item.priority;
+      return a.item.enqueuedAt - b.item.enqueuedAt;
     });
-    return pool[0];
+
+    const chosen = pool[0];
+    const lane =
+      chosen.item.preferredLane !== 'auto' && chosen.compatibleLanes.includes(chosen.item.preferredLane)
+        ? chosen.item.preferredLane
+        : chosen.compatibleLanes[0];
+    return { item: chosen.item, lane };
   }
 
   private checkIdleAlerts(nowMs: number, enabled: boolean): void {
@@ -1060,7 +1102,9 @@ export class ShortLaneQueue {
       }
       this.lastSkipReason = '';
 
-      for (const lane of ALL_SHORT_LANES) {
+      // Skeptic R1 #1: select globally across all free lanes so fixed docOrder (A->B->C) is never skipped because FLOW ran before VIDS
+      const deferredPairs = new Set<string>();
+      for (let guard = 0; guard < 30; guard++) {
         // Skeptic #8: re-check kill/enable switch AND Mac load right before EACH lane launch!
         if (!this.isEnabled()) {
           this.lastSkipReason = 'interruptor apagado durante el despacho';
@@ -1071,112 +1115,109 @@ export class ShortLaneQueue {
           this.lastSkipReason = laneLoad.reason || 'carga de Mac fuera de verde';
           break;
         }
-        if (this.state.pausedLanes[lane]?.paused) continue;
-        if (this.dispatchingLanes.has(lane)) continue;
-        if (this.deps.getLaneBusy(lane)) {
-          this.idleSinceMs[lane] = null;
-          continue;
-        }
-        // Skeptic R3 #2: if the top item is deferred (e.g. people-shot waiting for paused VIDS),
-        // exclude it for this tick and keep searching for the next compatible item on this lane!
-        const deferredIds = new Set<string>();
-        while (true) {
-          if (!this.isEnabled()) {
-            this.lastSkipReason = 'interruptor apagado durante el despacho';
-            break;
+        const freeLanes: ShortLane[] = [];
+        for (const l of ALL_SHORT_LANES) {
+          if (this.state.pausedLanes[l]?.paused) continue;
+          if (this.dispatchingLanes.has(l)) continue;
+          if (this.deps.getLaneBusy(l)) {
+            this.idleSinceMs[l] = null;
+            continue;
           }
-          const item = this.pickNextItemForLane(lane, this.now(), deferredIds);
-          if (!item) break;
+          freeLanes.push(l);
+        }
+        if (!freeLanes.length) break;
 
-          const targetKey = targetKeyOfItem(item);
-          const prevStatus = item.status;
-          const prevAttempts = item.attempts;
-          const prevAssignedLane = item.assignedLane;
-          const prevStartedAt = item.startedAt;
+        const picked = this.pickNextGlobalDispatch(freeLanes, this.now(), deferredPairs);
+        if (!picked) break;
+        const { item, lane } = picked;
 
-          item.status = 'running';
-          item.assignedLane = lane;
-          item.attempts += 1;
-          item.startedAt = this.now();
-          item.lastError = undefined;
+        const targetKey = targetKeyOfItem(item);
+        const prevStatus = item.status;
+        const prevAttempts = item.attempts;
+        const prevAssignedLane = item.assignedLane;
+        const prevStartedAt = item.startedAt;
 
-          // Skeptic #5: MUST persist `running` state cleanly BEFORE launching so a crash/restart can never re-run it!
-          if (!this.persist()) {
+        item.status = 'running';
+        item.assignedLane = lane;
+        item.attempts += 1;
+        item.startedAt = this.now();
+        item.lastError = undefined;
+
+        // Skeptic #5: MUST persist `running` state cleanly BEFORE launching so a crash/restart can never re-run it!
+        if (!this.persist()) {
+          item.status = prevStatus;
+          item.attempts = prevAttempts;
+          item.assignedLane = prevAssignedLane;
+          item.startedAt = prevStartedAt;
+          this.lastSkipReason = 'no se pudo guardar estado running en disco antes de lanzar';
+          break;
+        }
+
+        this.dispatchingLanes.add(lane);
+        this.dispatchingTargets.add(targetKey);
+
+        const pausedLanes: Record<ShortLane, boolean> = {
+          FLOW: Boolean(this.state.pausedLanes.FLOW?.paused),
+          VIDS: Boolean(this.state.pausedLanes.VIDS?.paused),
+          GEMINI: Boolean(this.state.pausedLanes.GEMINI?.paused),
+        };
+        let launchRes: Awaited<ReturnType<ShortLaneQueueDeps['dispatchToLane']>>;
+        try {
+          launchRes = await this.deps.dispatchToLane(item, lane, { pausedLanes });
+        } catch (err: any) {
+          launchRes = { ok: false, error: String(err?.message || err || 'Error al arrancar pedido.'), retryable: lane !== 'FLOW' };
+        }
+
+        if (launchRes.ok === false) {
+          this.dispatchingLanes.delete(lane);
+          this.dispatchingTargets.delete(targetKey);
+          if (launchRes.deferred) {
+            // Deferred before launching anything: revert cleanly (keeping idleSinceMs intact!) and try next item/lane
             item.status = prevStatus;
             item.attempts = prevAttempts;
             item.assignedLane = prevAssignedLane;
             item.startedAt = prevStartedAt;
-            this.lastSkipReason = 'no se pudo guardar estado running en disco antes de lanzar';
-            break;
+            this.persist();
+            this.lastSkipReason = launchRes.error;
+            deferredPairs.add(`${lane}|${item.id}`);
+            continue;
           }
+          this.handleItemFailure(item, launchRes.error, launchRes.retryable !== false && lane !== 'FLOW');
+          continue;
+        }
 
-          this.dispatchingLanes.add(lane);
-          this.dispatchingTargets.add(targetKey);
+        // Skeptic R4 #2: clear idleSinceMs ONLY after the lane actually accepted and started the job!
+        this.idleSinceMs[lane] = null;
+        this.advanceWheelForLaunchedItem(item);
+        this.persist();
 
-          const pausedLanes: Record<ShortLane, boolean> = {
-            FLOW: Boolean(this.state.pausedLanes.FLOW?.paused),
-            VIDS: Boolean(this.state.pausedLanes.VIDS?.paused),
-            GEMINI: Boolean(this.state.pausedLanes.GEMINI?.paused),
-          };
-          let launchRes: Awaited<ReturnType<ShortLaneQueueDeps['dispatchToLane']>>;
-          try {
-            launchRes = await this.deps.dispatchToLane(item, lane, { pausedLanes });
-          } catch (err: any) {
-            launchRes = { ok: false, error: String(err?.message || err || 'Error al arrancar pedido.'), retryable: lane !== 'FLOW' };
-          }
-
-          if (launchRes.ok === false) {
+        // Wait asynchronously for completion; release lane & immediately refill when done!
+        void launchRes.waitCompletion
+          .then(
+            (fin) => fin,
+            (err: any) => ({
+              ok: false,
+              error: String(err?.message || err || 'Excepción en la ejecución de escenas.'),
+              nonRetryable: lane === 'FLOW',
+            })
+          )
+          .then((fin) => {
             this.dispatchingLanes.delete(lane);
             this.dispatchingTargets.delete(targetKey);
-            if (launchRes.deferred) {
-              // Deferred before launching anything: revert cleanly (keeping idleSinceMs intact!) and try next item
-              item.status = prevStatus;
-              item.attempts = prevAttempts;
-              item.assignedLane = prevAssignedLane;
-              item.startedAt = prevStartedAt;
+            if (item.status === 'cancelled') {
               this.persist();
-              this.lastSkipReason = launchRes.error;
-              deferredIds.add(item.id);
-              continue;
+            } else if (fin.ok) {
+              item.status = 'done';
+              item.finishedAt = this.now();
+              item.lastError = undefined;
+              this.persist();
+            } else {
+              // Skeptic #2: NEVER auto-retry a FLOW execution that started (could have charged credits or be uncertain)
+              const allowRetry = fin.nonRetryable !== true && lane !== 'FLOW';
+              this.handleItemFailure(item, fin.error || 'Falló la generación de escenas.', allowRetry);
             }
-            this.handleItemFailure(item, launchRes.error, launchRes.retryable !== false && lane !== 'FLOW');
-            break;
-          }
-
-          // Skeptic R4 #2: clear idleSinceMs ONLY after the lane actually accepted and started the job!
-          this.idleSinceMs[lane] = null;
-          this.advanceWheelForLaunchedItem(item);
-          this.persist();
-
-          // Wait asynchronously for completion; release lane & immediately refill when done!
-          void launchRes.waitCompletion
-            .then(
-              (fin) => fin,
-              (err: any) => ({
-                ok: false,
-                error: String(err?.message || err || 'Excepción en la ejecución de escenas.'),
-                nonRetryable: lane === 'FLOW',
-              })
-            )
-            .then((fin) => {
-              this.dispatchingLanes.delete(lane);
-              this.dispatchingTargets.delete(targetKey);
-              if (item.status === 'cancelled') {
-                this.persist();
-              } else if (fin.ok) {
-                item.status = 'done';
-                item.finishedAt = this.now();
-                item.lastError = undefined;
-                this.persist();
-              } else {
-                // Skeptic #2: NEVER auto-retry a FLOW execution that started (could have charged credits or be uncertain)
-                const allowRetry = fin.nonRetryable !== true && lane !== 'FLOW';
-                this.handleItemFailure(item, fin.error || 'Falló la generación de escenas.', allowRetry);
-              }
-              this.notifyLaneReleased(lane);
-            });
-          break;
-        }
+            this.notifyLaneReleased(lane);
+          });
       }
 
       this.checkIdleAlerts(this.now(), this.isEnabled());

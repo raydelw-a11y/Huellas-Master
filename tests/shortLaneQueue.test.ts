@@ -355,5 +355,49 @@ test('shortLaneQueue wheel: full doc-by-doc cycle (no repeat until all pass), 5-
   await q.tick();
   assert.equal(launched[4]?.id, 'd1-v2');
 
+  // Skeptic R1 #2: reject mismatched pieceKind & non-Raydel format_explorer
+  assert.equal(
+    q.enqueue({ id: 'bad-tr', docId: 'doc-1', clipId: 'c9', pieceKind: 'trailer', baseAt: 100, allowedLanes: ['VIDS'], authorized: true, authorizedBy: 'Raydel' }).ok,
+    false
+  );
+  assert.equal(
+    q.enqueue({ id: 'bad-fe', docId: 'doc-1', clipId: 'c9', pieceKind: 'format_explorer', baseAt: 100, allowedLanes: ['VIDS'], authorized: true, authorizedBy: 'Bot' }).ok,
+    false
+  );
+
+  // Skeptic R1 #4: invalid configureWheel MUST NOT mutate docOrder partially
+  const badCfg = q.configureWheel({ docOrder: ['doc-X', 'doc-Y'], nextIndex: 99 });
+  assert.equal(badCfg.ok, false);
+  assert.deepEqual(q.wheelStatus().wheel.docOrder, ['doc-1', 'doc-2', 'doc-3']);
+
+  // Skeptic R1 #1 & #3 & #5: global ordering picks doc-A (VIDS) before doc-B (FLOW), ignores outsider doc-Z,
+  // advances trailer slot from executed T3 -> T4, and review-only does NOT advance the wheel
+  const onFile2 = path.join(dir, 'on2');
+  const q2 = new ShortLaneQueue({
+    queueFile: path.join(dir, 'queue2.json'),
+    enableSwitchPath: onFile2,
+    killSwitchPath: killFile,
+    getLaneBusy: () => null,
+    checkMacLoad: () => ({ ok: true }),
+    dispatchToLane: async (item, lane) => {
+      launched2.push({ id: item.id, docId: item.docId, lane });
+      return { ok: true, waitCompletion: new Promise(() => {}) };
+    },
+  });
+  const launched2: Array<{ id: string; docId: string; lane: string }> = [];
+  q2.configureWheel({ docOrder: ['doc-A', 'doc-B'], nextIndex: 2, nextTrailerSlot: 1 });
+  q2.enqueue({ id: 'outsider', docId: 'doc-Z', clipId: 'cz', pieceKind: 'viral_clip', baseAt: 100, allowedLanes: ['FLOW'], authorized: true, authorizedBy: 'Raydel' });
+  q2.enqueue({ id: 'b-flow', docId: 'doc-B', clipId: 'cb', pieceKind: 'viral_clip', baseAt: 100, allowedLanes: ['FLOW'], authorized: true, authorizedBy: 'Raydel' });
+  q2.enqueue({ id: 'a-vids-t3', docId: 'doc-A', slot: 3, pieceKind: 'trailer', baseAt: 100, allowedLanes: ['VIDS'], authorized: true, authorizedBy: 'Raydel' });
+  q2.enqueue({ id: 'rev-only', docId: 'doc-B', clipId: 'cb-rev', what: 'review', baseAt: 100, allowedLanes: ['GEMINI'], authorized: true, authorizedBy: 'Raydel' });
+  fs.writeFileSync(onFile2, '1');
+  await q2.tick();
+  // rev-only runs without consuming wheel, a-vids-t3 MUST beat b-flow globally, outsider doc-Z MUST NOT launch
+  assert.equal(launched2.some((x) => x.id === 'outsider'), false, 'outsider doc-Z MUST NOT launch when docOrder is set');
+  const idxA = launched2.findIndex((x) => x.id === 'a-vids-t3');
+  const idxB = launched2.findIndex((x) => x.id === 'b-flow');
+  assert.ok(idxA >= 0 && idxB >= 0 && idxA < idxB, 'doc-A (VIDS) MUST launch before doc-B (FLOW) under fixed docOrder');
+  assert.equal(q2.wheelStatus().wheel.nextTrailerSlot, 4, 'executing T3 MUST advance nextTrailerSlot to 4');
+
   fs.rmSync(dir, { recursive: true, force: true });
 });

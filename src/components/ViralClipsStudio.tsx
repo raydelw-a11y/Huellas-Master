@@ -847,10 +847,18 @@ export const ViralClipsStudio: React.FC<ViralClipsStudioProps> = ({
   const [textRecipeTitle, setTextRecipeTitle] = useState<string>('');
   const [textRecipeClipTitle, setTextRecipeClipTitle] = useState<string>('');
   const [textRecipeStory, setTextRecipeStory] = useState<string>('');
+  const [textRecipeSourceId, setTextRecipeSourceId] = useState<string>('');
   const [textRecipePrompt, setTextRecipePrompt] = useState<string>('');
   const [textRecipeMeta, setTextRecipeMeta] = useState<{ lineCount: number; sourceId: string; clipId: string } | null>(null);
   const [textRecipeBusy, setTextRecipeBusy] = useState<boolean>(false);
   const [textRecipeErr, setTextRecipeErr] = useState<string>('');
+  const textRecipeReqIdRef = useRef<number>(0);
+  const invalidateTextRecipePrompt = () => {
+    textRecipeReqIdRef.current += 1;
+    setTextRecipePrompt('');
+    setTextRecipeMeta(null);
+    setTextRecipeErr('');
+  };
   useEffect(() => {
     if (sourceMode !== 'text') return;
     let cancelled = false;
@@ -4633,8 +4641,8 @@ export const ViralClipsStudio: React.FC<ViralClipsStudioProps> = ({
                         if (!chosen) return;
                         setTextRecipeTitle(chosen.title);
                         setTextRecipeStory(chosen.storyText);
-                        setTextRecipePrompt('');
-                        setTextRecipeErr('');
+                        setTextRecipeSourceId(chosen.id);
+                        invalidateTextRecipePrompt();
                       }}
                       className="flex-1 min-w-[200px] bg-slate-900 border border-slate-700 rounded-lg px-2.5 py-1.5 text-xs text-amber-200 outline-none"
                     >
@@ -4651,14 +4659,21 @@ export const ViralClipsStudio: React.FC<ViralClipsStudioProps> = ({
                   <input
                     type="text"
                     value={textRecipeTitle}
-                    onChange={(e) => setTextRecipeTitle(e.target.value)}
+                    onChange={(e) => {
+                      setTextRecipeTitle(e.target.value);
+                      setTextRecipeSourceId('');
+                      invalidateTextRecipePrompt();
+                    }}
                     placeholder="Título del documental o tema (ej. Ep. 04 Alcatraz)"
                     className="bg-slate-900 border border-slate-700 focus:border-amber-400 rounded-xl px-3 py-2 text-xs text-slate-100 outline-none"
                   />
                   <input
                     type="text"
                     value={textRecipeClipTitle}
-                    onChange={(e) => setTextRecipeClipTitle(e.target.value)}
+                    onChange={(e) => {
+                      setTextRecipeClipTitle(e.target.value);
+                      invalidateTextRecipePrompt();
+                    }}
                     placeholder="Ángulo o título del clip (opcional)"
                     className="bg-slate-900 border border-slate-700 focus:border-amber-400 rounded-xl px-3 py-2 text-xs text-slate-100 outline-none"
                   />
@@ -4666,7 +4681,10 @@ export const ViralClipsStudio: React.FC<ViralClipsStudioProps> = ({
                 <textarea
                   rows={6}
                   value={textRecipeStory}
-                  onChange={(e) => setTextRecipeStory(e.target.value)}
+                  onChange={(e) => {
+                    setTextRecipeStory(e.target.value);
+                    invalidateTextRecipePrompt();
+                  }}
                   placeholder="Pega aquí el texto de la voz narrativa o el contenido de un archivo .srt..."
                   className="w-full bg-slate-900 border border-slate-700 focus:border-amber-400 rounded-xl px-3 py-2 text-xs text-slate-100 outline-none font-mono"
                 />
@@ -4680,7 +4698,10 @@ export const ViralClipsStudio: React.FC<ViralClipsStudioProps> = ({
                     type="button"
                     disabled={textRecipeBusy}
                     onClick={async () => {
+                      const reqId = ++textRecipeReqIdRef.current;
                       setTextRecipeErr('');
+                      setTextRecipePrompt('');
+                      setTextRecipeMeta(null);
                       setTextRecipeBusy(true);
                       try {
                         const r = await fetch(viralApi('/api/viral-clips/original/order-from-text'), {
@@ -4690,13 +4711,16 @@ export const ViralClipsStudio: React.FC<ViralClipsStudioProps> = ({
                             docTitle: textRecipeTitle,
                             clipTitle: textRecipeClipTitle,
                             storyText: textRecipeStory,
+                            ...(textRecipeSourceId ? { sourceId: textRecipeSourceId } : {}),
                           }),
                         });
                         const data = await r.json().catch(() => null);
+                        if (reqId !== textRecipeReqIdRef.current) return;
                         if (!r.ok || !data?.ok) {
                           setTextRecipeErr(data?.error || 'No se pudo preparar la receta.');
                         } else {
                           setTextRecipePrompt(String(data.prompt || ''));
+                          setTextRecipeSourceId(String(data.sourceId || ''));
                           setTextRecipeMeta({
                             lineCount: Number(data.lineCount) || 0,
                             sourceId: String(data.sourceId || ''),
@@ -4711,9 +4735,11 @@ export const ViralClipsStudio: React.FC<ViralClipsStudioProps> = ({
                             .catch(() => {});
                         }
                       } catch {
-                        setTextRecipeErr('No se pudo conectar con la Mac para preparar la receta.');
+                        if (reqId === textRecipeReqIdRef.current) {
+                          setTextRecipeErr('No se pudo conectar con la Mac para preparar la receta.');
+                        }
                       } finally {
-                        setTextRecipeBusy(false);
+                        if (reqId === textRecipeReqIdRef.current) setTextRecipeBusy(false);
                       }
                     }}
                     className="px-4 py-2 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 font-black text-xs cursor-pointer disabled:opacity-50"

@@ -40880,33 +40880,37 @@ app.post('/api/viral-clips/original/order', (req, res) => {
 });
 
 const VIRAL_TEXT_SOURCES_DIR = path.join(DATA_DIR, 'viral-clips', 'text-sources');
+const MAX_VIRAL_TEXT_SOURCE_CHARS = 120_000;
+const MAX_VIRAL_TEXT_STORY_LINES = 600;
+const SRT_TIME_LINE_RE = /^\d{1,2}:\d{2}:\d{2}[,.]\d{3}\s*-->\s*\d{1,2}:\d{2}:\d{2}[,.]\d{3}/;
 
 /**
- * Strips SRT sequence numbers & timestamp lines (`00:00:01,000 --> 00:00:04,500`) and splits raw narration
- * into clean story lines for `buildViralOriginalOrder` without importing documentary folders or media.
+ * Context-aware SRT stripper (Skeptic R1 #7): removes cue numbers ONLY when the next non-empty line is an SRT
+ * timestamp line (`00:00:01,000 --> 00:00:04,500`), preserving standalone historical years (e.g. `1944`) and short
+ * sentences without silently truncating.
  */
 function parseStoryLinesFromRawText(rawText: string): string[] {
   const cleaned = String(rawText || '')
     .replace(/\r\n?/g, '\n')
     .replace(/^\uFEFF/, '');
-  const rawLines = cleaned.split('\n');
+  const rawLines = cleaned
+    .split('\n')
+    .map((l) => l.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim())
+    .filter(Boolean);
   const textBlocks: string[] = [];
-  for (const line of rawLines) {
-    const t = line.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim();
-    if (!t) continue;
-    if (/^\d{1,5}$/.test(t)) continue;
-    if (/^\d{1,2}:\d{2}:\d{2}[,.]\d{3}\s*-->\s*\d{1,2}:\d{2}:\d{2}[,.]\d{3}/.test(t)) continue;
+  for (let i = 0; i < rawLines.length; i++) {
+    const t = rawLines[i];
+    if (SRT_TIME_LINE_RE.test(t)) continue;
+    if (/^\d{1,5}$/.test(t) && i + 1 < rawLines.length && SRT_TIME_LINE_RE.test(rawLines[i + 1])) continue;
     textBlocks.push(t);
   }
   const joined = textBlocks.join(' ').replace(/\s+/g, ' ').trim();
   if (!joined) return [];
-  // Prefer natural sentence boundaries when the input is a continuous paragraph or SRT cue stream
   const sentences = joined
     .split(/(?<=[.!?¿¡])\s+/)
     .map((s) => s.replace(/\s+/g, ' ').replace(/\|/g, '/').trim())
-    .filter((s) => s.length >= 8);
-  if (sentences.length >= 5) return sentences.slice(0, 600);
-  // Fallback: chunk by ~160 chars on word boundaries if punctuation is sparse
+    .filter((s) => s.length >= 2);
+  if (sentences.length >= 5) return sentences;
   const words = joined.split(' ');
   const chunks: string[] = [];
   let cur = '';
@@ -40919,7 +40923,7 @@ function parseStoryLinesFromRawText(rawText: string): string[] {
     }
   }
   if (cur.trim()) chunks.push(cur.trim());
-  return chunks.slice(0, 600);
+  return chunks;
 }
 
 function safeTextSourceSlug(title: string): string {
@@ -40963,28 +40967,54 @@ app.post('/api/viral-clips/original/order-from-text', (req, res) => {
     if (storyText.length < 80) {
       return res.status(400).json({ ok: false, error: 'Pega el texto de la voz narrativa (mínimo 80 caracteres; acepta texto plano o .srt).' });
     }
+    if (storyText.length > MAX_VIRAL_TEXT_SOURCE_CHARS) {
+      return res.status(400).json({
+        ok: false,
+        error: `El texto supera el límite de ${MAX_VIRAL_TEXT_SOURCE_CHARS.toLocaleString()} caracteres: recórtalo antes de pedir la receta para no perder datos históricos.`,
+      });
+    }
     const story = parseStoryLinesFromRawText(storyText);
     if (story.length < 5) {
       return res.status(400).json({ ok: false, error: 'El texto es demasiado corto para armar una receta (se necesitan al menos 5 frases).' });
     }
-    const slug = safeTextSourceSlug(docTitle);
-    const sourceId = `texto-${slug}`;
-    const rawClipId = String(req.body?.clipId || '').trim().slice(0, 120);
-    const clipId = rawClipId && /^[\w.:~-]+$/.test(rawClipId) ? rawClipId : `vc-txt-${slug}-${Date.now()}`;
+    if (story.length > MAX_VIRAL_TEXT_STORY_LINES) {
+      return res.status(400).json({
+        ok: false,
+        error: `El texto tiene ${story.length} frases (máximo ${MAX_VIRAL_TEXT_STORY_LINES}): recórtalo para evitar truncar parte de la historia.`,
+      });
+    }
+    // Skeptic R1 #6: never silently overwrite an unrelated saved source on slug collision
+    const requestedSourceId = String(req.body?.sourceId || '').trim();
+    let slug = safeTextSourceSlug(docTitle);
+    let sourceId = `texto-${slug}`;
     if (saveSource) {
       fs.mkdirSync(VIRAL_TEXT_SOURCES_DIR, { recursive: true });
+      const candidateFile = path.join(VIRAL_TEXT_SOURCES_DIR, `${slug}.json`);
+      if (fs.existsSync(candidateFile)) {
+        const existing = readJsonSafe(candidateFile);
+        const sameSource =
+          existing &&
+          (existing.id === requestedSourceId ||
+            (String(existing.title || '').trim().toLowerCase() === docTitle.toLowerCase() && req.body?.overwrite === true));
+        if (!sameSource) {
+          slug = `${slug}-${Date.now().toString(36).slice(-4)}`;
+          sourceId = `texto-${slug}`;
+        }
+      }
       writeFileAtomicUtf8(
         path.join(VIRAL_TEXT_SOURCES_DIR, `${slug}.json`),
         JSON.stringify({
           id: sourceId,
           slug,
           title: docTitle,
-          storyText: storyText.slice(0, 120_000),
+          storyText,
           lineCount: story.length,
           updatedAt: Date.now(),
         })
       );
     }
+    const rawClipId = String(req.body?.clipId || '').trim().slice(0, 120);
+    const clipId = rawClipId && /^[\w.:~-]+$/.test(rawClipId) ? rawClipId : `vc-txt-${slug}-${Date.now()}`;
     const prompt = buildViralOriginalOrder({
       clipId,
       token: viralGeminiAsked.ask(sourceId, 'viral', clipId).token,
