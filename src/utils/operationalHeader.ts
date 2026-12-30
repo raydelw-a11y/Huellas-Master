@@ -37,9 +37,69 @@ Divide creation into batches of 10 scenes in this exact order: the initial image
 rename everything adding _ as the blank spaces between words and replacing any colons (:) or hyphens with _ (never use : in filenames)
 from 1 to 9 change the scene number to 01 to 09 (e.g., Inicial_01, Clip_01, Broll_08)`;
 
-// Matches the first scene line, including portal scenes ("Image 01A [Portal: ...]:") and "VFX 01 (...):".
+// Any scene prompt line (any scene number, including portals "Image 01A", "Image 12_END", "VFX 01", "Final 13").
+// A line matching this is NEVER classified as an operational header line.
+export const ANY_SCENE_PROMPT_LINE_RE =
+  /^\s*(?:[#*\-\d.)\s]*)(?:Image|Imagen|Clip|VFX|Final)\s*\[?0*\d+(?:[AB]|_END)?\]?\s*(?:\([^)]*\))?(?:\s*\[[^\]\n]*\])*\s*[:(\[\-–]/i;
+
+// Matches a scene-1 prompt line (legacy helper; stripping uses line-by-line header recognition instead).
 export const FIRST_SCENE_PROMPT_RE =
   /(?:^|\n)\s*(?:Image|Imagen|Clip|VFX)\s*\[?0*1(?:[AB]|_END)?\]?\s*[:(\[\-]/i;
+
+// Strict full-line recognizers for known operational header lines (current 9-line English + legacy English/Spanish).
+// Only complete leading lines matching one of these patterns are ever stripped; unknown lines and scenes are preserved verbatim.
+const KNOWN_HEADER_LINE_PATTERNS: ReadonlyArray<RegExp> = [
+  /^Act\s+as\s+a\s+(?:(?:professional|master)\s+)?historian\b/i,
+  /^Act[uú]a\s+como\s+un\s+historiador\b/i,
+  /^Before\s+starting\s+the\s+generation\s+of\s+any\s+images\s+or\s+video\s+clips\b/i,
+  /^Before\s+generating\s+anything\b/i,
+  /^Rename\s+every\s+generated\s+image\s+and\s+video\s+clip\b/i,
+  /^(?:Usa|Use)\s+(?:Omni\s*1\.[12]\s*Flash|Veo\s*3\.1\s*(?:-\s*Lite\s*\[Lower\s*Priority\])?|Lower\s*Priority)\b/i,
+  /^Create\s+the\s+images\s+first\s+and\s+then\s+create\s+video\s+clips\b/i,
+  /^Work\s+in\s+batches\s+of\s+\d+\s+scenes\s*:/i,
+  /^STRICT\s+RULE\s+FOR\s+STATIC\s+B-ROLL\s+PLATES\s*:/i,
+  /^Use\s+the\s+(?:@?Reference|reference)\s+images\s+of\s+locations\s+and\s+anonymous\s+role\s+sheets\b/i,
+  /^Never\s+make\s+shot\s+changes\s+in\s+any\s+clip\b/i,
+  /^Divide\s+(?:creation|the\s+generation)\s+into\s+batches\s+of\s+\d+\b/i,
+  /^rename\s+everything\s+adding\s+_\s+as\s+the\s+blank\s+spaces\s+between\s+words\b/i,
+  /^from\s+1\s+to\s+9\s+change\s+the\s+scene\s+number\s+to\s+01\s+to\s+09\b/i,
+  /^Cambia\s+los\s+nombres\s+de\s+los\s+(?:clips|archivos|im[áa]genes)\b/i,
+  /^Cambia\s+los\s+nombres\b.*\bdel\s+1\s+al\s+10\b/i,
+  /^Cuando\s+se\s+hayan\s+generado\s+todas\s+las\s+im[áa]genes\s+me\s+avisas\b/i,
+  /^keep\s+the\s+starting\s+image\s+100%\s+frozen\s+as\s+a\s+still\s+documentary\s+B-roll\s+plate\b/i,
+];
+
+export function isKnownOperationalHeaderLine(line: string): boolean {
+  const trimmed = String(line || '').trim();
+  if (!trimmed) return false;
+  if (ANY_SCENE_PROMPT_LINE_RE.test(trimmed)) return false;
+  return KNOWN_HEADER_LINE_PATTERNS.some((re) => re.test(trimmed));
+}
+
+/**
+ * Strips ONLY leading blank lines and complete lines explicitly recognized as operational header lines.
+ * Stops at the first unknown line or scene prompt line (any scene number, including scenes before 01),
+ * preserving all unknown text and all scenes verbatim.
+ */
+export function stripLeadingKnownHeaderLines(rawText: string): string {
+  const raw = String(rawText || '');
+  if (!raw.trim()) return '';
+  const lines = raw.split(/\r?\n/);
+  let i = 0;
+  while (i < lines.length) {
+    const trimmed = lines[i].trim();
+    if (!trimmed) {
+      i++;
+      continue;
+    }
+    if (isKnownOperationalHeaderLine(trimmed)) {
+      i++;
+      continue;
+    }
+    break;
+  }
+  return lines.slice(i).join('\n').trim();
+}
 
 const REPORT_LINE_RE =
   /^Act\s+as\s+a\s+(?:(?:professional|master)\s+)?historian[^\n]*only\s+after\s+delivering\s+that\s+report\s+proceed\s+with\s+generation\.?/im;
@@ -77,11 +137,11 @@ export function inferOperationalHeaderEngine(text: string): FlowOperationalEngin
 export function isOperationalHeaderIncompleteOrLegacy(trimmed: string): boolean {
   return (
     !trimmed ||
-    /^Act[uú]a como un historiador/i.test(trimmed) ||
-    /Cambia\s+los\s+nombres/i.test(trimmed) ||
-    /del\s+1\s+al\s+10/i.test(trimmed) ||
-    /Cuando\s+se\s+hayan\s+generado\s+todas\s+las\s+im[áa]genes\s+me\s+avisas/i.test(trimmed) ||
-    /keep\s+the\s+starting\s+image\s+100%\s+frozen\s+as\s+a\s+still\s+documentary\s+B-roll\s+plate/i.test(
+    /^Act[uú]a como un historiador/im.test(trimmed) ||
+    /^Cambia\s+los\s+nombres\s+de\s+los\s+(?:clips|archivos|im[áa]genes)\b/im.test(trimmed) ||
+    /^Cambia\s+los\s+nombres\b.*\bdel\s+1\s+al\s+10\b/im.test(trimmed) ||
+    /^Cuando\s+se\s+hayan\s+generado\s+todas\s+las\s+im[áa]genes\s+me\s+avisas/im.test(trimmed) ||
+    /^keep\s+the\s+starting\s+image\s+100%\s+frozen\s+as\s+a\s+still\s+documentary\s+B-roll\s+plate/im.test(
       trimmed
     ) ||
     !/^Act as a (?:(?:professional|master)\s+)?historian/i.test(trimmed) ||
@@ -187,23 +247,8 @@ export function clearOperationalHeaderCacheForTest(): void {
 export interface EnsureOperationalHeaderOptions {
   /** 'header' matches client smartParsers (default); 'empty' matches server ensureOperationalHeaderText. */
   emptyResult?: 'header' | 'empty';
-  /** 'prepend' matches client smartParsers (default); 'sanitize' matches server ensureOperationalHeaderText. */
+  /** @deprecated Unknown non-header lines are always preserved verbatim to avoid dropping scenes or text. */
   unknownBodyMode?: 'prepend' | 'sanitize';
-}
-
-function looksLikeCompleteRawHeaderOnly(trimmed: string): boolean {
-  return (
-    /^Act as a (?:(?:professional|master)\s+)?historian/i.test(trimmed) &&
-    /pre-generation\s+report|how\s+many\s+(?:video\s+)?clips\s+will\s+be\s+(?:made|generated)\s+with\s+(?:Omni|Lower\s+Priority)/i.test(
-      trimmed
-    ) &&
-    /Static\s+B-Roll|\[B-Roll:\s*STATIC_/i.test(trimmed) &&
-    /Inicial_/i.test(trimmed) &&
-    /Broll_/i.test(trimmed) &&
-    /Clip_/i.test(trimmed) &&
-    /(?:literal first 6 words|first 6 literal words|first 6 words)/i.test(trimmed) &&
-    trimmed.includes('01 to 09')
-  );
 }
 
 export function ensureOperationalHeaderInText(
@@ -213,7 +258,6 @@ export function ensureOperationalHeaderInText(
   options?: EnsureOperationalHeaderOptions
 ): string {
   const emptyResult = options?.emptyResult ?? 'header';
-  const unknownBodyMode = options?.unknownBodyMode ?? 'prepend';
   const header = sanitizeOperationalHeaderCore(operationalHeader, engine);
   const trimmed = (rawText || '').trim();
 
@@ -221,30 +265,12 @@ export function ensureOperationalHeaderInText(
     return emptyResult === 'empty' ? '' : header;
   }
 
-  const firstPromptIdx = trimmed.search(FIRST_SCENE_PROMPT_RE);
-  if (firstPromptIdx >= 0) {
-    const bodyOnly = trimmed.slice(firstPromptIdx).trim();
-    return bodyOnly ? `${header}\n\n${bodyOnly}` : header;
-  }
-
-  if (unknownBodyMode === 'sanitize') {
-    return sanitizeOperationalHeaderCore(trimmed, engine);
-  }
-
-  if (looksLikeCompleteRawHeaderOnly(trimmed)) {
-    return sanitizeOperationalHeaderCore(trimmed, engine);
-  }
-
-  if (
-    /^Act[uú]a como un historiador/i.test(trimmed) ||
-    /^Act as a (?:(?:professional|master)\s+)?historian/i.test(trimmed) ||
-    /Cambia\s+los\s+nombres/i.test(trimmed) ||
-    /del\s+1\s+al\s+10|Cuando\s+se\s+hayan\s+generado\s+todas\s+las\s+im[áa]genes/i.test(trimmed)
-  ) {
+  const bodyOnly = stripLeadingKnownHeaderLines(trimmed);
+  if (!bodyOnly) {
     return header;
   }
 
-  return `${header}\n\n${trimmed}`;
+  return `${header}\n\n${bodyOnly}`;
 }
 
 export function applyFlowVideoEngineToDirectiveTextCore(
@@ -252,11 +278,13 @@ export function applyFlowVideoEngineToDirectiveTextCore(
   engine: FlowOperationalEngine = 'HYBRID_PEOPLE_OMNI_REST_LOWER'
 ): string {
   const src = String(text || '').trim();
-  const firstPromptIdx = src.search(FIRST_SCENE_PROMPT_RE);
-  if (firstPromptIdx < 0) {
+  if (!src) {
+    return sanitizeOperationalHeaderCore('', engine);
+  }
+  const bodyOnly = stripLeadingKnownHeaderLines(src);
+  if (!bodyOnly) {
     return sanitizeOperationalHeaderCore(src, engine);
   }
   const cleanHeader = sanitizeOperationalHeaderCore(DEFAULT_OPERATIONAL_HEADER_CORE, engine);
-  const bodyOnly = src.slice(firstPromptIdx).trim();
-  return bodyOnly ? `${cleanHeader}\n\n${bodyOnly}` : cleanHeader;
+  return `${cleanHeader}\n\n${bodyOnly}`;
 }

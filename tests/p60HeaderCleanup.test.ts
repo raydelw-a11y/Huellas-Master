@@ -20,8 +20,10 @@ import {
   ensureOperationalHeaderInText,
   getCleanOperationalHeaderCached,
   inferOperationalHeaderEngine,
+  isKnownOperationalHeaderLine,
   isOperationalHeaderIncompleteOrLegacy,
   sanitizeOperationalHeaderCore,
+  stripLeadingKnownHeaderLines,
   type FlowOperationalEngine,
 } from '../src/utils/operationalHeader';
 import { DEFAULT_OPERATIONAL_HEADER, sanitizeOperationalHeader } from '../src/types';
@@ -241,7 +243,7 @@ test('client vs server option modes preserve exact emptyResult and unknownBodyMo
   );
   assert.equal(S.ensureOperationalHeaderText('', DEFAULT_OPERATIONAL_HEADER_CORE, 'HYBRID_PEOPLE_OMNI_REST_LOWER'), '');
 
-  // Unknown body without scene 1
+  // Unknown body without scene 1 is preserved verbatim (never dropped to prevent data loss)
   const unknownNote = 'Notes about upcoming documentary scenes.';
   assert.equal(
     ensureOperationalHeaderInText(unknownNote, DEFAULT_OPERATIONAL_HEADER_CORE, 'HYBRID_PEOPLE_OMNI_REST_LOWER'),
@@ -252,11 +254,7 @@ test('client vs server option modes preserve exact emptyResult and unknownBodyMo
       emptyResult: 'empty',
       unknownBodyMode: 'sanitize',
     }),
-    cleanHybrid
-  );
-  assert.equal(
-    S.ensureOperationalHeaderText(unknownNote, DEFAULT_OPERATIONAL_HEADER_CORE, 'HYBRID_PEOPLE_OMNI_REST_LOWER'),
-    S.sanitizeOperationalHeaderServer(unknownNote, 'HYBRID_PEOPLE_OMNI_REST_LOWER')
+    `${cleanHybrid}\n\n${unknownNote}`
   );
 
   // Header-only input with a different engine
@@ -267,6 +265,87 @@ test('client vs server option modes preserve exact emptyResult and unknownBodyMo
       'VEO_3_1_LITE_LOWER_PRIORITY'
     ),
     sanitizeOperationalHeaderCore('', 'VEO_3_1_LITE_LOWER_PRIORITY')
+  );
+});
+
+test('Skeptic blockers: never drops scenes starting after 01, sentences with "del 1 al 10", or scenes before 01', () => {
+  const cleanHybrid = sanitizeOperationalHeaderCore(DEFAULT_OPERATIONAL_HEADER_CORE, 'HYBRID_PEOPLE_OMNI_REST_LOWER');
+
+  // 1. Every canonical header line for all 3 engines is explicitly recognized
+  for (const engine of ENGINES) {
+    const h = sanitizeOperationalHeaderCore(DEFAULT_OPERATIONAL_HEADER_CORE, engine);
+    for (const line of h.split('\n')) {
+      assert.equal(
+        isKnownOperationalHeaderLine(line),
+        true,
+        `expected header line recognized for ${engine}: ${line.slice(0, 60)}`
+      );
+    }
+  }
+
+  // 2. Blocker 1: list starting at Image 02 (never wiped to header-only, client OR server options)
+  const startsAt02 = 'Image 02: Puerto\nClip 02: Barco navegando';
+  for (const opts of [
+    undefined,
+    { emptyResult: 'empty' as const, unknownBodyMode: 'sanitize' as const },
+  ]) {
+    assert.equal(
+      ensureOperationalHeaderInText(startsAt02, DEFAULT_OPERATIONAL_HEADER_CORE, 'HYBRID_PEOPLE_OMNI_REST_LOWER', opts),
+      `${cleanHybrid}\n\n${startsAt02}`
+    );
+  }
+  assert.equal(ensureOperationalHeaderInRawClips(startsAt02), `${cleanHybrid}\n\n${startsAt02}`);
+  assert.equal(applyFlowVideoEngineToDirectiveTextCore(startsAt02), `${cleanHybrid}\n\n${startsAt02}`);
+
+  // 3. Blocker 2: documentary sentence containing "del 1 al 10" (never treated as legacy header)
+  const withDel1Al10 = 'Image 12: Los pasajeros del 1 al 10 esperan en el muelle';
+  assert.equal(isKnownOperationalHeaderLine(withDel1Al10), false);
+  assert.equal(stripLeadingKnownHeaderLines(withDel1Al10), withDel1Al10);
+  for (const opts of [
+    undefined,
+    { emptyResult: 'empty' as const, unknownBodyMode: 'sanitize' as const },
+  ]) {
+    assert.equal(
+      ensureOperationalHeaderInText(withDel1Al10, DEFAULT_OPERATIONAL_HEADER_CORE, 'HYBRID_PEOPLE_OMNI_REST_LOWER', opts),
+      `${cleanHybrid}\n\n${withDel1Al10}`
+    );
+  }
+  assert.equal(ensureOperationalHeaderInRawClips(withDel1Al10), `${cleanHybrid}\n\n${withDel1Al10}`);
+  assert.equal(applyFlowVideoEngineToDirectiveTextCore(withDel1Al10), `${cleanHybrid}\n\n${withDel1Al10}`);
+  // Even a standalone unknown line containing "del 1 al 10" is kept verbatim
+  const proseDel1Al10 = 'Los pasajeros del 1 al 10 suben al bote antes del amanecer.';
+  assert.equal(isKnownOperationalHeaderLine(proseDel1Al10), false);
+  assert.equal(
+    ensureOperationalHeaderInText(proseDel1Al10, DEFAULT_OPERATIONAL_HEADER_CORE, 'HYBRID_PEOPLE_OMNI_REST_LOWER'),
+    `${cleanHybrid}\n\n${proseDel1Al10}`
+  );
+
+  // 4. Blocker 3: scene before Image 01 is never sliced off
+  const before01 = 'Image 02: Puerto\nImage 01: Estación';
+  for (const opts of [
+    undefined,
+    { emptyResult: 'empty' as const, unknownBodyMode: 'sanitize' as const },
+  ]) {
+    assert.equal(
+      ensureOperationalHeaderInText(before01, DEFAULT_OPERATIONAL_HEADER_CORE, 'HYBRID_PEOPLE_OMNI_REST_LOWER', opts),
+      `${cleanHybrid}\n\n${before01}`
+    );
+  }
+  assert.equal(ensureOperationalHeaderInRawClips(before01), `${cleanHybrid}\n\n${before01}`);
+  assert.equal(applyFlowVideoEngineToDirectiveTextCore(before01), `${cleanHybrid}\n\n${before01}`);
+
+  // 5. Unknown line before scenes is preserved verbatim (never dropped)
+  const unknownThenScene = 'Custom director note before scenes\n\nImage 01: harbor.';
+  assert.equal(
+    ensureOperationalHeaderInText(unknownThenScene, DEFAULT_OPERATIONAL_HEADER_CORE, 'HYBRID_PEOPLE_OMNI_REST_LOWER'),
+    `${cleanHybrid}\n\n${unknownThenScene}`
+  );
+  // Real legacy Spanish header-only lines ARE still recognized and replaced
+  const legacyEsOnly = 'Actúa como un historiador profesional.\nCambia los nombres de los clips del 1 al 10.';
+  assert.equal(stripLeadingKnownHeaderLines(legacyEsOnly), '');
+  assert.equal(
+    ensureOperationalHeaderInText(legacyEsOnly, DEFAULT_OPERATIONAL_HEADER_CORE, 'HYBRID_PEOPLE_OMNI_REST_LOWER'),
+    cleanHybrid
   );
 });
 
