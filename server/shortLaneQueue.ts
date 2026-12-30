@@ -814,7 +814,6 @@ export class ShortLaneQueue {
 
           this.dispatchingLanes.add(lane);
           this.dispatchingTargets.add(targetKey);
-          this.idleSinceMs[lane] = null;
 
           const pausedLanes: Record<ShortLane, boolean> = {
             FLOW: Boolean(this.state.pausedLanes.FLOW?.paused),
@@ -832,7 +831,7 @@ export class ShortLaneQueue {
             this.dispatchingLanes.delete(lane);
             this.dispatchingTargets.delete(targetKey);
             if (launchRes.deferred) {
-              // Deferred before launching anything: revert cleanly and try the NEXT compatible item in the same tick
+              // Deferred before launching anything: revert cleanly (keeping idleSinceMs intact!) and try next item
               item.status = prevStatus;
               item.attempts = prevAttempts;
               item.assignedLane = prevAssignedLane;
@@ -845,6 +844,9 @@ export class ShortLaneQueue {
             this.handleItemFailure(item, launchRes.error, launchRes.retryable !== false && lane !== 'FLOW');
             break;
           }
+
+          // Skeptic R4 #2: clear idleSinceMs ONLY after the lane actually accepted and started the job!
+          this.idleSinceMs[lane] = null;
 
           // Wait asynchronously for completion; release lane & immediately refill when done!
           void launchRes.waitCompletion

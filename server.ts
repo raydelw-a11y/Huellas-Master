@@ -37915,7 +37915,7 @@ let onShortScenesLaneFinished: ((engine: ShortLane) => void) | null = null;
 
 function launchOwnScenesJob(
   body: any,
-  opts?: { pausedLanes?: Record<ShortLane, boolean> }
+  opts?: { pausedLanes?: Record<ShortLane, boolean>; allowedLanes?: ShortLane[] }
 ):
   | { ok: true; alreadyRunning?: boolean; job: ViralTrailerJob; scenes?: number; waitCompletion?: Promise<{ ok: boolean; error?: string }> }
   | { ok: false; statusCode: number; conflict?: boolean; deferred?: boolean; error: string } {
@@ -37956,15 +37956,24 @@ function launchOwnScenesJob(
   const nameless = todo.filter((n) => !shots.has(n));
   if (nameless.length) return { ok: false, statusCode: 400, error: `El guion nombra escenas que no describe: ${nameless.join(', ')}.` };
   const engine: ShortLane = body?.engine === 'VIDS' ? 'VIDS' : body?.engine === 'GEMINI' ? 'GEMINI' : 'FLOW';
-  // Skeptic R3 #1 & #3: check ONLY the actual pending `todo` scenes across ANY non-VIDS engine (FLOW or GEMINI);
-  // if VIDS is paused and any pending scene has people (which resolveShotEngine routes to VIDS first), defer cleanly!
-  if (!review && opts?.pausedLanes?.VIDS && engine !== 'VIDS' && todo.some((n) => Boolean(shots.get(n)?.hasPeople))) {
-    return {
-      ok: false,
-      statusCode: 423,
-      deferred: true,
-      error: 'VIDS está pausado y hay escenas pendientes con personas (los primeros intentos van por VIDS).',
-    };
+  // Skeptic R3 #1/#3 & R4 #1: check ONLY the actual pending `todo` scenes across ANY non-VIDS engine (FLOW or GEMINI);
+  // people shots route to VIDS first, so verify BOTH that VIDS is allowed in `allowedLanes` AND that VIDS is not paused!
+  if (!review && engine !== 'VIDS' && todo.some((n) => Boolean(shots.get(n)?.hasPeople))) {
+    if (opts?.allowedLanes && !opts.allowedLanes.includes('VIDS')) {
+      return {
+        ok: false,
+        statusCode: 400,
+        error: 'Hay escenas pendientes con personas (requieren VIDS primero) pero VIDS no está autorizado en allowedLanes.',
+      };
+    }
+    if (opts?.pausedLanes?.VIDS) {
+      return {
+        ok: false,
+        statusCode: 423,
+        deferred: true,
+        error: 'VIDS está pausado y hay escenas pendientes con personas (los primeros intentos van por VIDS).',
+      };
+    }
   }
   const stateFile = ownScenesStateFile(t.id);
   // Another script's scenes are other scenes: what was noted of them is put aside
@@ -46913,7 +46922,7 @@ const shortLaneQueue = new ShortLaneQueue({
           ...(item.expectedMarks ? { expectedMarks: item.expectedMarks } : {}),
           engine: lane,
         },
-        { pausedLanes: ctx.pausedLanes }
+        { pausedLanes: ctx.pausedLanes, allowedLanes: item.allowedLanes }
       );
       if (out.ok === false) {
         if (out.deferred) {
