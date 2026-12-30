@@ -24,8 +24,6 @@ import { formatPublishedTime, publishedClockOf } from './publishedClock';
 import { isOfficialIntroShown, isOfficialOutroShown } from './brandClips';
 import {
   DocumentaryProject,
-  DEFAULT_OPERATIONAL_HEADER,
-  sanitizeOperationalHeader,
   normalizeProductionType,
   isVerticalProductionDoc,
   isCinemaDirectionV2Doc,
@@ -34,6 +32,10 @@ import {
   BrollCameraMotion,
   isThumbnailBrandMarksOn,
 } from '../types';
+import {
+  DEFAULT_OPERATIONAL_HEADER_CORE,
+  getCleanOperationalHeaderCached,
+} from './operationalHeader';
 
 export function normalizeFolderServedMediaUrl(rawUrl: string): string {
   if (typeof rawUrl !== 'string') return '';
@@ -1808,8 +1810,8 @@ function mergeTwoDocumentaryObjects(
   baseWinner = {
     ...baseWinner,
     flowVideoEngine: resolvedMergedFlowEngine,
-    operationalHeader: sanitizeOperationalHeader(
-      baseWinner.operationalHeader || oNorm.operationalHeader || DEFAULT_OPERATIONAL_HEADER,
+    operationalHeader: getCleanOperationalHeaderCached(
+      baseWinner.operationalHeader || oNorm.operationalHeader || DEFAULT_OPERATIONAL_HEADER_CORE,
       resolvedMergedFlowEngine
     ),
     ...(maxEngineUpdatedAt > 0
@@ -2359,7 +2361,7 @@ function mergeTwoDocumentaryObjects(
       finalRawClipsText = safeRebuildRawClipsText(
         mergedClips,
         finalRawClipsText,
-        baseWinner.operationalHeader || DEFAULT_OPERATIONAL_HEADER,
+        baseWinner.operationalHeader || DEFAULT_OPERATIONAL_HEADER_CORE,
         resolvedMergedFlowEngine,
         clip1Sec,
         standardClipSec,
@@ -4355,8 +4357,8 @@ UNBREAKABLE STAGE 7 RULES:
 2. INTRIGUING YET TOPIC-SPECIFIC LINE 2: Strictly FORBIDDEN to use vague, poetic, or generic phrases that hide the documentary's subject. Line 2 MUST immediately signal the concrete historical topic while sparking intense curiosity.
 3. NO VERBATIM REPETITION: Do not copy word-for-word the Video Title or the Thumbnail Overlay Text.`;
   } else if (stageNumber === 8) {
-    const opHeader = sanitizeOperationalHeader(
-      doc.operationalHeader || DEFAULT_OPERATIONAL_HEADER,
+    const opHeader = getCleanOperationalHeaderCached(
+      doc.operationalHeader || DEFAULT_OPERATIONAL_HEADER_CORE,
       doc.flowVideoEngine || 'HYBRID_PEOPLE_OMNI_REST_LOWER'
     );
     const fmtMmSs = (sec: number): string => {

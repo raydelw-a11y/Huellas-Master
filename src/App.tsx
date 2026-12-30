@@ -111,7 +111,6 @@ import {
   AVAILABLE_SPEEDS,
   AVAILABLE_LANGUAGES,
   DEFAULT_OPERATIONAL_HEADER,
-  sanitizeOperationalHeader,
   normalizeProductionType,
   isVerticalProductionDoc,
   CINEMA_DIRECTION_V2_KEY,
@@ -150,6 +149,11 @@ import {
   triggerFileDownload,
 } from './utils/exporters';
 import { INTRO_PLACEMENT_HOOK, hookDurationSec, isHookBlockShown, isHookIntroPlacement } from './utils/hookBlock';
+import {
+  applyFlowVideoEngineToDirectiveTextCore,
+  ensureOperationalHeaderInText,
+  getCleanOperationalHeaderCached,
+} from './utils/operationalHeader';
 import { timelineNeedsRebuildFromVoice, VOICEOVER_SCRIPT_EDITED_AT_KEY } from './utils/recordedVoiceGuard';
 import {
   SHOW_INTRO_KEY,
@@ -974,23 +978,7 @@ function resolveSubfolderForDocumentaryAsset(
   return '03_Miniaturas';
 }
 
-function applyFlowVideoEngineToDirectiveText(
-  text: string,
-  engine:
-    | 'HYBRID_PEOPLE_OMNI_REST_LOWER'
-    | 'VEO_3_1_LITE_LOWER_PRIORITY'
-    | 'OMNI_1_1_FLASH' = 'HYBRID_PEOPLE_OMNI_REST_LOWER'
-): string {
-  const src = String(text || '').trim();
-  const hasClipPrompts = /(?:^|\n)\s*(?:Image|Imagen|Clip)\s*\[?0*1\]?\s*[:(\-]/i.test(src);
-  if (!hasClipPrompts) {
-    return sanitizeOperationalHeader(src, engine);
-  }
-  const cleanHeader = sanitizeOperationalHeader(DEFAULT_OPERATIONAL_HEADER, engine);
-  const firstPromptIdx = src.search(/(?:^|\n)\s*(?:Image|Imagen|Clip)\s*\[?0*1\]?\s*[:(\-]/i);
-  const bodyOnly = firstPromptIdx >= 0 ? src.slice(firstPromptIdx).trim() : src;
-  return `${cleanHeader}\n\n${bodyOnly}`;
-}
+const applyFlowVideoEngineToDirectiveText = applyFlowVideoEngineToDirectiveTextCore;
 
 // Persist FileSystemDirectoryHandle in IndexedDB so once selected in Stage 1,
 // there is ONE SINGLE DOWNLOAD FOLDER for the entire app without ever asking again.
@@ -7494,7 +7482,7 @@ Explora cómo el idioma, la comida, el fútbol y la identidad argentina fueron m
         ),
         ...newRoutePlans,
       ].sort((x, y) => x.clipNumber - y.clipNumber);
-      const cleanOpHeader = sanitizeOperationalHeader(
+      const cleanOpHeader = getCleanOperationalHeaderCached(
         activeDoc.operationalHeader,
         activeDoc.flowVideoEngine || 'HYBRID_PEOPLE_OMNI_REST_LOWER'
       );
@@ -16954,7 +16942,7 @@ Explora cómo el idioma, la comida, el fútbol y la identidad argentina fueron m
     let stage8PreparedDoc = enrichedCurrentDoc;
     if (stageNum === 8) {
       const { standardClipSec } = getStage1ClipDurations(enrichedCurrentDoc);
-      const cleanOpHeader = sanitizeOperationalHeader(
+      const cleanOpHeader = getCleanOperationalHeaderCached(
         enrichedCurrentDoc.operationalHeader,
         enrichedCurrentDoc.flowVideoEngine || 'HYBRID_PEOPLE_OMNI_REST_LOWER'
       );
@@ -19150,7 +19138,7 @@ Explora cómo el idioma, la comida, el fútbol y la identidad argentina fueron m
     if (!rawVo && !rawTl && !rawClips) return;
 
     const { clip1Sec, standardClipSec } = getStage1ClipDurations(activeDoc);
-    const cleanOpHeader = sanitizeOperationalHeader(
+    const cleanOpHeader = getCleanOperationalHeaderCached(
       activeDoc.operationalHeader,
       activeDoc.flowVideoEngine || 'HYBRID_PEOPLE_OMNI_REST_LOWER'
     );
@@ -19169,7 +19157,7 @@ Explora cómo el idioma, la comida, el fútbol y la identidad argentina fueron m
       const rawClips = (liveDoc.rawClipsText || '').trim();
       if (!rawVo && !rawTl && !rawClips) return;
       const { clip1Sec, standardClipSec } = getStage1ClipDurations(liveDoc);
-      const cleanOpHeader = sanitizeOperationalHeader(
+      const cleanOpHeader = getCleanOperationalHeaderCached(
         liveDoc.operationalHeader,
         liveDoc.flowVideoEngine || 'HYBRID_PEOPLE_OMNI_REST_LOWER'
       );
@@ -26641,7 +26629,7 @@ Explora cómo el idioma, la comida, el fútbol y la identidad argentina fueron m
                       <button
                         onClick={() =>
                           copyText(
-                            sanitizeOperationalHeader(
+                            getCleanOperationalHeaderCached(
                               activeDoc.operationalHeader,
                               activeDoc.flowVideoEngine || 'HYBRID_PEOPLE_OMNI_REST_LOWER'
                             ),
@@ -26658,7 +26646,7 @@ Explora cómo el idioma, la comida, el fútbol y la identidad argentina fueron m
                   </div>
                   {showOpHeaderInProd && (
                     <pre className="bg-slate-950 border border-slate-800 rounded-xl p-3 text-[11px] font-mono text-amber-200/90 whitespace-pre-wrap">
-                      {sanitizeOperationalHeader(
+                      {getCleanOperationalHeaderCached(
                         activeDoc.operationalHeader,
                         activeDoc.flowVideoEngine || 'HYBRID_PEOPLE_OMNI_REST_LOWER'
                       )}
@@ -26806,10 +26794,7 @@ Explora cómo el idioma, la comida, el fútbol y la identidad argentina fueron m
                                     };
                                   });
                                   const fallbackEngineRaw = activeDoc.rawClipsText
-                                    ? applyFlowVideoEngineToDirectiveText(
-                                        ensureOperationalHeaderInRawClips(activeDoc.rawClipsText, nextHeader, eng.id),
-                                        eng.id
-                                      )
+                                    ? ensureOperationalHeaderInText(activeDoc.rawClipsText, nextHeader, eng.id)
                                     : '';
                                   const nextRaw = safeRebuildRawClipsText({
                                     clips: updatedClips,
@@ -27525,12 +27510,9 @@ Explora cómo el idioma, la comida, el fútbol y la identidad argentina fueron m
                           const { clip1Sec: cpClip1, standardClipSec: cpStd } =
                             getStage1ClipDurations(activeDoc);
                           const fallbackRawToCopy = (activeDoc.rawClipsText || '').trim()
-                            ? applyFlowVideoEngineToDirectiveText(
-                                ensureOperationalHeaderInRawClips(
-                                  activeDoc.rawClipsText || '',
-                                  currentHeader,
-                                  activeEngine
-                                ),
+                            ? ensureOperationalHeaderInText(
+                                activeDoc.rawClipsText || '',
+                                currentHeader,
                                 activeEngine
                               )
                             : '';

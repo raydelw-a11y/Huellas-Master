@@ -21,12 +21,15 @@ import {
   ReferenceCategory,
   SunoTrack,
   Sentence,
-  DEFAULT_OPERATIONAL_HEADER,
-  sanitizeOperationalHeader,
   isClipDiscardOverridden,
   ThumbnailOptionId,
   normalizeThumbnailOptionId,
 } from '../types';
+import {
+  DEFAULT_OPERATIONAL_HEADER_CORE,
+  ensureOperationalHeaderInText,
+  sanitizeOperationalHeaderCore,
+} from './operationalHeader';
 import { formatMMSS } from './formatTime';
 import { sanitizeBrandSafeEnglishText } from './brandSafeWords';
 import { isTwoShotClipText } from './shotCatalogue';
@@ -450,42 +453,10 @@ export function parseBrollMotionFromText(
 
 export function ensureOperationalHeaderInRawClips(
   rawText: string,
-  operationalHeader: string = DEFAULT_OPERATIONAL_HEADER,
+  operationalHeader: string = DEFAULT_OPERATIONAL_HEADER_CORE,
   engine?: FlowProjectEngineMode
 ): string {
-  const header = sanitizeOperationalHeader(operationalHeader, engine);
-  const trimmed = (rawText || '').trim();
-  if (!trimmed) return header;
-
-  // Strip any leading operational/corrupted header(s) before the first Image N / Clip N block («Image 01A [Portal: …]:» and «VFX 01 (…):» too)
-  const firstPromptIdx = trimmed.search(/(?:^|\n)\s*(?:Image|Imagen|Clip|VFX)\s*\[?0*1(?:[AB]|_END)?\]?\s*[:(\[\-]/i);
-  if (firstPromptIdx >= 0) {
-    const bodyOnly = trimmed.slice(firstPromptIdx).trim();
-    return bodyOnly ? `${header}\n\n${bodyOnly}` : header;
-  }
-
-  if (
-    /^Act as a (?:professional |master )?historian/i.test(trimmed) &&
-    /pre-generation\s+report|how\s+many\s+(?:video\s+)?clips\s+will\s+be\s+(?:made|generated)\s+with\s+(?:Omni|Lower\s+Priority)/i.test(trimmed) &&
-    /Static\s+B-Roll|\[B-Roll:\s*STATIC_/i.test(trimmed) &&
-    /Inicial_/i.test(trimmed) &&
-    /Broll_/i.test(trimmed) &&
-    /Clip_/i.test(trimmed) &&
-    /(?:literal first 6 words|first 6 literal words|first 6 words)/i.test(trimmed) &&
-    trimmed.includes('01 to 09')
-  ) {
-    return sanitizeOperationalHeader(trimmed, engine);
-  }
-  // If rawText only contained a legacy Spanish or corrupted/incomplete header without clips yet, return the clean English 9-line header
-  if (
-    /^Act[uú]a como un historiador/i.test(trimmed) ||
-    /^Act as a (?:professional |master )?historian/i.test(trimmed) ||
-    /Cambia\s+los\s+nombres/i.test(trimmed) ||
-    /del\s+1\s+al\s+10|Cuando\s+se\s+hayan\s+generado\s+todas\s+las\s+im[áa]genes/i.test(trimmed)
-  ) {
-    return header;
-  }
-  return `${header}\n\n${trimmed}`;
+  return ensureOperationalHeaderInText(rawText, operationalHeader, engine);
 }
 
 /**
@@ -3019,13 +2990,13 @@ function sanitizeVideoClipPromptForFlowSafetyUncached(
 
 export function buildRawClipsTextWithHeader(
   clips: DocumentaryClip[],
-  operationalHeader: string = DEFAULT_OPERATIONAL_HEADER,
+  operationalHeader: string = DEFAULT_OPERATIONAL_HEADER_CORE,
   projectEngineMode: FlowProjectEngineMode = 'HYBRID_PEOPLE_OMNI_REST_LOWER',
   clip1DurationSec?: number,
   standardClipDurationSec?: number,
   references?: ReferenceAsset[]
 ): string {
-  const header = sanitizeOperationalHeader(operationalHeader, projectEngineMode);
+  const header = sanitizeOperationalHeaderCore(operationalHeader, projectEngineMode);
   const body = (clips || [])
     .map((c) => {
       const rawImg = c.imagePrompt?.trim() || '';
@@ -3217,7 +3188,7 @@ export function safeRebuildRawClipsText(
 export function safeRebuildRawClipsText(
   clipsOrOptions: DocumentaryClip[] | SafeRebuildRawClipsOptions | undefined | null,
   fallbackRawText?: string | null,
-  operationalHeader: string = DEFAULT_OPERATIONAL_HEADER,
+  operationalHeader: string = DEFAULT_OPERATIONAL_HEADER_CORE,
   projectEngineMode: FlowProjectEngineMode = 'HYBRID_PEOPLE_OMNI_REST_LOWER',
   clip1DurationSec?: number,
   standardClipDurationSec?: number,
@@ -3242,7 +3213,7 @@ export function safeRebuildRawClipsText(
   const effHeaderInput =
     (isOptionsObj
       ? (clipsOrOptions as SafeRebuildRawClipsOptions).operationalHeader
-      : operationalHeader) || DEFAULT_OPERATIONAL_HEADER;
+      : operationalHeader) || DEFAULT_OPERATIONAL_HEADER_CORE;
   const effClip1Sec = isOptionsObj
     ? (clipsOrOptions as SafeRebuildRawClipsOptions).clip1Sec ??
       (clipsOrOptions as SafeRebuildRawClipsOptions).clip1DurationSec
@@ -3255,7 +3226,7 @@ export function safeRebuildRawClipsText(
     ? (clipsOrOptions as SafeRebuildRawClipsOptions).references
     : references;
 
-  const cleanHeader = sanitizeOperationalHeader(effHeaderInput, effEngineMode);
+  const cleanHeader = sanitizeOperationalHeaderCore(effHeaderInput, effEngineMode);
   const authoredClipCount = countRealAuthoredClips(clips);
   const prevTier = getRawClipsQualityTier(prevRaw);
   const prevBlockCount = countAuthoredBlocksInRawText(prevRaw);
