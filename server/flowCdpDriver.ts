@@ -3361,116 +3361,18 @@ export class FlowCdpDriver {
       })()`);
       await this.sleep(300);
       // 2) Skeptic #1 & #2: locate strictly ONE visible `button.empty-chip` ("Start") inside the active composer,
-      // open its picker via native CDP click, intercept `Page.fileChooserOpened` on `Upload media`, upload `absPath`,
-      // and click the uploaded item matching `path.basename(absPath)` inside the Start picker.
+      // open its picker via native CDP click, intercept `Page.fileChooserOpened` on `Upload media`, upload a
+      // uniquely named temp copy of `absPath` so an older image with the same basename can NEVER be matched,
+      // require strictly 1 match in the picker, and always disable interception + close picker + delete temp copy in finally.
       const baseName = path.basename(absPath);
-      const startBtnPos = await this.evalJson<{ ok: boolean; x?: number; y?: number; error?: string }>(`(() => {
-        const clean = (s) => String(s || '').replace(/\\s+/g, ' ').trim();
-        const visible = (el) => {
-          if (!el || !el.isConnected) return false;
-          const cs = getComputedStyle(el);
-          if (!cs || cs.display === 'none' || cs.visibility === 'hidden' || parseFloat(cs.opacity) <= 0) return false;
-          const r = el.getBoundingClientRect?.();
-          return Boolean(r && r.width >= 4 && r.height >= 4);
-        };
-        const box = document.querySelector('[role="textbox"][contenteditable="true"]');
-        const composer = box?.closest?.('flow-base-prompt-box, form, [data-composer]') || document.querySelector('flow-base-prompt-box');
-        if (!composer) return { ok: false, error: 'No se encontró el compositor activo de Flow para adjuntar el fotograma inicial.' };
-        const startChips = Array.from(composer.querySelectorAll('button[type="button"].empty-chip'))
-          .filter((b) => visible(b) && !b.disabled && clean(b.innerText || '') === 'Start');
-        if (startChips.length !== 1) {
-          return {
-            ok: false,
-            error: 'Se esperaba exactamente 1 control Start (empty-chip) visible en el compositor activo y aparecieron ' + startChips.length + ': se detiene sin adjuntar.',
-          };
-        }
-        const r = startChips[0].getBoundingClientRect();
-        return { ok: true, x: Math.round(r.x + r.width / 2), y: Math.round(r.y + r.height / 2) };
-      })()`);
-      if (!startBtnPos?.ok || typeof startBtnPos.x !== 'number' || typeof startBtnPos.y !== 'number') {
-        return { ok: false, error: startBtnPos?.error || 'No se encontró el control Start en Flow.' };
-      }
-      await this.nativeClickPoint(startBtnPos.x, startBtnPos.y);
-      let uploadBtnPt: { x: number; y: number } | null = null;
-      for (let i = 0; i < 10; i += 1) {
-        await this.sleep(200);
-        uploadBtnPt = await this.evalJson<{ x: number; y: number } | null>(`(() => {
-          const visible = (el) => {
-            if (!el || !el.isConnected) return false;
-            const cs = getComputedStyle(el);
-            if (!cs || cs.display === 'none' || cs.visibility === 'hidden' || parseFloat(cs.opacity) <= 0) return false;
-            const r = el.getBoundingClientRect?.();
-            return Boolean(r && r.width >= 4 && r.height >= 4);
-          };
-          const b = document.querySelector('.cdk-overlay-pane button[aria-label="Upload media"], .cdk-overlay-container button[aria-label="Upload media"]');
-          if (!b || !visible(b)) return null;
-          const r = b.getBoundingClientRect();
-          return { x: Math.round(r.x + r.width / 2), y: Math.round(r.y + r.height / 2) };
-        })()`).catch(() => null);
-        if (uploadBtnPt) break;
-      }
-      if (!uploadBtnPt) {
-        return { ok: false, error: 'No apareció el botón «Upload media» dentro del selector Start de Flow: se detiene sin pagar.' };
-      }
-      await this.cdp.send('Page.setInterceptFileChooserDialog', { enabled: true }, this.sessionId);
-      let chooserParams: any = null;
-      let offChooser: (() => void) | null = null;
+      const ext = path.extname(absPath) || '.jpg';
+      const uniqueUploadName = `hm_start_${Date.now()}_${Math.random().toString(36).slice(2, 10)}${ext}`;
+      const tempUploadDir = fs.mkdtempSync(path.join(os.tmpdir(), 'hm-flow-start-'));
+      const tempUploadPath = path.join(tempUploadDir, uniqueUploadName);
+      fs.copyFileSync(absPath, tempUploadPath);
+      let pickerOpened = false;
       try {
-        const chooserPromise = new Promise<any>((resolve) => {
-          const timer = setTimeout(() => resolve(null), 6000);
-          offChooser = this.cdp!.on('Page.fileChooserOpened', (params: any, sid?: string) => {
-            if (sid && this.sessionId && sid !== this.sessionId) return;
-            clearTimeout(timer);
-            resolve(params);
-          });
-        });
-        await this.nativeClickPoint(uploadBtnPt.x, uploadBtnPt.y);
-        chooserParams = await chooserPromise;
-        if (!chooserParams?.backendNodeId) {
-          return { ok: false, error: 'Flow no abrió el selector de archivo al pulsar Upload media en Start: se detiene sin pagar.' };
-        }
-        await this.cdp.send(
-          'DOM.setFileInputFiles',
-          { backendNodeId: chooserParams.backendNodeId, files: [absPath] },
-          this.sessionId
-        );
-      } finally {
-        offChooser?.();
-        await this.cdp.send('Page.setInterceptFileChooserDialog', { enabled: false }, this.sessionId).catch(() => {});
-      }
-      // Wait for the uploaded file (`baseName`) to appear in the Start picker and click it
-      let pickedUploaded = false;
-      for (let i = 0; i < 30; i += 1) {
-        await this.sleep(500);
-        const pickRes = await this.evalJson<{ clicked: boolean }>(`(() => {
-          const clean = (s) => String(s || '').replace(/\\s+/g, ' ').trim();
-          const visible = (el) => {
-            if (!el || !el.isConnected) return false;
-            const cs = getComputedStyle(el);
-            if (!cs || cs.display === 'none' || cs.visibility === 'hidden' || parseFloat(cs.opacity) <= 0) return false;
-            const r = el.getBoundingClientRect?.();
-            return Boolean(r && r.width >= 4 && r.height >= 4);
-          };
-          const target = ${JSON.stringify(baseName)}.toLowerCase();
-          const btns = Array.from(document.querySelectorAll('.cdk-overlay-container button')).filter(visible);
-          const match = btns.find((b) => clean(b.innerText || b.getAttribute('aria-label') || '').toLowerCase().includes(target));
-          if (!match) return { clicked: false };
-          match.click();
-          return { clicked: true };
-        })()`).catch(() => ({ clicked: false }));
-        if (pickRes?.clicked) {
-          pickedUploaded = true;
-          break;
-        }
-      }
-      if (!pickedUploaded) {
-        return { ok: false, error: `La imagen subida (${baseName}) no apareció en el selector Start de Flow: se detiene sin pagar.` };
-      }
-      // 3) Confirm the attachment actually populated the Start slot (no longer empty-chip + loaded preview image)
-      let confirmed = false;
-      for (let i = 0; i < 12; i += 1) {
-        await this.sleep(500);
-        const check = await this.evalJson<{ ok: boolean }>(`(() => {
+        const startBtnPos = await this.evalJson<{ ok: boolean; x?: number; y?: number; error?: string }>(`(() => {
           const clean = (s) => String(s || '').replace(/\\s+/g, ' ').trim();
           const visible = (el) => {
             if (!el || !el.isConnected) return false;
@@ -3481,22 +3383,151 @@ export class FlowCdpDriver {
           };
           const box = document.querySelector('[role="textbox"][contenteditable="true"]');
           const composer = box?.closest?.('flow-base-prompt-box, form, [data-composer]') || document.querySelector('flow-base-prompt-box');
-          if (!composer) return { ok: false };
-          const stillEmptyStart = Array.from(composer.querySelectorAll('button.empty-chip'))
-            .some((b) => visible(b) && clean(b.innerText || '') === 'Start');
-          const previewImgs = Array.from(composer.querySelectorAll('img[src^="blob:"], img[src^="data:image/"], img[src*="/asb/"]'))
-            .filter((img) => img.naturalWidth >= 16);
-          return { ok: !stillEmptyStart && previewImgs.length >= 1 };
-        })()`).catch(() => ({ ok: false }));
-        if (check?.ok) {
-          confirmed = true;
-          break;
+          if (!composer) return { ok: false, error: 'No se encontró el compositor activo de Flow para adjuntar el fotograma inicial.' };
+          const startChips = Array.from(composer.querySelectorAll('button[type="button"].empty-chip'))
+            .filter((b) => visible(b) && !b.disabled && clean(b.innerText || '') === 'Start');
+          if (startChips.length !== 1) {
+            return {
+              ok: false,
+              error: 'Se esperaba exactamente 1 control Start (empty-chip) visible en el compositor activo y aparecieron ' + startChips.length + ': se detiene sin adjuntar.',
+            };
+          }
+          const r = startChips[0].getBoundingClientRect();
+          return { ok: true, x: Math.round(r.x + r.width / 2), y: Math.round(r.y + r.height / 2) };
+        })()`);
+        if (!startBtnPos?.ok || typeof startBtnPos.x !== 'number' || typeof startBtnPos.y !== 'number') {
+          return { ok: false, error: startBtnPos?.error || 'No se encontró el control Start en Flow.' };
         }
+        await this.nativeClickPoint(startBtnPos.x, startBtnPos.y);
+        pickerOpened = true;
+        let uploadBtnPt: { x: number; y: number } | null = null;
+        for (let i = 0; i < 10; i += 1) {
+          await this.sleep(200);
+          uploadBtnPt = await this.evalJson<{ x: number; y: number } | null>(`(() => {
+            const visible = (el) => {
+              if (!el || !el.isConnected) return false;
+              const cs = getComputedStyle(el);
+              if (!cs || cs.display === 'none' || cs.visibility === 'hidden' || parseFloat(cs.opacity) <= 0) return false;
+              const r = el.getBoundingClientRect?.();
+              return Boolean(r && r.width >= 4 && r.height >= 4);
+            };
+            const b = document.querySelector('.cdk-overlay-pane button[aria-label="Upload media"], .cdk-overlay-container button[aria-label="Upload media"]');
+            if (!b || !visible(b)) return null;
+            const r = b.getBoundingClientRect();
+            return { x: Math.round(r.x + r.width / 2), y: Math.round(r.y + r.height / 2) };
+          })()`).catch(() => null);
+          if (uploadBtnPt) break;
+        }
+        if (!uploadBtnPt) {
+          return { ok: false, error: 'No apareció el botón «Upload media» dentro del selector Start de Flow: se detiene sin pagar.' };
+        }
+        await this.cdp.send('Page.setInterceptFileChooserDialog', { enabled: true }, this.sessionId);
+        let chooserParams: any = null;
+        let offChooser: (() => void) | null = null;
+        try {
+          const chooserPromise = new Promise<any>((resolve) => {
+            const timer = setTimeout(() => resolve(null), 6000);
+            offChooser = this.cdp!.on('Page.fileChooserOpened', (params: any, sid?: string) => {
+              if (sid && this.sessionId && sid !== this.sessionId) return;
+              clearTimeout(timer);
+              resolve(params);
+            });
+          });
+          await this.nativeClickPoint(uploadBtnPt.x, uploadBtnPt.y);
+          chooserParams = await chooserPromise;
+          if (!chooserParams?.backendNodeId) {
+            return { ok: false, error: 'Flow no abrió el selector de archivo al pulsar Upload media en Start: se detiene sin pagar.' };
+          }
+          await this.cdp.send(
+            'DOM.setFileInputFiles',
+            { backendNodeId: chooserParams.backendNodeId, files: [tempUploadPath] },
+            this.sessionId
+          );
+        } finally {
+          offChooser?.();
+          await this.cdp.send('Page.setInterceptFileChooserDialog', { enabled: false }, this.sessionId).catch(() => {});
+        }
+        // Wait for the uniquely named uploaded file (`uniqueUploadName`) to appear in the Start picker and require strictly 1 match
+        let pickedUploaded = false;
+        let ambiguousMatch = false;
+        for (let i = 0; i < 30; i += 1) {
+          await this.sleep(500);
+          const pickRes = await this.evalJson<{ clicked: boolean; count: number }>(`(() => {
+            const clean = (s) => String(s || '').replace(/\\s+/g, ' ').trim();
+            const visible = (el) => {
+              if (!el || !el.isConnected) return false;
+              const cs = getComputedStyle(el);
+              if (!cs || cs.display === 'none' || cs.visibility === 'hidden' || parseFloat(cs.opacity) <= 0) return false;
+              const r = el.getBoundingClientRect?.();
+              return Boolean(r && r.width >= 4 && r.height >= 4);
+            };
+            const target = ${JSON.stringify(uniqueUploadName)}.toLowerCase();
+            const btns = Array.from(document.querySelectorAll('.cdk-overlay-container button')).filter(visible);
+            const matches = btns.filter((b) => clean(b.innerText || b.getAttribute('aria-label') || '').toLowerCase().includes(target));
+            if (matches.length === 0) return { clicked: false, count: 0 };
+            if (matches.length > 1) return { clicked: false, count: matches.length };
+            matches[0].click();
+            return { clicked: true, count: 1 };
+          })()`).catch(() => ({ clicked: false, count: 0 }));
+          if (pickRes?.count > 1) {
+            ambiguousMatch = true;
+            break;
+          }
+          if (pickRes?.clicked) {
+            pickedUploaded = true;
+            pickerOpened = false;
+            break;
+          }
+        }
+        if (ambiguousMatch) {
+          return { ok: false, error: `Aparecieron varias coincidencias para la imagen subida (${uniqueUploadName}) en Start: se detiene sin pagar.` };
+        }
+        if (!pickedUploaded) {
+          return { ok: false, error: `La imagen subida (${baseName}) no apareció en el selector Start de Flow: se detiene sin pagar.` };
+        }
+        // 3) Confirm the attachment actually populated the Start slot (no longer empty-chip + loaded preview image)
+        let confirmed = false;
+        for (let i = 0; i < 12; i += 1) {
+          await this.sleep(500);
+          const check = await this.evalJson<{ ok: boolean }>(`(() => {
+            const clean = (s) => String(s || '').replace(/\\s+/g, ' ').trim();
+            const visible = (el) => {
+              if (!el || !el.isConnected) return false;
+              const cs = getComputedStyle(el);
+              if (!cs || cs.display === 'none' || cs.visibility === 'hidden' || parseFloat(cs.opacity) <= 0) return false;
+              const r = el.getBoundingClientRect?.();
+              return Boolean(r && r.width >= 4 && r.height >= 4);
+            };
+            const box = document.querySelector('[role="textbox"][contenteditable="true"]');
+            const composer = box?.closest?.('flow-base-prompt-box, form, [data-composer]') || document.querySelector('flow-base-prompt-box');
+            if (!composer) return { ok: false };
+            const stillEmptyStart = Array.from(composer.querySelectorAll('button.empty-chip'))
+              .some((b) => visible(b) && clean(b.innerText || '') === 'Start');
+            const previewImgs = Array.from(composer.querySelectorAll('img[src^="blob:"], img[src^="data:image/"], img[src*="/asb/"]'))
+              .filter((img) => img.naturalWidth >= 16);
+            return { ok: !stillEmptyStart && previewImgs.length >= 1 };
+          })()`).catch(() => ({ ok: false }));
+          if (check?.ok) {
+            confirmed = true;
+            break;
+          }
+        }
+        if (!confirmed) {
+          return { ok: false, error: `No se pudo confirmar que la imagen aprobada (${baseName}) quedó adjunta en el compositor de Flow: se detiene sin pagar.` };
+        }
+        return { ok: true, attachedName: baseName };
+      } finally {
+        if (pickerOpened && this.cdp) {
+          await this.evalJson(`(() => {
+            const closeBtn = document.querySelector('.cdk-overlay-container button[aria-label="Close"]');
+            if (closeBtn) closeBtn.click();
+            else document.querySelector('.cdk-overlay-backdrop')?.click();
+          })()`).catch(() => {});
+        }
+        try {
+          fs.rmSync(tempUploadDir, { recursive: true, force: true });
+        } catch {}
       }
-      if (!confirmed) {
-        return { ok: false, error: `No se pudo confirmar que la imagen aprobada (${baseName}) quedó adjunta en el compositor de Flow: se detiene sin pagar.` };
-      }
-      return { ok: true, attachedName: baseName };
     } catch (e: any) {
       return { ok: false, error: `Error adjuntando la imagen inicial aprobada en Flow (${String(e?.message || e).slice(0, 120)}).` };
     }
@@ -3520,66 +3551,92 @@ export class FlowCdpDriver {
     if (matchesByKey.length !== 1) {
       return { ok: false, error: `Se esperaban 1 tarjeta con el identificador verificado y aparecieron ${matchesByKey.length}: se detiene sin descargar.` };
     }
-    // Primary path for Flow 2026 Direct Prompting: locate the exact `<flow-video-tile>` by its verified unique `cleanKey`
-    // and click its `button[aria-label="Download"]` directly (works in background without stealing focus and never matches duplicates).
+    // Primary path for Flow 2026 Direct Prompting: locate the exact `<flow-video-tile>` by its verified unique `cleanKey`,
+    // download into a fresh isolated subdirectory (so concurrent downloads can NEVER cross-contaminate), verify stable size
+    // + `ftyp` MP4 header + zero `.crdownload` files, move to `dlDir`, and ALWAYS restore default download behavior in finally.
     if (this.cdp) {
       fs.mkdirSync(dlDir, { recursive: true });
-      const beforeFiles = new Set(fs.readdirSync(dlDir));
-      await this.cdp
-        .send('Browser.setDownloadBehavior', { behavior: 'allow', downloadPath: dlDir, eventsEnabled: false })
-        .catch(() => {});
-      await this.cdp
-        .send('Page.setDownloadBehavior', { behavior: 'allow', downloadPath: dlDir }, this.sessionId)
-        .catch(() => {});
-      const triggered = await this.evalJson<{ ok: boolean; clicked1080p?: boolean; reason?: string }>(`(async () => {
-        const clean = (s) => String(s || '').replace(/\\s+/g, ' ').trim();
-        const visible = (el) => {
-          if (!el || !el.isConnected) return false;
-          const cs = getComputedStyle(el);
-          if (!cs || cs.display === 'none' || cs.visibility === 'hidden' || parseFloat(cs.opacity) <= 0) return false;
-          const r = el.getBoundingClientRect?.();
-          return Boolean(r && r.width >= 4 && r.height >= 4);
-        };
-        const targetKey = ${JSON.stringify(cleanKey)};
-        const tiles = Array.from(document.querySelectorAll('flow-video-tile, flow-media-tile, [data-tile-id]'));
-        const matched = tiles.filter((el) => {
-          const permId = clean(el.getAttribute('data-tile-id') || el.getAttribute('data-asset-id') || el.getAttribute('data-media-id') || '');
-          const img = el.querySelector('img[src]');
-          const vid = el.querySelector('video');
-          const imgSrc = img ? String(img.currentSrc || img.getAttribute('src') || '').trim().split('#')[0] : '';
-          const vidSrc = vid ? String(vid.currentSrc || vid.getAttribute('src') || '').trim().split('#')[0] : '';
-          const vidPoster = vid ? String(vid.getAttribute('poster') || '').trim().split('#')[0] : '';
-          return permId === targetKey || imgSrc === targetKey || vidSrc === targetKey || vidPoster === targetKey;
-        });
-        if (matched.length !== 1) return { ok: false, reason: 'matched=' + matched.length };
-        const dlBtn = matched[0].querySelector('button[aria-label="Download"]');
-        if (!dlBtn) return { ok: false, reason: 'no-download-btn' };
-        dlBtn.click();
-        await new Promise((r) => setTimeout(r, 450));
-        // If Flow opened a resolution menu (e.g. 720p / 1080p), pick 1080p; otherwise download already started directly.
-        const menuItems = Array.from(document.querySelectorAll('.cdk-overlay-pane button, .cdk-overlay-pane [role="menuitem"]')).filter(visible);
-        const opt1080 = menuItems.find((b) => /1080p|upscaled/i.test(clean(b.innerText || '')));
-        if (opt1080) {
-          opt1080.click();
-          return { ok: true, clicked1080p: true };
-        }
-        return { ok: true, clicked1080p: false };
-      })()`).catch(() => ({ ok: false, reason: 'eval-error' }));
-
-      if (triggered?.ok) {
-        const deadline = Date.now() + Math.min(opts.timeoutMs || 5 * 60 * 1000, 3 * 60 * 1000);
-        while (Date.now() < deadline) {
-          if (opts.shouldStop?.()) return { ok: false, error: 'Parado.' };
-          await this.sleep(1000);
-          const nowFiles = fs.readdirSync(dlDir);
-          const finished = nowFiles.find(
-            (f) => !beforeFiles.has(f) && /\.mp4$/i.test(f) && !f.endsWith('.crdownload') && fs.statSync(path.join(dlDir, f)).size > 20_000
-          );
-          if (finished) {
-            return { ok: true, filePath: path.join(dlDir, finished) };
+      const isolatedDlDir = fs.mkdtempSync(path.join(dlDir, '.flow_dl_'));
+      try {
+        await this.cdp
+          .send('Browser.setDownloadBehavior', { behavior: 'allow', downloadPath: isolatedDlDir, eventsEnabled: false })
+          .catch(() => {});
+        await this.cdp
+          .send('Page.setDownloadBehavior', { behavior: 'allow', downloadPath: isolatedDlDir }, this.sessionId)
+          .catch(() => {});
+        const triggered = await this.evalJson<{ ok: boolean; clicked1080p?: boolean; reason?: string }>(`(async () => {
+          const clean = (s) => String(s || '').replace(/\\s+/g, ' ').trim();
+          const visible = (el) => {
+            if (!el || !el.isConnected) return false;
+            const cs = getComputedStyle(el);
+            if (!cs || cs.display === 'none' || cs.visibility === 'hidden' || parseFloat(cs.opacity) <= 0) return false;
+            const r = el.getBoundingClientRect?.();
+            return Boolean(r && r.width >= 4 && r.height >= 4);
+          };
+          const targetKey = ${JSON.stringify(cleanKey)};
+          const tiles = Array.from(document.querySelectorAll('flow-video-tile, flow-media-tile, [data-tile-id]'));
+          const matched = tiles.filter((el) => {
+            const permId = clean(el.getAttribute('data-tile-id') || el.getAttribute('data-asset-id') || el.getAttribute('data-media-id') || '');
+            const img = el.querySelector('img[src]');
+            const vid = el.querySelector('video');
+            const imgSrc = img ? String(img.currentSrc || img.getAttribute('src') || '').trim().split('#')[0] : '';
+            const vidSrc = vid ? String(vid.currentSrc || vid.getAttribute('src') || '').trim().split('#')[0] : '';
+            const vidPoster = vid ? String(vid.getAttribute('poster') || '').trim().split('#')[0] : '';
+            return permId === targetKey || imgSrc === targetKey || vidSrc === targetKey || vidPoster === targetKey;
+          });
+          if (matched.length !== 1) return { ok: false, reason: 'matched=' + matched.length };
+          const dlBtn = matched[0].querySelector('button[aria-label="Download"]');
+          if (!dlBtn) return { ok: false, reason: 'no-download-btn' };
+          dlBtn.click();
+          await new Promise((r) => setTimeout(r, 450));
+          const menuItems = Array.from(document.querySelectorAll('.cdk-overlay-pane button, .cdk-overlay-pane [role="menuitem"]')).filter(visible);
+          const opt1080 = menuItems.find((b) => /1080p|upscaled/i.test(clean(b.innerText || '')));
+          if (opt1080) {
+            opt1080.click();
+            return { ok: true, clicked1080p: true };
           }
+          return { ok: true, clicked1080p: false };
+        })()`).catch(() => ({ ok: false, reason: 'eval-error' }));
+
+        if (triggered?.ok) {
+          const deadline = Date.now() + Math.min(opts.timeoutMs || 5 * 60 * 1000, 3 * 60 * 1000);
+          while (Date.now() < deadline) {
+            if (opts.shouldStop?.()) return { ok: false, error: 'Parado.' };
+            await this.sleep(1000);
+            const entries = fs.readdirSync(isolatedDlDir);
+            if (entries.some((f) => f.endsWith('.crdownload') || f.endsWith('.tmp'))) continue;
+            const mp4s = entries.filter((f) => /\.mp4$/i.test(f));
+            if (mp4s.length !== 1) continue;
+            const candPath = path.join(isolatedDlDir, mp4s[0]);
+            const s1 = fs.statSync(candPath).size;
+            if (s1 <= 20_000) continue;
+            await this.sleep(400);
+            const s2 = fs.existsSync(candPath) ? fs.statSync(candPath).size : 0;
+            if (s2 !== s1) continue;
+            const head = Buffer.alloc(12);
+            const fd = fs.openSync(candPath, 'r');
+            try {
+              fs.readSync(fd, head, 0, 12, 0);
+            } finally {
+              fs.closeSync(fd);
+            }
+            if (head.toString('latin1', 4, 8) !== 'ftyp') continue;
+            const finalPath = path.join(dlDir, mp4s[0]);
+            fs.renameSync(candPath, finalPath);
+            return { ok: true, filePath: finalPath };
+          }
+          return { ok: false, error: `Tiempo agotado esperando la descarga del video verificado (${cleanKey.slice(-24)}).` };
         }
-        return { ok: false, error: `Tiempo agotado esperando la descarga del video verificado (${cleanKey.slice(-24)}).` };
+      } finally {
+        await this.cdp
+          .send('Browser.setDownloadBehavior', { behavior: 'default' })
+          .catch(() => {});
+        await this.cdp
+          .send('Page.setDownloadBehavior', { behavior: 'default' }, this.sessionId)
+          .catch(() => {});
+        try {
+          fs.rmSync(isolatedDlDir, { recursive: true, force: true });
+        } catch {}
       }
     }
     const cleanLabel = String(tileLabel || '').trim();
