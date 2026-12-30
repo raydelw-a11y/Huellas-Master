@@ -33,7 +33,7 @@ import { makeUserContentHeaders } from './server/userContentHeaders';
 import { parseBase64DataUrl } from './server/dataUrl';
 import { createVidsLaneController, DEFAULT_VIDS_POOL_SWITCH_NAME } from './server/vidsLaneLock';
 import { createFlowLaneController } from './server/flowLaneLock';
-import { ShortLaneQueue, readMacLoadGateFromTelemetry, type ShortLane } from './server/shortLaneQueue';
+import { ShortLaneQueue, extractBusyDocIds, readMacLoadGateFromTelemetry, type ShortLane } from './server/shortLaneQueue';
 import { currentRssMB, formatVideoSaveErrorLog, removeVideoRescueCopy, saveVideoRescueCopy } from './server/videoRescue';
 import multer from 'multer';
 import dotenv from 'dotenv';
@@ -37968,6 +37968,19 @@ function launchOwnScenesJob(
   const running = ownScenesJobs.get(t.id);
   if (running?.status === 'running') return { ok: true, alreadyRunning: true, job: running };
   if (viralTrailerJobs.get(t.id)?.status === 'running') return { ok: false, statusCode: 409, error: 'Se está montando ahora: espera a que termine.' };
+  // Skeptic R1 #1 (rotation): enforce no-two-same-doc-at-once at the common launcher too (manual & queue), except reviews.
+  if (!review) {
+    const activeDocIds = getActiveGenerationDocIds(t.id);
+    if (activeDocIds.has(t.docId)) {
+      return {
+        ok: false,
+        statusCode: 409,
+        conflict: true,
+        deferred: true,
+        error: 'Ya hay otra pieza de ese mismo documental generando escenas en otra vía: espera a que termine.',
+      };
+    }
+  }
   const own = viralTrailerOwnFiles(t.doc, t.recipe);
   if (!own.dir) return { ok: false, statusCode: 400, error: 'No se encontró la carpeta del documental en esta Mac.' };
   const seen = ownSceneVerdicts(t.id, t.recipe, own.files);
@@ -38020,7 +38033,14 @@ function launchOwnScenesJob(
   fs.mkdirSync(path.dirname(stateFile), { recursive: true });
   if (state && state.folder !== t.recipe.shotsFolder) fs.renameSync(stateFile, freeFileName(stateFile.replace(/\.json$/, `_${Date.now()}.json`)));
   if (!state || state.folder !== t.recipe.shotsFolder) writeFileAtomicUtf8(stateFile, JSON.stringify({ folder: t.recipe.shotsFolder }));
-  const job: ViralTrailerJob = { docId: t.docId, status: 'running', step: 'En cola', pct: 0, startedAt: Date.now() };
+  const job: ViralTrailerJob & { reviewOnly?: boolean } = {
+    docId: t.docId,
+    status: 'running',
+    step: 'En cola',
+    pct: 0,
+    startedAt: Date.now(),
+    reviewOnly: review,
+  };
   ownScenesJobs.set(t.id, job);
   const waitCompletion = geminiProdHandlers
     .runPovShots({
@@ -47132,8 +47152,56 @@ const DEFAULT_FIXED_SHORT_DOC_ORDER = [
   'texto-normandia',        // Normandía (1944, texto-only)
 ] as const;
 
+function getActiveGenerationDocIds(excludeTid?: string): Set<string> {
+  const out = new Set<string>();
+  const reviewTids = new Set<string>();
+  for (const [tid, j] of ownScenesJobs.entries()) {
+    if (j.status !== 'running') continue;
+    if ((j as any).reviewOnly) {
+      reviewTids.add(tid);
+      continue;
+    }
+    if (excludeTid && tid === excludeTid) continue;
+    if (j.docId) out.add(j.docId);
+  }
+  const addFromOwner = (owner: string | null | undefined) => {
+    const s = String(owner || '').trim();
+    if (!s) return;
+    if (excludeTid && s.includes(excludeTid)) return;
+    for (const rtid of reviewTids) {
+      if (s.includes(rtid)) return;
+    }
+    for (const d of extractBusyDocIds(s)) out.add(d);
+  };
+  try {
+    // Include ALL active multi-slot Vids owners even when free Vids slots remain!
+    const vSt = vidsLane.status();
+    if (Array.isArray(vSt.activeOwners)) {
+      for (const owner of vSt.activeOwners) addFromOwner(owner);
+    }
+  } catch {}
+  try {
+    addFromOwner(flowLane.busyReason());
+  } catch {}
+  try {
+    const st = threeLaneDispatcher.status();
+    addFromOwner(st.lanes.flow);
+    addFromOwner(st.lanes.vids);
+    addFromOwner(st.lanes.gemini);
+  } catch {}
+  try {
+    const live = geminiProdHandlers.liveLaneState();
+    addFromOwner(live.povActiveByEngine.FLOW);
+    addFromOwner(live.povActiveByEngine.VIDS);
+    addFromOwner(live.povActiveByEngine.GEMINI);
+    addFromOwner(live.geminiMediaOwner);
+  } catch {}
+  return out;
+}
+
 const shortLaneQueue = new ShortLaneQueue({
   defaultDocOrder: DEFAULT_FIXED_SHORT_DOC_ORDER,
+  getActiveDocIds: () => [...getActiveGenerationDocIds()],
   getLaneBusy: (lane) => {
     const st = threeLaneDispatcher.status();
     const live = geminiProdHandlers.liveLaneState();

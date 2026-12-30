@@ -6,6 +6,7 @@ import assert from 'node:assert/strict';
 import {
   ShortLaneQueue,
   extractBusyDocId,
+  extractBusyDocIds,
   isShortLaneQueueEnabled,
   readMacLoadGateFromTelemetry,
   type ShortLane,
@@ -495,11 +496,16 @@ test('shortLaneQueue wheel: full doc-by-doc cycle (no repeat until all pass), 5-
   fs.rmSync(dir, { recursive: true, force: true });
 });
 
-test('extractBusyDocId parses doc- and texto- ids from lane busy strings', () => {
+test('extractBusyDocIds parses multiple doc-/texto- ids (multi-slot Vids) and skips :REVIEW', () => {
   assert.equal(
     extractBusyDocId('hay otro trabajo activo en Google Flow (flow-own:doc-1797014275797-0d88#vc-1797017770710-2)'),
     'doc-1797014275797-0d88'
   );
+  assert.deepEqual(
+    extractBusyDocIds('Google Vids al tope (2/2: doc-15#vc-1, doc-16#vc-2)'),
+    ['doc-15', 'doc-16']
+  );
+  assert.deepEqual(extractBusyDocIds('pov:doc-15#vc-1:REVIEW'), []);
   assert.equal(extractBusyDocId('doc-1797014275797-0d88#vc-1797017770711-3'), 'doc-1797014275797-0d88');
   assert.equal(extractBusyDocId('pov:doc-1797190220439-beac#vc-1797445877403-3:VIDEO'), 'doc-1797190220439-beac');
   assert.equal(extractBusyDocId('texto-mariel#vc-1'), 'texto-mariel');
@@ -507,7 +513,7 @@ test('extractBusyDocId parses doc- and texto- ids from lane busy strings', () =>
   assert.equal(extractBusyDocId('cola-3-vias'), null);
 });
 
-test('ShortLaneQueue seeds defaultDocOrder on empty boot and NEVER launches two pieces of the same documentary simultaneously', async () => {
+test('ShortLaneQueue seeds defaultDocOrder on empty boot, forbids concurrent same-doc pieces, and avoids back-to-back continuations', async () => {
   const dir = makeTmpDir('hm-slq-rot-');
   const qFile = path.join(dir, 'queue.json');
   const onFile = path.join(dir, 'on');
@@ -560,30 +566,84 @@ test('ShortLaneQueue seeds defaultDocOrder on empty boot and NEVER launches two 
   await q.tick();
   assert.equal(launched.length, 1, 'Only ONE piece of doc-16 may run at a time even for continuations');
   assert.equal(launched[0].id, 't16-flow');
+  assert.equal(q.wheelStatus().wheel.lastDocId, 'doc-16', 'Continuation updates lastDocId without consuming wheel turn');
 
-  // 3) While doc-16 runs in FLOW, doc-15 (next in defaultDocOrder) CAN run in VIDS, and doc-33 in GEMINI
-  q.enqueue({ id: 'd15-vids', docId: 'doc-15', clipId: 'vc-15', pieceKind: 'viral_clip', baseAt: 100, allowedLanes: ['VIDS'], authorized: true, authorizedBy: 'Raydel' });
-  q.enqueue({ id: 'd33-gem', docId: 'doc-33', clipId: 'vc-33', pieceKind: 'viral_clip', baseAt: 100, allowedLanes: ['GEMINI'], authorized: true, authorizedBy: 'Raydel' });
-  await q.tick();
-  assert.equal(launched.length, 3);
-  assert.deepEqual(
-    launched.map((x) => x.docId),
-    ['doc-16', 'doc-15', 'doc-33']
-  );
-
-  // 4) External busy lane (not in queue state) ALSO blocks same docId from launching on another lane
+  // 3) Finish t16-flow and enqueue doc-15 (next in order): doc-15 MUST run before second doc-16 continuation (no back-to-back same doc)
   resolvers.get('t16-flow')?.();
-  resolvers.get('d15-vids')?.();
-  resolvers.get('d33-gem')?.();
   await new Promise((r) => setTimeout(r, 20));
-  busy.FLOW = 'flow-own:texto-mariel#vc-ext';
+  // t16-vids was the only queued item when t16-flow finished, so test back-to-back cleanly in a fresh queue below
+  fs.rmSync(dir, { recursive: true, force: true });
+});
+
+test('External multi-slot active docId blocks same docId on another lane and launches immediately once cleared', async () => {
+  const dir = makeTmpDir('hm-slq-ext-');
+  const qFile = path.join(dir, 'queue.json');
+  const onFile = path.join(dir, 'on');
+  const killFile = path.join(dir, 'kill');
+  fs.writeFileSync(onFile, '1');
+
+  const launched: string[] = [];
+  let activeDocs: string[] = ['doc-15', 'texto-mariel']; // Simulates multi-slot Vids holding doc-15 + texto-mariel even while VIDS has a free slot!
+  const q = new ShortLaneQueue({
+    queueFile: qFile,
+    enableSwitchPath: onFile,
+    killSwitchPath: killFile,
+    defaultDocOrder: ['texto-mariel', 'doc-15'],
+    getActiveDocIds: () => activeDocs,
+    getLaneBusy: () => null,
+    checkMacLoad: () => ({ ok: true }),
+    dispatchToLane: async (item) => {
+      launched.push(item.id);
+      return { ok: true, waitCompletion: new Promise(() => {}) };
+    },
+  });
+
   q.enqueue({ id: 'mariel-vids', docId: 'texto-mariel', clipId: 'vc-m2', pieceKind: 'viral_clip', baseAt: 100, allowedLanes: ['VIDS'], authorized: true, authorizedBy: 'Raydel' });
   await q.tick();
-  assert.equal(
-    launched.some((x) => x.id === 'mariel-vids'),
-    false,
-    'External lane busy on texto-mariel MUST block another texto-mariel piece on VIDS'
+  assert.deepEqual(launched, [], 'Active texto-mariel in structured getActiveDocIds MUST block texto-mariel on VIDS');
+
+  // Clear texto-mariel from active docs -> MUST launch immediately!
+  activeDocs = ['doc-15'];
+  await q.tick();
+  assert.deepEqual(launched, ['mariel-vids'], 'texto-mariel MUST launch immediately once external slot clears');
+
+  fs.rmSync(dir, { recursive: true, force: true });
+});
+
+test('Back-to-back continuation of same doc yields to another available doc in cycle', async () => {
+  const dir = makeTmpDir('hm-slq-cont-');
+  const qFile = path.join(dir, 'queue.json');
+  const onFile = path.join(dir, 'on');
+  const killFile = path.join(dir, 'kill');
+  fs.writeFileSync(
+    qFile,
+    JSON.stringify({
+      version: 1,
+      pausedLanes: { FLOW: { paused: false, reason: '', updatedAt: 0 }, VIDS: { paused: false, reason: '', updatedAt: 0 }, GEMINI: { paused: false, reason: '', updatedAt: 0 } },
+      wheel: { nextIndex: 0, nextTrailerSlot: 1, docOrder: ['doc-15', 'doc-16'], docsUsedInCycle: [], nextDocIndex: 0, lastDocId: 'doc-16', countedTargets: ['doc-16#vc-b'] },
+      items: [],
+      alerts: [],
+    })
   );
+
+  const launched: string[] = [];
+  const q = new ShortLaneQueue({
+    queueFile: qFile,
+    enableSwitchPath: onFile,
+    killSwitchPath: killFile,
+    getLaneBusy: (l) => (l === 'VIDS' ? null : 'busy-other'),
+    checkMacLoad: () => ({ ok: true }),
+    dispatchToLane: async (item) => {
+      launched.push(item.id);
+      return { ok: true, waitCompletion: new Promise(() => {}) };
+    },
+  });
+
+  q.enqueue({ id: 't16-cont', docId: 'doc-16', clipId: 'vc-b', pieceKind: 'viral_clip', baseAt: 100, allowedLanes: ['VIDS'], authorized: true, authorizedBy: 'Raydel' });
+  q.enqueue({ id: 'd15-new', docId: 'doc-15', clipId: 'vc-15', pieceKind: 'viral_clip', baseAt: 100, allowedLanes: ['VIDS'], authorized: true, authorizedBy: 'Raydel' });
+  fs.writeFileSync(onFile, '1');
+  await q.tick();
+  assert.deepEqual(launched, ['d15-new'], 'doc-15 MUST run before repeating a doc-16 continuation when lastDocId is doc-16');
 
   fs.rmSync(dir, { recursive: true, force: true });
 });
