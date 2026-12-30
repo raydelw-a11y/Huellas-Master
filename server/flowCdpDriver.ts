@@ -1135,14 +1135,22 @@ export function isOverlayAnchoredNear(overlayRect: FlowRect, anchorRect: FlowRec
   return Number.isFinite(dx) && Number.isFinite(dy) && dx <= maxDistPx && dy <= maxDistPx;
 }
 
-/** Pure decision helper: opens Flow's `Settings trigger` popup whenever price OR Lower Priority still needs confirmation. */
+/** Pure decision helper: opens Flow's `Settings trigger` popup whenever price, Lower Priority, or required mode still needs confirmation. */
 export function shouldOpenFlowSettingsPopup(opts: {
   inlineHasCredits: boolean;
   tooltipHasCredits: boolean;
   requireLowerPriority: boolean;
+  requireVideoMode?: boolean;
+  requireImageMode?: boolean;
   selectedModeText: string;
 }): boolean {
   if (opts.requireLowerPriority && !/lower\s+priority/i.test(String(opts.selectedModeText || ''))) {
+    return true;
+  }
+  if (opts.requireImageMode && !doesFlowSettingsTriggerMatchMode(opts.selectedModeText, 'image')) {
+    return true;
+  }
+  if (opts.requireVideoMode && !doesFlowSettingsTriggerMatchMode(opts.selectedModeText, 'video')) {
     return true;
   }
   return !opts.inlineHasCredits && !opts.tooltipHasCredits;
@@ -1161,6 +1169,19 @@ export interface FlowZeroCreditSnapshot {
   requireLowerPriority?: boolean;
   /** Skeptic #3: when true, requires confirmed Video mode in selectedModeText (never Image / Nano Banana). */
   requireVideoMode?: boolean;
+  /** Symmetric guard: when true, requires confirmed Image mode (Nano Banana / Image) and rejects Video / Veo / Omni / Lower Priority. */
+  requireImageMode?: boolean;
+}
+
+/** Pure check: verifies that Flow's closed `Settings trigger` button text matches the requested Direct Prompting mode. */
+export function doesFlowSettingsTriggerMatchMode(text: string, mode: 'image' | 'video'): boolean {
+  const s = String(text || '').replace(/\s+/g, ' ').trim();
+  if (!s) return false;
+  const withoutTransition = s.replace(/\b(?:frames?|image)\s+to\s+video\b/gi, 'video');
+  const hasImage = /\b(?:nano\s+banana|imagen|image)\b/i.test(withoutTransition);
+  const hasVideo = /\b(?:video|veo|omni|lower\s+priority)\b/i.test(withoutTransition);
+  if (mode === 'image') return hasImage && !hasVideo;
+  return hasVideo && !hasImage;
 }
 
 const ALLOWED_DIRECT_IMAGE_MODE_LABELS = new Set([
@@ -1354,7 +1375,47 @@ export function verifyFlowZeroCreditsSnapshot(snap: FlowZeroCreditSnapshot): Flo
       };
     }
   }
+  const modeErr = checkFlowRequiredMode(snap, modeCheck.clean, 0);
+  if (modeErr) return modeErr;
   return { ok: true, credits: 0 };
+}
+
+function checkFlowRequiredMode(
+  snap: Pick<FlowZeroCreditSnapshot, 'requireVideoMode' | 'requireImageMode'>,
+  modeClean: string,
+  credits: number
+): FlowDisplayedCreditCheck | null {
+  if (snap.requireVideoMode && snap.requireImageMode) {
+    return {
+      ok: false,
+      credits,
+      reason: 'Configuración contradictoria de modo Imagen y Video en Flow: se detiene sin generar.',
+    };
+  }
+  const withoutTransitionPhrase = modeClean.replace(/\b(?:frames?|image)\s+to\s+video\b/gi, 'video');
+  if (snap.requireVideoMode) {
+    const isVideoConfirmed = /\b(?:video|veo|omni)\b/i.test(withoutTransitionPhrase);
+    const hasImageConflict = /\b(?:nano\s+banana|imagen|image)\b/i.test(withoutTransitionPhrase);
+    if (!isVideoConfirmed || hasImageConflict) {
+      return {
+        ok: false,
+        credits,
+        reason: 'No se pudo confirmar modo Video seleccionado en Flow antes de autorizar créditos: se detiene sin generar.',
+      };
+    }
+  }
+  if (snap.requireImageMode) {
+    const isImageConfirmed = /\b(?:nano\s+banana|imagen|image)\b/i.test(withoutTransitionPhrase);
+    const hasVideoConflict = /\b(?:video|veo|omni|lower\s+priority)\b/i.test(withoutTransitionPhrase);
+    if (!isImageConfirmed || hasVideoConflict) {
+      return {
+        ok: false,
+        credits,
+        reason: 'No se pudo confirmar modo Imagen (Nano Banana) seleccionado en Flow antes de generar: se detiene sin generar.',
+      };
+    }
+  }
+  return null;
 }
 
 /**
@@ -1432,19 +1493,8 @@ export function verifyFlowCreditsBudgetSnapshot(
       };
     }
   }
-  if (snap.requireVideoMode) {
-    const modeClean = modeCheck.clean;
-    const withoutTransitionPhrase = modeClean.replace(/\b(?:frames?|image)\s+to\s+video\b/gi, 'video');
-    const isVideoConfirmed = /\b(?:video|veo|omni)\b/i.test(withoutTransitionPhrase);
-    const hasImageConflict = /\b(?:nano\s+banana|imagen|image)\b/i.test(withoutTransitionPhrase);
-    if (!isVideoConfirmed || hasImageConflict) {
-      return {
-        ok: false,
-        credits: cost,
-        reason: 'No se pudo confirmar modo Video seleccionado en Flow antes de autorizar créditos: se detiene sin generar.',
-      };
-    }
-  }
+  const modeErr = checkFlowRequiredMode(snap, modeCheck.clean, cost);
+  if (modeErr) return modeErr;
   return { ok: true, credits: cost };
 }
 
@@ -2367,7 +2417,7 @@ export class FlowCdpDriver {
         }
         return visible(document.querySelector('button[aria-label="Settings trigger"]'));
       })()`);
-      const cfg = await this.evalJson<{ hasSettings: boolean; modeConfirmed: boolean; framesConfirmed: boolean; x1Confirmed: boolean; lowerSelected: boolean }>(`(async () => {
+      const runConfigureAttempt = () => this.evalJson<{ hasSettings: boolean; modeConfirmed: boolean; framesConfirmed: boolean; x1Confirmed: boolean; lowerSelected: boolean; finalStTxt: string }>(`(async () => {
         const clean = (s) => String(s || '').replace(/\\s+/g, ' ').trim();
         const visible = (el) => {
           if (!el || !el.isConnected) return false;
@@ -2527,15 +2577,26 @@ export class FlowCdpDriver {
         else document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', code: 'Escape', bubbles: true }));
         await new Promise(r => setTimeout(r, 200));
         for (const pane of document.querySelectorAll('[data-hm-pre-direct]')) pane.removeAttribute('data-hm-pre-direct');
-        // Final positive check on Settings trigger button after closing overlay: must never show x2..x9
+        // Final positive check on Settings trigger button after closing overlay: must never show x2..x9 and must match target mode
         const finalStTxt = clean(stBtn.innerText || stBtn.textContent || '');
         if (/\\bx\\s*[2-9]\\b/i.test(finalStTxt)) x1Confirmed = false;
-        return { hasSettings: true, modeConfirmed, framesConfirmed, x1Confirmed, lowerSelected };
+        return { hasSettings: true, modeConfirmed, framesConfirmed, x1Confirmed, lowerSelected, finalStTxt };
       })()`);
+      let cfg = await runConfigureAttempt();
+      const triggerMatchesMode = (c: typeof cfg) =>
+        !c?.finalStTxt || doesFlowSettingsTriggerMatchMode(c.finalStTxt, opts.mode);
+      if (
+        cfg?.hasSettings &&
+        (!cfg.modeConfirmed || !triggerMatchesMode(cfg) || cfg.x1Confirmed !== true || (opts.mode === 'video' && !cfg.framesConfirmed))
+      ) {
+        await this.sleep(400);
+        cfg = await runConfigureAttempt();
+      }
+      const modeMatchesTrigger = Boolean(cfg?.modeConfirmed && triggerMatchesMode(cfg));
       await this.ensureDeepThinkingOn();
       const allConfirmed = Boolean(
         cfg?.hasSettings &&
-          cfg?.modeConfirmed &&
+          modeMatchesTrigger &&
           cfg?.x1Confirmed === true &&
           (opts.mode !== 'video' || cfg?.framesConfirmed)
       );
@@ -2547,8 +2608,8 @@ export class FlowCdpDriver {
           ? {}
           : !cfg?.hasSettings
             ? { reason: 'No se encontró el panel de modo directo (Settings trigger) en Flow.' }
-            : !cfg?.modeConfirmed
-              ? { reason: `No se pudo confirmar la selección de modo ${opts.mode} en el panel de Flow.` }
+            : !modeMatchesTrigger
+              ? { reason: `No se pudo confirmar la selección de modo ${opts.mode} en el panel de Flow${cfg?.finalStTxt ? ` (Settings trigger muestra «${cfg.finalStTxt.slice(0, 80)}»)` : ''}.` }
               : cfg?.x1Confirmed !== true
                 ? { reason: 'No se pudo confirmar positivamente la salida única (x1) en el panel de Flow: se detiene para no generar 4 tarjetas.' }
                 : { reason: 'No se pudo confirmar el modo Frames (fotograma inicial) en el panel de Flow: se detiene sin generar.' }),
@@ -3891,6 +3952,7 @@ export class FlowCdpDriver {
     const beforeSet = new Set(beforeKeys.map((k) => String(k || '').trim()).filter(Boolean));
     const timeoutMs = opts.timeoutMs || 6 * 60 * 1000;
     const deadline = Date.now() + timeoutMs;
+    let wrongKindStreak = { key: '', count: 0 };
     while (Date.now() < deadline) {
       if (opts.shouldStop?.()) return { ok: false, error: 'Parado.' };
       const gate = await this.checkGateOrLogin();
@@ -3902,8 +3964,18 @@ export class FlowCdpDriver {
       }
       const pick = pickUniqueNewDirectGalleryItem(beforeSet, read.tiles, 'image');
       if (pick.status === 'ambiguous') {
+        const isSingleWrongKind = pick.newKeys.length === 1 && /es de tipo «(?:image|video|unknown)» y se esperaba/.test(pick.reason);
+        if (isSingleWrongKind) {
+          const k = pick.newKeys[0];
+          wrongKindStreak = wrongKindStreak.key === k ? { key: k, count: wrongKindStreak.count + 1 } : { key: k, count: 1 };
+          if (wrongKindStreak.count < 3) {
+            await this.sleep(3000);
+            continue;
+          }
+        }
         return { ok: false, ambiguous: true, error: pick.reason };
       }
+      wrongKindStreak = { key: '', count: 0 };
       if (pick.status === 'ok') {
         // Prefer full-res download button (2K PNG/JPG, never <20 KB dark-scene thumbnails); fall back to imgSrc fetch.
         let dataUrl = await this.downloadDirectImageFullResDataUrl(pick.item.key, {
@@ -3945,6 +4017,7 @@ export class FlowCdpDriver {
     const beforeSet = new Set(beforeKeys.map((k) => String(k || '').trim()).filter(Boolean));
     const timeoutMs = opts.timeoutMs || 10 * 60 * 1000;
     const deadline = Date.now() + timeoutMs;
+    let wrongKindStreak = { key: '', count: 0 };
     while (Date.now() < deadline) {
       if (opts.shouldStop?.()) return { ok: false, error: 'Parado.' };
       const gate = await this.checkGateOrLogin();
@@ -3956,8 +4029,19 @@ export class FlowCdpDriver {
       }
       const pick = pickUniqueNewDirectGalleryItem(beforeSet, read.tiles, 'video');
       if (pick.status === 'ambiguous') {
+        // Allow up to 2 hydration re-polls (6 s) when a single new tile initially renders its <img> thumbnail before <video>/play mounts.
+        const isSingleWrongKind = pick.newKeys.length === 1 && /es de tipo «(?:image|video|unknown)» y se esperaba/.test(pick.reason);
+        if (isSingleWrongKind) {
+          const k = pick.newKeys[0];
+          wrongKindStreak = wrongKindStreak.key === k ? { key: k, count: wrongKindStreak.count + 1 } : { key: k, count: 1 };
+          if (wrongKindStreak.count < 3) {
+            await this.sleep(3000);
+            continue;
+          }
+        }
         return { ok: false, ambiguous: true, error: pick.reason };
       }
+      wrongKindStreak = { key: '', count: 0 };
       if (pick.status === 'ok') {
         const dl = await this.downloadVideoByDirectKey1080p(pick.item.key, pick.item.label, dlDir, {
           projectUrl: opts.projectUrl,
@@ -4554,6 +4638,8 @@ export class FlowCdpDriver {
    */
   async verifyZeroCreditsDisplayed(opts: {
     requireLowerPriority?: boolean;
+    requireVideoMode?: boolean;
+    requireImageMode?: boolean;
     point?: { x: number; y: number };
     /** Allow the exact composer button to be disabled ONLY during pre-paste check while the prompt textbox is empty. */
     allowDisabledWhenEmpty?: boolean;
@@ -4565,6 +4651,7 @@ export class FlowCdpDriver {
     maxCredits?: number;
     requireLowerPriority?: boolean;
     requireVideoMode?: boolean;
+    requireImageMode?: boolean;
     point?: { x: number; y: number };
     allowDisabledWhenEmpty?: boolean;
   } = {}): Promise<FlowDisplayedCreditCheck> {
@@ -4682,7 +4769,11 @@ export class FlowCdpDriver {
           (el) => visible(el) && !isInsideEditor(el) && /^settings trigger$/i.test(clean(el.getAttribute('aria-label') || ''))
         ) || null;
         if (settingsTrigger) {
-          pushPart(settingsTrigger.innerText || settingsTrigger.textContent || '');
+          const stText = clean(settingsTrigger.innerText || settingsTrigger.textContent || '');
+          if (stText && stText.length <= 180 && !seenParts.has(stText) && (isModelLabel(stText) || /\\b(?:image|imagen|video)\\b/i.test(stText))) {
+            seenParts.add(stText);
+            selectedParts.push(stText);
+          }
         }
         for (const el of scope.querySelectorAll('[role="combobox"], [role="option"][aria-selected="true"], [role="radio"][aria-checked="true"], [aria-selected="true"], [aria-pressed="true"], [data-state="checked"], [data-state="active"]')) {
           if (!visible(el) || isInsideEditor(el)) continue;
@@ -4771,6 +4862,8 @@ export class FlowCdpDriver {
         inlineHasCredits,
         tooltipHasCredits,
         requireLowerPriority,
+        requireVideoMode: Boolean(opts.requireVideoMode),
+        requireImageMode: Boolean(opts.requireImageMode),
         selectedModeText,
       });
       if (needsSettingsPopup && rawSnap.settingsTriggerCenter && this.cdp) {
@@ -4851,6 +4944,7 @@ export class FlowCdpDriver {
           inAgentModeWithoutPrice: rawSnap.inAgentModeWithoutPrice,
           requireLowerPriority,
           requireVideoMode: Boolean(opts.requireVideoMode),
+          requireImageMode: Boolean(opts.requireImageMode),
         },
         { maxCredits: opts.maxCredits ?? 0 }
       );

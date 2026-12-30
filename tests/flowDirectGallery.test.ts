@@ -3,7 +3,14 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { FlowCdpDriver, isSafeDirectModeOption, pickUniqueNewDirectGalleryItem } from '../server/flowCdpDriver';
+import {
+  FlowCdpDriver,
+  doesFlowSettingsTriggerMatchMode,
+  isSafeDirectModeOption,
+  pickUniqueNewDirectGalleryItem,
+  shouldOpenFlowSettingsPopup,
+  verifyFlowCreditsBudgetSnapshot,
+} from '../server/flowCdpDriver';
 import { registerGeminiProductionRoutes } from '../server/geminiProduction';
 import { createFlowLaneController } from '../server/flowLaneLock';
 
@@ -568,4 +575,127 @@ test('Skeptic DOM #1/#2/#3/#4: Start empty-chip uniqueness, Start-scoped file in
   } finally {
     fs.rmSync(tmpDir, { recursive: true, force: true });
   }
+});
+
+test('flow-mode-guard: doesFlowSettingsTriggerMatchMode, requireImageMode rejects Veo Lower Priority 0 cr, and ensureDirectPromptMode retries once on stale trigger', async () => {
+  assert.equal(doesFlowSettingsTriggerMatchMode('image Nano Banana 3 · x1', 'image'), true);
+  assert.equal(doesFlowSettingsTriggerMatchMode('Veo 3.1 - Lite [Lower Priority] · x1', 'image'), false);
+  assert.equal(doesFlowSettingsTriggerMatchMode('Veo 3.1 - Lite [Lower Priority] · x1', 'video'), true);
+  assert.equal(doesFlowSettingsTriggerMatchMode('Frames to Video · Veo 3.1 · x1', 'video'), true);
+  assert.equal(doesFlowSettingsTriggerMatchMode('image Nano Banana 3 · x1', 'video'), false);
+
+  // Image request MUST be rejected if Flow stayed on Veo 3.1 Lite Lower Priority (0 credits!)
+  const stuckOnVideo = verifyFlowCreditsBudgetSnapshot(
+    {
+      buttonText: 'Start generation',
+      buttonAriaLabel: 'Start generation',
+      selectedModeText: 'Veo 3.1 - Lite [Lower Priority] · x1',
+      buttonTooltipText: 'Generating will use 0 credits',
+      requireLowerPriority: false,
+      requireImageMode: true,
+    },
+    { maxCredits: 0 }
+  );
+  assert.equal(stuckOnVideo.ok, false);
+  if (!stuckOnVideo.ok) assert.match(stuckOnVideo.reason, /Imagen/i);
+
+  // Image request passes when Nano Banana 3 is confirmed at 0 credits
+  const imageOk = verifyFlowCreditsBudgetSnapshot(
+    {
+      buttonText: 'Start generation',
+      buttonAriaLabel: 'Start generation',
+      selectedModeText: 'image Nano Banana 3 · x1',
+      buttonTooltipText: 'Generating will use 0 credits',
+      requireLowerPriority: false,
+      requireImageMode: true,
+    },
+    { maxCredits: 0 }
+  );
+  assert.equal(imageOk.ok, true);
+
+  // Contradictory flags fail closed
+  const bothFlags = verifyFlowCreditsBudgetSnapshot(
+    {
+      buttonText: 'Start generation',
+      buttonAriaLabel: 'Start generation',
+      selectedModeText: 'image Nano Banana 3 · x1',
+      buttonTooltipText: 'Generating will use 0 credits',
+      requireImageMode: true,
+      requireVideoMode: true,
+    },
+    { maxCredits: 0 }
+  );
+  assert.equal(bothFlags.ok, false);
+
+  // shouldOpenFlowSettingsPopup opens popup if requireImageMode isn't confirmed yet
+  assert.equal(
+    shouldOpenFlowSettingsPopup({
+      inlineHasCredits: false,
+      tooltipHasCredits: true,
+      requireLowerPriority: false,
+      requireImageMode: true,
+      selectedModeText: 'Veo 3.1 - Lite [Lower Priority]',
+    }),
+    true
+  );
+
+  // ensureDirectPromptMode retries once when closed Settings trigger still shows old mode, then succeeds on 2nd attempt
+  const retryDrv = Object.create(FlowCdpDriver.prototype);
+  retryDrv.sleep = async () => {};
+  retryDrv.ensureDeepThinkingOn = async () => ({ ok: true });
+  let cfgCalls = 0;
+  retryDrv.evalJson = async (expr: string) => {
+    if (expr.includes('hasAgent')) return false;
+    if (expr.includes('location.href')) return 'https://flow.google.com/project/p1';
+    cfgCalls += 1;
+    if (cfgCalls === 1) {
+      return { hasSettings: true, modeConfirmed: true, framesConfirmed: true, x1Confirmed: true, lowerSelected: false, finalStTxt: 'Veo 3.1 - Lite [Lower Priority] x1' };
+    }
+    return { hasSettings: true, modeConfirmed: true, framesConfirmed: true, x1Confirmed: true, lowerSelected: false, finalStTxt: 'Nano Banana 3 x1' };
+  };
+  const retryRes = await retryDrv.ensureDirectPromptMode({ projectUrl: 'https://flow.google.com/project/p1', mode: 'image', aspectRatio: '9:16' });
+  assert.equal(retryRes.ok, true);
+  assert.equal(cfgCalls, 2);
+
+  // Hydration tolerance: video tile initially looks like image for 1 poll then mounts <video> on poll 2 -> succeeds
+  const hydDrv = Object.create(FlowCdpDriver.prototype);
+  hydDrv.sleep = async () => {};
+  hydDrv.checkGateOrLogin = async () => ({ blocked: false });
+  let polls = 0;
+  hydDrv.readDirectGalleryTiles = async () => {
+    polls += 1;
+    return {
+      ok: true,
+      tiles: [
+        { key: 'https://flow.test/old-1.png', label: 'Old', kind: 'image', ready: true },
+        {
+          key: 'https://flow.test/new-vid-1',
+          label: 'New Vid',
+          kind: polls === 1 ? 'image' : 'video',
+          ready: true,
+        },
+      ],
+    };
+  };
+  hydDrv.downloadVideoByDirectKey1080p = async (key: string) => ({ ok: true, filePath: `/tmp/${path.basename(key)}.mp4` });
+  const hydRes = await hydDrv.waitAndDownloadNewDirectVideo1080p(['https://flow.test/old-1.png'], '/tmp');
+  assert.equal(hydRes.ok, true);
+  assert.equal(polls, 2);
+
+  // Persistent wrong kind (3 consecutive polls still image when expecting video) -> still aborts cleanly with ambiguous:true
+  const badDrv = Object.create(FlowCdpDriver.prototype);
+  badDrv.sleep = async () => {};
+  badDrv.checkGateOrLogin = async () => ({ blocked: false });
+  let badPolls = 0;
+  badDrv.readDirectGalleryTiles = async () => {
+    badPolls += 1;
+    return {
+      ok: true,
+      tiles: [{ key: 'https://flow.test/wrong-img', label: 'Wrong', kind: 'image', ready: true }],
+    };
+  };
+  const badRes = await badDrv.waitAndDownloadNewDirectVideo1080p([], '/tmp');
+  assert.equal(badRes.ok, false);
+  assert.equal((badRes as any).ambiguous, true);
+  assert.equal(badPolls, 3);
 });
