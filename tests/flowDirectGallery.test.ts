@@ -751,6 +751,49 @@ test('flow-mode-guard: doesFlowSettingsTriggerMatchMode, requireImageMode reject
   assert.equal((imgThumbRes as any).ambiguous, true);
   assert.equal(imgDlCalled, false, 'MUST NOT download a video thumbnail that turns into video on the 2 s stability re-poll');
 
+  // Skeptic R2 #1: Card A (image) disappears and Card B (image) appears -> MUST abort ambiguous (never download B)
+  const imgSwapDrv = Object.create(FlowCdpDriver.prototype);
+  imgSwapDrv.sleep = async () => {};
+  imgSwapDrv.checkGateOrLogin = async () => ({ blocked: false });
+  let imgSwapPolls = 0;
+  let imgSwapDl = false;
+  imgSwapDrv.readDirectGalleryTiles = async () => {
+    imgSwapPolls += 1;
+    if (imgSwapPolls === 1) {
+      return { ok: true, tiles: [{ key: 'https://flow.test/img-A', label: 'A', kind: 'image', ready: true }] };
+    }
+    return { ok: true, tiles: [{ key: 'https://flow.test/img-B', label: 'B', kind: 'image', ready: true }] };
+  };
+  imgSwapDrv.downloadDirectImageFullResDataUrl = async () => {
+    imgSwapDl = true;
+    return 'data:image/jpeg;base64,AAAA';
+  };
+  const imgSwapRes = await imgSwapDrv.waitAndFetchNewDirectImage([]);
+  assert.equal(imgSwapRes.ok, false);
+  assert.equal((imgSwapRes as any).ambiguous, true);
+  assert.equal(imgSwapDl, false, 'MUST NOT download card B after card A was first observed as image');
+
+  // Skeptic R2 #2: A image -> A video -> A image (non-consecutive) MUST reset consecutive stability and NOT download on the 3rd poll
+  const flickerDrv = Object.create(FlowCdpDriver.prototype);
+  flickerDrv.sleep = async () => {};
+  flickerDrv.checkGateOrLogin = async () => ({ blocked: false });
+  let flickerPolls = 0;
+  const seq: Array<'image' | 'video'> = ['image', 'video', 'image', 'video', 'video'];
+  let flickerDl = false;
+  flickerDrv.readDirectGalleryTiles = async () => {
+    const kind = seq[Math.min(flickerPolls, seq.length - 1)];
+    flickerPolls += 1;
+    return { ok: true, tiles: [{ key: 'https://flow.test/flicker-A', label: 'F', kind, ready: true }] };
+  };
+  flickerDrv.downloadDirectImageFullResDataUrl = async () => {
+    flickerDl = true;
+    return 'data:image/jpeg;base64,AAAA';
+  };
+  const flickerRes = await flickerDrv.waitAndFetchNewDirectImage([]);
+  assert.equal(flickerRes.ok, false);
+  assert.equal((flickerRes as any).ambiguous, true);
+  assert.equal(flickerDl, false, 'non-consecutive image->video->image MUST NOT download');
+
   // Persistent wrong kind (3 consecutive polls still image when expecting video) -> still aborts cleanly with ambiguous:true
   const badDrv = Object.create(FlowCdpDriver.prototype);
   badDrv.sleep = async () => {};

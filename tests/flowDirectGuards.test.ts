@@ -24,7 +24,14 @@ test('Skeptic R2 #1: ensureDirectPromptMode from Agent /chat/ URL navigates clea
     if (call === 2) return true; // inAgentNow = true
     if (expr.includes('contenteditable="true"')) return true; // ready after navigate
     if (expr.includes('Direct generation')) return true; // slash command
-    return { hasSettings: true, modeConfirmed: true, framesConfirmed: true, x1Confirmed: true, lowerSelected: true };
+    return {
+      hasSettings: true,
+      modeConfirmed: true,
+      framesConfirmed: true,
+      x1Confirmed: true,
+      lowerSelected: true,
+      finalStTxt: 'Veo 3.1 - Lite [Lower Priority] x1',
+    };
   };
 
   const res = await fakeDrv.ensureDirectPromptMode({
