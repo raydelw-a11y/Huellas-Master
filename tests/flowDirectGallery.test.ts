@@ -794,6 +794,49 @@ test('flow-mode-guard: doesFlowSettingsTriggerMatchMode, requireImageMode reject
   assert.equal((flickerRes as any).ambiguous, true);
   assert.equal(flickerDl, false, 'non-consecutive image->video->image MUST NOT download');
 
+  // Skeptic R3 #1: Pending A (ready: false) disappears and finished B (ready: true) appears -> MUST abort ambiguous with 0 downloads (image & video)
+  const pendImgDrv = Object.create(FlowCdpDriver.prototype);
+  pendImgDrv.sleep = async () => {};
+  pendImgDrv.checkGateOrLogin = async () => ({ blocked: false });
+  let pendImgPolls = 0;
+  let pendImgDl = false;
+  pendImgDrv.readDirectGalleryTiles = async () => {
+    pendImgPolls += 1;
+    if (pendImgPolls === 1) {
+      return { ok: true, tiles: [{ key: 'https://flow.test/pend-img-A', label: 'A', kind: 'image', ready: false }] };
+    }
+    return { ok: true, tiles: [{ key: 'https://flow.test/ready-img-B', label: 'B', kind: 'image', ready: true }] };
+  };
+  pendImgDrv.downloadDirectImageFullResDataUrl = async () => {
+    pendImgDl = true;
+    return 'data:image/jpeg;base64,AAAA';
+  };
+  const pendImgRes = await pendImgDrv.waitAndFetchNewDirectImage([]);
+  assert.equal(pendImgRes.ok, false);
+  assert.equal((pendImgRes as any).ambiguous, true);
+  assert.equal(pendImgDl, false, 'pending image A -> ready image B MUST abort with 0 downloads');
+
+  const pendVidDrv = Object.create(FlowCdpDriver.prototype);
+  pendVidDrv.sleep = async () => {};
+  pendVidDrv.checkGateOrLogin = async () => ({ blocked: false });
+  let pendVidPolls = 0;
+  let pendVidDl = false;
+  pendVidDrv.readDirectGalleryTiles = async () => {
+    pendVidPolls += 1;
+    if (pendVidPolls === 1) {
+      return { ok: true, tiles: [{ key: 'https://flow.test/pend-vid-A', label: 'A', kind: 'video', ready: false }] };
+    }
+    return { ok: true, tiles: [{ key: 'https://flow.test/ready-vid-B', label: 'B', kind: 'video', ready: true }] };
+  };
+  pendVidDrv.downloadVideoByDirectKey1080p = async () => {
+    pendVidDl = true;
+    return { ok: true, filePath: '/tmp/wrong.mp4' };
+  };
+  const pendVidRes = await pendVidDrv.waitAndDownloadNewDirectVideo1080p([], '/tmp');
+  assert.equal(pendVidRes.ok, false);
+  assert.equal((pendVidRes as any).ambiguous, true);
+  assert.equal(pendVidDl, false, 'pending video A -> ready video B MUST abort with 0 downloads');
+
   // Persistent wrong kind (3 consecutive polls still image when expecting video) -> still aborts cleanly with ambiguous:true
   const badDrv = Object.create(FlowCdpDriver.prototype);
   badDrv.sleep = async () => {};

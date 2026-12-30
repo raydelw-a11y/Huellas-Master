@@ -3950,8 +3950,17 @@ export class FlowCdpDriver {
       t ? [t.key, ...(Array.isArray(t.altKeys) ? t.altKeys : [])].map((x) => String(x || '').trim()).filter(Boolean) : [];
     const matchesFirstObserved = (keys: string[]): boolean =>
       firstObservedKeys.size === 0 || keys.some((k) => firstObservedKeys.has(k));
-    const recordFirstObserved = (keys: string[]): void => {
-      for (const k of keys) firstObservedKeys.add(k);
+    const lockFirstObserved = (keys: string[]): void => {
+      if (firstObservedKeys.size === 0) {
+        for (const k of keys) firstObservedKeys.add(k);
+      }
+    };
+    const findPendingNewTileKeys = (tiles: DirectGalleryTileSnapshot[]): string[] => {
+      for (const t of tiles) {
+        const ks = tileKeysOf(t);
+        if (ks.length > 0 && !ks.some((k) => beforeSet.has(k))) return ks;
+      }
+      return [];
     };
     let wrongKindCount = 0;
     let consecutiveOkCount = 0;
@@ -3968,6 +3977,13 @@ export class FlowCdpDriver {
       const pick = pickUniqueNewDirectGalleryItem(beforeSet, read.tiles, 'image');
       if (pick.status === 'waiting') {
         consecutiveOkCount = 0;
+        const pendingKeys = findPendingNewTileKeys(read.tiles);
+        if (pendingKeys.length > 0) {
+          if (!matchesFirstObserved(pendingKeys)) {
+            return { ok: false, ambiguous: true, error: 'Apareció una tarjeta pendiente distinta en Flow durante la espera: se detiene sin adivinar.' };
+          }
+          lockFirstObserved(pendingKeys);
+        }
         await this.sleep(2000);
         continue;
       }
@@ -3980,7 +3996,7 @@ export class FlowCdpDriver {
           if (!matchesFirstObserved(keys)) {
             return { ok: false, ambiguous: true, error: 'Apareció otra tarjeta distinta durante la espera en Flow: se detiene sin adivinar.' };
           }
-          recordFirstObserved(keys);
+          lockFirstObserved(keys);
           wrongKindCount += 1;
           if (wrongKindCount < 3) {
             await this.sleep(3000);
@@ -3998,7 +4014,7 @@ export class FlowCdpDriver {
             error: 'Apareció una tarjeta distinta en Flow durante la espera: se detiene sin adivinar.',
           };
         }
-        recordFirstObserved(keys);
+        lockFirstObserved(keys);
         // Skeptic R1 #3 + R2 #2: require 2 consecutive stable image polls (2 s apart) on the same card identity before downloading.
         consecutiveOkCount += 1;
         if (consecutiveOkCount < 2) {
@@ -4050,8 +4066,17 @@ export class FlowCdpDriver {
       t ? [t.key, ...(Array.isArray(t.altKeys) ? t.altKeys : [])].map((x) => String(x || '').trim()).filter(Boolean) : [];
     const matchesFirstObserved = (keys: string[]): boolean =>
       firstObservedKeys.size === 0 || keys.some((k) => firstObservedKeys.has(k));
-    const recordFirstObserved = (keys: string[]): void => {
-      for (const k of keys) firstObservedKeys.add(k);
+    const lockFirstObserved = (keys: string[]): void => {
+      if (firstObservedKeys.size === 0) {
+        for (const k of keys) firstObservedKeys.add(k);
+      }
+    };
+    const findPendingNewTileKeys = (tiles: DirectGalleryTileSnapshot[]): string[] => {
+      for (const t of tiles) {
+        const ks = tileKeysOf(t);
+        if (ks.length > 0 && !ks.some((k) => beforeSet.has(k))) return ks;
+      }
+      return [];
     };
     let wrongKindCount = 0;
     while (Date.now() < deadline) {
@@ -4064,6 +4089,17 @@ export class FlowCdpDriver {
         continue;
       }
       const pick = pickUniqueNewDirectGalleryItem(beforeSet, read.tiles, 'video');
+      if (pick.status === 'waiting') {
+        const pendingKeys = findPendingNewTileKeys(read.tiles);
+        if (pendingKeys.length > 0) {
+          if (!matchesFirstObserved(pendingKeys)) {
+            return { ok: false, ambiguous: true, error: 'Apareció una tarjeta pendiente distinta en Flow durante la espera: se detiene sin adivinar.' };
+          }
+          lockFirstObserved(pendingKeys);
+        }
+        await this.sleep(3000);
+        continue;
+      }
       if (pick.status === 'ambiguous') {
         // Allow up to 2 hydration re-polls (6 s) when a single new tile initially renders its <img> thumbnail before <video>/play mounts.
         const isSingleWrongKind = pick.newKeys.length === 1 && /es de tipo «(?:image|video|unknown)» y se esperaba/.test(pick.reason);
@@ -4073,7 +4109,7 @@ export class FlowCdpDriver {
           if (!matchesFirstObserved(keys)) {
             return { ok: false, ambiguous: true, error: 'Apareció otra tarjeta distinta durante la espera en Flow: se detiene sin adivinar.' };
           }
-          recordFirstObserved(keys);
+          lockFirstObserved(keys);
           wrongKindCount += 1;
           if (wrongKindCount < 3) {
             await this.sleep(3000);
@@ -4091,7 +4127,7 @@ export class FlowCdpDriver {
             error: 'Apareció una tarjeta distinta en Flow durante la espera: se detiene sin adivinar.',
           };
         }
-        recordFirstObserved(keys);
+        lockFirstObserved(keys);
         const dl = await this.downloadVideoByDirectKey1080p(pick.item.key, pick.item.label, dlDir, {
           projectUrl: opts.projectUrl,
           timeoutMs: 5 * 60 * 1000,
