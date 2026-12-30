@@ -24,6 +24,7 @@ import { formatPublishedTime, publishedClockOf } from './publishedClock';
 import { isOfficialIntroShown, isOfficialOutroShown } from './brandClips';
 import {
   DocumentaryProject,
+  DEFAULT_OPERATIONAL_HEADER,
   normalizeProductionType,
   isVerticalProductionDoc,
   isCinemaDirectionV2Doc,
@@ -4358,7 +4359,7 @@ UNBREAKABLE STAGE 7 RULES:
 3. NO VERBATIM REPETITION: Do not copy word-for-word the Video Title or the Thumbnail Overlay Text.`;
   } else if (stageNumber === 8) {
     const opHeader = getCleanOperationalHeaderCached(
-      doc.operationalHeader || DEFAULT_OPERATIONAL_HEADER_CORE,
+      doc.operationalHeader || DEFAULT_OPERATIONAL_HEADER,
       doc.flowVideoEngine || 'HYBRID_PEOPLE_OMNI_REST_LOWER'
     );
     const fmtMmSs = (sec: number): string => {
