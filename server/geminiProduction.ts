@@ -1893,30 +1893,33 @@ export function registerGeminiProductionRoutes(app: any, deps: GeminiProdDeps) {
           : computePreAnimateFingerprint({ imageHash, videoPrompt, imagePrompt, narration, prevClipHash });
         return { fp, imageHash, imgFile, imgPath, prevPath, videoPrompt, imagePrompt, narration };
       }
-      const baseRes = clipPreAnimateFingerprint(clipsDir, files, latestClip);
-      if (!baseRes || !refCacheOn()) return baseRes;
-      const refPaths = resolveClipContinuityRefs({
-        storeRoot: refCacheRoot,
-        docId: job.docId,
-        docFolder: root,
-        docReferences: Array.isArray(doc.references) ? doc.references : [],
-        clip: latestClip,
-        extraTags: tagsOf(latestClip),
-      }).map((r) => r.filePath);
-      if (!refPaths.length) return baseRes;
-      const prevFile = n > 1 ? clipVideoOf(files, n - 1) : '';
-      const prevClipHash = prevFile ? fileStatSig(path.join(clipsDir, prevFile)) : '';
-      return {
-        ...baseRes,
-        fp: computeContinuityPreAnimateFingerprint({
-          imageHash: baseRes.imageHash,
-          videoPrompt: baseRes.videoPrompt,
-          imagePrompt: baseRes.imagePrompt,
-          narration: baseRes.narration,
-          prevClipHash,
-          refPaths,
-        }),
-      };
+      if (refCacheOn()) {
+        const baseRes = clipPreAnimateFingerprint(clipsDir, files, latestClip);
+        if (!baseRes) return null;
+        const refPaths = resolveClipContinuityRefs({
+          storeRoot: refCacheRoot,
+          docId: job.docId,
+          docFolder: root,
+          docReferences: Array.isArray(doc.references) ? doc.references : [],
+          clip: latestClip,
+          extraTags: tagsOf(latestClip),
+        }).map((r) => r.filePath);
+        if (!refPaths.length) return baseRes;
+        const prevFile = n > 1 ? clipVideoOf(files, n - 1) : '';
+        const prevClipHash = prevFile ? fileStatSig(path.join(clipsDir, prevFile)) : '';
+        return {
+          ...baseRes,
+          fp: computeContinuityPreAnimateFingerprint({
+            imageHash: baseRes.imageHash,
+            videoPrompt: baseRes.videoPrompt,
+            imagePrompt: baseRes.imagePrompt,
+            narration: baseRes.narration,
+            prevClipHash,
+            refPaths,
+          }),
+        };
+      }
+      return clipPreAnimateFingerprint(clipsDir, files, latestClip);
     };
     const finishPreAnimateQueue = () => {
       runFinished = true;
