@@ -593,12 +593,14 @@ export function registerDocRoutes(app: Express, deps: DocRoutesDeps): void {
       const current = store.peek(id);
       if (!current) return fail(res, 404, 'not-found', MSG_NOT_FOUND);
       const curRev = store.getDoc(id)?.rev ?? 0;
+      const src = typeof group.src === 'string' && /^[\w:.-]{1,60}$/.test(group.src) ? group.src : 'agent:cli';
+      // Keep today's behavior unchanged while sync.autoVsUser is off/log: indirect derivations run only in enforce.
       let plan;
       try {
         plan = planGroup(current as Record<string, unknown>, group, valueAtBase, {
           prompts,
           now: txNow,
-          derive: true,
+          derive: avuMode === 'enforce',
           docId: id,
           allDocs,
           legacyContext: {
@@ -634,7 +636,6 @@ export function registerDocRoutes(app: Express, deps: DocRoutesDeps): void {
         });
         continue;
       }
-      const src = typeof group.src === 'string' && /^[\w:.-]{1,60}$/.test(group.src) ? group.src : 'agent:cli';
       if (avuMode !== 'off' && src.startsWith('auto:')) {
         const avu = autoVsUserGuard.check({
           docId: id,
@@ -647,6 +648,9 @@ export function registerDocRoutes(app: Express, deps: DocRoutesDeps): void {
         });
         if (avu.reasons.length) {
           if (avuMode === 'enforce') {
+            if (body.dryRun !== true && avu.trippedPaths.length) {
+              autoVsUserGuard.blockTripped(id, avu.trippedPaths, txNow);
+            }
             results.push({ g, status: 'rejected', reasons: avu.reasons, conflicts: [] });
             continue;
           }
@@ -672,6 +676,15 @@ export function registerDocRoutes(app: Express, deps: DocRoutesDeps): void {
       }
       if (result.status === 'applied') {
         applied = true;
+        if (avuMode !== 'off' && src.startsWith('auto:')) {
+          autoVsUserGuard.recordCommitted({
+            docId: id,
+            src,
+            clientId,
+            ops: plan.ops,
+            nowMs: txNow,
+          });
+        }
         if (plan.sentValues?.length) allSentValues.push(...plan.sentValues);
         afterDirectCommit(result, ctx);
         results.push({ g, status: 'applied', rev: result.rev, ops: plan.ops.length });

@@ -130,10 +130,14 @@ function mirrorPairMatches(pcVal: unknown, docVal: unknown, numericDoc?: boolean
 }
 
 export function applyMirrorDerivations(
-  _current: AnyObj,
+  current: AnyObj,
   working: AnyObj,
-  touches: ReadonlyArray<ExplicitOpTouch>
-): { ok: true; doc: AnyObj } | { ok: false; reason: 'mirror-mismatch' } {
+  touches: ReadonlyArray<ExplicitOpTouch>,
+  opts: { checkConflicts?: boolean } = {}
+):
+  | { ok: true; doc: AnyObj }
+  | { ok: false; reason: 'mirror-mismatch' }
+  | { ok: false; reason: 'prev'; conflict: { path: Path; current: unknown; currentHash: string } } {
   const touchedTop = new Set<string>();
   const touchedPc = new Set<string>();
   for (const t of touches) {
@@ -148,6 +152,8 @@ export function applyMirrorDerivations(
     if (!nextPc) nextPc = isPlainObject(nextDoc.promptConfig) ? { ...(nextDoc.promptConfig as AnyObj) } : {};
     return nextPc;
   };
+  const checkConflicts = opts.checkConflicts !== false;
+  const origPc = isPlainObject(current.promptConfig) ? (current.promptConfig as AnyObj) : {};
   for (const pair of MIRROR_PAIRS) {
     const pcTouched = touchedPc.has(pair.pcKey);
     const docTouched = touchedTop.has(pair.docKey);
@@ -162,6 +168,21 @@ export function applyMirrorDerivations(
       continue;
     }
     if (pcTouched) {
+      const origPcVal = origPc[pair.pcKey];
+      const origDocVal = current[pair.docKey];
+      const hasOrigDoc = origDocVal !== undefined && origDocVal !== null && String(origDocVal).trim() !== '';
+      if (
+        checkConflicts &&
+        hasOrigDoc &&
+        !mirrorPairMatches(origPcVal, origDocVal, pair.numericDoc) &&
+        !mirrorPairMatches(pcVal, origDocVal, pair.numericDoc)
+      ) {
+        return {
+          ok: false,
+          reason: 'prev',
+          conflict: { path: [pair.docKey], current: origDocVal, currentHash: hashValue(origDocVal) },
+        };
+      }
       if (pair.numericDoc) {
         const s = normStr(pcVal).trim();
         const n = s ? Number(s) : NaN;
@@ -186,6 +207,21 @@ export function applyMirrorDerivations(
         }
       }
     } else if (docTouched) {
+      const origPcVal = origPc[pair.pcKey];
+      const origDocVal = current[pair.docKey];
+      const hasOrigPc = origPcVal !== undefined && origPcVal !== null && String(origPcVal).trim() !== '';
+      if (
+        checkConflicts &&
+        hasOrigPc &&
+        !mirrorPairMatches(origPcVal, origDocVal, pair.numericDoc) &&
+        !mirrorPairMatches(origPcVal, docVal, pair.numericDoc)
+      ) {
+        return {
+          ok: false,
+          reason: 'prev',
+          conflict: { path: ['promptConfig', pair.pcKey], current: origPcVal, currentHash: hashValue(origPcVal) },
+        };
+      }
       const pc = ensurePc();
       if (docVal === undefined || docVal === null || docVal === '') {
         delete pc[pair.pcKey];
@@ -347,8 +383,11 @@ export function applyFlowEngineDerivation(
     }
   }
   if (!touchedClips && Array.isArray(nextDoc.clips) && nextDoc.clips.length > 0) {
-    const hasTagRe = /\[Model:\s*(?!Nano\s+Banana\b)(?:[^\[\]]|\[[^\]]*\])*\]/i;
-    const tagReplaceRe = /\[Model:\s*(?!Nano\s+Banana\b)(?:[^\[\]]|\[[^\]]*\])*\]/gi;
+    // Explicitly match ONLY recognized video-engine tags so `[Model: Nano Banana 3]` is never rewritten.
+    const hasTagRe =
+      /\[Model:[ \t]*(?:Omni[ \t]*1\.[12][ \t]*Flash|Veo[ \t]*3\.1(?:[ \t]*-[ \t]*Lite[ \t]*\[Lower[ \t]*Priority\])?|Lower[ \t]*Priority)[ \t]*\]/i;
+    const tagReplaceRe =
+      /\[Model:[ \t]*(?:Omni[ \t]*1\.[12][ \t]*Flash|Veo[ \t]*3\.1(?:[ \t]*-[ \t]*Lite[ \t]*\[Lower[ \t]*Priority\])?|Lower[ \t]*Priority)[ \t]*\]/gi;
     const targetTag = `[Model: ${modelTagForEngine(nextEng)}]`;
     let changed = false;
     const nextClips = (nextDoc.clips as AnyObj[]).map((c) => {
@@ -448,15 +487,25 @@ export function applyLegacySetOp(
     intent?: GroupIntent;
     ctx?: LegacySetContext;
   }
-): { ok: true; doc: AnyObj; droppedEchoPaths: Path[] } | { ok: false; error: string } {
+):
+  | { ok: true; doc: AnyObj; droppedEchoPaths: Path[] }
+  | { ok: false; kind: 'invalid'; error: string }
+  | { ok: false; kind: 'rejected'; reason: 'prev' } {
   if (!LEGACY_SET_CONTAINERS.has(container)) {
-    return { ok: false, error: `legacySet no soporta el contenedor «${container}»` };
+    return { ok: false, kind: 'invalid', error: `legacySet no soporta el contenedor «${container}»` };
   }
   const ctx = opts.ctx;
+  // Skeptic P6.1 #1: legacySet MUST carry a verifiable source revision; never silently overwrite recent changes.
+  if (typeof opts.srcRev !== 'number' || !Number.isSafeInteger(opts.srcRev) || opts.srcRev < 0) {
+    return { ok: false, kind: 'invalid', error: 'legacySet requiere srcRev válido (entero >= 0)' };
+  }
+  if (!ctx?.index || !ctx.index.isIndexed(ctx.docId) || opts.srcRev > ctx.currentRev) {
+    return { ok: false, kind: 'rejected', reason: 'prev' };
+  }
   let filteredVal = incomingVal;
   const droppedEchoPaths: Path[] = [];
 
-  if (typeof opts.srcRev === 'number' && Number.isFinite(opts.srcRev) && ctx?.index) {
+  {
     const candidate: AnyObj = { ...working, [container]: incomingVal };
     const echoIndex: EchoIndex = ctx.index;
     const echo = checkStaleEcho({
@@ -531,7 +580,12 @@ export function applyLegacySetOp(
 
 function ttsBaseName(url: unknown): string {
   const m = String(url || '').match(/tts-files\/([^/?#]+\.(?:mp3|wav))/i);
-  return m ? decodeURIComponent(m[1]).toLowerCase() : '';
+  if (!m) return '';
+  try {
+    return decodeURIComponent(m[1]).toLowerCase();
+  } catch {
+    return m[1].toLowerCase();
+  }
 }
 
 export function validateCrossDocOwnership(
@@ -660,24 +714,32 @@ function sourceChangedAfter(
 
 function isBlockingUserEntry(
   entry: LeafIndexEntry | undefined,
-  clientId: string,
   nowMs: number,
   index: LeafIndex,
   docId: string,
   sources: ReadonlyArray<Path> | undefined
 ): boolean {
   if (!entry || entry.src !== 'user') return false;
-  if (sameLineagePrefix(entry.lin, clientId)) return false;
   if (nowMs - entry.at >= AUTO_OVER_USER_WINDOW_MS) return false;
   if (sourceChangedAfter(index, docId, sources, entry.rev)) return false;
   return true;
 }
 
+const LOOP_WINDOW_MS = 10 * 60 * 1000;
+const LOOP_MAX_ENTRIES = 20;
+
+interface LoopPreviewEntry {
+  hash: string;
+  lin: string;
+  at: number;
+}
+
 export class AutoVsUserGuard {
   private readonly tracker = new AutoLoopTracker();
+  private readonly history = new Map<string, LoopPreviewEntry[]>();
   private readonly blockedUntil = new Map<string, number>();
 
-  /** Checks an `auto:*` group's planned leaf ops against user writes and loop history. */
+  /** Read-only check: NEVER mutates loop counters or blocklist (safe for dryRun and rejected/failed commits). */
   check(params: {
     docId: string;
     src: string;
@@ -686,32 +748,30 @@ export class AutoVsUserGuard {
     ops: ReadonlyArray<LeafOp>;
     index?: LeafIndex;
     nowMs: number;
-  }): { reasons: Array<'auto-over-user' | 'auto-loop'>; paths: Path[] } {
+  }): { reasons: Array<'auto-over-user' | 'auto-loop'>; paths: Path[]; trippedPaths: Path[] } {
     const { docId, src, clientId, sources, ops, index, nowMs } = params;
-    if (!src.startsWith('auto:')) return { reasons: [], paths: [] };
+    if (!src.startsWith('auto:')) return { reasons: [], paths: [], trippedPaths: [] };
 
     const reasons = new Set<'auto-over-user' | 'auto-loop'>();
     const flagged: Path[] = [];
+    const trippedPaths: Path[] = [];
     const checkedKeyed = new Set<string>();
 
     for (const op of ops) {
       const k = `${docId}\0${pathKey(op.p)}`;
       const blockedExp = this.blockedUntil.get(k);
-      if (blockedExp !== undefined) {
-        if (nowMs < blockedExp) {
-          reasons.add('auto-loop');
-          flagged.push(op.p);
-          continue;
-        }
-        this.blockedUntil.delete(k);
+      if (blockedExp !== undefined && nowMs < blockedExp) {
+        reasons.add('auto-loop');
+        flagged.push(op.p);
+        continue;
       }
 
       let opBlockedByUser = false;
       if (index) {
-        // Direct path auto-over-user
+        // Direct path auto-over-user (protects user edit regardless of tab/client prefix)
         const entries = index.entries(docId, op.p);
         const last = entries.length ? entries[entries.length - 1] : undefined;
-        if (isBlockingUserEntry(last, clientId, nowMs, index, docId, sources)) {
+        if (isBlockingUserEntry(last, nowMs, index, docId, sources)) {
           reasons.add('auto-over-user');
           flagged.push(op.p);
           opBlockedByUser = true;
@@ -724,7 +784,7 @@ export class AutoVsUserGuard {
           checkedKeyed.add(topField);
           const mEntries = index.membershipEntries(docId, topField);
           const lastM = mEntries.length ? mEntries[mEntries.length - 1] : undefined;
-          if (isBlockingUserEntry(lastM, clientId, nowMs, index, docId, sources)) {
+          if (isBlockingUserEntry(lastM, nowMs, index, docId, sources)) {
             reasons.add('auto-over-user');
             flagged.push([topField]);
             opBlockedByUser = true;
@@ -734,15 +794,72 @@ export class AutoVsUserGuard {
 
       if (opBlockedByUser) continue;
 
-      const tripped = this.tracker.record(docId, op.p, hashValue(op.nv), clientId, nowMs);
-      if (tripped) {
-        this.setBlock(k, nowMs + AUTO_LOOP_BLOCK_MS);
+      if (this.wouldTripLoop(k, hashValue(op.nv), clientId, nowMs)) {
         reasons.add('auto-loop');
         flagged.push(op.p);
+        trippedPaths.push(op.p);
       }
     }
 
-    return { reasons: [...reasons], paths: flagged };
+    return { reasons: [...reasons], paths: flagged, trippedPaths };
+  }
+
+  /** Called ONLY after a real commit succeeded (`applied`), never on dryRun or failed writes. */
+  recordCommitted(params: {
+    docId: string;
+    src: string;
+    clientId: string;
+    ops: ReadonlyArray<LeafOp>;
+    nowMs: number;
+  }): void {
+    const { docId, src, clientId, ops, nowMs } = params;
+    if (!src.startsWith('auto:')) return;
+    const cutoff = nowMs - LOOP_WINDOW_MS;
+    for (const op of ops) {
+      const k = `${docId}\0${pathKey(op.p)}`;
+      const h = hashValue(op.nv);
+      const list = this.prunedHistory(k, cutoff);
+      const last = list.length ? list[list.length - 1] : null;
+      if (!last || last.hash !== h) {
+        list.push({ hash: h, lin: clientId, at: nowMs });
+        if (list.length > LOOP_MAX_ENTRIES) list.splice(0, list.length - LOOP_MAX_ENTRIES);
+      }
+      this.history.set(k, list);
+      if (this.tracker.record(docId, op.p, h, clientId, nowMs)) {
+        this.setBlock(k, nowMs + AUTO_LOOP_BLOCK_MS);
+      }
+    }
+  }
+
+  /** Sets the 1-hour loop block on real (non-dryRun) tripped writes rejected by enforce mode. */
+  blockTripped(docId: string, trippedPaths: ReadonlyArray<Path>, nowMs: number): void {
+    for (const p of trippedPaths) {
+      this.setBlock(`${docId}\0${pathKey(p)}`, nowMs + AUTO_LOOP_BLOCK_MS);
+    }
+  }
+
+  private prunedHistory(key: string, cutoff: number): LoopPreviewEntry[] {
+    const list = this.history.get(key);
+    if (!list) return [];
+    let keepFrom = 0;
+    while (keepFrom < list.length && list[keepFrom].at < cutoff) keepFrom++;
+    return keepFrom > 0 ? list.slice(keepFrom) : list.slice();
+  }
+
+  private wouldTripLoop(key: string, valueHash: string, lin: string, nowMs: number): boolean {
+    const list = this.prunedHistory(key, nowMs - LOOP_WINDOW_MS);
+    const last = list.length ? list[list.length - 1] : null;
+    if (!last || last.hash !== valueHash) {
+      list.push({ hash: valueHash, lin, at: nowMs });
+      if (list.length > LOOP_MAX_ENTRIES) list.splice(0, list.length - LOOP_MAX_ENTRIES);
+    }
+    if (list.length - 1 <= 4) return false;
+    const lineages = new Set<string>();
+    for (const e of list) {
+      lineages.add(e.lin);
+      if (lineages.size >= 2) return true;
+    }
+    return false;
   }
 
   private setBlock(key: string, untilMs: number) {

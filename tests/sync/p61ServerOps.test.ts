@@ -804,3 +804,205 @@ test('P6.1: stored echoes canonicalized/rewritten values and catchUp returns del
   );
   assert.deepEqual(bigRes, { refetch: true });
 });
+
+// -------------------------------------------------------------------------------------------------------------------
+// Skeptic P6.1 R1 — 1 dedicated regression test per finding (~/claude/autonomia/skeptic-p61.md)
+// -------------------------------------------------------------------------------------------------------------------
+
+test('Skeptic P1#1: legacySet refuses missing/invalid/future srcRev and preserves additions after srcRev', async (t) => {
+  const env = await makeEnv();
+  t.after(env.close);
+
+  const srcRev = env.store.getDoc('doc-a')!.rev;
+  const staleRefs = structuredClone((env.store.peek('doc-a') as any).references); // [ref-1, ref-2]
+
+  // Another tab adds ref-3 after srcRev
+  env.store.commitDocOps(
+    'doc-a',
+    [{ k: 'insert', p: ['references', { id: 'ref-3' }], pv: undefined, nv: { id: 'ref-3', tag: '@forum', description: 'Forum' } }],
+    { origin: { kind: 'tab', src: 'user', lin: 'tab-other' } },
+    { mode: 'force' }
+  );
+
+  // Missing srcRev → 400 invalid-op (ref-3 survives)
+  const missingSrc = await env.req('POST', '/api/docs/doc-a/tx', {
+    txId: 'tx-leg-no-srcrev',
+    clientId: 'tab-stale',
+    clientSeq: 1,
+    groups: [{ src: 'user', ops: [{ op: 'legacySet', path: 'references', value: staleRefs }] }],
+  });
+  assert.equal(missingSrc.status, 400);
+  assert.equal((env.store.peek('doc-a') as any).references.length, 3);
+
+  // Future srcRev (> currentRev) → rejected ['prev'] (ref-3 survives)
+  const futureSrc = await env.tx('doc-a', 'tab-stale', [
+    { src: 'user', ops: [{ op: 'legacySet', path: 'references', srcRev: srcRev + 999, value: staleRefs }] },
+  ]);
+  assert.deepEqual(futureSrc.body.results[0].reasons, ['prev']);
+  assert.equal((env.store.peek('doc-a') as any).references.length, 3);
+
+  // Valid srcRev → stale removal of ref-3 dropped, ref-3 survives
+  const withValid = await env.tx('doc-a', 'tab-stale', [
+    { src: 'user', ops: [{ op: 'legacySet', path: 'references', srcRev, value: staleRefs }] },
+  ]);
+  assert.equal(withValid.body.results[0].status, 'noop');
+  assert.equal((env.store.peek('doc-a') as any).references.length, 3);
+});
+
+test('Skeptic P1#2: auto-over-user protects manual edit even from the SAME tab or shared dot prefix', async (t) => {
+  const env = await makeEnv({ autoVsUser: 'enforce' });
+  t.after(env.close);
+
+  // User corrects title from tab-1.main
+  const userEdit = await env.tx('doc-a', 'tab-1.main', [
+    { src: 'user', prevCurrent: true, ops: [{ op: 'set', path: 'title', value: 'Título manual' }] },
+  ]);
+  assert.equal(userEdit.body.results[0].status, 'applied');
+
+  // Auto write from the EXACT SAME clientId is blocked
+  const sameTab = await env.tx('doc-a', 'tab-1.main', [
+    { src: 'auto:title-sync', prevCurrent: true, ops: [{ op: 'set', path: 'title', value: 'Título automático' }] },
+  ]);
+  assert.deepEqual(sameTab.body.results[0].reasons, ['auto-over-user']);
+
+  // Auto write from another client sharing the prefix before '.' is also blocked
+  const samePrefix = await env.tx('doc-a', 'tab-1.worker', [
+    { src: 'auto:title-sync', prevCurrent: true, ops: [{ op: 'set', path: 'title', value: 'Título automático 2' }] },
+  ]);
+  assert.deepEqual(samePrefix.body.results[0].reasons, ['auto-over-user']);
+  assert.equal((env.store.peek('doc-a') as any).title, 'Título manual');
+});
+
+test('Skeptic P1#3: changing flowVideoEngine preserves [Model: Nano Banana 3] and swaps only video model tags', async (t) => {
+  const env = await makeEnv({
+    autoVsUser: 'enforce',
+    docs: [
+      makeDoc({
+        flowVideoEngine: 'OMNI_1_1_FLASH',
+        clips: [
+          {
+            id: 'doc-a-clip-1',
+            clipNumber: 1,
+            timeRange: '00:00 - 00:06',
+            imagePrompt: 'Image 1: puerto.',
+            videoPrompt: 'Puerto [Model: Nano Banana 3] [Model: Omni 1.2 Flash]',
+          },
+        ],
+      }),
+    ],
+  });
+  t.after(env.close);
+
+  const r = await env.tx('doc-a', 'tab-1', [
+    { prevCurrent: true, ops: [{ op: 'set', path: 'flowVideoEngine', value: 'VEO_3_1_LITE_LOWER_PRIORITY' }] },
+  ]);
+  assert.equal(r.body.results[0].status, 'applied');
+  const vp = (env.store.peek('doc-a') as any).clips[0].videoPrompt as string;
+  assert.equal(vp, 'Puerto [Model: Nano Banana 3] [Model: Veo 3.1 - Lite [Lower Priority]]');
+});
+
+test('Skeptic P1#4: dryRun alternating auto:* requests NEVER trip auto-loop or block real writes', async (t) => {
+  const env = await makeEnv({ autoVsUser: 'enforce' });
+  t.after(env.close);
+
+  for (let i = 0; i < 8; i++) {
+    const client = i % 2 === 0 ? 'tab-a' : 'tab-b';
+    const val = i % 2 === 0 ? 'alpha' : 'beta';
+    const r = await env.req('POST', '/api/docs/doc-a/tx', {
+      txId: `dry-loop-${i}`,
+      clientId: client,
+      clientSeq: 1,
+      dryRun: true,
+      groups: [
+        {
+          src: 'auto:sync',
+          prevCurrent: true,
+          ops: [{ op: 'set', path: 'promptConfig.DRY_LOOP_KEY', value: val }],
+        },
+      ],
+    });
+    assert.equal(r.status, 200);
+    assert.equal(r.body.results[0].status, 'would-apply');
+    env.advance(5000);
+  }
+
+  // Real write afterwards must succeed immediately (zero pollution from dry runs)
+  const real = await env.tx('doc-a', 'tab-a', [
+    {
+      src: 'auto:sync',
+      prevCurrent: true,
+      ops: [{ op: 'set', path: 'promptConfig.DRY_LOOP_KEY', value: 'real-value' }],
+    },
+  ]);
+  assert.equal(real.body.results[0].status, 'applied');
+  assert.equal((env.store.peek('doc-a') as any).promptConfig.DRY_LOOP_KEY, 'real-value');
+});
+
+test('Skeptic P2#1: indirect derivations stay off in log/off mode and reject diverged mirror targets in enforce', async (t) => {
+  const env = await makeEnv({
+    autoVsUser: 'log',
+    docs: [
+      makeDoc({
+        topic: 'Título corregido',
+        promptConfig: { TEMA_VIDEO: 'Título anterior' },
+      }),
+    ],
+  });
+  t.after(env.close);
+
+  // With autoVsUser='log' (default today), no indirect mirror mutation runs
+  const inLog = await env.tx('doc-a', 'tab-1', [
+    { src: 'auto:meta', prevCurrent: true, ops: [{ op: 'set', path: 'promptConfig.TEMA_VIDEO', value: 'Título auto' }] },
+  ]);
+  assert.equal(inLog.body.results[0].status, 'applied');
+  assert.equal((env.store.peek('doc-a') as any).topic, 'Título corregido', 'log mode must not indirectly overwrite topic');
+
+  // With autoVsUser='enforce', diverged mirror target is rejected with ['prev'] instead of overwritten
+  env.flags.autoVsUser = 'enforce';
+  const inEnforce = await env.tx('doc-a', 'tab-2', [
+    { src: 'auto:meta', prevCurrent: true, ops: [{ op: 'set', path: 'promptConfig.TEMA_VIDEO', value: 'Otro auto' }] },
+  ]);
+  assert.equal(inEnforce.body.results[0].status, 'rejected');
+  assert.deepEqual(inEnforce.body.results[0].reasons, ['prev']);
+  assert.equal(inEnforce.body.results[0].conflicts[0].path, 'topic');
+  assert.equal((env.store.peek('doc-a') as any).topic, 'Título corregido');
+});
+
+test('Skeptic P2#2: explicit no-op mirror contradiction (topic:"B" + TEMA_VIDEO:"A") rejects as mirror-mismatch', async (t) => {
+  const env = await makeEnv({
+    autoVsUser: 'enforce',
+    docs: [makeDoc({ topic: 'A', promptConfig: { TEMA_VIDEO: 'A' } })],
+  });
+  t.after(env.close);
+
+  const r = await env.tx('doc-a', 'tab-1', [
+    {
+      prevCurrent: true,
+      ops: [
+        { op: 'set', path: 'topic', value: 'B' },
+        { op: 'set', path: 'promptConfig.TEMA_VIDEO', value: 'A' },
+      ],
+    },
+  ]);
+  assert.equal(r.body.results[0].status, 'rejected');
+  assert.deepEqual(r.body.results[0].reasons, ['mirror-mismatch']);
+  assert.equal((env.store.peek('doc-a') as any).topic, 'A');
+  assert.equal((env.store.peek('doc-a') as any).promptConfig.TEMA_VIDEO, 'A');
+});
+
+test('Skeptic P2#3: malformed tts-files URL in another doc never breaks saving voices on other docs', async (t) => {
+  const env = await makeEnv({
+    docs: [
+      makeDoc(),
+      makeDoc({ id: 'doc-malformed', masterAudioUrl: 'tts-files/avance100%.mp3', downloadFolderName: 'Other_Folder' }),
+    ],
+  });
+  t.after(env.close);
+
+  const r = await env.tx('doc-a', 'tab-1', [
+    { prevCurrent: true, ops: [{ op: 'set', path: 'masterAudioUrl', value: 'tts-files/voice-doc-a-v2.mp3' }] },
+  ]);
+  assert.equal(r.status, 200);
+  assert.equal(r.body.results[0].status, 'applied');
+  assert.equal((env.store.peek('doc-a') as any).masterAudioUrl, 'tts-files/voice-doc-a-v2.mp3');
+});

@@ -326,6 +326,11 @@ export function planGroup(
         ctx: opts.legacyContext,
       });
       if (leg.ok === false) {
+        if (leg.kind === 'rejected') {
+          conflicts.push({ i, path: p, current: getLeafValue(working, p), currentHash: hashValue(getLeafValue(working, p)) });
+          reasons.add(leg.reason);
+          continue;
+        }
         return { status: 'invalid', error: `operación ${i}: ${leg.error}` };
       }
       if (sameValue(getLeafValue(working, p), getLeafValue(leg.doc, p))) {
@@ -380,6 +385,9 @@ export function planGroup(
     }
     const target = op.op === 'del' ? undefined : op.value;
     if (op.op !== 'del' && target === undefined) return { status: 'invalid', error: `operación ${i}: falta value` };
+    // Record every explicitly requested field BEFORE no-op skipping so mirror contradictions
+    // (e.g. topic:"B" + TEMA_VIDEO:"A" when both are currently "A") are caught as mirror-mismatch.
+    touches.push({ path: p, op: op.op });
     // (a line's own end is not part of what the caller writes)
     const sameLine = isLineOp && typeof cur === 'string' && typeof target === 'string' && cur.replace(/(\r?\n)+$/, '') === target.replace(/(\r?\n)+$/, '');
     if (sameLine || sameValue(cur, target)) {
@@ -420,7 +428,6 @@ export function planGroup(
       if (res.skipped.length) return { status: 'invalid', error: `operación ${i}: no se pudo aplicar` };
       working = res.doc as AnyObj;
     }
-    touches.push({ path: p, op: op.op });
     sentValues.push({ path: p, value: target });
     if (opts.prompts && op.op === 'set' && p[0] === 'clips' && p.length === 3 && typeof target === 'string' && PROMPT_LINE[String(p[2])]) {
       const own = `${PROMPT_LINE[String(p[2])]} ${Number((p[1] as { n?: number })?.n)}`;
@@ -451,8 +458,16 @@ export function planGroup(
     working = res.doc;
   }
   if (opts.derive) {
-    const mir = applyMirrorDerivations(current, working, touches);
+    const mir = applyMirrorDerivations(current, working, touches, { checkConflicts: !group.force });
     if (mir.ok === false) {
+      if (mir.reason === 'prev') {
+        return {
+          status: 'rejected',
+          reasons: ['prev'],
+          conflicts: [{ i: -1, ...mir.conflict }],
+          dropped,
+        };
+      }
       return { status: 'rejected', reasons: [mir.reason], conflicts: [], dropped };
     }
     working = mir.doc;
