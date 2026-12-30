@@ -810,7 +810,12 @@ export function planTimelineTrailer(recipe: TrailerRecipe, voice: TrailerVoiceLi
   const freezeBeats = Math.max(1, Math.round(1 / beat));
   const dateLead = (i: number) => (i === 0 ? 0.25 : 0.9);
   const dateNeed = lines.slice(0, nDates).map((_, i) => Math.ceil((dateLead(i) + voice[i].durSec + 0.35) / beat - 1e-6));
-  const dateWant = dateNeed.map((need, i) => Math.max(need, i === 0 ? 8 : 11, Math.ceil((dateLead(i) + voice[i].durSec + 1.1) / beat - 1e-6)));
+  // Skeptic R2 #1: do not pad the last pre-rush date with an 11-beat floor (would add 3.7 s of dead air right before rush)
+  const dateWant = dateNeed.map((need, i) =>
+    i === nDates - 1
+      ? Math.max(need, Math.ceil((dateLead(i) + voice[i].durSec + 0.5) / beat - 1e-6))
+      : Math.max(need, i === 0 ? 8 : 11, Math.ceil((dateLead(i) + voice[i].durSec + 1.1) / beat - 1e-6))
+  );
   const rushCount = uniqueClips(recipe.rush, new Set([...reserved, ...lines.slice(0, nDates).flatMap((l) => l.clips)])).length;
   const rushMinBeats = Math.max(4, Math.ceil(3.2 / beat - 1e-6));
   const rushMaxBeats = Math.max(rushMinBeats + 1, Math.floor(5.2 / beat + 1e-6));
@@ -841,11 +846,12 @@ export function planTimelineTrailer(recipe: TrailerRecipe, voice: TrailerVoiceLi
       if (naturalTotal + (grown + 1) * beat > maxTotal + 1e-6) break;
       const rushRoom = rushBeats < rushMaxBeats;
       let date = -1;
-      for (let i = 1; i < nDates; i++) {
+      for (let i = 1; i < nDates - 1; i++) {
         if (dateBeats[i] - dateWant[i] >= 4) continue;
         if (date < 0 || dateBeats[i] - dateWant[i] < dateBeats[date] - dateWant[date]) date = i;
       }
       if (date < 0 && dateBeats[0] - dateWant[0] < 3) date = 0;
+      if (date < 0 && nDates > 1 && dateBeats[nDates - 1] - dateWant[nDates - 1] < 2) date = nDates - 1;
       if (!rushRoom && date < 0) break;
       if (rushRoom && (turn % 2 === 0 || date < 0)) rushBeats++;
       else dateBeats[date]++;

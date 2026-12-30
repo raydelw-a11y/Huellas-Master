@@ -339,10 +339,21 @@ test('planTimelineTrailer keeps crisp opening (<=0.8s) and agile rush (3.0-5.5s)
       const climaxVoice = tl.voice[4];
       const silentGap = climaxVoice.startSec - (lastPreVoice.startSec + lastPreVoice.durSec);
       const silentCap = climaxAtSec === 999 ? 10.5 : 8.0;
+      assert.ok(silentGap >= 0, `bpm=${bpm}: negative silentGap (${silentGap.toFixed(2)}s)`);
       assert.ok(silentGap <= silentCap, `bpm=${bpm} climaxAt=${climaxAtSec}: total silent gap too long (${silentGap.toFixed(2)}s > ${silentCap}s)`);
       assert.ok(tl.totalSec >= 62, `bpm=${bpm}: totalSec below 62s (${tl.totalSec}s)`);
     }
   }
+  // Skeptic R2 #1/#2: short 2.0 s last pre-rush narration MUST NOT leave > 8 s of silence before climax
+  const shortLastVoice = realisticVoice(7).map((v, i) => (i === 3 ? { ...v, durSec: 2.0 } : v));
+  const tlShortLast = planTimelineTrailer(
+    { ...recipeOf(['1561', '1622', '1700', '1712', '1715', 'HOY', undefined]), bpm: 100 },
+    shortLastVoice,
+    { minTotalSec: 62 }
+  );
+  const gapShortLast = tlShortLast.voice[4].startSec - (tlShortLast.voice[3].startSec + tlShortLast.voice[3].durSec);
+  assert.ok(gapShortLast >= 0 && gapShortLast <= 8.0, `short last pre-rush voice left too much silence (${gapShortLast.toFixed(2)}s)`);
+  assert.ok(tlShortLast.totalSec >= 62);
 });
 
 test('planTimelineTrailer omits counter steps and holds last date until freeze when diff is 1 or 0', () => {
