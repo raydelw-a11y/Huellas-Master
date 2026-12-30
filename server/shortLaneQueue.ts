@@ -3,12 +3,19 @@
  *
  * Keeps all 3 generation lanes (`FLOW`, `VIDS`, `GEMINI`) continuously fed without waiting for an agent
  * to wake up, while enforcing strict safety invariants:
- * - Hot switch OFF by default (`cola-tres-vias-activa`), overridden immediately by kill-switch (`cola-tres-vias-apagada`).
- * - ONLY accepts explicitly authorized items (`authorized: true` + `authorizedBy`).
+ * - Hot switch OFF by default (`cola-tres-vias-activa`), overridden immediately by kill-switch (`cola-tres-vias-apagada`),
+ *   re-checked before EVERY individual lane launch.
+ * - ONLY accepts explicitly authorized items (`authorized: true`, `authorizedBy`, mandatory recipe `baseAt`)
+ *   and re-validates authorization + attempt cap on boot recovery AND before every dispatch.
+ * - Deduplicates active items by `(targetKey, baseAt, what, only)` so the same job cannot exceed the retry cap.
  * - NEVER publishes or uploads anything (scene generation only; never touches `doc-store` or `documentaries.json`).
- * - Respects Mac load gate (`pressure === 1`, `swapMB < 100`, `apiMs < 200`, no Blender running) and per-lane pauses.
- * - Respects Flow credit caps by dispatching exclusively through the server's own guarded `runPovShots` launcher.
- * - Maximum 1 automatic retry per item (2 total attempts); after that marks `needs_attention` and raises an alert.
+ * - Fails CLOSED on missing/corrupt/stale Mac load telemetry (`pressure === 1`, `swapMB < 100`, `apiMs < 200`, <=5 min fresh,
+ *   no Blender running) and respects per-lane pauses.
+ * - Respects Flow credit caps by dispatching exclusively through the server's own guarded `runPovShots` launcher,
+ *   and NEVER auto-retries a paid or uncertain Flow submission (`nonRetryable: true` -> `needs_attention`).
+ * - Persists `running` state strictly BEFORE launching (aborts launch if atomic write fails).
+ * - Cancelling a running item actively stops the underlying scene generation (`cancelRunningItem` -> `stopPovShots`).
+ * - Maximum 1 automatic retry per free/retryable item (2 total attempts); after that marks `needs_attention` + alert.
  * - Tracks idle time per lane and raises a throttled alert if a non-paused lane stays idle >= 10 min while work is active/queued.
  */
 import fs from 'node:fs';
@@ -28,7 +35,7 @@ export interface ShortLaneQueueItem {
   label?: string;
   only?: number[];
   what?: 'review';
-  baseAt?: number;
+  baseAt: number;
   expectedMarks?: Record<string, string>;
   preferredLane: 'auto' | ShortLane;
   allowedLanes: ShortLane[];
@@ -80,7 +87,7 @@ export interface EnqueueShortLaneInput {
   label?: string;
   only?: number[];
   what?: 'review';
-  baseAt?: number;
+  baseAt: number;
   expectedMarks?: Record<string, string>;
   preferredLane?: 'auto' | ShortLane;
   allowedLanes?: ShortLane[];
@@ -102,7 +109,11 @@ export interface ShortLaneQueueDeps {
   dispatchToLane: (
     item: ShortLaneQueueItem,
     lane: ShortLane
-  ) => Promise<{ ok: true; waitCompletion: Promise<{ ok: boolean; error?: string }> } | { ok: false; error: string; retryable?: boolean }>;
+  ) => Promise<
+    | { ok: true; waitCompletion: Promise<{ ok: boolean; error?: string; nonRetryable?: boolean }> }
+    | { ok: false; error: string; retryable?: boolean }
+  >;
+  cancelRunningItem?: (item: ShortLaneQueueItem) => void;
   onAlert?: (alert: ShortLaneQueueAlert) => void;
   log?: (msg: string) => void;
 }
@@ -114,6 +125,8 @@ export const DEFAULT_SHORT_LANE_KILL_SWITCH = path.join(DEFAULT_STORE_DIR, 'cola
 
 const MAX_PERSISTED_ALERTS = 60;
 const MAX_TERMINAL_ITEMS = 120;
+const MAX_ALLOWED_ATTEMPTS = 2; // 1 initial attempt + max 1 automatic retry
+const MAX_TELEMETRY_AGE_MS = 5 * 60 * 1000;
 
 function isSwitchFileOn(filePath: string): boolean {
   try {
@@ -136,7 +149,7 @@ export function isShortLaneQueueEnabled(
 
 function writeJsonAtomic(filePath: string, data: unknown): void {
   fs.mkdirSync(path.dirname(filePath), { recursive: true });
-  const tmp = `${filePath}.${process.pid}.${Date.now()}.tmp`;
+  const tmp = `${filePath}.${process.pid}.${Date.now()}.${Math.random().toString(36).slice(2, 6)}.tmp`;
   fs.writeFileSync(tmp, JSON.stringify(data, null, 2), 'utf8');
   fs.renameSync(tmp, filePath);
 }
@@ -155,11 +168,26 @@ export function targetKeyOfItem(item: Pick<ShortLaneQueueItem, 'docId' | 'clipId
   return `${docId}~${Number.isInteger(slot) && slot >= 1 ? slot : 1}`;
 }
 
+export function dedupKeyOfItem(item: Pick<ShortLaneQueueItem, 'docId' | 'clipId' | 'slot' | 'baseAt' | 'what' | 'only'>): string {
+  const onlyKey = Array.isArray(item.only) && item.only.length ? [...item.only].sort((a, b) => a - b).join(',') : '*';
+  return `${targetKeyOfItem(item)}|${Number(item.baseAt) || 0}|${item.what || 'gen'}|${onlyKey}`;
+}
+
+/**
+ * Fail-CLOSED Mac load gate (Skeptic #6):
+ * Requires a valid, recent (<=5 min) telemetry sample with `pressure === 1`, `swapMB < 100`, `apiMs < 200`,
+ * AND confirmed `blenderRunning === false`. Missing, corrupt, incomplete, or stale telemetry blocks dispatch.
+ */
 export function readMacLoadGateFromTelemetry(
   cargaDir = path.join(DEFAULT_STORE_DIR, 'carga-mac'),
   nowMs = Date.now(),
-  blenderRunning = false
+  blenderCheck: boolean | { running: boolean; checkFailed?: boolean } = false
 ): MacLoadGateSnapshot {
+  const blenderRunning = typeof blenderCheck === 'boolean' ? blenderCheck : Boolean(blenderCheck.running);
+  const blenderFailed = typeof blenderCheck === 'object' && Boolean(blenderCheck.checkFailed);
+  if (blenderFailed) {
+    return { ok: false, reason: 'No se pudo comprobar si Blender está en marcha (bloqueo por seguridad).', blenderRunning: true };
+  }
   if (blenderRunning) {
     return { ok: false, reason: 'Blender en marcha: solo tareas muy ligeras.', blenderRunning: true };
   }
@@ -170,16 +198,46 @@ export function readMacLoadGateFromTelemetry(
     const dd = String(d.getDate()).padStart(2, '0');
     const file = path.join(cargaDir, `carga-${yyyy}-${mm}-${dd}.jsonl`);
     if (!fs.existsSync(file)) {
-      return { ok: true, reason: 'sin telemetría hoy (se permite en verde)' };
+      return { ok: false, reason: 'Sin telemetría de carga de Mac hoy (bloqueo por seguridad).' };
     }
     const raw = fs.readFileSync(file, 'utf8').trim();
-    if (!raw) return { ok: true };
+    if (!raw) {
+      return { ok: false, reason: 'Telemetría de carga vacía (bloqueo por seguridad).' };
+    }
     const lastLine = raw.split(/\r?\n/).pop() || '';
     const sample = JSON.parse(lastLine);
-    const pressure = Number(sample?.pressure ?? 1);
-    const swapMB = Number(sample?.swapMB ?? 0);
-    const apiMs = Number(sample?.apiMs ?? 0);
-    if (pressure > 1) {
+    if (!sample || typeof sample !== 'object') {
+      return { ok: false, reason: 'Telemetría de carga ilegible (bloqueo por seguridad).' };
+    }
+    // Check timestamp freshness (accepts numeric `ts`/`atMs`/`t` or ISO string `at`/`timestamp`, or file mtime as fallback)
+    let sampleMs = NaN;
+    for (const k of ['ts', 'atMs', 't', 'at', 'timestamp']) {
+      const v = (sample as any)[k];
+      if (typeof v === 'number' && Number.isFinite(v) && v > 1_000_000_000_000) {
+        sampleMs = v;
+        break;
+      }
+      if (typeof v === 'string' && v.trim()) {
+        const parsed = Date.parse(v);
+        if (Number.isFinite(parsed)) {
+          sampleMs = parsed;
+          break;
+        }
+      }
+    }
+    if (!Number.isFinite(sampleMs)) {
+      sampleMs = fs.statSync(file).mtimeMs;
+    }
+    if (!Number.isFinite(sampleMs) || nowMs - sampleMs > MAX_TELEMETRY_AGE_MS) {
+      return { ok: false, reason: 'Telemetría de carga desactualizada (>5 min; bloqueo por seguridad).' };
+    }
+    const pressure = Number((sample as any).pressure);
+    const swapMB = Number((sample as any).swapMB);
+    const apiMs = Number((sample as any).apiMs);
+    if (!Number.isFinite(pressure) || !Number.isFinite(swapMB) || !Number.isFinite(apiMs)) {
+      return { ok: false, reason: 'Telemetría de carga incompleta (faltan pressure/swapMB/apiMs).' };
+    }
+    if (pressure !== 1) {
       return { ok: false, reason: `Memoria en presión ${pressure} (esperando verde).`, pressure, swapMB, apiMs };
     }
     if (swapMB >= 100) {
@@ -190,7 +248,7 @@ export function readMacLoadGateFromTelemetry(
     }
     return { ok: true, pressure, swapMB, apiMs, blenderRunning: false };
   } catch {
-    return { ok: true };
+    return { ok: false, reason: 'Error leyendo telemetría de carga de Mac (bloqueo por seguridad).' };
   }
 }
 
@@ -239,6 +297,24 @@ export class ShortLaneQueue {
     };
   }
 
+  private isItemDispatchValid(it: any): { ok: true } | { ok: false; reason: string } {
+    if (!it || typeof it !== 'object') return { ok: false, reason: 'Registro inválido.' };
+    if (it.authorized !== true || !String(it.authorizedBy || '').trim()) {
+      return { ok: false, reason: 'Pedido sin autorización válida (authorized/authorizedBy).' };
+    }
+    if (!Number.isFinite(Number(it.baseAt)) || Number(it.baseAt) <= 0) {
+      return { ok: false, reason: 'Pedido sin versión de receta verificada (baseAt).' };
+    }
+    const maxA = Math.min(MAX_ALLOWED_ATTEMPTS, Math.max(1, Number(it.maxAttempts) || MAX_ALLOWED_ATTEMPTS));
+    if (Number(it.attempts || 0) >= maxA) {
+      return { ok: false, reason: `Límite de intentos alcanzado (${it.attempts}/${maxA}).` };
+    }
+    if (!Array.isArray(it.allowedLanes) || it.allowedLanes.length === 0) {
+      return { ok: false, reason: 'Sin vías permitidas válidas.' };
+    }
+    return { ok: true };
+  }
+
   private loadStateOnBoot(): ShortLaneQueuePersist {
     const base = this.emptyState();
     try {
@@ -259,12 +335,23 @@ export class ShortLaneQueue {
       let recoveredAny = false;
       for (const it of rawItems) {
         if (!it || typeof it !== 'object' || !it.id || !it.docId) continue;
+        // Cap maxAttempts defensively
+        it.maxAttempts = Math.min(MAX_ALLOWED_ATTEMPTS, Math.max(1, Number(it.maxAttempts) || MAX_ALLOWED_ATTEMPTS));
         // Safe restart recovery: NEVER silently auto-restart an item that was running when the server restarted
         if (it.status === 'running') {
           it.status = 'needs_attention';
           it.finishedAt = this.now();
           it.lastError = 'El servidor se reinició mientras corría; revisa si terminó antes de reencolar.';
           recoveredAny = true;
+        } else if (it.status === 'queued') {
+          // Skeptic #7: re-validate authorization, baseAt, and attempt cap on boot recovery!
+          const v = this.isItemDispatchValid(it);
+          if (v.ok === false) {
+            it.status = 'needs_attention';
+            it.finishedAt = this.now();
+            it.lastError = v.reason;
+            recoveredAny = true;
+          }
         }
         base.items.push(it);
       }
@@ -280,8 +367,7 @@ export class ShortLaneQueue {
     }
   }
 
-  private persist(): void {
-    // Keep all active/queued/needs_attention items + most recent terminal items
+  private persist(): boolean {
     const active = this.state.items.filter((i) => i.status === 'queued' || i.status === 'running' || i.status === 'needs_attention');
     const terminal = this.state.items
       .filter((i) => i.status === 'done' || i.status === 'cancelled')
@@ -292,8 +378,10 @@ export class ShortLaneQueue {
     }
     try {
       writeJsonAtomic(this.queueFile, this.state);
+      return true;
     } catch (e: any) {
       this.deps.log?.(`[Cola3Vías] Error guardando estado: ${String(e?.message || e)}`);
+      return false;
     }
   }
 
@@ -343,40 +431,83 @@ export class ShortLaneQueue {
     if (!docId) {
       return { ok: false, statusCode: 400, error: 'Falta docId.' };
     }
+    // Skeptic #4: mandatory recipe version (`baseAt`) so a later recipe edit can NEVER run automatically
+    const baseAt = Number(input.baseAt);
+    if (!Number.isFinite(baseAt) || baseAt <= 0) {
+      return { ok: false, statusCode: 400, error: 'Falta baseAt (versión exacta de la receta autorizada).' };
+    }
     const clipId = input.clipId ? String(input.clipId).trim() : undefined;
     const slot = !clipId && input.slot !== undefined ? Number(input.slot) : undefined;
     if (!clipId && (!Number.isInteger(slot) || (slot as number) < 1)) {
       return { ok: false, statusCode: 400, error: 'Falta clipId (viral) o slot válido (tráiler).' };
     }
 
-    const prefRaw = String(input.preferredLane || 'auto').trim().toUpperCase();
-    const preferredLane: 'auto' | ShortLane =
-      prefRaw === 'FLOW' || prefRaw === 'VIDS' || prefRaw === 'GEMINI' ? prefRaw : 'auto';
-    const rawAllowed = Array.isArray(input.allowedLanes) && input.allowedLanes.length > 0
-      ? input.allowedLanes.map(normalizeLane).filter((x): x is ShortLane => Boolean(x))
-      : preferredLane === 'auto'
-        ? [...ALL_SHORT_LANES]
-        : [preferredLane];
-    const allowedLanes = [...new Set(rawAllowed)];
-    if (!allowedLanes.length) {
-      return { ok: false, statusCode: 400, error: 'allowedLanes no contiene ninguna vía válida (FLOW, VIDS o GEMINI).' };
-    }
-    if (preferredLane !== 'auto' && !allowedLanes.includes(preferredLane)) {
-      allowedLanes.unshift(preferredLane);
+    // Skeptic #4: validate `only` strictly — reject empty arrays or invalid scene numbers (e.g. `only: [0]`)
+    let only: number[] | undefined;
+    if (input.only !== undefined) {
+      if (!Array.isArray(input.only) || input.only.length === 0) {
+        return { ok: false, statusCode: 400, error: 'El filtro only debe ser una lista no vacía de números de escena válidos (> 0).' };
+      }
+      const parsedOnly: number[] = [];
+      for (const rawN of input.only) {
+        const n = Number(rawN);
+        if (!Number.isInteger(n) || n <= 0) {
+          return { ok: false, statusCode: 400, error: `Número de escena inválido en only: ${String(rawN)}.` };
+        }
+        parsedOnly.push(n);
+      }
+      only = [...new Set(parsedOnly)].sort((a, b) => a - b);
     }
 
-    const only = Array.isArray(input.only)
-      ? [...new Set(input.only.map(Number).filter((n) => Number.isInteger(n) && n > 0))].sort((a, b) => a - b)
-      : undefined;
+    // Skeptic #3: validate `preferredLane` & `allowedLanes` strictly — reject explicit empty lists or incompatible preference
+    let preferredLane: 'auto' | ShortLane = 'auto';
+    if (input.preferredLane !== undefined && String(input.preferredLane).trim() !== '') {
+      const prefStr = String(input.preferredLane).trim().toUpperCase();
+      if (prefStr === 'AUTO') {
+        preferredLane = 'auto';
+      } else {
+        const normPref = normalizeLane(prefStr);
+        if (!normPref) {
+          return { ok: false, statusCode: 400, error: `preferredLane inválido: «${String(input.preferredLane)}».` };
+        }
+        preferredLane = normPref;
+      }
+    }
+
+    let allowedLanes: ShortLane[];
+    if (input.allowedLanes !== undefined) {
+      if (!Array.isArray(input.allowedLanes) || input.allowedLanes.length === 0) {
+        return { ok: false, statusCode: 400, error: 'allowedLanes no puede estar vacío.' };
+      }
+      const parsedLanes: ShortLane[] = [];
+      for (const rawL of input.allowedLanes) {
+        const nl = normalizeLane(rawL);
+        if (!nl) {
+          return { ok: false, statusCode: 400, error: `Vía inválida en allowedLanes: «${String(rawL)}».` };
+        }
+        parsedLanes.push(nl);
+      }
+      allowedLanes = [...new Set(parsedLanes)];
+    } else {
+      allowedLanes = preferredLane === 'auto' ? [...ALL_SHORT_LANES] : [preferredLane];
+    }
+
+    if (preferredLane !== 'auto' && !allowedLanes.includes(preferredLane)) {
+      return {
+        ok: false,
+        statusCode: 400,
+        error: `preferredLane (${preferredLane}) no está permitido en allowedLanes (${allowedLanes.join(', ')}).`,
+      };
+    }
 
     const item: ShortLaneQueueItem = {
       id: String(input.id || `slq_${this.now()}_${Math.random().toString(36).slice(2, 7)}`).trim(),
       docId,
       ...(clipId ? { clipId } : { slot }),
       ...(input.label ? { label: String(input.label).trim().slice(0, 120) } : {}),
-      ...(only && only.length ? { only } : {}),
+      ...(only ? { only } : {}),
       ...(input.what === 'review' ? { what: 'review' } : {}),
-      ...(input.baseAt !== undefined && Number.isFinite(Number(input.baseAt)) ? { baseAt: Number(input.baseAt) } : {}),
+      baseAt,
       ...(input.expectedMarks && typeof input.expectedMarks === 'object' ? { expectedMarks: { ...input.expectedMarks } } : {}),
       preferredLane,
       allowedLanes,
@@ -385,17 +516,28 @@ export class ShortLaneQueue {
       priority: Number.isFinite(Number(input.priority)) ? Number(input.priority) : 0,
       status: 'queued',
       attempts: 0,
-      maxAttempts: 2, // 1 initial attempt + max 1 automatic retry
+      maxAttempts: MAX_ALLOWED_ATTEMPTS,
       enqueuedAt: this.now(),
     };
 
-    // Prevent duplicate active item with the same ID
-    if (this.state.items.some((x) => x.id === item.id && (x.status === 'queued' || x.status === 'running'))) {
-      return { ok: false, statusCode: 409, error: `Ya existe un pedido activo con id «${item.id}».` };
+    // Skeptic #9: deduplicate active items by ID AND by `(targetKey, baseAt, what, only)`
+    const newDedup = dedupKeyOfItem(item);
+    const duplicate = this.state.items.find(
+      (x) => (x.status === 'queued' || x.status === 'running') && (x.id === item.id || dedupKeyOfItem(x) === newDedup)
+    );
+    if (duplicate) {
+      return {
+        ok: false,
+        statusCode: 409,
+        error: `Ya existe un pedido activo equivalente («${duplicate.id}») para esta pieza/versión/escenas.`,
+      };
     }
 
     this.state.items.push(item);
-    this.persist();
+    if (!this.persist()) {
+      this.state.items.pop();
+      return { ok: false, statusCode: 500, error: 'No se pudo guardar el pedido en disco.' };
+    }
     void this.tick();
     return { ok: true, item };
   }
@@ -406,9 +548,18 @@ export class ShortLaneQueue {
     if (item.status === 'done' || item.status === 'cancelled') {
       return { ok: true, item };
     }
+    const wasRunning = item.status === 'running';
     item.status = 'cancelled';
     item.finishedAt = this.now();
     this.persist();
+    // Skeptic #1: actively stop the live scene generation job so it cannot keep running or spending credits
+    if (wasRunning) {
+      try {
+        this.deps.cancelRunningItem?.(item);
+      } catch (e: any) {
+        this.deps.log?.(`[Cola3Vías] Error deteniendo ejecución de ${item.id}: ${String(e?.message || e)}`);
+      }
+    }
     return { ok: true, item };
   }
 
@@ -418,8 +569,19 @@ export class ShortLaneQueue {
     if (item.status !== 'needs_attention') {
       return { ok: false, statusCode: 409, error: `Solo se puede reencolar manualmente un pedido en needs_attention (actual: ${item.status}).` };
     }
+    if (item.authorized !== true || !String(item.authorizedBy || '').trim() || !Number.isFinite(item.baseAt) || item.baseAt <= 0) {
+      return { ok: false, statusCode: 400, error: 'El pedido no tiene autorización o versión de receta válida para reencolar.' };
+    }
+    const newDedup = dedupKeyOfItem(item);
+    const conflict = this.state.items.find(
+      (x) => x.id !== item.id && (x.status === 'queued' || x.status === 'running') && dedupKeyOfItem(x) === newDedup
+    );
+    if (conflict) {
+      return { ok: false, statusCode: 409, error: `Ya hay otro pedido activo equivalente («${conflict.id}»).` };
+    }
     item.status = 'queued';
     item.attempts = 0;
+    item.maxAttempts = MAX_ALLOWED_ATTEMPTS;
     item.retryAfterMs = undefined;
     item.lastError = undefined;
     item.assignedLane = undefined;
@@ -458,17 +620,26 @@ export class ShortLaneQueue {
       if (it.status === 'running') runningTargets.add(targetKeyOfItem(it));
     }
 
-    const candidates = this.state.items.filter((it) => {
-      if (it.status !== 'queued') return false;
-      if (it.retryAfterMs && nowMs < it.retryAfterMs) return false;
-      if (!it.allowedLanes.includes(lane)) return false;
-      if (runningTargets.has(targetKeyOfItem(it))) return false;
-      return true;
-    });
+    const candidates: ShortLaneQueueItem[] = [];
+    for (const it of this.state.items) {
+      if (it.status !== 'queued') continue;
+      // Skeptic #7: re-validate authorization, baseAt, and attempt cap before dispatch
+      const valid = this.isItemDispatchValid(it);
+      if (valid.ok === false) {
+        it.status = 'needs_attention';
+        it.finishedAt = nowMs;
+        it.lastError = valid.reason;
+        this.persist();
+        continue;
+      }
+      if (it.retryAfterMs && nowMs < it.retryAfterMs) continue;
+      if (!it.allowedLanes.includes(lane)) continue;
+      if (runningTargets.has(targetKeyOfItem(it))) continue;
+      candidates.push(it);
+    }
 
     if (!candidates.length) return null;
     candidates.sort((a, b) => {
-      // Exact preferredLane match wins first, then higher priority, then FIFO enqueuedAt
       const aPref = a.preferredLane === lane ? 1 : 0;
       const bPref = b.preferredLane === lane ? 1 : 0;
       if (aPref !== bPref) return bPref - aPref;
@@ -516,54 +687,77 @@ export class ShortLaneQueue {
     this.tickInFlight = true;
     try {
       const nowMs = this.now();
-      const enabled = this.isEnabled();
-      if (!enabled) {
+      if (!this.isEnabled()) {
         this.lastSkipReason = 'interruptor apagado';
         this.checkIdleAlerts(nowMs, false);
         return;
       }
 
-      const loadGate = this.deps.checkMacLoad();
-      if (!loadGate.ok) {
-        this.lastSkipReason = loadGate.reason || 'carga de Mac fuera de verde';
+      const initialLoad = this.deps.checkMacLoad();
+      if (!initialLoad.ok) {
+        this.lastSkipReason = initialLoad.reason || 'carga de Mac fuera de verde';
         this.checkIdleAlerts(nowMs, true);
         return;
       }
       this.lastSkipReason = '';
 
       for (const lane of ALL_SHORT_LANES) {
+        // Skeptic #8: re-check kill/enable switch AND Mac load right before EACH lane launch!
+        if (!this.isEnabled()) {
+          this.lastSkipReason = 'interruptor apagado durante el despacho';
+          break;
+        }
+        const laneLoad = this.deps.checkMacLoad();
+        if (!laneLoad.ok) {
+          this.lastSkipReason = laneLoad.reason || 'carga de Mac fuera de verde';
+          break;
+        }
         if (this.state.pausedLanes[lane]?.paused) continue;
         if (this.dispatchingLanes.has(lane)) continue;
         if (this.deps.getLaneBusy(lane)) {
           this.idleSinceMs[lane] = null;
           continue;
         }
-        const item = this.pickNextItemForLane(lane, nowMs);
+        const item = this.pickNextItemForLane(lane, this.now());
         if (!item) continue;
 
         const targetKey = targetKeyOfItem(item);
-        this.dispatchingLanes.add(lane);
-        this.dispatchingTargets.add(targetKey);
-        this.idleSinceMs[lane] = null;
+        const prevStatus = item.status;
+        const prevAttempts = item.attempts;
+        const prevAssignedLane = item.assignedLane;
+        const prevStartedAt = item.startedAt;
 
         item.status = 'running';
         item.assignedLane = lane;
         item.attempts += 1;
-        item.startedAt = nowMs;
+        item.startedAt = this.now();
         item.lastError = undefined;
-        this.persist();
+
+        // Skeptic #5: MUST persist `running` state cleanly BEFORE launching so a crash/restart can never re-run it!
+        if (!this.persist()) {
+          item.status = prevStatus;
+          item.attempts = prevAttempts;
+          item.assignedLane = prevAssignedLane;
+          item.startedAt = prevStartedAt;
+          this.lastSkipReason = 'no se pudo guardar estado running en disco antes de lanzar';
+          break;
+        }
+
+        this.dispatchingLanes.add(lane);
+        this.dispatchingTargets.add(targetKey);
+        this.idleSinceMs[lane] = null;
 
         let launchRes: Awaited<ReturnType<ShortLaneQueueDeps['dispatchToLane']>>;
         try {
           launchRes = await this.deps.dispatchToLane(item, lane);
         } catch (err: any) {
-          launchRes = { ok: false, error: String(err?.message || err || 'Error al arrancar pedido.'), retryable: true };
+          launchRes = { ok: false, error: String(err?.message || err || 'Error al arrancar pedido.'), retryable: lane !== 'FLOW' };
         }
 
         if (launchRes.ok === false) {
           this.dispatchingLanes.delete(lane);
           this.dispatchingTargets.delete(targetKey);
-          this.handleItemFailure(item, launchRes.error, launchRes.retryable !== false);
+          this.handleItemFailure(item, launchRes.error, launchRes.retryable !== false && lane !== 'FLOW');
           continue;
         }
 
@@ -571,7 +765,11 @@ export class ShortLaneQueue {
         void launchRes.waitCompletion
           .then(
             (fin) => fin,
-            (err: any) => ({ ok: false, error: String(err?.message || err || 'Excepción en la ejecución de escenas.') })
+            (err: any) => ({
+              ok: false,
+              error: String(err?.message || err || 'Excepción en la ejecución de escenas.'),
+              nonRetryable: lane === 'FLOW',
+            })
           )
           .then((fin) => {
             this.dispatchingLanes.delete(lane);
@@ -584,13 +782,15 @@ export class ShortLaneQueue {
               item.lastError = undefined;
               this.persist();
             } else {
-              this.handleItemFailure(item, fin.error || 'Falló la generación de escenas.', true);
+              // Skeptic #2: NEVER auto-retry a FLOW execution that started (could have charged credits or be uncertain)
+              const allowRetry = fin.nonRetryable !== true && lane !== 'FLOW';
+              this.handleItemFailure(item, fin.error || 'Falló la generación de escenas.', allowRetry);
             }
             this.notifyLaneReleased(lane);
           });
       }
 
-      this.checkIdleAlerts(this.now(), true);
+      this.checkIdleAlerts(this.now(), this.isEnabled());
     } finally {
       this.tickInFlight = false;
       if (this.tickAgain) {
@@ -603,7 +803,8 @@ export class ShortLaneQueue {
   private handleItemFailure(item: ShortLaneQueueItem, errorMsg: string, retryable: boolean): void {
     const cleanErr = String(errorMsg || 'Fallo desconocido').slice(0, 400);
     item.lastError = cleanErr;
-    if (retryable && item.attempts < item.maxAttempts) {
+    const cap = Math.min(MAX_ALLOWED_ATTEMPTS, item.maxAttempts || MAX_ALLOWED_ATTEMPTS);
+    if (retryable && item.attempts < cap) {
       item.status = 'queued';
       item.retryAfterMs = this.now() + this.retryCooldownMs;
       this.persist();

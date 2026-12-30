@@ -46864,11 +46864,29 @@ const shortLaneQueue = new ShortLaneQueue({
   },
   checkMacLoad: () => {
     let blenderRunning = false;
+    let checkFailed = false;
     try {
       const out = spawnSync('pgrep', ['-x', 'Blender'], { encoding: 'utf8', timeout: 1000 });
-      blenderRunning = out.status === 0;
-    } catch {}
-    return readMacLoadGateFromTelemetry(undefined, Date.now(), blenderRunning);
+      if (out.error || (out.status !== 0 && out.status !== 1)) {
+        checkFailed = true;
+      } else {
+        blenderRunning = out.status === 0;
+      }
+    } catch {
+      checkFailed = true;
+    }
+    return readMacLoadGateFromTelemetry(undefined, Date.now(), { running: blenderRunning, checkFailed });
+  },
+  cancelRunningItem: (item) => {
+    const tid = item.clipId
+      ? viralOriginalJobId(item.docId, item.clipId)
+      : viralTrailerId(item.docId, viralTrailerSlotParam(item.slot));
+    const job = ownScenesJobs.get(tid);
+    if (job?.status === 'running') {
+      job.cancelRequested = true;
+      job.step = 'Parando…';
+    }
+    geminiProdHandlers.stopPovShots(tid);
   },
   dispatchToLane: async (item, lane) => {
     try {
