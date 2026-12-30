@@ -197,7 +197,18 @@
         "tiktok",
         "rumble"
       ],
-      "publishedChangedAt": 1798576091300
+      "publishedChangedAt": 1798576091300,
+      "originalVideo": {
+        "title": "1622 Hurricane: The Atocha and the 1626 Bell",
+        "durationSec": 94.1,
+        "lang": "en",
+        "builtAt": 1798567951830,
+        "url": "/viral-clips-media/exports/Video_33_Viral_Clip_01_1622_Hurricane_The_Atocha_and_the_1626_Bell_Nuevo_EN_2.mp4?v=1798567951830",
+        "lightUrl": "/viral-clips-media/exports/Video_33_Viral_Clip_01_1622_Hurricane_The_Atocha_and_the_1626_Bell_Nuevo_EN_2_ligero.mp4?v=1798567951830",
+        "ofThisRecipe": true,
+        "savedInDocFolder": true
+      },
+      "downloaded": true
     },
     {
       "id": "vc-1796603235473-3",
@@ -242,7 +253,18 @@
       },
       "lang": "en",
       "published": true,
-      "publishedChangedAt": 1798654618974
+      "publishedChangedAt": 1798654618974,
+      "originalVideo": {
+        "title": "The 1708 Sinking of the San José: Only 11 Survived",
+        "durationSec": 88.367,
+        "lang": "en",
+        "builtAt": 1798652118223,
+        "url": "/viral-clips-media/exports/Video_33_Viral_Clip_01_The_1708_Sinking_of_the_San_Jose_Only_11_Survived_Nuevo_EN_4.mp4?v=1798652118223",
+        "lightUrl": "/viral-clips-media/exports/Video_33_Viral_Clip_01_The_1708_Sinking_of_the_San_Jose_Only_11_Survived_Nuevo_EN_4_ligero.mp4?v=1798652118223",
+        "ofThisRecipe": true,
+        "savedInDocFolder": true
+      },
+      "downloaded": true
     },
     {
       "id": "vc-1796603235473-4",
