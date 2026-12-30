@@ -317,19 +317,32 @@ test('planTimelineTrailer keeps diff >= 20 even spacing (1545->1708 starts 1551 
   }
 });
 
-test('planTimelineTrailer keeps crisp opening (<=0.8s) and agile rush (3.0-5.5s) while honoring minTotalSec >= 62s (Raydel 12/30 03:40 PM)', () => {
-  const tl = planTimelineTrailer(
-    recipeOf(['1561', '1700', '1712', '1715', 'HOY', undefined]),
-    voiceOf(6),
-    { minTotalSec: 62 }
-  );
-  const openBlack = tl.segments[0];
-  assert.equal(openBlack.type, 'black');
-  assert.ok(openBlack.durSec <= 0.8, `opening black too long: ${openBlack.durSec}s`);
-  const rushSegs = tl.segments.filter((s) => s.type === 'shot' && s.role === 'burst' && s.startSec < Number(tl.climaxSec));
-  const rushDur = rushSegs.reduce((sum, s) => sum + s.durSec, 0);
-  assert.ok(rushDur >= 3.0 && rushDur <= 5.5, `rush duration out of agile range (3.0-5.5s): ${rushDur.toFixed(2)}s`);
-  assert.ok(tl.totalSec >= 62, `totalSec below 62s: ${tl.totalSec}s`);
+test('planTimelineTrailer keeps crisp opening (<=0.8s) and agile rush (3.0-5.5s) across slow/fast BPMs while honoring minTotalSec >= 62s (Raydel 12/30 03:40 PM)', () => {
+  const realisticVoice = (n: number): TrailerVoiceLine[] =>
+    Array.from({ length: n }, (_, i) => ({
+      file: `/tmp/v${i}.wav`,
+      durSec: 6.5,
+      words: [{ word: 'test', start: 0, end: 6.5 }],
+    }));
+  for (const bpm of [90, 100, 130]) {
+    const rec = { ...recipeOf(['1561', '1622', '1700', '1712', '1715', 'HOY', undefined]), bpm };
+    for (const climaxAtSec of [undefined, 0.01, 999]) {
+      const tl = planTimelineTrailer(rec, realisticVoice(7), { minTotalSec: 62, ...(climaxAtSec ? { climaxAtSec } : {}) });
+      const openBlack = tl.segments[0];
+      assert.equal(openBlack.type, 'black');
+      assert.ok(openBlack.durSec <= 0.8, `bpm=${bpm}: opening black too long (${openBlack.durSec}s)`);
+      const rushSegs = tl.segments.filter((s) => s.type === 'shot' && s.role === 'burst' && s.startSec < Number(tl.climaxSec));
+      const rushDur = rushSegs.reduce((sum, s) => sum + s.durSec, 0);
+      assert.ok(rushDur >= 3.0 && rushDur <= 5.5, `bpm=${bpm} climaxAt=${climaxAtSec}: rushDur=${rushDur.toFixed(2)}s out of 3.0-5.5s`);
+      // Measure full silent stretch from end of last pre-rush voice line to start of climax voice line (including freeze)
+      const lastPreVoice = tl.voice[3];
+      const climaxVoice = tl.voice[4];
+      const silentGap = climaxVoice.startSec - (lastPreVoice.startSec + lastPreVoice.durSec);
+      const silentCap = climaxAtSec === 999 ? 10.5 : 8.0;
+      assert.ok(silentGap <= silentCap, `bpm=${bpm} climaxAt=${climaxAtSec}: total silent gap too long (${silentGap.toFixed(2)}s > ${silentCap}s)`);
+      assert.ok(tl.totalSec >= 62, `bpm=${bpm}: totalSec below 62s (${tl.totalSec}s)`);
+    }
+  }
 });
 
 test('planTimelineTrailer omits counter steps and holds last date until freeze when diff is 1 or 0', () => {

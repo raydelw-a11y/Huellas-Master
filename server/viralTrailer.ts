@@ -804,7 +804,7 @@ export function planTimelineTrailer(recipe: TrailerRecipe, voice: TrailerVoiceLi
   // The climax's and the question's scenes are never taken by the run of years
   const reserved = new Set<number>([hero, ...lines[climax].clips, ...lines[question].clips]);
 
-  // Raydel 12/30/2026 03:40 PM: crisp 1-beat opening (~0.6 s) and shorter ~4 s rush (6–9 beats) for Timeline trailers
+  // Raydel 12/30/2026 03:40 PM + Skeptic R1 #1: crisp 1-beat opening (~0.6 s) and BPM-normalized agile rush (3.2–5.2 s)
   const openBeats = 1;
   // Close to one second of silence, in whole beats
   const freezeBeats = Math.max(1, Math.round(1 / beat));
@@ -812,7 +812,10 @@ export function planTimelineTrailer(recipe: TrailerRecipe, voice: TrailerVoiceLi
   const dateNeed = lines.slice(0, nDates).map((_, i) => Math.ceil((dateLead(i) + voice[i].durSec + 0.35) / beat - 1e-6));
   const dateWant = dateNeed.map((need, i) => Math.max(need, i === 0 ? 8 : 11, Math.ceil((dateLead(i) + voice[i].durSec + 1.1) / beat - 1e-6)));
   const rushCount = uniqueClips(recipe.rush, new Set([...reserved, ...lines.slice(0, nDates).flatMap((l) => l.clips)])).length;
-  const rushWant = rushCount >= 8 ? 7 : Math.max(6, Math.round(rushCount * 0.9));
+  const rushMinBeats = Math.max(4, Math.ceil(3.2 / beat - 1e-6));
+  const rushMaxBeats = Math.max(rushMinBeats + 1, Math.floor(5.2 / beat + 1e-6));
+  const rushTargetBeats = Math.round(4.2 / beat);
+  const rushWant = Math.max(rushMinBeats, Math.min(rushMaxBeats, rushCount >= 8 ? rushTargetBeats : Math.round(rushCount * 0.9)));
   const dateBeats = [...dateWant];
   let rushBeats = rushWant;
 
@@ -836,7 +839,7 @@ export function planTimelineTrailer(recipe: TrailerRecipe, voice: TrailerVoiceLi
     while (delta > 0) {
       // Never past the longest a reel may last
       if (naturalTotal + (grown + 1) * beat > maxTotal + 1e-6) break;
-      const rushRoom = rushBeats < 9;
+      const rushRoom = rushBeats < rushMaxBeats;
       let date = -1;
       for (let i = 1; i < nDates; i++) {
         if (dateBeats[i] - dateWant[i] >= 4) continue;
@@ -856,7 +859,7 @@ export function planTimelineTrailer(recipe: TrailerRecipe, voice: TrailerVoiceLi
         if (dateBeats[i] <= dateNeed[i]) continue;
         if (date < 0 || dateBeats[i] - dateNeed[i] > dateBeats[date] - dateNeed[date]) date = i;
       }
-      const rushRoom = rushBeats > 6;
+      const rushRoom = rushBeats > rushMinBeats;
       if (!rushRoom && date < 0) break;
       if (date >= 0 && (turn % 2 === 0 || !rushRoom)) dateBeats[date]--;
       else rushBeats--;
