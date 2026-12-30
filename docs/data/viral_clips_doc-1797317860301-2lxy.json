@@ -235,7 +235,17 @@
       "reframeMode": "center_fill",
       "focusX": 50,
       "captionStyle": "yellow_white",
-      "origin": "gemini"
+      "origin": "gemini",
+      "originalVideo": {
+        "title": "1715 Fleet: Three Distinct Worlds Dining Feet Apart",
+        "durationSec": 94.033,
+        "lang": "en",
+        "builtAt": 1798668561334,
+        "url": "/viral-clips-media/exports/Video_35_Viral_Clip_01_1715_Fleet_Three_Distinct_Worlds_Dining_Feet_Apart_Nuevo_EN.mp4?v=1798668561334",
+        "ofThisRecipe": true,
+        "savedInDocFolder": true
+      },
+      "downloaded": true
     },
     {
       "id": "vc-1797744365735-4",
