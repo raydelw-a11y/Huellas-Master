@@ -1005,12 +1005,13 @@ export class ShortLaneQueue {
     const docOrderSet = new Set(w.docOrder);
     const isContinuationOrReview = (it: ShortLaneQueueItem) => it.what === 'review' || countedSet.has(targetKeyOfItem(it));
     const isFormatExplorer = (it: ShortLaneQueueItem) => inferPieceKindOfItem(it) === 'format_explorer';
-    // Skeptic R1 #1: when fixed docOrder has >=2 docs, NEW wheel pieces MUST come from remaining docs in docOrder (never outsiders or already-used docs)
+    // Skeptic R1 #1 + R6 #1: whenever docOrder is configured (>=1 doc), NEW wheel pieces MUST belong to docOrder
+    // (and when >=2 docs, never repeat a doc already used in the current cycle or avoidDocId)
     const blockedByDocCycle = (it: ShortLaneQueueItem) =>
       !isFormatExplorer(it) &&
       !isContinuationOrReview(it) &&
-      w.docOrder.length >= 2 &&
-      (!docOrderSet.has(it.docId) || usedInCycleSet.has(it.docId) || it.docId === plan.avoidDocId);
+      w.docOrder.length >= 1 &&
+      (!docOrderSet.has(it.docId) || (w.docOrder.length >= 2 && (usedInCycleSet.has(it.docId) || it.docId === plan.avoidDocId)));
 
     const wheelKindDistance = (it: ShortLaneQueueItem): number => {
       const kind = inferPieceKindOfItem(it);
@@ -1027,14 +1028,12 @@ export class ShortLaneQueue {
       return 10;
     };
 
-    // Skeptic R2 #2 + R3 #3 + R4 #2 + R5 #1: determine requiredNextDocId (when docOrder has >=1 doc) AND its best
-    // available wheel type across ALL ready queued items BEFORE filtering by freeLanes, even for a single-doc docOrder!
-    const requiredNextDocId = w.docOrder.length >= 2 ? plan.nextDocId : null;
-    const typeTargetDocId = w.docOrder.length >= 1 ? plan.nextDocId : null;
+    // Skeptic R2 #2 + R3 #3 + R4 #2 + R5 #1 + R6 #1: unify membership, turn, and wheel-type filtering for any docOrder.length >= 1
+    const requiredNextDocId = w.docOrder.length >= 1 ? plan.nextDocId : null;
     let requiredMinKindDist: number | null = null;
-    if (typeTargetDocId) {
+    if (requiredNextDocId) {
       const docReadyNew = allReadyQueued.filter(
-        (it) => !isFormatExplorer(it) && !isContinuationOrReview(it) && !blockedByDocCycle(it) && it.docId === typeTargetDocId
+        (it) => !isFormatExplorer(it) && !isContinuationOrReview(it) && !blockedByDocCycle(it) && it.docId === requiredNextDocId
       );
       if (docReadyNew.length > 0) {
         requiredMinKindDist = Math.min(...docReadyNew.map(wheelKindDistance));
@@ -1042,7 +1041,7 @@ export class ShortLaneQueue {
     }
 
     let pool = eligibleItems;
-    if (w.docOrder.length >= 2) {
+    if (w.docOrder.length >= 1) {
       pool = eligibleItems.filter(({ item }) => {
         if (isFormatExplorer(item) || isContinuationOrReview(item)) return true;
         if (blockedByDocCycle(item)) return false;
@@ -1051,21 +1050,11 @@ export class ShortLaneQueue {
         return true;
       });
       if (!pool.length) return null;
-    } else {
-      if (requiredMinKindDist !== null && typeTargetDocId) {
-        pool = pool.filter(({ item }) => {
-          if (isFormatExplorer(item) || isContinuationOrReview(item)) return true;
-          if (item.docId === typeTargetDocId && wheelKindDistance(item) > requiredMinKindDist!) return false;
-          return true;
-        });
-        if (!pool.length) return null;
-      }
-      if (plan.avoidDocId) {
-        const nonSameDoc = pool.filter(
-          ({ item }) => isFormatExplorer(item) || isContinuationOrReview(item) || item.docId !== plan.avoidDocId
-        );
-        if (nonSameDoc.length > 0) pool = nonSameDoc;
-      }
+    } else if (plan.avoidDocId) {
+      const nonSameDoc = eligibleItems.filter(
+        ({ item }) => isFormatExplorer(item) || isContinuationOrReview(item) || item.docId !== plan.avoidDocId
+      );
+      if (nonSameDoc.length > 0) pool = nonSameDoc;
     }
 
     const docRank = (docId: string): number => {

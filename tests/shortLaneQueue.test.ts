@@ -485,10 +485,11 @@ test('shortLaneQueue wheel: full doc-by-doc cycle (no repeat until all pass), 5-
   await q5.tick();
   assert.deepEqual(launched5, [], 'doc-A trailer on free FLOW MUST NOT skip doc-A viral_clip waiting on busy VIDS');
 
-  // Skeptic R5 #1: same type-skip protection when docOrder has only ONE documentary
+  // Skeptic R5 #1 + R6 #1: single-doc docOrder blocks BOTH trailer skip AND outsider doc-B on free FLOW
   q5.configureWheel({ docOrder: ['doc-A'], nextIndex: 0 });
+  q5.enqueue({ id: 'b-outsider-flow', docId: 'doc-B', clipId: 'vb', pieceKind: 'viral_clip', baseAt: 100, allowedLanes: ['FLOW'], authorized: true, authorizedBy: 'Raydel' });
   await q5.tick();
-  assert.deepEqual(launched5, [], 'single-doc docOrder MUST also block trailer on free FLOW while viral_clip waits on busy VIDS');
+  assert.deepEqual(launched5, [], 'single-doc docOrder MUST block both trailer skip and outsider doc-B on free FLOW');
 
   fs.rmSync(dir, { recursive: true, force: true });
 });
