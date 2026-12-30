@@ -200,7 +200,7 @@ test('portal and VFX first scenes are preserved across ensure, smartParsers, and
     'VFX 01 (00:00 - 00:06) [Engine: LAB2_VFX]: camera passes through.\n\nImage 01A: glass.\n\nImage 01B: sea.';
 
   for (const body of [portalBody, vfxFirstBody]) {
-    const withOldHeader = `Act as a historian, old incomplete header.\n\n${body}`;
+    const withOldHeader = `Act as a historian, an old header.\n\n${body}`;
     const expectedHeader = sanitizeOperationalHeaderCore(DEFAULT_OPERATIONAL_HEADER_CORE, 'OMNI_1_1_FLASH');
     const expected = `${expectedHeader}\n\n${body}`;
 
@@ -346,6 +346,53 @@ test('Skeptic blockers: never drops scenes starting after 01, sentences with "de
   assert.equal(
     ensureOperationalHeaderInText(legacyEsOnly, DEFAULT_OPERATIONAL_HEADER_CORE, 'HYBRID_PEOPLE_OMNI_REST_LOWER'),
     cleanHybrid
+  );
+});
+
+test('Skeptic R2: exact full-line header match and classic CR (\\r) line separators never lose text', () => {
+  const cleanHybrid = sanitizeOperationalHeaderCore(DEFAULT_OPERATIONAL_HEADER_CORE, 'HYBRID_PEOPLE_OMNI_REST_LOWER');
+
+  // 1. Narrative sentence starting like an instruction must be preserved verbatim
+  const narrativePrefix = 'Actúa como un historiador, pero en realidad falsifica documentos.\nImage 12: El archivo secreto';
+  assert.equal(
+    isKnownOperationalHeaderLine('Actúa como un historiador, pero en realidad falsifica documentos.'),
+    false
+  );
+  assert.equal(stripLeadingKnownHeaderLines(narrativePrefix), narrativePrefix);
+  assert.equal(
+    ensureOperationalHeaderInText(narrativePrefix, DEFAULT_OPERATIONAL_HEADER_CORE, 'HYBRID_PEOPLE_OMNI_REST_LOWER'),
+    `${cleanHybrid}\n\n${narrativePrefix}`
+  );
+  assert.equal(
+    ensureOperationalHeaderInText(narrativePrefix, DEFAULT_OPERATIONAL_HEADER_CORE, 'HYBRID_PEOPLE_OMNI_REST_LOWER', {
+      emptyResult: 'empty',
+      unknownBodyMode: 'sanitize',
+    }),
+    `${cleanHybrid}\n\n${narrativePrefix}`
+  );
+  assert.equal(applyFlowVideoEngineToDirectiveTextCore(narrativePrefix), `${cleanHybrid}\n\n${narrativePrefix}`);
+
+  // 2. Classic CR (\r) line breaks must split lines so scenes are never swallowed into the header line
+  const crWithLegacy = 'Actúa como un historiador\rImage 02: Puerto\rClip 02: Barco navegando';
+  assert.equal(stripLeadingKnownHeaderLines(crWithLegacy), 'Image 02: Puerto\nClip 02: Barco navegando');
+  assert.equal(
+    ensureOperationalHeaderInText(crWithLegacy, DEFAULT_OPERATIONAL_HEADER_CORE, 'HYBRID_PEOPLE_OMNI_REST_LOWER'),
+    `${cleanHybrid}\n\nImage 02: Puerto\nClip 02: Barco navegando`
+  );
+  assert.equal(
+    applyFlowVideoEngineToDirectiveTextCore(crWithLegacy),
+    `${cleanHybrid}\n\nImage 02: Puerto\nClip 02: Barco navegando`
+  );
+
+  // 3. Combination: CR separator + narrative line starting like an instruction
+  const crNarrative = 'Actúa como un historiador, pero en realidad falsifica documentos.\rImage 12: El archivo secreto';
+  assert.equal(
+    stripLeadingKnownHeaderLines(crNarrative),
+    'Actúa como un historiador, pero en realidad falsifica documentos.\nImage 12: El archivo secreto'
+  );
+  assert.equal(
+    ensureOperationalHeaderInText(crNarrative, DEFAULT_OPERATIONAL_HEADER_CORE, 'HYBRID_PEOPLE_OMNI_REST_LOWER'),
+    `${cleanHybrid}\n\nActúa como un historiador, pero en realidad falsifica documentos.\nImage 12: El archivo secreto`
   );
 });
 

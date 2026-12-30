@@ -46,27 +46,25 @@ export const ANY_SCENE_PROMPT_LINE_RE =
 export const FIRST_SCENE_PROMPT_RE =
   /(?:^|\n)\s*(?:Image|Imagen|Clip|VFX)\s*\[?0*1(?:[AB]|_END)?\]?\s*[:(\[\-]/i;
 
-// Strict full-line recognizers for known operational header lines (current 9-line English + legacy English/Spanish).
-// Only complete leading lines matching one of these patterns are ever stripped; unknown lines and scenes are preserved verbatim.
+// Strict full-line recognizers (^...$) for known operational header lines (current 9-line English + legacy English/Spanish).
+// Every pattern must match the COMPLETE line end-to-end; lines with extra narrative/unknown text are preserved verbatim.
 const KNOWN_HEADER_LINE_PATTERNS: ReadonlyArray<RegExp> = [
-  /^Act\s+as\s+a\s+(?:(?:professional|master)\s+)?historian\b/i,
-  /^Act[uú]a\s+como\s+un\s+historiador\b/i,
-  /^Before\s+starting\s+the\s+generation\s+of\s+any\s+images\s+or\s+video\s+clips\b/i,
-  /^Before\s+generating\s+anything\b/i,
-  /^Rename\s+every\s+generated\s+image\s+and\s+video\s+clip\b/i,
-  /^(?:Usa|Use)\s+(?:Omni\s*1\.[12]\s*Flash|Veo\s*3\.1\s*(?:-\s*Lite\s*\[Lower\s*Priority\])?|Lower\s*Priority)\b/i,
-  /^Create\s+the\s+images\s+first\s+and\s+then\s+create\s+video\s+clips\b/i,
-  /^Work\s+in\s+batches\s+of\s+\d+\s+scenes\s*:/i,
-  /^STRICT\s+RULE\s+FOR\s+STATIC\s+B-ROLL\s+PLATES\s*:/i,
-  /^Use\s+the\s+(?:@?Reference|reference)\s+images\s+of\s+locations\s+and\s+anonymous\s+role\s+sheets\b/i,
-  /^Never\s+make\s+shot\s+changes\s+in\s+any\s+clip\b/i,
-  /^Divide\s+(?:creation|the\s+generation)\s+into\s+batches\s+of\s+\d+\b/i,
-  /^rename\s+everything\s+adding\s+_\s+as\s+the\s+blank\s+spaces\s+between\s+words\b/i,
-  /^from\s+1\s+to\s+9\s+change\s+the\s+scene\s+number\s+to\s+01\s+to\s+09\b/i,
-  /^Cambia\s+los\s+nombres\s+de\s+los\s+(?:clips|archivos|im[áa]genes)\b/i,
-  /^Cambia\s+los\s+nombres\b.*\bdel\s+1\s+al\s+10\b/i,
-  /^Cuando\s+se\s+hayan\s+generado\s+todas\s+las\s+im[áa]genes\s+me\s+avisas\b/i,
-  /^keep\s+the\s+starting\s+image\s+100%\s+frozen\s+as\s+a\s+still\s+documentary\s+B-roll\s+plate\b/i,
+  /^Act\s+as\s+a\s+(?:(?:professional|master)\s+)?historian,\s+film\s+director,\s+and\s+(?:investigative\s+)?journalist\.\s+Before\s+starting\s+the\s+generation\s+of\s+any\s+images\s+or\s+video\s+clips,[^\n]*only\s+after\s+delivering\s+that\s+report\s+proceed\s+with\s+generation\.?$/i,
+  /^Act\s+as\s+a\s+(?:(?:professional|master)\s+)?historian,\s+an\s+old\s+header\.?$/i,
+  /^Act\s+as\s+a\s+(?:(?:professional|master)\s+)?historian(?:\s+and\s+film\s+director)?\.?$/i,
+  /^Act[uú]a\s+como\s+un\s+historiador(?:\s+(?:profesional|experto|maestro))?(?:,\s*director\s+de\s+cine(?:\s+y\s+periodista)?)?\.?$/i,
+  /^Cambia\s+los\s+nombres\s+de\s+los\s+(?:clips|archivos|im[áa]genes)[^\n]*?(?:Inicial_|Broll_|Clip_|del\s+1\s+al\s+10|01\s+al\s+09)\.?$/i,
+  /^Cuando\s+se\s+hayan\s+generado\s+todas\s+las\s+im[áa]genes\s+me\s+avisas\.?$/i,
+  /^Rename\s+every\s+generated\s+image\s+and\s+video\s+clip\s+using\s+these\s+exact\s+prefixes[^\n]*Clip_##_[^\n]*$/i,
+  /^(?:Usa|Use)\s+(?:Omni\s*1\.[12]\s*Flash|Veo\s*3\.1\s*(?:-\s*Lite\s*\[Lower\s*Priority\])?|Lower\s*Priority)\s+(?:exclusively\s+|strictly\s+)?for\s+(?:video\s+clips|100%\s+of\s+all\s+video\s+clips|all\s+video\s+clips)[^\n]*Nano\s+Banana\s+(?:2\.1|3)[^\n]*\.?$/i,
+  /^(?:Work\s+in\s+batches\s+of\s+\d+\s+scenes:\s+create\s+the\s+\d+\s+initial\s+images|Create\s+the\s+images\s+first\s+and\s+then\s+create\s+video\s+clips\s+ONLY\s+for\s+scenes\s+that\s+include\s+a\s+"Clip\s+XX:"\s+prompt)[^\n]*(?:starting\s+frame\)\.|next\s+\d+\s+scenes\.|video\s+editor\)\.?)$/i,
+  /^STRICT\s+RULE\s+FOR\s+STATIC\s+B-ROLL\s+PLATES:[^\n]*(?:video\s+editor\)\.?|scene\s+number\.?)$/i,
+  /^Use\s+the\s+(?:@?Reference|reference)\s+images\s+of\s+locations\s+and\s+anonymous\s+role\s+sheets\s+ONLY\s+when\s+generating\s+the\s+initial\s+images[^\n]*(?:starting\s+frame|(?:attire|architectural\s+setting)\)\.?)$/i,
+  /^Never\s+make\s+shot\s+changes\s+in\s+any\s+clip[^\n]*used\s+as\s+the\s+start\s+of\s+each\s+video\s+clip\.?$/i,
+  /^Divide\s+(?:creation|the\s+generation)\s+into\s+batches\s+of\s+\d+\s+scenes[^\n]*(?:whole\s+list\.|done\.?|continuing\.?)$/i,
+  /^rename\s+everything\s+adding\s+_\s+as\s+the\s+blank\s+spaces\s+between\s+words[^\n]*never\s+use\s+:\s+in\s+filenames\)?\.?$/i,
+  /^from\s+1\s+to\s+9\s+change\s+the\s+scene\s+number\s+to\s+01\s+to\s+09(?:\s*\([^)]*\))?\.?$/i,
+  /^keep\s+the\s+starting\s+image\s+100%\s+frozen\s+as\s+a\s+still\s+documentary\s+B-roll\s+plate\.?$/i,
 ];
 
 export function isKnownOperationalHeaderLine(line: string): boolean {
@@ -78,13 +76,14 @@ export function isKnownOperationalHeaderLine(line: string): boolean {
 
 /**
  * Strips ONLY leading blank lines and complete lines explicitly recognized as operational header lines.
+ * Splits on CRLF, CR, and LF so classic CR line breaks never merge scenes into a header line.
  * Stops at the first unknown line or scene prompt line (any scene number, including scenes before 01),
  * preserving all unknown text and all scenes verbatim.
  */
 export function stripLeadingKnownHeaderLines(rawText: string): string {
   const raw = String(rawText || '');
   if (!raw.trim()) return '';
-  const lines = raw.split(/\r?\n/);
+  const lines = raw.split(/\r\n|\r|\n/);
   let i = 0;
   while (i < lines.length) {
     const trimmed = lines[i].trim();
