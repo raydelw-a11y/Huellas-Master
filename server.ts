@@ -38932,10 +38932,14 @@ async function renderViralTrailer(tid: string, rawRecipe: any, job: ViralTrailer
         // Captions switched off for this trailer: the black cards, years and credits stay
         words: readViralTrailerSettings(tid).captionsOff ? [] : words,
         captionStyle: 'yellow_white',
-        // Trailers show one word at a time, at the viral size of the other clips (the design's trailer part can
-        // ask for two words and another size)
-        wordsPerLine: trailerDesign && !trailerDesign.formats.trailer.oneWord ? 2 : 1,
-        fontSizeScale: trailerDesign ? trailerDesign.formats.trailer.captionScale : 1.3,
+        // Timeline trailers show 3-word captions at viral scale (Raydel 12/30/2026 03:40 PM); other trailers keep 1 (or 2 if design asks)
+        wordsPerLine: template === 'timeline' ? 3 : trailerDesign && !trailerDesign.formats.trailer.oneWord ? 2 : 1,
+        fontSizeScale:
+          template === 'timeline'
+            ? Math.min(1.0, trailerDesign ? trailerDesign.formats.trailer.captionScale : 1.0)
+            : trailerDesign
+              ? trailerDesign.formats.trailer.captionScale
+              : 1.3,
         captionYPercent,
         captionEmOfHeight: look916.captionEmOfHeight,
         showHookBanner: false,

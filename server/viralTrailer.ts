@@ -804,14 +804,15 @@ export function planTimelineTrailer(recipe: TrailerRecipe, voice: TrailerVoiceLi
   // The climax's and the question's scenes are never taken by the run of years
   const reserved = new Set<number>([hero, ...lines[climax].clips, ...lines[question].clips]);
 
-  const openBeats = 3;
+  // Raydel 12/30/2026 03:40 PM: crisp 1-beat opening (~0.6 s) and shorter ~4 s rush (6–9 beats) for Timeline trailers
+  const openBeats = 1;
   // Close to one second of silence, in whole beats
   const freezeBeats = Math.max(1, Math.round(1 / beat));
   const dateLead = (i: number) => (i === 0 ? 0.25 : 0.9);
   const dateNeed = lines.slice(0, nDates).map((_, i) => Math.ceil((dateLead(i) + voice[i].durSec + 0.35) / beat - 1e-6));
   const dateWant = dateNeed.map((need, i) => Math.max(need, i === 0 ? 8 : 11, Math.ceil((dateLead(i) + voice[i].durSec + 1.1) / beat - 1e-6)));
   const rushCount = uniqueClips(recipe.rush, new Set([...reserved, ...lines.slice(0, nDates).flatMap((l) => l.clips)])).length;
-  const rushWant = rushCount >= 8 ? 20 : Math.max(12, Math.round(rushCount * 2.5));
+  const rushWant = rushCount >= 8 ? 7 : Math.max(6, Math.round(rushCount * 0.9));
   const dateBeats = [...dateWant];
   let rushBeats = rushWant;
 
@@ -835,7 +836,7 @@ export function planTimelineTrailer(recipe: TrailerRecipe, voice: TrailerVoiceLi
     while (delta > 0) {
       // Never past the longest a reel may last
       if (naturalTotal + (grown + 1) * beat > maxTotal + 1e-6) break;
-      const rushRoom = rushBeats < 26;
+      const rushRoom = rushBeats < 9;
       let date = -1;
       for (let i = 1; i < nDates; i++) {
         if (dateBeats[i] - dateWant[i] >= 4) continue;
@@ -855,7 +856,7 @@ export function planTimelineTrailer(recipe: TrailerRecipe, voice: TrailerVoiceLi
         if (dateBeats[i] <= dateNeed[i]) continue;
         if (date < 0 || dateBeats[i] - dateNeed[i] > dateBeats[date] - dateNeed[date]) date = i;
       }
-      const rushRoom = rushBeats > 12;
+      const rushRoom = rushBeats > 6;
       if (!rushRoom && date < 0) break;
       if (date >= 0 && (turn % 2 === 0 || !rushRoom)) dateBeats[date]--;
       else rushBeats--;
@@ -886,11 +887,11 @@ export function planTimelineTrailer(recipe: TrailerRecipe, voice: TrailerVoiceLi
       });
     };
 
-    // 1. The first year, alone on black, over a slow clock
+    // 1. The first year, alone on black, over a slow clock (short 1-beat opening)
     const openDur = openBeats * beat;
     segments.push({ type: 'black', startSec: 0, durSec: openDur, text: '' });
     sections.push({ startSec: 0, endSec: openDur, level: 1 });
-    sfx.push({ kind: 'toll', t: 0.25, gain: 0.85 });
+    sfx.push({ kind: 'toll', t: 0.1, gain: 0.85 });
     // (the clock's ticks are laid further down, all of them on the beat grid)
     t = r6(openDur);
 
@@ -920,7 +921,7 @@ export function planTimelineTrailer(recipe: TrailerRecipe, voice: TrailerVoiceLi
       years.push({
         ...markText(i, lines[i].year),
         // The first year already came in on black
-        startSec: i === 0 ? 0.25 : blockStart,
+        startSec: i === 0 ? 0.1 : blockStart,
         endSec: t,
         cornerAtSec: i === 0 ? blockStart + 0.1 : blockStart + Math.min(1.3, (t - blockStart) * 0.35),
         kind: 'mark',
