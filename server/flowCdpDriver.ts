@@ -1160,6 +1160,7 @@ export interface FlowZeroCreditSnapshot {
 
 const ALLOWED_DIRECT_IMAGE_MODE_LABELS = new Set([
   'image',
+  'image image',
   'images',
   'imagen',
   'imágenes',
@@ -1168,12 +1169,22 @@ const ALLOWED_DIRECT_IMAGE_MODE_LABELS = new Set([
 ]);
 const ALLOWED_DIRECT_VIDEO_MODE_LABELS = new Set([
   'video',
+  'videocam video',
   'videos',
   'frames to video',
   'image to video',
   'text to video',
   'video from frames',
 ]);
+
+/** Strips leading Material/Google-Symbols icon ligatures (e.g. "image Image" -> "Image", "videocam Video" -> "Video"). */
+function stripMaterialIconPrefix(raw: string): string {
+  return String(raw || '')
+    .replace(/\s+/g, ' ')
+    .trim()
+    .replace(/^(?:image|videocam|photo|movie|crop_free|crop_16_9|crop_9_16|chrome_extension)\s+(?=\S)/i, '')
+    .trim();
+}
 
 /**
  * Skeptic R2 #2: pure guard ensuring direct-mode option selection inside the opened Settings popup
@@ -1213,9 +1224,10 @@ export function isSafeDirectModeOption(
     if (!isAllowedSelector) return false;
   }
   const normalized = txt.toLowerCase();
+  const stripped = stripMaterialIconPrefix(txt).toLowerCase();
   return mode === 'image'
-    ? ALLOWED_DIRECT_IMAGE_MODE_LABELS.has(normalized)
-    : ALLOWED_DIRECT_VIDEO_MODE_LABELS.has(normalized);
+    ? ALLOWED_DIRECT_IMAGE_MODE_LABELS.has(normalized) || ALLOWED_DIRECT_IMAGE_MODE_LABELS.has(stripped)
+    : ALLOWED_DIRECT_VIDEO_MODE_LABELS.has(normalized) || ALLOWED_DIRECT_VIDEO_MODE_LABELS.has(stripped);
 }
 
 // Strictly line-scoped ([ \t], never crossing \r\n): prefix labels ("Used: 0 credits") MUST be stripped BEFORE suffix labels ("0 credits used")
@@ -2362,7 +2374,12 @@ export class FlowCdpDriver {
             ? [...ALLOWED_DIRECT_IMAGE_MODE_LABELS]
             : [...ALLOWED_DIRECT_VIDEO_MODE_LABELS]
         )});
-        const isTargetMode = (txt) => allowedModeLabels.has(clean(txt).toLowerCase());
+        const stripIcon = (t) => clean(t).replace(/^(?:image|videocam|photo|movie|crop_free|crop_16_9|crop_9_16|chrome_extension)\\s+(?=\\S)/i, '').trim();
+        const isTargetMode = (txt) => {
+          const full = clean(txt).toLowerCase();
+          const stripped = stripIcon(txt).toLowerCase();
+          return allowedModeLabels.has(full) || allowedModeLabels.has(stripped);
+        };
         let modeConfirmed = false;
         const modeEl = panelItems().find((e) => isTargetMode(clean(e.innerText || e.textContent || '')));
         if (modeEl) {
@@ -2373,9 +2390,17 @@ export class FlowCdpDriver {
           const recheck = panelItems().find((e) => isTargetMode(clean(e.innerText || e.textContent || '')));
           modeConfirmed = Boolean((recheck && isSelected(recheck)) || isSelected(modeEl));
         }
+        if (${opts.mode === 'video'}) {
+          // Ensure "Frames" radio (e.g. "crop_free Frames") is selected so Start/End frame attachment is available.
+          const framesEl = panelItems().find((e) => stripIcon(e.innerText || e.textContent || '').toLowerCase() === 'frames');
+          if (framesEl && !isSelected(framesEl)) {
+            framesEl.click();
+            await new Promise(r => setTimeout(r, 200));
+          }
+        }
         if (${JSON.stringify(opts.aspectRatio || '')}) {
           const arEl = panelItems().find((e) => clean(e.innerText || '').includes(${JSON.stringify(opts.aspectRatio || '')}));
-          if (arEl) { arEl.click(); await new Promise(r => setTimeout(r, 200)); }
+          if (arEl && !isSelected(arEl)) { arEl.click(); await new Promise(r => setTimeout(r, 200)); }
         }
         let lowerSelected = false;
         if (${Boolean(opts.preferLowerPriority)}) {
@@ -2384,6 +2409,17 @@ export class FlowCdpDriver {
             lpEl.click();
             lowerSelected = true;
             await new Promise(r => setTimeout(r, 250));
+          } else {
+            // Live Flow DOM: model selector is a button[aria-label="Select model family"] showing "Veo 3.1 - Lite [Lower Priority] arrow_drop_down"
+            const panes = Array.from(document.querySelectorAll('.cdk-overlay-pane, [role="menu"], [role="listbox"], [role="dialog"]'))
+              .filter((p) => visible(p) && p.getAttribute('data-hm-pre-direct') !== preTag);
+            for (const p of panes) {
+              const modelBtn = p.querySelector('button[aria-label="Select model family"]');
+              if (modelBtn && /lower\\s+priority/i.test(clean(modelBtn.innerText || ''))) {
+                lowerSelected = true;
+                break;
+              }
+            }
           }
         }
         document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', code: 'Escape', bubbles: true }));
@@ -3119,33 +3155,53 @@ export class FlowCdpDriver {
         };
         const out = [];
         const seen = new Set();
-        const candidates = Array.from(document.querySelectorAll('button[aria-label], [role="gridcell"] button, [data-tile-id], article'));
-        for (const el of candidates) {
+        // Live Flow Direct Prompting uses custom Angular tile elements (<flow-video-tile>, <flow-image-tile>, <flow-media-tile>)
+        // containing <img src="https://flow.google.com/asb/..."> (NEVER account avatars from ssl.gstatic.com).
+        const tileSet = new Set(Array.from(document.querySelectorAll('flow-video-tile, flow-image-tile, flow-media-tile, [data-tile-id]')));
+        for (const img of document.querySelectorAll('img[src*="/asb/"]')) {
+          const host = img.closest('flow-video-tile, flow-image-tile, flow-media-tile, [data-tile-id], [role="gridcell"], article') || img.parentElement;
+          if (host) tileSet.add(host);
+        }
+        const actionBtnRe = /^(?:favorite|reuse prompt|download|more options|delete|edit|share)$/i;
+        for (const el of tileSet) {
           if (!visible(el)) continue;
           const img = el.querySelector('img[src]');
           const vid = el.querySelector('video');
           if (!img && !vid) continue;
-          const label = clean(el.getAttribute('aria-label') || el.innerText || '');
           const imgSrc = img ? String(img.currentSrc || img.getAttribute('src') || '').trim() : '';
           const vidSrc = vid ? String(vid.currentSrc || vid.getAttribute('src') || vid.getAttribute('poster') || '').trim() : '';
           const rawKey = (vidSrc || imgSrc).split('#')[0];
-          if (!rawKey || seen.has(rawKey)) continue;
+          if (!rawKey || /ssl\\.gstatic\\.com|googleusercontent\\.com\\/a\\//i.test(rawKey) || seen.has(rawKey)) continue;
           seen.add(rawKey);
+          const tag = String(el.tagName || '').toUpperCase();
+          const alt = clean(img?.getAttribute('alt') || '');
+          const titleBtn = Array.from(el.querySelectorAll('button[aria-label]')).find((b) => {
+            const a = clean(b.getAttribute('aria-label') || '');
+            return Boolean(a) && !actionBtnRe.test(a);
+          });
+          const label = clean(titleBtn?.getAttribute('aria-label') || el.getAttribute('aria-label') || el.innerText || '');
           const hasSpinner = Boolean(
             el.querySelector('[role="progressbar"], mat-spinner, mat-progress-bar, .spinner, .loading') ||
             /\\b(?:generating|generando|creating|creando|queued|en cola|\\d+%)\\b/i.test(clean(el.innerText || ''))
           );
           const isVideo = Boolean(
+            tag === 'FLOW-VIDEO-TILE' ||
             vid ||
+            /generated video/i.test(alt) ||
             el.querySelector('[aria-label*="play" i], [data-icon="play_arrow"], .video-duration') ||
-            /\\b(?:play_arrow|videocam|0:\\d{2})\\b/i.test(clean(el.innerText || ''))
+            /\\b(?:play_circle|play_arrow|videocam|0:\\d{2})\\b/i.test(clean(el.innerText || ''))
+          );
+          const isImage = !isVideo && Boolean(
+            tag === 'FLOW-IMAGE-TILE' ||
+            /generated image/i.test(alt) ||
+            Boolean(imgSrc)
           );
           const imgLoaded = !img || (img.complete && img.naturalWidth >= 64 && img.naturalHeight >= 64);
           const ready = !hasSpinner && (isVideo ? Boolean(vidSrc || imgLoaded) : imgLoaded);
           out.push({
             key: rawKey,
             label: label || rawKey.slice(-32),
-            kind: isVideo ? 'video' : img ? 'image' : 'unknown',
+            kind: isVideo ? 'video' : isImage ? 'image' : 'unknown',
             ready,
             ...(imgSrc ? { imgSrc } : {}),
           });
@@ -3201,13 +3257,27 @@ export class FlowCdpDriver {
         }
       })()`);
       await this.sleep(300);
-      // 2) Locate the file input inside the composer and set the approved image via CDP
-      const docNode = await this.cdp.send('DOM.getDocument', { depth: -1, pierce: true }, this.sessionId);
-      const q = await this.cdp.send(
-        'DOM.querySelector',
-        { nodeId: docNode.root.nodeId, selector: 'input[type="file"][accept*="image" i], input[type="file"]' },
-        this.sessionId
-      );
+      // 2) Locate the file input inside the composer (if hidden behind the "Start" chip, click the "Start" button first)
+      const findFileInputNode = async () => {
+        const docNode = await this.cdp.send('DOM.getDocument', { depth: -1, pierce: true }, this.sessionId);
+        return this.cdp.send(
+          'DOM.querySelector',
+          { nodeId: docNode.root.nodeId, selector: 'input[type="file"][accept*="image" i], input[type="file"]' },
+          this.sessionId
+        );
+      };
+      let q = await findFileInputNode();
+      if (!q?.nodeId) {
+        // Live Flow Direct Prompting: <button type="button" class="empty-chip">Start</button> opens the Start-frame picker/uploader
+        await this.evalJson(`(() => {
+          const clean = (s) => String(s || '').replace(/\\s+/g, ' ').trim();
+          const startBtn = Array.from(document.querySelectorAll('button[type="button"]'))
+            .find((b) => clean(b.innerText || '') === 'Start' && !b.disabled);
+          if (startBtn) startBtn.click();
+        })()`);
+        await this.sleep(500);
+        q = await findFileInputNode();
+      }
       if (!q?.nodeId) {
         return { ok: false, error: 'No se encontró el selector de archivo para adjuntar la imagen inicial aprobada en Flow.' };
       }

@@ -7370,7 +7370,14 @@ export function registerGeminiProductionRoutes(app: any, deps: GeminiProdDeps) {
                   flowCreditsSpent: Number(state.flowCreditsSpent || 0),
                 };
               }
-              await drv.ensureDirectPromptMode?.({ projectUrl: flowProjectUrl, mode: 'image', aspectRatio: '9:16' });
+              const dmImg = await drv.ensureDirectPromptMode?.({ projectUrl: flowProjectUrl, mode: 'image', aspectRatio: '9:16' });
+              if (dmImg && !dmImg.ok) {
+                return {
+                  ok: false,
+                  error: dmImg.reason || 'No se pudo confirmar modo directo Imagen en Flow: se detiene sin enviar.',
+                  flowCreditsSpent: Number(state.flowCreditsSpent || 0),
+                };
+              }
               const zeroImg = await drv.verifyZeroCreditsDisplayed({ requireLowerPriority: false, allowDisabledWhenEmpty: true });
               if ('reason' in zeroImg) return { ok: false, error: zeroImg.reason };
               // Skeptic #2: abort before sending if initial gallery snapshot fails!

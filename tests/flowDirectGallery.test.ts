@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { FlowCdpDriver, pickUniqueNewDirectGalleryItem } from '../server/flowCdpDriver';
+import { FlowCdpDriver, isSafeDirectModeOption, pickUniqueNewDirectGalleryItem } from '../server/flowCdpDriver';
 import { registerGeminiProductionRoutes } from '../server/geminiProduction';
 import { createFlowLaneController } from '../server/flowLaneLock';
 
@@ -432,4 +432,76 @@ test('Skeptic #3 & #5: duplicate "Video" label never calls label-based downloadV
   assert.equal(sendRes.ok, true);
   assert.equal(sendRes.sent, true);
   assert.equal(clickCount, 1, 'paid/direct-mode sendPromptAndWait MUST execute strictly 1 click (zero internal retry click)');
+});
+
+test('Live Flow DOM fixes: Material-icon radio labels ("image Image", "videocam Video") match cleanly, unconfirmed Image mode aborts with 0 sends, and video tile when expecting image is rejected as ambiguous', async () => {
+  // Real Flow radio button labels include Material icon ligatures
+  assert.equal(isSafeDirectModeOption('image Image', '', 'image', { tagName: 'button', type: 'button', role: 'radio' }), true);
+  assert.equal(isSafeDirectModeOption('videocam Video', '', 'video', { tagName: 'button', type: 'button', role: 'radio' }), true);
+  assert.equal(isSafeDirectModeOption('videocam Video', '', 'image', { tagName: 'button', type: 'button', role: 'radio' }), false);
+  assert.equal(isSafeDirectModeOption('image Image', '', 'video', { tagName: 'button', type: 'button', role: 'radio' }), false);
+  assert.equal(isSafeDirectModeOption('arrow_forward', 'Start generation', 'video', { tagName: 'button', type: 'submit' }), false);
+
+  // Video tile arriving when expecting image MUST return ambiguous
+  const mismatch = pickUniqueNewDirectGalleryItem(
+    new Set(),
+    [{ key: 'https://flow.google.com/asb/abc123', label: 'Spanish carrack', kind: 'video', ready: true }],
+    'image'
+  );
+  assert.equal(mismatch.status, 'ambiguous');
+
+  // If ensureDirectPromptMode({ mode: 'image' }) fails, runPovShots MUST abort with 0 sends (never generate a video!)
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'hm-flow-imgmode-'));
+  const dir = path.join(root, 's');
+  fs.mkdirSync(dir, { recursive: true });
+  const flowLane = createFlowLaneController();
+  const app = { get: () => {}, post: () => {} };
+  let sends = 0;
+  const handlers = registerGeminiProductionRoutes(app, {
+    dataDir: root,
+    port: 4200,
+    ffmpegPath: () => '/usr/bin/true',
+    readDocumentaries: () => [{ id: 'doc-prueba', title: 'Prueba', downloadFolderPath: root, clips: [] }],
+    resolveDocFolder: () => root,
+    extensionSeenAgoMs: () => 500,
+    enqueueGeminiOrder: () => {},
+    dropGeminiOrder: () => {},
+    acquireFlowLane: (owner, opts) => flowLane.acquire(owner, opts),
+    openOwnFlowDriver: async () =>
+      ({
+        refuseCredits: true,
+        approveOnce: true,
+        attachToFlowTab: async () => {},
+        ensureProject: async () => ({ projectUrl: 'https://flow.google.com/project/img-mode-guard' }),
+        ensureDirectPromptMode: async () => ({ ok: false, directMode: true, lowerPrioritySelected: false, reason: 'No se pudo confirmar la selección de modo image en el panel de Flow.' }),
+        verifyZeroCreditsDisplayed: async () => ({ ok: true, credits: 0 }),
+        snapshotDirectGalleryKeys: async () => ({ ok: true, keys: [] }),
+        sendPromptAndWait: async () => {
+          sends += 1;
+          return { ok: true, sent: true };
+        },
+        waitAndFetchNewDirectImage: async () => ({ ok: false, error: 'should not be called' }),
+        close: () => {},
+      } as any),
+  });
+  try {
+    const r = await handlers.runPovShots({
+      tid: 'tid-img-mode-abort',
+      docId: 'doc-prueba',
+      outDir: dir,
+      stateFile: path.join(dir, 'state.json'),
+      person: '',
+      refPrompt: '',
+      engine: 'FLOW',
+      own: { label: 'ImgMode', about: 'ImgMode' },
+      shots: [{ n: 1, seconds: 6, imagePrompt: 'Img', videoPrompt: 'Vid' }],
+      cancelled: () => false,
+      progress: () => {},
+    });
+    assert.equal(r.ok, false);
+    assert.match(String((r as any).error), /modo image/i);
+    assert.equal(sends, 0, 'unconfirmed Image mode MUST abort BEFORE sending prompt');
+  } finally {
+    fs.rmSync(root, { recursive: true, force: true });
+  }
 });
