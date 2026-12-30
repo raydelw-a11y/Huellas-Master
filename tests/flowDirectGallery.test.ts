@@ -505,3 +505,67 @@ test('Live Flow DOM fixes: Material-icon radio labels ("image Image", "videocam 
     fs.rmSync(root, { recursive: true, force: true });
   }
 });
+
+test('Skeptic DOM #1/#2/#3/#4: Start empty-chip uniqueness, Start-scoped file input uniqueness, stable tile identity across thumbnail->video transition, and mandatory Frames confirmation', async () => {
+  // Skeptic #3: old tile captured by thumbnail URL then switching primary key to video URL with altKeys containing thumbnail URL MUST stay ignored as OLD!
+  const before = new Set(['https://flow.google.com/asb/OLD_THUMB_1']);
+  const transitioned = pickUniqueNewDirectGalleryItem(
+    before,
+    [
+      {
+        key: 'https://flow.google.com/media/OLD_VIDEO_1.mp4',
+        altKeys: ['https://flow.google.com/asb/OLD_THUMB_1'],
+        label: 'Old video',
+        kind: 'video',
+        ready: true,
+      },
+    ],
+    'video'
+  );
+  assert.deepEqual(transitioned, { status: 'waiting' }, 'old card transitioning from thumbnail to video URL MUST NOT look like a new card');
+
+  // Skeptic #4: ensureDirectPromptMode({ mode: 'video' }) MUST return ok:false when Video is selected but Frames is NOT confirmed
+  const fakeFramesDrv = Object.create(FlowCdpDriver.prototype);
+  fakeFramesDrv.ensureDeepThinkingOn = async () => ({ ok: true });
+  fakeFramesDrv.evalJson = async (expr: string) => {
+    if (expr.includes('hasAgent')) return false;
+    if (expr.includes('location.href')) return 'https://flow.google.com/project/p1';
+    // modeConfirmed: true, framesConfirmed: false!
+    return { hasSettings: true, modeConfirmed: true, framesConfirmed: false, lowerSelected: true };
+  };
+  const dmRes = await fakeFramesDrv.ensureDirectPromptMode({ projectUrl: 'https://flow.google.com/project/p1', mode: 'video', preferLowerPriority: true, aspectRatio: '9:16' });
+  assert.equal(dmRes.ok, false, 'Video mode without confirmed Frames MUST return ok:false');
+  assert.match(String(dmRes.reason), /Frames/i);
+
+  // Skeptic #1 & #2: attachApprovedOpeningImageDirect aborts if Start empty-chip count != 1 OR Start-scoped file input count != 1
+  const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'hm-flow-skdom-'));
+  const imgFile = path.join(tmpDir, 'Escena_01_Imagen.jpg');
+  fs.writeFileSync(imgFile, FAKE_JPG);
+  try {
+    const fakeAtt1 = Object.create(FlowCdpDriver.prototype);
+    fakeAtt1.sleep = async () => {};
+    fakeAtt1.evalJson = async (expr: string) => {
+      if (expr.includes('startChips.length !== 1')) {
+        return { ok: false, error: 'Se esperaba exactamente 1 control Start (empty-chip) visible en el compositor activo y aparecieron 2: se detiene sin adjuntar.' };
+      }
+      return undefined;
+    };
+    const r1 = await fakeAtt1.attachApprovedOpeningImageDirect(imgFile);
+    assert.equal(r1.ok, false);
+    assert.match(String((r1 as any).error), /1 control Start/);
+
+    const fakeAtt2 = Object.create(FlowCdpDriver.prototype);
+    fakeAtt2.sleep = async () => {};
+    fakeAtt2.evalJson = async (expr: string) => {
+      if (expr.includes('unique.length !== 1')) {
+        return { ok: false, error: 'Se esperaba exactamente 1 selector de archivo asociado al fotograma inicial Start y aparecieron 0: se detiene sin pagar.' };
+      }
+      return undefined;
+    };
+    const r2 = await fakeAtt2.attachApprovedOpeningImageDirect(imgFile);
+    assert.equal(r2.ok, false);
+    assert.match(String((r2 as any).error), /1 selector de archivo/);
+  } finally {
+    fs.rmSync(tmpDir, { recursive: true, force: true });
+  }
+});

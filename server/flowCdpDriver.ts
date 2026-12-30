@@ -1045,8 +1045,10 @@ export interface ParsedFlowCreditsPrompt {
 }
 
 export interface DirectGalleryTileSnapshot {
-  /** Stable media identity key (normalized media URL or tile id). */
+  /** Stable media identity key (preferring permanent tile/asset ID or canonical media URL). */
   key: string;
+  /** Skeptic #3: all associated keys (e.g. thumbnail imgSrc + video src + poster) so an old tile transitioning from thumbnail to video NEVER appears new. */
+  altKeys?: string[];
   /** Visible tile label / aria-label used to locate and download the card. */
   label: string;
   /** Detected media kind on the tile. */
@@ -1064,7 +1066,7 @@ export type DirectGalleryPickResult =
 
 /**
  * Pure gallery-diff picker for Flow Direct Prompting mode.
- * - NEVER picks any tile whose key was already present in `beforeKeys`.
+ * - NEVER picks any tile whose key OR any altKey (thumbnail/poster/video src) was already present in `beforeKeys`.
  * - Stops with `ambiguous` (never guesses) if >1 new tile appears, or if the single ready new tile has a missing key or wrong/unknown kind.
  */
 export function pickUniqueNewDirectGalleryItem(
@@ -1076,6 +1078,9 @@ export function pickUniqueNewDirectGalleryItem(
   const newTiles: DirectGalleryTileSnapshot[] = [];
   for (const tile of afterTiles) {
     const k = String(tile?.key || '').trim();
+    const alts = Array.isArray(tile?.altKeys)
+      ? tile.altKeys.map((a) => String(a || '').trim()).filter(Boolean)
+      : [];
     if (!k) {
       if (tile?.ready) {
         return {
@@ -1086,7 +1091,7 @@ export function pickUniqueNewDirectGalleryItem(
       }
       continue;
     }
-    if (beforeKeys.has(k) || seen.has(k)) continue;
+    if (beforeKeys.has(k) || alts.some((ak) => beforeKeys.has(ak)) || seen.has(k)) continue;
     seen.add(k);
     newTiles.push(tile);
   }
@@ -2318,7 +2323,7 @@ export class FlowCdpDriver {
           if (ready) break;
         }
       }
-      const cfg = await this.evalJson<{ hasSettings: boolean; modeConfirmed: boolean; lowerSelected: boolean }>(`(async () => {
+      const cfg = await this.evalJson<{ hasSettings: boolean; modeConfirmed: boolean; framesConfirmed: boolean; lowerSelected: boolean }>(`(async () => {
         const clean = (s) => String(s || '').replace(/\\s+/g, ' ').trim();
         const visible = (el) => {
           if (!el || !el.isConnected) return false;
@@ -2390,12 +2395,17 @@ export class FlowCdpDriver {
           const recheck = panelItems().find((e) => isTargetMode(clean(e.innerText || e.textContent || '')));
           modeConfirmed = Boolean((recheck && isSelected(recheck)) || isSelected(modeEl));
         }
+        let framesConfirmed = ${opts.mode !== 'video'};
         if (${opts.mode === 'video'}) {
-          // Ensure "Frames" radio (e.g. "crop_free Frames") is selected so Start/End frame attachment is available.
+          // Skeptic #4: MUST confirm "Frames" (e.g. "crop_free Frames") is actually selected before allowing paid video!
           const framesEl = panelItems().find((e) => stripIcon(e.innerText || e.textContent || '').toLowerCase() === 'frames');
-          if (framesEl && !isSelected(framesEl)) {
-            framesEl.click();
-            await new Promise(r => setTimeout(r, 200));
+          if (framesEl) {
+            if (!isSelected(framesEl)) {
+              framesEl.click();
+              await new Promise(r => setTimeout(r, 250));
+            }
+            const recheckFrames = panelItems().find((e) => stripIcon(e.innerText || e.textContent || '').toLowerCase() === 'frames');
+            framesConfirmed = Boolean((recheckFrames && isSelected(recheckFrames)) || isSelected(framesEl));
           }
         }
         if (${JSON.stringify(opts.aspectRatio || '')}) {
@@ -2425,18 +2435,21 @@ export class FlowCdpDriver {
         document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', code: 'Escape', bubbles: true }));
         await new Promise(r => setTimeout(r, 200));
         for (const pane of document.querySelectorAll('[data-hm-pre-direct]')) pane.removeAttribute('data-hm-pre-direct');
-        return { hasSettings: true, modeConfirmed, lowerSelected };
+        return { hasSettings: true, modeConfirmed, framesConfirmed, lowerSelected };
       })()`);
       await this.ensureDeepThinkingOn();
+      const allConfirmed = Boolean(cfg?.hasSettings && cfg?.modeConfirmed && (opts.mode !== 'video' || cfg?.framesConfirmed));
       return {
-        ok: Boolean(cfg?.hasSettings && cfg?.modeConfirmed),
+        ok: allConfirmed,
         directMode: Boolean(cfg?.hasSettings),
         lowerPrioritySelected: Boolean(cfg?.lowerSelected),
-        ...(cfg?.hasSettings
-          ? cfg.modeConfirmed
-            ? {}
-            : { reason: `No se pudo confirmar la selección de modo ${opts.mode} en el panel de Flow.` }
-          : { reason: 'No se encontró el panel de modo directo (Settings trigger) en Flow.' }),
+        ...(allConfirmed
+          ? {}
+          : !cfg?.hasSettings
+            ? { reason: 'No se encontró el panel de modo directo (Settings trigger) en Flow.' }
+            : !cfg?.modeConfirmed
+              ? { reason: `No se pudo confirmar la selección de modo ${opts.mode} en el panel de Flow.` }
+              : { reason: 'No se pudo confirmar el modo Frames (fotograma inicial) en el panel de Flow: se detiene sin generar.' }),
       };
     } catch (e: any) {
       return { ok: false, directMode: false, lowerPrioritySelected: false, reason: String(e?.message || e).slice(0, 160) };
@@ -3168,11 +3181,15 @@ export class FlowCdpDriver {
           const img = el.querySelector('img[src]');
           const vid = el.querySelector('video');
           if (!img && !vid) continue;
-          const imgSrc = img ? String(img.currentSrc || img.getAttribute('src') || '').trim() : '';
-          const vidSrc = vid ? String(vid.currentSrc || vid.getAttribute('src') || vid.getAttribute('poster') || '').trim() : '';
-          const rawKey = (vidSrc || imgSrc).split('#')[0];
+          const imgSrc = img ? String(img.currentSrc || img.getAttribute('src') || '').trim().split('#')[0] : '';
+          const vidSrc = vid ? String(vid.currentSrc || vid.getAttribute('src') || '').trim().split('#')[0] : '';
+          const vidPoster = vid ? String(vid.getAttribute('poster') || '').trim().split('#')[0] : '';
+          const permId = clean(el.getAttribute('data-tile-id') || el.getAttribute('data-asset-id') || el.getAttribute('data-media-id') || '');
+          const stableAsb = [imgSrc, vidPoster, vidSrc].find((u) => /\/asb\//i.test(u)) || '';
+          const rawKey = permId || stableAsb || vidSrc || imgSrc || vidPoster;
           if (!rawKey || /ssl\\.gstatic\\.com|googleusercontent\\.com\\/a\\//i.test(rawKey) || seen.has(rawKey)) continue;
           seen.add(rawKey);
+          const altKeys = Array.from(new Set([permId, imgSrc, vidSrc, vidPoster].filter((x) => x && x !== rawKey)));
           const tag = String(el.tagName || '').toUpperCase();
           const alt = clean(img?.getAttribute('alt') || '');
           const titleBtn = Array.from(el.querySelectorAll('button[aria-label]')).find((b) => {
@@ -3200,6 +3217,7 @@ export class FlowCdpDriver {
           const ready = !hasSpinner && (isVideo ? Boolean(vidSrc || imgLoaded) : imgLoaded);
           out.push({
             key: rawKey,
+            ...(altKeys.length ? { altKeys } : {}),
             label: label || rawKey.slice(-32),
             kind: isVideo ? 'video' : isImage ? 'image' : 'unknown',
             ready,
@@ -3226,7 +3244,16 @@ export class FlowCdpDriver {
   ): Promise<{ ok: true; keys: string[] } | { ok: false; error: string }> {
     const read = await this.readDirectGalleryTiles(projectUrl);
     if ('error' in read) return { ok: false, error: read.error };
-    return { ok: true, keys: read.tiles.map((t) => t.key).filter(Boolean) };
+    const allKeys = new Set<string>();
+    for (const t of read.tiles) {
+      if (t.key) allKeys.add(t.key);
+      if (Array.isArray(t.altKeys)) {
+        for (const ak of t.altKeys) {
+          if (ak) allKeys.add(ak);
+        }
+      }
+    }
+    return { ok: true, keys: [...allKeys] };
   }
 
   /**
@@ -3257,48 +3284,103 @@ export class FlowCdpDriver {
         }
       })()`);
       await this.sleep(300);
-      // 2) Locate the file input inside the composer (if hidden behind the "Start" chip, click the "Start" button first)
-      const findFileInputNode = async () => {
-        const docNode = await this.cdp.send('DOM.getDocument', { depth: -1, pierce: true }, this.sessionId);
-        return this.cdp.send(
-          'DOM.querySelector',
-          { nodeId: docNode.root.nodeId, selector: 'input[type="file"][accept*="image" i], input[type="file"]' },
-          this.sessionId
-        );
-      };
-      let q = await findFileInputNode();
-      if (!q?.nodeId) {
-        // Live Flow Direct Prompting: <button type="button" class="empty-chip">Start</button> opens the Start-frame picker/uploader
-        await this.evalJson(`(() => {
-          const clean = (s) => String(s || '').replace(/\\s+/g, ' ').trim();
-          const startBtn = Array.from(document.querySelectorAll('button[type="button"]'))
-            .find((b) => clean(b.innerText || '') === 'Start' && !b.disabled);
-          if (startBtn) startBtn.click();
-        })()`);
-        await this.sleep(500);
-        q = await findFileInputNode();
+      // 2) Skeptic #1 & #2: locate strictly ONE visible `button.empty-chip` ("Start") inside the active composer,
+      // click ONLY it, and bind ONLY the single newly opened / Start-scoped file input (NEVER any unrelated or End input)!
+      const preTag = `hm_pre_start_${Date.now()}`;
+      const targetTok = `hm_start_input_${Date.now()}`;
+      const startOpen = await this.evalJson<{ ok: boolean; error?: string }>(`(async () => {
+        const clean = (s) => String(s || '').replace(/\\s+/g, ' ').trim();
+        const visible = (el) => {
+          if (!el || !el.isConnected) return false;
+          const cs = getComputedStyle(el);
+          if (!cs || cs.display === 'none' || cs.visibility === 'hidden' || parseFloat(cs.opacity) <= 0) return false;
+          const r = el.getBoundingClientRect?.();
+          return Boolean(r && r.width >= 4 && r.height >= 4);
+        };
+        const box = document.querySelector('[role="textbox"][contenteditable="true"]');
+        const composer = box?.closest?.('flow-base-prompt-box, form, [data-composer]') || document.querySelector('flow-base-prompt-box');
+        if (!composer) return { ok: false, error: 'No se encontró el compositor activo de Flow para adjuntar el fotograma inicial.' };
+        const startChips = Array.from(composer.querySelectorAll('button[type="button"].empty-chip'))
+          .filter((b) => visible(b) && !b.disabled && clean(b.innerText || '') === 'Start');
+        if (startChips.length !== 1) {
+          return {
+            ok: false,
+            error: 'Se esperaba exactamente 1 control Start (empty-chip) visible en el compositor activo y aparecieron ' + startChips.length + ': se detiene sin adjuntar.',
+          };
+        }
+        // Tag pre-existing overlays and pre-existing file inputs BEFORE clicking Start
+        for (const p of document.querySelectorAll('.cdk-overlay-pane, [role="dialog"], [role="menu"]')) {
+          p.setAttribute('data-hm-pre-start', ${JSON.stringify(preTag)});
+        }
+        for (const inp of document.querySelectorAll('input[type="file"]')) {
+          inp.setAttribute('data-hm-pre-file', ${JSON.stringify(preTag)});
+        }
+        startChips[0].click();
+        await new Promise((r) => setTimeout(r, 450));
+        // Search ONLY inside newly opened Start picker overlays or newly mounted inputs inside Start chip
+        const candidates = [];
+        const newPanes = Array.from(document.querySelectorAll('.cdk-overlay-pane, [role="dialog"], [role="menu"]'))
+          .filter((p) => visible(p) && p.getAttribute('data-hm-pre-start') !== ${JSON.stringify(preTag)});
+        for (const p of newPanes) {
+          for (const inp of p.querySelectorAll('input[type="file"]')) candidates.push(inp);
+        }
+        for (const inp of composer.querySelectorAll('input[type="file"]')) {
+          if (inp.getAttribute('data-hm-pre-file') !== ${JSON.stringify(preTag)} && !candidates.includes(inp)) {
+            candidates.push(inp);
+          }
+        }
+        const unique = Array.from(new Set(candidates));
+        if (unique.length !== 1) {
+          return {
+            ok: false,
+            error: 'Se esperaba exactamente 1 selector de archivo asociado al fotograma inicial Start y aparecieron ' + unique.length + ': se detiene sin pagar.',
+          };
+        }
+        unique[0].setAttribute('data-hm-start-file-target', ${JSON.stringify(targetTok)});
+        return { ok: true };
+      })()`);
+      if (!startOpen?.ok) {
+        return { ok: false, error: startOpen?.error || 'No se pudo abrir el selector de archivo del fotograma inicial Start.' };
       }
+      const docNode = await this.cdp.send('DOM.getDocument', { depth: -1, pierce: true }, this.sessionId);
+      const q = await this.cdp.send(
+        'DOM.querySelector',
+        { nodeId: docNode.root.nodeId, selector: `input[data-hm-start-file-target="${targetTok}"]` },
+        this.sessionId
+      );
       if (!q?.nodeId) {
-        return { ok: false, error: 'No se encontró el selector de archivo para adjuntar la imagen inicial aprobada en Flow.' };
+        return { ok: false, error: 'No se pudo enlazar el selector de archivo del fotograma inicial Start vía CDP.' };
       }
       await this.cdp.send('DOM.setFileInputFiles', { nodeId: q.nodeId, files: [absPath] }, this.sessionId);
       const baseName = path.basename(absPath);
-      // 3) Confirm the attachment actually appeared in the composer
+      // 3) Confirm the attachment actually populated the Start slot (no longer empty-chip + preview image + matching file.name)
       let confirmed = false;
       for (let i = 0; i < 12; i += 1) {
         await this.sleep(500);
-        const check = await this.evalJson<{ ok: boolean; count: number }>(`(() => {
-          const scope = document.querySelector('flow-base-prompt-box, form, [data-composer], main') || document;
-          const imgs = Array.from(scope.querySelectorAll('img[src^="blob:"], img[src^="data:image/"], [data-attachment] img, .frame-chip img'));
-          const inp = scope.querySelector('input[type="file"]');
+        const check = await this.evalJson<{ ok: boolean }>(`(() => {
+          const clean = (s) => String(s || '').replace(/\\s+/g, ' ').trim();
+          const box = document.querySelector('[role="textbox"][contenteditable="true"]');
+          const composer = box?.closest?.('flow-base-prompt-box, form, [data-composer]') || document.querySelector('flow-base-prompt-box');
+          if (!composer) return { ok: false };
+          const stillEmptyStart = Array.from(composer.querySelectorAll('button.empty-chip'))
+            .some((b) => clean(b.innerText || '') === 'Start');
+          const inp = document.querySelector('input[data-hm-start-file-target=' + JSON.stringify(${JSON.stringify(targetTok)}) + ']');
           const fileMatch = Boolean(inp && inp.files && inp.files.length === 1 && inp.files[0].name === ${JSON.stringify(baseName)});
-          return { ok: fileMatch && imgs.length >= 1, count: imgs.length };
-        })()`).catch(() => ({ ok: false, count: 0 }));
+          const previewImgs = composer.querySelectorAll('img[src^="blob:"], img[src^="data:image/"], img[src*="/asb/"]');
+          return { ok: !stillEmptyStart && fileMatch && previewImgs.length >= 1 };
+        })()`).catch(() => ({ ok: false }));
         if (check?.ok) {
           confirmed = true;
           break;
         }
       }
+      await this.evalJson(`(() => {
+        for (const el of document.querySelectorAll('[data-hm-pre-start],[data-hm-pre-file],[data-hm-start-file-target]')) {
+          el.removeAttribute('data-hm-pre-start');
+          el.removeAttribute('data-hm-pre-file');
+          el.removeAttribute('data-hm-start-file-target');
+        }
+      })()`).catch(() => {});
       if (!confirmed) {
         return { ok: false, error: `No se pudo confirmar que la imagen aprobada (${baseName}) quedó adjunta en el compositor de Flow: se detiene sin pagar.` };
       }
