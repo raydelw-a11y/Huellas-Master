@@ -28125,7 +28125,7 @@ Explora cómo el idioma, la comida, el fútbol y la identidad argentina fueron m
                                       </span>
                                     ) : null}
                                     {(() => {
-                                      const reviewState = getClipReviewBadgeState(clip);
+                                      const reviewState = getClipReviewBadgeState(clip, 'America/New_York', isClipIssue(clip));
                                       if (reviewState.kind === 'approved') {
                                         return (
                                           <span
@@ -29000,8 +29000,8 @@ Explora cómo el idioma, la comida, el fútbol y la identidad argentina fueron m
                                       : `☑️ Marcar Revisado Clip ${paddedNum}`}
                                   </button>
 
-                                  {!clip.reviewedForEditor && (() => {
-                                    const reviewState = getClipReviewBadgeState(clip);
+                                  {!isClipEffectivelyReviewed(clip, isClipIssue(clip)) && (() => {
+                                    const reviewState = getClipReviewBadgeState(clip, 'America/New_York', isClipIssue(clip));
                                     return (
                                       <span
                                         title={reviewState.tooltip}

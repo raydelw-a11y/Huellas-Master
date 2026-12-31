@@ -375,8 +375,8 @@ test('Suno / Flow Music finished tabs close at 15s in dedicated/session work win
       { id: 805, windowId: 30, active: false, url: 'https://suno.com/create' },
       // 806: Reused Suno tab (usedAt > endedAt, 10s ago) -> MUST stay open
       { id: 806, windowId: 20, active: false, url: 'https://suno.com/create' },
-      // 807: Finished Suno tab moved to Raydel's own focused window 10 (60s ago) -> MUST stay open!
-      { id: 807, windowId: 10, active: true, url: 'https://suno.com/create' },
+      // 807: Finished Suno tab moved to Raydel's own window 10 (11 min ago, even in background, Skeptic R3 #2) -> MUST stay open & be released!
+      { id: 807, windowId: 10, active: false, url: 'https://suno.com/create' },
     ],
     20
   );
@@ -396,7 +396,7 @@ test('Suno / Flow Music finished tabs close at 15s in dedicated/session work win
   setRec(804, { endedAt: now - 60_000, endedWithError: true });
   setRec(805, { endedAt: now - 11 * 60_000, endedWithError: true });
   setRec(806, { endedAt: now - 30_000, usedAt: now - 10_000, endedWithError: false }); // reused!
-  setRec(807, { endedAt: now - 60_000, endedWithError: false });
+  setRec(807, { endedAt: now - 11 * 60_000, endedWithError: false });
 
   await sandbox.huellasCloseFinishedWorkTabs(now, { id: 10, focused: true });
 
@@ -406,5 +406,6 @@ test('Suno / Flow Music finished tabs close at 15s in dedicated/session work win
   assert.ok(!removed.includes(804), 'failed Suno tab in session work window must keep 10m error grace');
   assert.ok(removed.includes(805), 'failed Suno tab in session work window must close after 10m error grace');
   assert.ok(!removed.includes(806), 'reused Suno tab must stay open');
-  assert.ok(!removed.includes(807), 'Suno tab moved to Raydel focused window must stay open');
+  assert.ok(!removed.includes(807), 'Suno tab moved to Raydel personal window must NEVER close even after 11 min');
+  assert.equal(vm.runInContext('huellasWorkTabs.has(807)', sandbox), false, 'Suno tab moved to personal window must be released from tracking');
 });

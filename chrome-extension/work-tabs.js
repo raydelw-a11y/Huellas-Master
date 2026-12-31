@@ -923,6 +923,14 @@ async function huellasCloseFinishedWorkTabs(now, focusedWin) {
     const isSessionWorkWin =
       typeof huellasIsSessionWorkWindowId === 'function' && huellasIsSessionWorkWindowId(t.windowId);
     const isManagedWorkWin = isDedicatedWorkWin || isSessionWorkWin;
+    // Skeptic R3 #2: if a music tab was moved out of all managed work windows into a personal window of Raydel's,
+    // release it from automatic closing permanently so it is never closed even after 3-11 minutes in the background.
+    if (rec.svc === 'music' && !isManagedWorkWin) {
+      huellasWorkTabs.delete(id);
+      huellasWorkTabsSave();
+      huellasDebugLog('bg:work-tab-released', { tabId: id, svc: rec.svc, reason: 'moved-to-personal-window' });
+      continue;
+    }
     // Skeptic R1/R2 #1-#3: fast 15s close applies ONLY to successfully finished music work tabs that remain
     // inside a managed work window; failed music jobs keep the 10m error grace (and still expire in session work windows),
     // while active generations and tabs Raydel moved to his own window stay protected.
