@@ -108,7 +108,7 @@ import {
 } from './src/utils/smartParsers';
 import { previewProxyHoldReasonFor, type PreviewProxyHold } from './src/utils/previewProxyQueue';
 import { CHANNEL_SLOGAN, docPrimaryLanguage, isDocEnglish } from './src/utils/docLanguage';
-import { exportSloganNote } from './server/exportSlogan';
+import { exportSloganNote, verifyExportOfficialSlogan } from './server/exportSlogan';
 import { jsonInAnswer } from './src/utils/geminiJson';
 import {
   STAGE1_PASO2_EXPAND_STAGE,
@@ -9862,19 +9862,22 @@ app.post('/api/editor/render-ffmpeg', exportChildPriority, async (req, res) => {
       overlays = {},
       skipRanges916 = [],
     } = req.body;
-    // The channel's official slogan, checked in what this export carries: a warning, never a block
+    // The channel's official slogan, checked in what this export carries (voice, plaques, subtitles, description)
     let sloganNote = '';
     if (!isBackgroundMaster && !langStemOnly) {
       try {
         const sloganDoc = (readDocumentaries() || []).find((d: any) => d && d.id === docId) || null;
-        sloganNote = exportSloganNote({
+        const sloganCheck = verifyExportOfficialSlogan({
           srt: String(srtContent || ''),
           docLang: docPrimaryLanguage(sloganDoc),
           docSlogan: sloganDoc?.slogan,
           docScript: sloganDoc?.voiceoverScript,
+          docDescription: sloganDoc?.description,
+          docGraphics: overlays?.docGraphics,
           otherVoice: Boolean(voiceoverFilePath),
           savedTrack: (code) => langVersionHandlers.savedTrackSloganWarning(sloganDoc, code),
         });
+        sloganNote = sloganCheck.warning;
       } catch {}
       if (sloganNote) {
         lane.state = { ...lane.state, sloganNote };
@@ -48274,6 +48277,44 @@ app.post('/api/cola-videos/request-changes', async (req, res) => {
   res.setHeader('Cache-Control', 'no-store');
   if (out.ok === false) return res.status(out.status).json({ ok: false, error: out.error });
   return res.json(out);
+});
+
+// Pre-ready check of the channel's official slogan (voice, plaques, subtitles, description) for a documentary.
+app.get('/api/documentaries/:id/slogan-check', (req, res) => {
+  try {
+    if (!liveDocs.docsAvailable()) {
+      return res.status(503).json({ ok: false, error: 'Almacén de documentales no disponible.' });
+    }
+    const docId = String(req.params.id || '').trim();
+    const doc = (readDocumentaries() || []).find((d: any) => String(d?.id || '') === docId);
+    if (!doc) {
+      return res.status(404).json({ ok: false, error: `No existe el documental "${docId}".` });
+    }
+    const primaryLang = docPrimaryLanguage(doc);
+    const otherLang: 'es' | 'en' = primaryLang === 'en' ? 'es' : 'en';
+    const primary = verifyExportOfficialSlogan({
+      srt: '',
+      docLang: primaryLang,
+      docSlogan: doc?.slogan,
+      docScript: doc?.voiceoverScript,
+      docDescription: doc?.description,
+      docGraphics: Array.isArray(doc?.docGraphics) ? doc.docGraphics : [],
+    });
+    const otherTrackWarning = langVersionHandlers.savedTrackSloganWarning(doc, otherLang);
+    return res.json({
+      ok: primary.ok && !otherTrackWarning,
+      docId,
+      primaryLanguage: primaryLang,
+      primary,
+      otherLanguage: {
+        lang: otherLang,
+        ok: !otherTrackWarning,
+        warning: otherTrackWarning || '',
+      },
+    });
+  } catch (err: any) {
+    return res.status(500).json({ ok: false, error: err?.message || 'No se pudo comprobar el eslogan oficial.' });
+  }
 });
 
 // Record an agent/page review on a specific documentary clip WITHOUT touching Raydel's `reviewedForEditor` OK mark.
