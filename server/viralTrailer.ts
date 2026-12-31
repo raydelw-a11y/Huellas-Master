@@ -1244,7 +1244,8 @@ export function trailerYearAss(opts: {
   // clearly legible on phones while staying balanced with the top-left logo and inside top/right safe zones.
   const cornerTarget = Math.round(outH * 0.078);
   const safeLeftMargin = Math.round(outW * (VERTICAL_SAFE_ZONES.safeContentBoxPct.left / 100));
-  const safeRightX = Math.max(Math.round(outW * 0.5), Math.min(outW - safeLeftMargin, Math.round(opts.corner.rightX)));
+  const safeRightMargin = Math.round(outW * (VERTICAL_SAFE_ZONES.platformUiMarginsPct.right / 100));
+  const safeRightX = Math.max(Math.round(outW * 0.5), Math.min(outW - safeRightMargin, Math.round(opts.corner.rightX)));
   const requestedMinLeftX = opts.corner.minLeftX !== undefined ? Math.round(opts.corner.minLeftX) : Math.round(outW * 0.30);
   const minUsableCornerW = Math.round(outW * 0.22);
   // Respect minLeftX strictly: if the logo leaves less than 22% width to safeRightX, place the date BELOW the logo instead of pulling it over the logo.

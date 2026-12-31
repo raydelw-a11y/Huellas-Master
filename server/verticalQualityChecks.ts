@@ -1830,7 +1830,10 @@ export async function runMusicTailCheck(
     return emptySkip('video sin pista de audio');
   }
 
-  // Skeptic R1 #1 + R2 #1: when the standalone music stem is available, verify it directly against videoDurationSec FIRST!
+  // Skeptic R1 #1 + R2 #1 + R3 #2: when the standalone rendered music stem is available, verify it directly
+  // against videoDurationSec FIRST. If the standalone stem passes, check the final MP4 mix in mono so a
+  // mono/centered music ending never false-fails on stereo side-channel silence.
+  let stemVerifiedOk = false;
   if (opts.musicStemPath && fs.existsSync(opts.musicStemPath)) {
     const decodedStem = await decodeStereoPcm8k(opts.musicStemPath, timeoutMs);
     if (decodedStem.status === 'ok') {
@@ -1842,12 +1845,22 @@ export async function runMusicTailCheck(
         silenceThresholdDb: opts.silenceThresholdDb,
       });
       if (stemRes.musicEndsEarly) return stemRes;
+      stemVerifiedOk = true;
     }
   }
 
   const decodedVideo = await decodeStereoPcm8k(videoPath, timeoutMs);
   if (decodedVideo.status !== 'ok') {
     return emptySkip(`no se pudo decodificar el audio (${decodedVideo.error})`);
+  }
+  if (stemVerifiedOk) {
+    const videoMix = new Float32Array(Math.min(decodedVideo.left.length, decodedVideo.right.length));
+    for (let i = 0; i < videoMix.length; i++) videoMix[i] = 0.5 * (decodedVideo.left[i] + decodedVideo.right[i]);
+    return analyzeAudioTailFromMonoPcm(videoMix, sr, {
+      videoDurationSec,
+      maxTrailingSilenceSec: maxAllowedSec,
+      silenceThresholdDb: opts.silenceThresholdDb,
+    });
   }
   return analyzeStereoAudioTail(decodedVideo.left, decodedVideo.right, sr, {
     videoDurationSec,

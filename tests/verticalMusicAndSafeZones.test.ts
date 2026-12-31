@@ -1,10 +1,11 @@
+import { execFileSync } from 'node:child_process';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { extendMusicToDuration, writeTrailerMusicStem } from '../server/trailerSound';
-import { analyzeAudioTailFromMonoPcm, analyzeStereoAudioTail } from '../server/verticalQualityChecks';
+import { analyzeAudioTailFromMonoPcm, analyzeStereoAudioTail, runMusicTailCheck } from '../server/verticalQualityChecks';
 import {
   VERTICAL_SAFE_ZONES,
   computeVerticalSafeZonesPx,
@@ -173,4 +174,54 @@ test('verticalSafeZones: single canonical source shared with viralTitleLogoGuard
   assert.ok(px1080.subtitleBottomPx <= Math.round(1920 * (1 - VERTICAL_SAFE_ZONES.platformUiMarginsPct.bottom / 100) + 2));
   assert.ok(px1080.subtitleRightPx <= Math.round(1080 * (1 - VERTICAL_SAFE_ZONES.platformUiMarginsPct.right / 100) + 2));
   assert.ok(px1080.titleMinTopPx >= Math.round(1920 * 0.15));
+});
+
+test('Skeptic R3 #1 & #2: runMusicTailCheck passes extended rendered stem + mono-ending MP4 without false-failing on stereo side', async () => {
+  const sr = 48000;
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'hm-music-tail-e2e-'));
+  try {
+    // 10s mono source song extended by writeTrailerMusicStem to 16s with final 1.0s fade-out
+    const songMono = makeSine(10, sr, 0.25, 220);
+    const stemPath = path.join(tmp, 'musica_montada.wav');
+    writeTrailerMusicStem({
+      left: songMono,
+      right: new Float32Array(songMono),
+      durationSec: 16,
+      sections: [{ startSec: 0, endSec: 16, level: 3 }],
+      file: stemPath,
+    });
+    // Mux into a 16s MP4 (mono-centered audio, zero stereo side difference!)
+    const mp4Path = path.join(tmp, 'short_mono_ending.mp4');
+    execFileSync(
+      'ffmpeg',
+      [
+        '-y',
+        '-f',
+        'lavfi',
+        '-i',
+        'color=c=black:s=64x64:d=16:r=10',
+        '-i',
+        stemPath,
+        '-shortest',
+        '-c:v',
+        'libx264',
+        '-preset',
+        'ultrafast',
+        '-pix_fmt',
+        'yuv420p',
+        '-c:a',
+        'aac',
+        '-b:a',
+        '128k',
+        mp4Path,
+      ],
+      { stdio: 'ignore', timeout: 15_000 }
+    );
+    const res = await runMusicTailCheck(mp4Path, { musicStemPath: stemPath });
+    assert.equal(res.skipped, undefined);
+    assert.equal(res.ok, true, `Expected extended rendered stem + mono MP4 to pass, got: ${JSON.stringify(res)}`);
+    assert.equal(res.musicEndsEarly, false);
+  } finally {
+    fs.rmSync(tmp, { recursive: true, force: true });
+  }
 });

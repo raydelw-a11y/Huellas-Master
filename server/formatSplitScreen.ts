@@ -909,8 +909,8 @@ export function buildSplitScreenPlan(
   const creditFontSize = Math.max(22, Math.round(v.height * 0.0155));
   const creditFont = defaultSubtitleFont('VOICE_A');
   const creditX = safePx.safeLeftPx;
-  const topCreditY = Math.round(v.height * 0.065);
-  const bottomCreditY = Math.round(v.height * 0.895);
+  const topCreditY = safePx.safeTopPx;
+  const bottomCreditY = Math.max(safePx.safeTopPx + creditFontSize + 16, safePx.safeBottomPx - creditFontSize - 16);
   for (let i = 0; i < archiveCreditCues.length; i += 1) {
     const ac = archiveCreditCues[i];
     const creditFilePath = path.join(textDir, `arch_credit_${ac.pane}_${i}.txt`);

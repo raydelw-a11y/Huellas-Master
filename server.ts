@@ -38199,8 +38199,10 @@ function shortVideoPiece(id: string): ShortPiece | null {
     const frozenFields: Record<string, string> = saidTrailer
       ? { EXPECTED_TRANSCRIPT: saidTrailer, LAST_WORDS: saidTrailer.split(/\s+/).slice(-5).join(' ') }
       : { EXPECTED_TRANSCRIPT: '', LAST_WORDS: '' };
+    const trailerRenderedStem = path.join(viralTrailerDirFor(id), 'musica_montada.wav');
     return {
       ...r.piece,
+      ...(fs.existsSync(trailerRenderedStem) ? { musicStemFile: trailerRenderedStem } : {}),
       fileSha256: fileContentSha256(r.piece.file),
       questionFields: frozenFields,
     };
@@ -38209,14 +38211,14 @@ function shortVideoPiece(id: string): ShortPiece | null {
   const v = origSaved?.video;
   const file = v?.fileName ? path.join(VIRAL_EXPORTS_DIR, path.basename(v.fileName)) : '';
   if (!v || !file || !fs.existsSync(file)) return null;
-  const docForMusic = (readDocumentaries() || []).find((d: any) => d && d.id === docId);
-  const origMusicFile = docForMusic && origSaved?.recipe ? viralOriginalSongFor(docForMusic, origSaved.recipe) : '';
+  // Skeptic R3 #1: check the rendered extended stem (`musica_montada.wav`), NEVER the raw ~90s source song!
+  const origRenderedStem = path.join(path.dirname(ownScenesStateFile(id)), 'musica_montada.wav');
   // (a clip's id is its own only inside its documentary)
   const piece: ShortPiece = {
     kind: 'viral',
     id: `nuevo-${docId}-${clipId}`,
     docId,
-    ...(origMusicFile && fs.existsSync(origMusicFile) ? { musicStemFile: origMusicFile } : {}),
+    ...(fs.existsSync(origRenderedStem) ? { musicStemFile: origRenderedStem } : {}),
     lang: v.lang === 'en' ? 'en' : 'es',
     title: v.title,
     file,
@@ -38956,6 +38958,11 @@ async function renderViralTrailer(tid: string, rawRecipe: any, job: ViralTrailer
     silences: timeline.silences,
     accentFile,
   });
+  try {
+    if (fs.existsSync(scoreFile)) {
+      fs.copyFileSync(scoreFile, path.join(dir, 'musica_montada.wav'));
+    }
+  } catch {}
   const voiceTrack = Buffer.alloc(Math.ceil(timeline.totalSec * 24000) * 2);
   for (const v of timeline.voice) {
     const pcm = fs.readFileSync(voice[v.line].file).subarray(44);
@@ -39903,6 +39910,13 @@ async function renderViralOriginal(docId: string, clipId: string, lang: ViralLan
     }
     const scoreFile = path.join(workDir, 'musica.wav');
     writeTrailerMusicStem({ left, right, durationSec: timeline.totalSec, sections: timeline.sections, file: scoreFile });
+    try {
+      const persistedStemDir = path.dirname(ownScenesStateFile(`${docId}#${clipId}`));
+      fs.mkdirSync(persistedStemDir, { recursive: true });
+      if (fs.existsSync(scoreFile)) {
+        fs.copyFileSync(scoreFile, path.join(persistedStemDir, 'musica_montada.wav'));
+      }
+    } catch {}
     const track = Buffer.alloc(Math.ceil(timeline.totalSec * 24000) * 2);
     const sfxFile = path.join(workDir, 'sin_efectos.wav');
     fs.writeFileSync(sfxFile, pcmToWav(track, 24000));
