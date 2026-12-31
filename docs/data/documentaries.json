@@ -6,7 +6,7 @@
     "productionType": "DOCUMENTAL_16X9",
     "status": "planificacion",
     "createdAt": "2026-12-19T17:06:14.933Z",
-    "updatedAt": "2026-12-31T22:25:24.502Z",
+    "updatedAt": "2026-12-31T22:30:54.386Z",
     "primaryLanguage": "en",
     "primaryLanguageLocked": true,
     "promptConfig": {
@@ -16492,29 +16492,44 @@
         "name": "Jonathan Barnet",
         "role": "Merchant captain, Jamaica",
         "target": null,
-        "anchorSpoken": "in late October, merchant captain Jonathan Barnet"
+        "anchorSpoken": "in late October, merchant captain Jonathan Barnet",
+        "slot": {
+          "side": "left",
+          "level": 0,
+          "column": 0
+        }
       },
       {
         "id": "name_tag_my3d8xdr_n851v",
         "startSec": 47.98,
-        "durationSec": 3.9,
+        "durationSec": 5.9,
         "editedAt": 1798238691867,
         "kind": "name_tag",
         "name": "Anne Bonny",
         "role": "Accused pirate, New Providence",
         "target": null,
-        "anchorSpoken": "Anne Bonny, Mary Read, and"
+        "anchorSpoken": "Anne Bonny, Mary Read, and",
+        "slot": {
+          "side": "left",
+          "level": 0,
+          "column": 0
+        }
       },
       {
         "id": "name_tag_my3d8xeh_lsliw",
         "startSec": 49.05,
-        "durationSec": 2.9,
+        "durationSec": 5.8,
         "editedAt": 1798238691867,
         "kind": "name_tag",
         "name": "Mary Read",
         "role": "Accused pirate, New Providence",
         "target": null,
-        "anchorSpoken": "Mary Read, and the enduring mystery"
+        "anchorSpoken": "Mary Read, and the enduring mystery",
+        "slot": {
+          "side": "right",
+          "level": 0,
+          "column": 1
+        }
       },
       {
         "id": "date_card_my3d8x35_tl95t",
@@ -16536,7 +16551,12 @@
         "name": "Robert Baldwin",
         "role": "Commercial printer, Kingston",
         "target": null,
-        "anchorSpoken": "printer Robert Baldwin, his wife Mary"
+        "anchorSpoken": "printer Robert Baldwin, his wife Mary",
+        "slot": {
+          "side": "left",
+          "level": 0,
+          "column": 0
+        }
       },
       {
         "id": "quote_card_my3d8xcj_85cj9",
@@ -16554,12 +16574,17 @@
       {
         "id": "name_tag_my3d8xfo_jb6vv",
         "startSec": 338.4,
-        "durationSec": 3.5,
+        "durationSec": 6.3,
         "editedAt": 1798243656790,
         "kind": "name_tag",
         "name": "Dorothy Thomas",
         "role": "Canoe trader, Jamaica",
-        "target": null
+        "target": null,
+        "slot": {
+          "side": "left",
+          "level": 0,
+          "column": 0
+        }
       },
       {
         "id": "quote_card_my3d8x5q_o2ukx",
@@ -16589,13 +16614,18 @@
       {
         "id": "name_tag_my3d8xgu_30h40",
         "startSec": 511.9,
-        "durationSec": 4.9,
+        "durationSec": 6.1,
         "editedAt": 1798243656790,
         "kind": "name_tag",
         "name": "John Rackham",
         "role": "Pirate captain, New Providence",
         "target": null,
-        "anchorSpoken": "world that produced John Rackham"
+        "anchorSpoken": "world that produced John Rackham",
+        "slot": {
+          "side": "left",
+          "level": 0,
+          "column": 0
+        }
       },
       {
         "id": "name_tag_my3d8xhg_8lpmz",
@@ -16606,18 +16636,28 @@
         "name": "Charles Vane",
         "role": "Former privateer, Jamaica",
         "target": null,
-        "anchorSpoken": "Wills, and Charles Vane—struck Spain's salvage"
+        "anchorSpoken": "Wills, and Charles Vane—struck Spain's salvage",
+        "slot": {
+          "side": "left",
+          "level": 0,
+          "column": 0
+        }
       },
       {
         "id": "name_tag_my3d8xi3_x15so",
         "startSec": 629.51,
-        "durationSec": 7,
+        "durationSec": 7.2,
         "editedAt": 1798225860157,
         "kind": "name_tag",
         "name": "Lord Archibald Hamilton",
         "role": "Royal governor, Jamaica",
         "target": null,
-        "anchorSpoken": "Jamaican Governor Lord Archibald Hamilton"
+        "anchorSpoken": "Jamaican Governor Lord Archibald Hamilton",
+        "slot": {
+          "side": "left",
+          "level": 0,
+          "column": 0
+        }
       },
       {
         "id": "name_tag_my3d8xim_9im0t",
@@ -16628,7 +16668,12 @@
         "name": "Alexander Spotswood",
         "role": "Lieutenant governor, Virginia",
         "target": null,
-        "anchorSpoken": "Virginia Lieutenant Governor Alexander Spotswood"
+        "anchorSpoken": "Virginia Lieutenant Governor Alexander Spotswood",
+        "slot": {
+          "side": "left",
+          "level": 0,
+          "column": 0
+        }
       },
       {
         "id": "date_card_my3d8x35_qd5g2",
@@ -16644,12 +16689,17 @@
       {
         "id": "name_tag_my3d8xj5_2nd3w",
         "startSec": 817.9,
-        "durationSec": 3.9,
+        "durationSec": 6.2,
         "editedAt": 1798243656790,
         "kind": "name_tag",
         "name": "Woodes Rogers",
         "role": "Former privateer captain, Bristol",
-        "target": null
+        "target": null,
+        "slot": {
+          "side": "left",
+          "level": 0,
+          "column": 0
+        }
       },
       {
         "id": "quote_card_my3d8xa9_h6vc8",
@@ -16680,12 +16730,17 @@
       {
         "id": "name_tag_my3d8xjp_p1bi0",
         "startSec": 1046.6,
-        "durationSec": 3.9,
+        "durationSec": 6.7,
         "editedAt": 1798243656790,
         "kind": "name_tag",
         "name": "Benjamin Hornigold",
         "role": "Pirate hunter, New Providence",
-        "target": null
+        "target": null,
+        "slot": {
+          "side": "left",
+          "level": 0,
+          "column": 0
+        }
       },
       {
         "id": "name_tag_my3d8xk8_3vutz",
@@ -16696,7 +16751,12 @@
         "name": "Dennis McCarthy",
         "role": "Militia ensign, Nassau",
         "target": null,
-        "anchorSpoken": "Dennis McCarthy epitomizes that brutal edge"
+        "anchorSpoken": "Dennis McCarthy epitomizes that brutal edge",
+        "slot": {
+          "side": "left",
+          "level": 0,
+          "column": 0
+        }
       },
       {
         "id": "name_tag_my3d8xkr_ob6wm",
@@ -16707,7 +16767,12 @@
         "name": "Don Francisco Cornejo",
         "role": "Naval commander, Havana",
         "target": null,
-        "anchorSpoken": "Spanish flotilla under Don Francisco Cornejo"
+        "anchorSpoken": "Spanish flotilla under Don Francisco Cornejo",
+        "slot": {
+          "side": "left",
+          "level": 0,
+          "column": 0
+        }
       },
       {
         "id": "date_card_my3d8x35_tp765",
@@ -16747,13 +16812,18 @@
       {
         "id": "name_tag_my3d8xl9_urxtt",
         "startSec": 1471.3,
-        "durationSec": 5.9,
+        "durationSec": 6.7,
         "editedAt": 1798238691867,
         "kind": "name_tag",
         "name": "Sir Nicholas Lawes",
         "role": "Royal governor, Jamaica",
         "target": null,
-        "anchorSpoken": "governing from 1718 to 1722"
+        "anchorSpoken": "governing from 1718 to 1722",
+        "slot": {
+          "side": "left",
+          "level": 0,
+          "column": 0
+        }
       },
       {
         "id": "name_tag_my3d8xlr_zc2zh",
@@ -16764,7 +16834,12 @@
         "name": "King Jeremy",
         "role": "Miskito king, Eastern Nicaragua",
         "target": null,
-        "anchorSpoken": "King of the Miskito Indians"
+        "anchorSpoken": "King of the Miskito Indians",
+        "slot": {
+          "side": "left",
+          "level": 0,
+          "column": 0
+        }
       },
       {
         "id": "quote_card_my3d8xby_fgqnv",
@@ -16806,13 +16881,18 @@
       {
         "id": "name_tag_my3d8xpy_iu6qn",
         "startSec": 1951.8,
-        "durationSec": 5.5,
+        "durationSec": 6.5,
         "editedAt": 1798243656790,
         "kind": "name_tag",
         "name": "James Spatchears",
         "role": "Mariner, Port Royal",
         "target": null,
-        "anchorSpoken": "mariner James Spatchears swore in"
+        "anchorSpoken": "mariner James Spatchears swore in",
+        "slot": {
+          "side": "left",
+          "level": 0,
+          "column": 0
+        }
       },
       {
         "id": "quote_card_my3d8x53_4rohx",
@@ -20309,7 +20389,7 @@
         "at": 1798243626771
       }
     },
-    "rev": 1798755614376
+    "rev": 1798756343887
   },
   {
     "id": "doc-1797317860301-2lxy",
