@@ -6,7 +6,7 @@
     "productionType": "DOCUMENTAL_16X9",
     "status": "planificacion",
     "createdAt": "2026-12-19T17:06:14.933Z",
-    "updatedAt": "2026-12-31T22:31:07.269Z",
+    "updatedAt": "2026-12-31T22:53:38.557Z",
     "primaryLanguage": "en",
     "primaryLanguageLocked": true,
     "promptConfig": {
@@ -83,7 +83,7 @@
       "SHOT_PLAN_TAGS_JSON": "{\"support\":[{\"num\":20,\"type\":\"DOCUMENT\",\"era\":1717},{\"num\":87,\"type\":\"MAP\",\"era\":1717},{\"num\":117,\"type\":\"SCALE_MODEL\",\"era\":1718},{\"num\":172,\"type\":\"ROUTE_MAP\",\"era\":1720},{\"num\":233,\"type\":\"INK_DRAWING\",\"era\":1720}],\"archive\":[{\"num\":91,\"key\":\"COPPER_ENGRAVING\",\"era\":1717}],\"hasSelectiveColour\":true}",
       "ROUTE_MAP_PLAN": "[{\"clipNumber\":172,\"places\":[\"Nassau\",\"Berry Islands\",\"Hispaniola\",\"Jamaica\"]}]",
       "SCREEN_GRAPHICS_PLAN": "[{\"kind\":\"name\",\"spoken\":\"in late October, merchant captain Jonathan Barnet\",\"a\":\"Jonathan Barnet\",\"b\":\"Merchant captain, Jamaica\"},{\"kind\":\"name\",\"spoken\":\"Anne Bonny, Mary Read, and\",\"a\":\"Anne Bonny\",\"b\":\"Pirate defendant, New Providence\"},{\"kind\":\"name\",\"spoken\":\"Mary Read, and the enduring mystery\",\"a\":\"Mary Read\",\"b\":\"Pirate defendant, New Providence\"},{\"kind\":\"name\",\"spoken\":\"printer Robert Baldwin, his wife Mary\",\"a\":\"Robert Baldwin\",\"b\":\"Commercial printer, Kingston\"},{\"kind\":\"name\",\"spoken\":\"Jamaican canoe trader Dorothy Thomas\",\"a\":\"Dorothy Thomas\",\"b\":\"Canoe trader, Jamaica\"},{\"kind\":\"name\",\"spoken\":\"Jamaican schooner master Thomas Spenlow\",\"a\":\"Thomas Spenlow\",\"b\":\"Schooner master, Jamaica\"},{\"kind\":\"name\",\"spoken\":\"world that produced John Rackham\",\"a\":\"John Rackham\",\"b\":\"Sloop captain, New Providence\"},{\"kind\":\"name\",\"spoken\":\"Wills, and Charles Vane—struck Spain's salvage\",\"a\":\"Charles Vane\",\"b\":\"Pirate captain, Bahamas\"},{\"kind\":\"name\",\"spoken\":\"Jamaican Governor Lord Archibald Hamilton\",\"a\":\"Lord Archibald Hamilton\",\"b\":\"Royal governor, Jamaica\"},{\"kind\":\"name\",\"spoken\":\"Virginia Lieutenant Governor Alexander Spotswood\",\"a\":\"Alexander Spotswood\",\"b\":\"Lieutenant governor, Virginia\"},{\"kind\":\"name\",\"spoken\":\"Bristol former privateer captain Woodes Rogers\",\"a\":\"Woodes Rogers\",\"b\":\"Royal governor, Bahamas\"},{\"kind\":\"name\",\"spoken\":\"pardoned ex-pirate Benjamin Hornigold captured ten\",\"a\":\"Benjamin Hornigold\",\"b\":\"Pirate hunter, New Providence\"},{\"kind\":\"name\",\"spoken\":\"Dennis McCarthy epitomizes that brutal edge\",\"a\":\"Dennis McCarthy\",\"b\":\"Militia mutineer, Nassau, age 28\"},{\"kind\":\"name\",\"spoken\":\"Spanish flotilla under Don Francisco Cornejo\",\"a\":\"Don Francisco Cornejo\",\"b\":\"Naval commander, Havana\"},{\"kind\":\"name\",\"spoken\":\"it stood Governor Sir Nicholas Lawes\",\"a\":\"Sir Nicholas Lawes\",\"b\":\"Planter governor, Jamaica\"},{\"kind\":\"name\",\"spoken\":\"negotiated a 1720 treaty with Jeremy\",\"a\":\"King Jeremy\",\"b\":\"Miskito king, Eastern Nicaragua\"},{\"kind\":\"name\",\"spoken\":\"mariner James Spatchears swore in\",\"a\":\"James Spatchears\",\"b\":\"Port Royal mariner, Jamaica\"},{\"kind\":\"thesis\",\"spoken\":\"no 1720 witness reported a black pirate flag\",\"a\":\"Rackham sailed under skull-and-cutlasses black flag\",\"b\":\"Only a plain white deception flag recorded\"},{\"kind\":\"thesis\",\"spoken\":\"turn up zero uses of \\\"Calico Jack.\\\"\",\"a\":\"Contemporaries nicknamed John Rackham \\\"Calico Jack\\\"\",\"b\":\"First printed in 1924, 204 years later\"},{\"kind\":\"stamp\",\"spoken\":\"a majority convicted all nine\",\"a\":\"CONVICTED\"},{\"kind\":\"stamp\",\"spoken\":\"Execution was stayed at once\",\"a\":\"STAYED\"}]",
-      "PROMPTS_RESTORED_AT": "1798749605155",
+      "PROMPTS_RESTORED_AT": "1798756267269",
       "REMOTE_RENAME_ACK_STATUS": "all_completed",
       "REMOTE_RENAME_MAIN_OK": "true",
       "REMOTE_RENAME_DEEP_OK": "false",
@@ -2718,7 +2718,7 @@
         "pauseNotes": "",
         "imageReady": true,
         "videoReady": true,
-        "reviewedForEditor": false,
+        "reviewedForEditor": true,
         "recreated": true,
         "auditStatus": "ok",
         "auditReason": "Sincronizado con el tramo de voz narrativa.",
@@ -2774,7 +2774,7 @@
         "pauseNotes": "",
         "imageReady": true,
         "videoReady": true,
-        "reviewedForEditor": false,
+        "reviewedForEditor": true,
         "recreated": true,
         "auditStatus": "ok",
         "auditReason": "Sincronizado con el tramo de voz narrativa.",
@@ -2815,7 +2815,7 @@
         "videoSavedFileName": "05_Clip_Flow_1080p_cowboy_shot_quiet_surrender_booklet_4K.mp4",
         "videoSavedAt": 1798438598508,
         "videoDiscardOverriddenAt": 1797868485942,
-        "reviewedUpdatedAt": 1798348118467
+        "reviewedUpdatedAt": 1798757618421
       },
       {
         "id": "clip-6-1797829971182-6",
@@ -3085,7 +3085,7 @@
         "pauseNotes": "",
         "imageReady": true,
         "videoReady": true,
-        "reviewedForEditor": false,
+        "reviewedForEditor": true,
         "recreated": true,
         "auditStatus": "ok",
         "auditReason": "v9 24 cr (Flow Omni 1.2 Flash + Inicial_12_v9 Nano Banana 3 0 cr, Deep Thinking ON): imagen inicial 100 % nueva sin halos ni sobreenfoque, rostros nítidos y naturales (zoom verificado), parpadeos asíncronos, manos vacías, armas enfundadas, horizonte limpio, audio de olas limpio (-41.6 dB), miniatura actualizada.",
@@ -3217,7 +3217,7 @@
         "pauseNotes": "",
         "imageReady": true,
         "videoReady": true,
-        "reviewedForEditor": false,
+        "reviewedForEditor": true,
         "recreated": false,
         "auditStatus": "ok",
         "auditReason": "🖼️ Escena B-Roll Solo Imagen (Zoom In) lista — movimiento 4K 60fps local en Editor.",
@@ -3335,7 +3335,7 @@
         "pauseNotes": "",
         "imageReady": true,
         "videoReady": true,
-        "reviewedForEditor": false,
+        "reviewedForEditor": true,
         "recreated": false,
         "auditStatus": "ok",
         "auditReason": "v2 24 cr (Flow Omni 1.2 Flash + Inicial_19_v2 Nano Banana 3 0 cr, Deep Thinking ON): 3 hombres claramente distintos en cara y edad, cero halos ni sobreenfoque, libros con texto visible, sin velas de día, dolly suave con leve asentimiento, audio limpio de sala (-54.0 dB), miniatura actualizada.",
@@ -3403,7 +3403,7 @@
         "pauseNotes": "",
         "imageReady": true,
         "videoReady": true,
-        "reviewedForEditor": false,
+        "reviewedForEditor": true,
         "recreated": true,
         "auditStatus": "ok",
         "auditReason": "v2 0 cr (Flow Veo 3.1 Lite LP + Inicial_21_v2 Nano Banana 3): 0.0 s charco de lacre liso y brillante sin grabar; baja el cuño (0.5-4.0 s) y al levantar (4.5-7.5 s) revela el sello redondo. Audio suavizado -10 dB (-54.3 dB media / -12.1 dB pico), miniatura actualizada.",
@@ -3441,7 +3441,7 @@
         "pauseNotes": "",
         "imageReady": true,
         "videoReady": true,
-        "reviewedForEditor": false,
+        "reviewedForEditor": true,
         "recreated": true,
         "auditStatus": "ok",
         "auditReason": "Sincronizado con el tramo de voz narrativa.",
@@ -3471,7 +3471,7 @@
         "pauseNotes": "Contiene [pausa: 1.5s] en la locución",
         "imageReady": true,
         "videoReady": true,
-        "reviewedForEditor": false,
+        "reviewedForEditor": true,
         "recreated": true,
         "auditStatus": "ok",
         "auditReason": "Sincronizado con el tramo de voz narrativa.",
@@ -3568,7 +3568,7 @@
         "pauseNotes": "",
         "imageReady": true,
         "videoReady": true,
-        "reviewedForEditor": false,
+        "reviewedForEditor": true,
         "recreated": true,
         "auditStatus": "ok",
         "auditReason": "Sincronizado con el tramo de voz narrativa.",
@@ -3879,7 +3879,7 @@
         "pauseNotes": "",
         "imageReady": true,
         "videoReady": true,
-        "reviewedForEditor": false,
+        "reviewedForEditor": true,
         "recreated": true,
         "auditStatus": "ok",
         "auditReason": "Sincronizado con el tramo de voz narrativa.",
@@ -3910,7 +3910,7 @@
         "pauseNotes": "",
         "imageReady": true,
         "videoReady": true,
-        "reviewedForEditor": false,
+        "reviewedForEditor": true,
         "recreated": true,
         "auditStatus": "ok",
         "auditReason": "Sincronizado con el tramo de voz narrativa.",
@@ -3996,7 +3996,7 @@
         "pauseNotes": "",
         "imageReady": true,
         "videoReady": true,
-        "reviewedForEditor": false,
+        "reviewedForEditor": true,
         "recreated": false,
         "auditStatus": "ok",
         "auditReason": "v2 0 cr (ffmpeg 60fps): encuadre alejado (1160 px de ancho) con bordes laterales desenfocados y oscurecidos, tilt_down lento y legible de arriba abajo (1721), silencio limpio, miniatura actualizada.",
@@ -4156,7 +4156,7 @@
         "pauseNotes": "",
         "imageReady": true,
         "videoReady": true,
-        "reviewedForEditor": false,
+        "reviewedForEditor": true,
         "recreated": false,
         "auditStatus": "ok",
         "auditReason": "Sincronizado con el tramo de voz narrativa.",
@@ -4212,7 +4212,7 @@
         "pauseNotes": "",
         "imageReady": true,
         "videoReady": true,
-        "reviewedForEditor": false,
+        "reviewedForEditor": true,
         "recreated": false,
         "auditStatus": "ok",
         "auditReason": "v2 0 cr (Flow Veo 3.1 Lite LP + Inicial_43_v2 Nano Banana 3): continuidad exacta con #42 Toma 2 (pañuelo blanco mate cubriendo todo el cabello, blusa/falda crema holgada, canoa oscura con 2 cestas de plátanos y ñames), física real de remo, audio limpio de agua/remo (-37.7 dB), miniatura actualizada, reviewedForEditor=false.",
@@ -4412,7 +4412,7 @@
         "pauseNotes": "",
         "imageReady": true,
         "videoReady": true,
-        "reviewedForEditor": false,
+        "reviewedForEditor": true,
         "recreated": true,
         "auditStatus": "ok",
         "auditReason": "Sincronizado con el tramo de voz narrativa.",
@@ -4503,7 +4503,7 @@
         "pauseNotes": "",
         "imageReady": true,
         "videoReady": true,
-        "reviewedForEditor": false,
+        "reviewedForEditor": true,
         "recreated": true,
         "auditStatus": "ok",
         "auditReason": "Sincronizado con el tramo de voz narrativa.",
@@ -4597,7 +4597,7 @@
         "pauseNotes": "",
         "imageReady": true,
         "videoReady": true,
-        "reviewedForEditor": false,
+        "reviewedForEditor": true,
         "recreated": true,
         "auditStatus": "ok",
         "auditReason": "Sincronizado con el tramo de voz narrativa.",
@@ -4628,7 +4628,7 @@
         "pauseNotes": "",
         "imageReady": true,
         "videoReady": true,
-        "reviewedForEditor": false,
+        "reviewedForEditor": true,
         "recreated": false,
         "auditStatus": "ok",
         "auditReason": "v3 0 cr (T1 intacta 0-4s + nueva T2 4-8s de Flow Veo 3.1 Lite LP con Inicial_56_S2_v2): 2 marineros franceses exactos a #57 (joven afeitado pañuelo azul + pelirrojo barba casaca gris-oliva), bocas cerradas, sin suspiro (audio limpio de sala en T2), miniatura actualizada, reviewedForEditor=false.",
@@ -4669,7 +4669,7 @@
         "pauseNotes": "",
         "imageReady": true,
         "videoReady": true,
-        "reviewedForEditor": false,
+        "reviewedForEditor": true,
         "recreated": false,
         "auditStatus": "ok",
         "auditReason": "Sincronizado con el tramo de voz narrativa.",
@@ -4761,7 +4761,7 @@
         "pauseNotes": "",
         "imageReady": true,
         "videoReady": true,
-        "reviewedForEditor": false,
+        "reviewedForEditor": true,
         "recreated": true,
         "auditStatus": "ok",
         "auditReason": "Sincronizado con el tramo de voz narrativa.",
@@ -4794,7 +4794,7 @@
         "pauseNotes": "",
         "imageReady": true,
         "videoReady": true,
-        "reviewedForEditor": false,
+        "reviewedForEditor": true,
         "recreated": false,
         "auditStatus": "ok",
         "auditReason": "🖼️ Escena B-Roll Solo Imagen (Zoom In) lista — movimiento 4K 60fps local en Editor.",
@@ -4852,7 +4852,7 @@
         "pauseNotes": "",
         "imageReady": true,
         "videoReady": true,
-        "reviewedForEditor": false,
+        "reviewedForEditor": true,
         "recreated": true,
         "auditStatus": "ok",
         "auditReason": "Sincronizado con el tramo de voz narrativa.",
@@ -4952,7 +4952,7 @@
         "pauseNotes": "Contiene [pausa: 2s] en la locución",
         "imageReady": true,
         "videoReady": true,
-        "reviewedForEditor": false,
+        "reviewedForEditor": true,
         "recreated": true,
         "auditStatus": "ok",
         "auditReason": "Sincronizado con el tramo de voz narrativa.",
@@ -5086,7 +5086,7 @@
         "pauseNotes": "",
         "imageReady": true,
         "videoReady": true,
-        "reviewedForEditor": false,
+        "reviewedForEditor": true,
         "recreated": true,
         "auditStatus": "ok",
         "auditReason": "Sincronizado con el tramo de voz narrativa.",
@@ -5210,7 +5210,7 @@
         "pauseNotes": "",
         "imageReady": true,
         "videoReady": true,
-        "reviewedForEditor": false,
+        "reviewedForEditor": true,
         "recreated": true,
         "auditStatus": "ok",
         "auditReason": "Sincronizado con el tramo de voz narrativa.",
@@ -5512,7 +5512,7 @@
         "pauseNotes": "",
         "imageReady": true,
         "videoReady": true,
-        "reviewedForEditor": false,
+        "reviewedForEditor": true,
         "recreated": true,
         "auditStatus": "ok",
         "auditReason": "v2 0 cr (Flow Veo 3.1 Lite LP + Inicial_81_v2 Nano Banana 3): toma única 8 s con movimiento real de barco partiendo a la izquierda, olas en la piedra y nubes avanzando; sin bandera, sin farol, sin personas ni aves; audio limpio de olas (-34.8 dB), miniatura actualizada, reviewedForEditor=false.",
@@ -6137,7 +6137,7 @@
         "pauseNotes": "",
         "imageReady": true,
         "videoReady": true,
-        "reviewedForEditor": false,
+        "reviewedForEditor": true,
         "recreated": false,
         "auditStatus": "ok",
         "auditReason": "PUESTO v3 (Hampton Court + The London Gazette, crema 24 fps): The Gazette · 1717 · OGL v3 (con atribución).",
@@ -6276,7 +6276,7 @@
         "pauseNotes": "",
         "imageReady": true,
         "videoReady": true,
-        "reviewedForEditor": false,
+        "reviewedForEditor": true,
         "recreated": true,
         "auditStatus": "ok",
         "auditReason": "Sincronizado con el tramo de voz narrativa.",
@@ -6309,7 +6309,7 @@
         "pauseNotes": "",
         "imageReady": true,
         "videoReady": true,
-        "reviewedForEditor": false,
+        "reviewedForEditor": true,
         "recreated": true,
         "auditStatus": "ok",
         "auditReason": "Sincronizado con el tramo de voz narrativa.",
@@ -6402,7 +6402,7 @@
         "pauseNotes": "",
         "imageReady": true,
         "videoReady": true,
-        "reviewedForEditor": false,
+        "reviewedForEditor": true,
         "recreated": true,
         "auditStatus": "ok",
         "auditReason": "Sincronizado con el tramo de voz narrativa.",
@@ -6488,7 +6488,7 @@
         "pauseNotes": "",
         "imageReady": true,
         "videoReady": true,
-        "reviewedForEditor": false,
+        "reviewedForEditor": true,
         "recreated": true,
         "auditStatus": "ok",
         "auditReason": "Sincronizado con el tramo de voz narrativa.",
@@ -6637,7 +6637,7 @@
         "pauseNotes": "",
         "imageReady": true,
         "videoReady": true,
-        "reviewedForEditor": false,
+        "reviewedForEditor": true,
         "recreated": true,
         "auditStatus": "ok",
         "auditReason": "Sincronizado con el tramo de voz narrativa.",
@@ -7418,7 +7418,7 @@
         "pauseNotes": "",
         "imageReady": true,
         "videoReady": true,
-        "reviewedForEditor": false,
+        "reviewedForEditor": true,
         "recreated": true,
         "auditStatus": "ok",
         "auditReason": "Sincronizado con el tramo de voz narrativa.",
@@ -7574,7 +7574,7 @@
         "pauseNotes": "",
         "imageReady": true,
         "videoReady": true,
-        "reviewedForEditor": false,
+        "reviewedForEditor": true,
         "recreated": true,
         "auditStatus": "ok",
         "auditReason": "Sincronizado con el tramo de voz narrativa.",
@@ -7841,7 +7841,7 @@
         "pauseNotes": "",
         "imageReady": true,
         "videoReady": true,
-        "reviewedForEditor": false,
+        "reviewedForEditor": true,
         "recreated": true,
         "auditStatus": "ok",
         "auditReason": "Sincronizado con el tramo de voz narrativa.",
@@ -8379,7 +8379,7 @@
         "pauseNotes": "",
         "imageReady": true,
         "videoReady": true,
-        "reviewedForEditor": false,
+        "reviewedForEditor": true,
         "recreated": false,
         "auditStatus": "ok",
         "auditReason": "🖼️ Escena B-Roll Solo Imagen (Pan Derecha) lista — movimiento 4K 60fps local en Editor.",
@@ -8754,7 +8754,7 @@
         "pauseNotes": "",
         "imageReady": true,
         "videoReady": true,
-        "reviewedForEditor": false,
+        "reviewedForEditor": true,
         "recreated": true,
         "auditStatus": "ok",
         "auditReason": "Sincronizado con el tramo de voz narrativa.",
@@ -8876,7 +8876,7 @@
         "pauseNotes": "",
         "imageReady": true,
         "videoReady": true,
-        "reviewedForEditor": false,
+        "reviewedForEditor": true,
         "recreated": false,
         "auditStatus": "ok",
         "auditReason": "🖼️ Escena B-Roll Solo Imagen (Zoom In) lista — movimiento 4K 60fps local en Editor.",
@@ -9630,7 +9630,7 @@
         "pauseNotes": "",
         "imageReady": true,
         "videoReady": true,
-        "reviewedForEditor": false,
+        "reviewedForEditor": true,
         "recreated": true,
         "auditStatus": "ok",
         "auditReason": "Sincronizado con el tramo de voz narrativa.",
@@ -9661,7 +9661,7 @@
         "pauseNotes": "",
         "imageReady": true,
         "videoReady": true,
-        "reviewedForEditor": false,
+        "reviewedForEditor": true,
         "recreated": true,
         "auditStatus": "ok",
         "auditReason": "Sincronizado con el tramo de voz narrativa.",
@@ -9692,7 +9692,7 @@
         "pauseNotes": "",
         "imageReady": true,
         "videoReady": true,
-        "reviewedForEditor": false,
+        "reviewedForEditor": true,
         "recreated": true,
         "auditStatus": "ok",
         "auditReason": "Sincronizado con el tramo de voz narrativa.",
@@ -9906,7 +9906,7 @@
         "pauseNotes": "",
         "imageReady": true,
         "videoReady": true,
-        "reviewedForEditor": false,
+        "reviewedForEditor": true,
         "recreated": true,
         "auditStatus": "ok",
         "auditReason": "Sincronizado con el tramo de voz narrativa.",
@@ -9937,7 +9937,7 @@
         "pauseNotes": "",
         "imageReady": true,
         "videoReady": true,
-        "reviewedForEditor": false,
+        "reviewedForEditor": true,
         "recreated": true,
         "auditStatus": "ok",
         "auditReason": "Sincronizado con el tramo de voz narrativa.",
@@ -9998,7 +9998,7 @@
         "pauseNotes": "",
         "imageReady": true,
         "videoReady": true,
-        "reviewedForEditor": false,
+        "reviewedForEditor": true,
         "recreated": true,
         "auditStatus": "ok",
         "auditReason": "Sincronizado con el tramo de voz narrativa.",
@@ -11895,7 +11895,7 @@
         "pauseNotes": "",
         "imageReady": true,
         "videoReady": true,
-        "reviewedForEditor": false,
+        "reviewedForEditor": true,
         "recreated": false,
         "auditStatus": "ok",
         "auditReason": "🖼️ Escena B-Roll Solo Imagen (Zoom Out) lista — movimiento 4K 60fps local en Editor.",
@@ -15308,7 +15308,7 @@
         "pauseNotes": "",
         "imageReady": true,
         "videoReady": true,
-        "reviewedForEditor": false,
+        "reviewedForEditor": true,
         "recreated": true,
         "auditStatus": "ok",
         "auditReason": "v6 24 cr (Flow Omni 1.2 Flash + Inicial_365_v6 Nano Banana 3, Deep Thinking ON): avance real 1.0x fluido junto a pared y fachadas 1733, rostros nítidos naturales, sin bastón, sin doble paso, sin pies expuestos, audio limpio de pasos y brisa (-45.9 dB), miniatura actualizada.",
@@ -16498,12 +16498,7 @@
         "name": "Jonathan Barnet",
         "role": "Merchant captain, Jamaica",
         "target": null,
-        "anchorSpoken": "in late October, merchant captain Jonathan Barnet",
-        "slot": {
-          "side": "left",
-          "level": 0,
-          "column": 0
-        }
+        "anchorSpoken": "in late October, merchant captain Jonathan Barnet"
       },
       {
         "id": "name_tag_my3d8xdr_n851v",
@@ -16514,12 +16509,7 @@
         "name": "Anne Bonny",
         "role": "Accused pirate, New Providence",
         "target": null,
-        "anchorSpoken": "Anne Bonny, Mary Read, and",
-        "slot": {
-          "side": "left",
-          "level": 0,
-          "column": 0
-        }
+        "anchorSpoken": "Anne Bonny, Mary Read, and"
       },
       {
         "id": "name_tag_my3d8xeh_lsliw",
@@ -16530,12 +16520,7 @@
         "name": "Mary Read",
         "role": "Accused pirate, New Providence",
         "target": null,
-        "anchorSpoken": "Mary Read, and the enduring mystery",
-        "slot": {
-          "side": "right",
-          "level": 0,
-          "column": 1
-        }
+        "anchorSpoken": "Mary Read, and the enduring mystery"
       },
       {
         "id": "date_card_my3d8x35_tl95t",
@@ -16557,12 +16542,7 @@
         "name": "Robert Baldwin",
         "role": "Commercial printer, Kingston",
         "target": null,
-        "anchorSpoken": "printer Robert Baldwin, his wife Mary",
-        "slot": {
-          "side": "left",
-          "level": 0,
-          "column": 0
-        }
+        "anchorSpoken": "printer Robert Baldwin, his wife Mary"
       },
       {
         "id": "quote_card_my3d8xcj_85cj9",
@@ -16585,12 +16565,7 @@
         "kind": "name_tag",
         "name": "Dorothy Thomas",
         "role": "Canoe trader, Jamaica",
-        "target": null,
-        "slot": {
-          "side": "left",
-          "level": 0,
-          "column": 0
-        }
+        "target": null
       },
       {
         "id": "quote_card_my3d8x5q_o2ukx",
@@ -16626,12 +16601,7 @@
         "name": "John Rackham",
         "role": "Pirate captain, New Providence",
         "target": null,
-        "anchorSpoken": "world that produced John Rackham",
-        "slot": {
-          "side": "left",
-          "level": 0,
-          "column": 0
-        }
+        "anchorSpoken": "world that produced John Rackham"
       },
       {
         "id": "name_tag_my3d8xhg_8lpmz",
@@ -16642,12 +16612,7 @@
         "name": "Charles Vane",
         "role": "Former privateer, Jamaica",
         "target": null,
-        "anchorSpoken": "Wills, and Charles Vane—struck Spain's salvage",
-        "slot": {
-          "side": "left",
-          "level": 0,
-          "column": 0
-        }
+        "anchorSpoken": "Wills, and Charles Vane—struck Spain's salvage"
       },
       {
         "id": "name_tag_my3d8xi3_x15so",
@@ -16658,12 +16623,7 @@
         "name": "Lord Archibald Hamilton",
         "role": "Royal governor, Jamaica",
         "target": null,
-        "anchorSpoken": "Jamaican Governor Lord Archibald Hamilton",
-        "slot": {
-          "side": "left",
-          "level": 0,
-          "column": 0
-        }
+        "anchorSpoken": "Jamaican Governor Lord Archibald Hamilton"
       },
       {
         "id": "name_tag_my3d8xim_9im0t",
@@ -16674,12 +16634,7 @@
         "name": "Alexander Spotswood",
         "role": "Lieutenant governor, Virginia",
         "target": null,
-        "anchorSpoken": "Virginia Lieutenant Governor Alexander Spotswood",
-        "slot": {
-          "side": "left",
-          "level": 0,
-          "column": 0
-        }
+        "anchorSpoken": "Virginia Lieutenant Governor Alexander Spotswood"
       },
       {
         "id": "date_card_my3d8x35_qd5g2",
@@ -16700,12 +16655,7 @@
         "kind": "name_tag",
         "name": "Woodes Rogers",
         "role": "Former privateer captain, Bristol",
-        "target": null,
-        "slot": {
-          "side": "left",
-          "level": 0,
-          "column": 0
-        }
+        "target": null
       },
       {
         "id": "quote_card_my3d8xa9_h6vc8",
@@ -16741,12 +16691,7 @@
         "kind": "name_tag",
         "name": "Benjamin Hornigold",
         "role": "Pirate hunter, New Providence",
-        "target": null,
-        "slot": {
-          "side": "left",
-          "level": 0,
-          "column": 0
-        }
+        "target": null
       },
       {
         "id": "name_tag_my3d8xk8_3vutz",
@@ -16757,12 +16702,7 @@
         "name": "Dennis McCarthy",
         "role": "Militia ensign, Nassau",
         "target": null,
-        "anchorSpoken": "Dennis McCarthy epitomizes that brutal edge",
-        "slot": {
-          "side": "left",
-          "level": 0,
-          "column": 0
-        }
+        "anchorSpoken": "Dennis McCarthy epitomizes that brutal edge"
       },
       {
         "id": "name_tag_my3d8xkr_ob6wm",
@@ -16773,12 +16713,7 @@
         "name": "Don Francisco Cornejo",
         "role": "Naval commander, Havana",
         "target": null,
-        "anchorSpoken": "Spanish flotilla under Don Francisco Cornejo",
-        "slot": {
-          "side": "left",
-          "level": 0,
-          "column": 0
-        }
+        "anchorSpoken": "Spanish flotilla under Don Francisco Cornejo"
       },
       {
         "id": "date_card_my3d8x35_tp765",
@@ -16824,12 +16759,7 @@
         "name": "Sir Nicholas Lawes",
         "role": "Royal governor, Jamaica",
         "target": null,
-        "anchorSpoken": "governing from 1718 to 1722",
-        "slot": {
-          "side": "left",
-          "level": 0,
-          "column": 0
-        }
+        "anchorSpoken": "governing from 1718 to 1722"
       },
       {
         "id": "name_tag_my3d8xlr_zc2zh",
@@ -16840,12 +16770,7 @@
         "name": "King Jeremy",
         "role": "Miskito king, Eastern Nicaragua",
         "target": null,
-        "anchorSpoken": "King of the Miskito Indians",
-        "slot": {
-          "side": "left",
-          "level": 0,
-          "column": 0
-        }
+        "anchorSpoken": "King of the Miskito Indians"
       },
       {
         "id": "quote_card_my3d8xby_fgqnv",
@@ -16893,12 +16818,7 @@
         "name": "James Spatchears",
         "role": "Mariner, Port Royal",
         "target": null,
-        "anchorSpoken": "mariner James Spatchears swore in",
-        "slot": {
-          "side": "left",
-          "level": 0,
-          "column": 0
-        }
+        "anchorSpoken": "mariner James Spatchears swore in"
       },
       {
         "id": "quote_card_my3d8x53_4rohx",
@@ -20395,7 +20315,7 @@
         "at": 1798243626771
       }
     },
-    "rev": 1798756343888
+    "rev": 1798757572155
   },
   {
     "id": "doc-1797317860301-2lxy",
