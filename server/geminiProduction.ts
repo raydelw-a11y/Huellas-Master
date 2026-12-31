@@ -8285,10 +8285,6 @@ export function registerGeminiProductionRoutes(app: any, deps: GeminiProdDeps) {
               save();
               return { ok: false, error: vidBudget.reason, flowCreditsSpent: Number(state.flowCreditsSpent || 0) };
             }
-            if (enforceZeroCrEarlyPeople) {
-              s2.flowFreeAttempts = flowFreeTried + 1;
-              save();
-            }
             const observedPreCredits = Number(vidBudget.credits ?? 0);
             const useDirectGalleryVid =
               typeof drv.snapshotDirectGalleryKeys === 'function' &&
@@ -8397,6 +8393,11 @@ export function registerGeminiProductionRoutes(app: any, deps: GeminiProdDeps) {
                 error: drv.creditsExceededReason || `Flow pidió más de ${remainingShotBudget} créditos restantes para este clip: se detuvo sin generar.`,
                 flowCreditsSpent: Number(state.flowCreditsSpent || 0),
               };
+            }
+            // Skeptic R3 #1: record the 0-cr Lower Priority attempt ONLY after Flow confirms effective 0-cr submission!
+            if (enforceZeroCrEarlyPeople && sendVid.sent !== false && reservedCredits === 0) {
+              s2.flowFreeAttempts = flowFreeTried + 1;
+              save();
             }
             if (!sendVid.ok) {
               if (reservedCredits > 0) {

@@ -444,7 +444,7 @@ export function nextVidsMonthlyResetMs(nowMs: number): number {
 
 /** Matches unambiguous Google Vids quota exhaustion provider errors (monthly, legacy daily, or remaining-seconds limit). */
 export function isVidsQuotaErrorMessage(errorMsg: string): boolean {
-  return /cuota (?:mensual|diaria) de google vids agotada|vids lleg[oó] a su l[ií]mite de uso|quedan\s+\d+\s*s\s+y\s+se\s+necesitan\s+\d+\s*s|vids.*quota.*(?:exhausted|exceeded)|quota.*(?:exhausted|exceeded).*vids/i.test(
+  return /cuota (?:mensual|diaria) de google vids agotada|vids lleg[oó] a su l[ií]mite de uso|quedan\s+\d+\s*s\s+y\s+se\s+necesitan\s+\d+\s*s|\b(?:vids\s+)?quota\s+(?:exhausted|exceeded)\b/i.test(
     String(errorMsg || '')
   );
 }
