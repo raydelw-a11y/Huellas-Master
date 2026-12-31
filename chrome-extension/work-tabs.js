@@ -31,6 +31,8 @@ const HUELLAS_WORK_TABS_MAX_AGE_MS = 24 * 60 * 60 * 1000;
 const HUELLAS_WORK_TABS_STARTED_AT = Date.now();
 // After a job: the next order of a queue (pictures, songs, clips) reuses the tab in the meantime
 const HUELLAS_WORK_TAB_GRACE_MS = 3 * 60 * 1000;
+// Finished Suno / Flow Music work tabs close shortly after the song completes (Raydel 12/31/2026: «suno se quedó abierto»)
+const HUELLAS_MUSIC_TAB_GRACE_MS = 15 * 1000;
 // After an error: a language thumbnail is still looked for in its tab at minutes 4, 6 and 8 (server/langVersions.ts)
 const HUELLAS_WORK_TAB_ERROR_GRACE_MS = 10 * 60 * 1000;
 // An order given and never reported as ended (a thumbnail Gemini draws for up to 9 minutes does not say it is busy)
@@ -917,7 +919,14 @@ async function huellasCloseFinishedWorkTabs(now, focusedWin) {
       continue;
     }
     if (t.pinned || huellasTabInGroup(t)) continue;
-    if (typeof huellasIsSessionWorkWindowId === 'function' && huellasIsSessionWorkWindowId(t.windowId)) continue;
+    const musicJobFinished = rec.svc === 'music' && Number(rec.endedAt) > 0;
+    if (
+      typeof huellasIsSessionWorkWindowId === 'function' &&
+      huellasIsSessionWorkWindowId(t.windowId) &&
+      !musicJobFinished
+    ) {
+      continue;
+    }
     const busy = await huellasWorkTabBusyReason(t, rec, now).catch(() => 'check-failed');
     if (busy) {
       rec.busyAt = now;
@@ -932,12 +941,19 @@ async function huellasCloseFinishedWorkTabs(now, focusedWin) {
       Number(rec.touchedAt) || 0,
       Number(rec.busyAt) || 0
     );
-    const grace = rec.endedWithError && rec.endedAt >= quietSince ? HUELLAS_WORK_TAB_ERROR_GRACE_MS : HUELLAS_WORK_TAB_GRACE_MS;
+    const grace =
+      musicJobFinished && rec.endedAt >= quietSince
+        ? HUELLAS_MUSIC_TAB_GRACE_MS
+        : rec.endedWithError && rec.endedAt >= quietSince
+          ? HUELLAS_WORK_TAB_ERROR_GRACE_MS
+          : HUELLAS_WORK_TAB_GRACE_MS;
     if (now - quietSince < grace) continue;
     // In the extension's own work window (especially a 1-tab window where the sole tab is always active:true),
-    // passive focus must not stretch a completed review tab from 3 min to 10 min.
+    // passive focus must not stretch a completed review tab from 3 min to 10 min. Finished music work tabs also close promptly.
     const isDedicatedWorkWin = typeof huellasWorkWindow.id === 'number' && t.windowId === huellasWorkWindow.id;
-    const inView = Boolean(!isDedicatedWorkWin && t.active && focusedWin && focusedWin.focused && focusedWin.id === t.windowId);
+    const inView = Boolean(
+      !isDedicatedWorkWin && !musicJobFinished && t.active && focusedWin && focusedWin.focused && focusedWin.id === t.windowId
+    );
     if (inView && now - quietSince < HUELLAS_WORK_TAB_IN_VIEW_MAX_MS) continue;
     // a tab that would not close is tried again every 2 minutes (it stays on the list meanwhile)
     if (now - (Number(rec.closeFailedAt) || 0) < 2 * 60 * 1000) continue;

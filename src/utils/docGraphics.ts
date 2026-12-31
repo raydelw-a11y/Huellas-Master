@@ -226,6 +226,33 @@ export type DocGraphic =
 
 export const DOC_GRAPHIC_FADE_IN_SEC = 0.35;
 export const DOC_GRAPHIC_FADE_OUT_SEC = 0.45;
+export const NAME_TAG_MIN_STILL_SEC = 4.0;
+
+/** Entry (0.15s lead + name typewriter + role fade) and exit durations for a name_tag. */
+export function nameTagEntryExitSec(g: { name?: string; role?: string }): { entrySec: number; exitSec: number } {
+  const nameText = upperEs(String(g?.name || '')).trim();
+  const chars = Array.from(nameText).length;
+  const typeSpan = chars > 1 ? Math.min(TYPE_MAX_TOTAL_SEC, (chars - 1) * TYPE_STEP_SEC) : 0;
+  const typedEnd = 0.15 + typeSpan;
+  const hasRole = Boolean(String(g?.role || '').trim());
+  const entrySec = Number(Math.max(DOC_GRAPHIC_FADE_IN_SEC, typedEnd + (hasRole ? 0.4 : 0)).toFixed(3));
+  return { entrySec, exitSec: DOC_GRAPHIC_FADE_OUT_SEC };
+}
+
+/** Minimum total duration so a name_tag stays still and complete on screen for at least `minStillSec` (default 4.0s). */
+export function nameTagMinTotalDurationSec(
+  g: { name?: string; role?: string },
+  minStillSec = NAME_TAG_MIN_STILL_SEC
+): number {
+  const { entrySec, exitSec } = nameTagEntryExitSec(g);
+  return Number((entrySec + Math.max(0, minStillSec) + exitSec).toFixed(1));
+}
+
+/** Seconds the name_tag remains completely still and legible (total duration minus entry animation and fade-out). */
+export function nameTagStillDurationSec(g: { name?: string; role?: string; durationSec?: number }): number {
+  const { entrySec, exitSec } = nameTagEntryExitSec(g);
+  return Number(Math.max(0, (Number(g?.durationSec) || 0) - entrySec - exitSec).toFixed(2));
+}
 
 export const DOC_GRAPHIC_DEFAULT_DURATION: Record<DocGraphicKind, number> = {
   date_card: 6,
@@ -2436,11 +2463,15 @@ export function sanitizeDocGraphics(raw: unknown): DocGraphic[] {
         it.target && Number.isFinite(Number(it.target.xPct)) && Number.isFinite(Number(it.target.yPct))
           ? { xPct: clamp(Number(it.target.xPct), 0, 100), yPct: clamp(Number(it.target.yPct), 0, 100) }
           : null;
+      const tagName = String(it.name || '');
+      const tagRole = String(it.role || '');
+      const minDur = nameTagMinTotalDurationSec({ name: tagName, role: tagRole });
       out.push({
         ...base,
+        durationSec: clamp(Math.max(base.durationSec, minDur), 0.5, 60),
         kind: 'name_tag',
-        name: String(it.name || ''),
-        role: String(it.role || ''),
+        name: tagName,
+        role: tagRole,
         ...(normalizeTradeIcon(it.icon) ? { icon: normalizeTradeIcon(it.icon) as TradeIcon } : {}),
         target: tgt,
         ...(tgt ? { targetAspect: it.targetAspect === '9:16' ? '9:16' : '16:9' } : {}),

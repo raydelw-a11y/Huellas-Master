@@ -17,6 +17,7 @@ import {
   isGraphicDrawable,
   layoutDateCard,
   layoutNameTag,
+  nameTagMinTotalDurationSec,
   layoutQuoteCard,
   layoutSourceCredit,
   layoutStamp,
@@ -189,10 +190,12 @@ export function mapGraphicToClip(
     if (!prev) return { skip: 'outside' };
     startSec = prev.clipStart + Math.max(0, prev.srcEnd - prev.srcStart - END_SNAP_LEAD_SEC);
   }
-  const dur = Math.max(0.5, Number(g.durationSec) || 0);
-  // It must stay long enough to be read before the clip ends
+  const rawDur = Math.max(0.5, Number(g.durationSec) || 0);
+  const nameTagMin = g.kind === 'name_tag' ? nameTagMinTotalDurationSec(g) : 0;
+  const dur = g.kind === 'name_tag' ? Math.max(rawDur, nameTagMin) : rawDur;
+  // It must stay long enough to be read before the clip ends (name_tag requires >= 4s still time)
   const room = totalDurSec - startSec - 0.2;
-  const minDur = Math.min(dur, Math.max(2.2, dur * 0.6));
+  const minDur = g.kind === 'name_tag' ? nameTagMin : Math.min(dur, Math.max(2.2, dur * 0.6));
   if (room < minDur) return { skip: 'ends_after' };
   return { startSec: Number(startSec.toFixed(3)), durationSec: Number(Math.min(dur, room).toFixed(3)) };
 }
@@ -325,9 +328,16 @@ export function planViralClipGraphics(input: {
     // While the big title is on screen no graphic comes in (12/18/2026): it waits until the title has risen,
     // if enough of its time is left to read it. An archive credit keeps its time (the picture needs it).
     const titleFrom = g.kind === 'source_credit' ? 0 : Math.max(0, Number(frame.graphicsFromSec) || 0);
-    const atEnd = at.startSec + at.durationSec;
     const atStart = Math.max(at.startSec, titleFrom);
-    if (atStart > at.startSec && atEnd - atStart < Math.min(at.durationSec, Math.max(2.2, at.durationSec * 0.6))) {
+    const nameTagMin = g.kind === 'name_tag' ? nameTagMinTotalDurationSec(g) : 0;
+    const rawAtEnd = at.startSec + at.durationSec;
+    const atEnd =
+      g.kind === 'name_tag' && atStart > at.startSec
+        ? Math.min(total - 0.2, Math.max(rawAtEnd, atStart + nameTagMin))
+        : rawAtEnd;
+    const minNeededDur =
+      g.kind === 'name_tag' ? nameTagMin : Math.min(at.durationSec, Math.max(2.2, at.durationSec * 0.6));
+    if (atEnd - atStart < minNeededDur - 0.001) {
       plan.skipped.push({ graphic: g, reason: 'no_room' });
       continue;
     }
