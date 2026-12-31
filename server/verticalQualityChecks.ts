@@ -1874,6 +1874,7 @@ export interface VerticalSideSafeCheckResult {
   skipped?: boolean;
   flagged: boolean;
   severity: 'alta' | 'media' | null;
+  firstViolationSec: number | null;
   worstLeftPct: number | null;
   worstRightPct: number | null;
   worstLeftText: string | null;
@@ -1898,7 +1899,12 @@ export function parseVerticalSideSafeCheckJson(stdout: string): VerticalSideSafe
     const jsonStart = text.indexOf('{');
     const parsed = jsonStart >= 0 ? JSON.parse(text.slice(jsonStart)) : null;
     if (!parsed || typeof parsed !== 'object') return null;
-    const flagged = Boolean(parsed.flagged === true);
+    // Skeptic R1 #2: require explicit boolean `flagged` and `framesChecked > 0` so an unmeasured run never looks clean!
+    const framesChecked = Number(parsed.framesChecked);
+    if (typeof parsed.flagged !== 'boolean' || !Number.isFinite(framesChecked) || framesChecked <= 0) {
+      return null;
+    }
+    const flagged = parsed.flagged;
     const altaCount = Number.isFinite(Number(parsed.altaCount)) ? Number(parsed.altaCount) : 0;
     const mediaCount = Number.isFinite(Number(parsed.mediaCount)) ? Number(parsed.mediaCount) : 0;
     const severity: 'alta' | 'media' | null =
@@ -1907,6 +1913,8 @@ export function parseVerticalSideSafeCheckJson(stdout: string): VerticalSideSafe
         : parsed.severity === 'media' || mediaCount > 0
           ? 'media'
           : null;
+    const firstViolationRaw = Array.isArray(parsed.violations) && parsed.violations.length > 0 ? Number(parsed.violations[0]?.t) : NaN;
+    const firstViolationSec = Number.isFinite(firstViolationRaw) && firstViolationRaw >= 0 ? firstViolationRaw : null;
     const worstLeftPct = Number.isFinite(Number(parsed.worstLeftPct)) ? Number(parsed.worstLeftPct) : null;
     const worstRightPct = Number.isFinite(Number(parsed.worstRightPct)) ? Number(parsed.worstRightPct) : null;
     const worstLeftText = typeof parsed.worstLeftText === 'string' && parsed.worstLeftText.trim() ? parsed.worstLeftText.trim().slice(0, 80) : null;
@@ -1929,6 +1937,7 @@ export function parseVerticalSideSafeCheckJson(stdout: string): VerticalSideSafe
       ok: true,
       flagged,
       severity,
+      firstViolationSec,
       worstLeftPct,
       worstRightPct,
       worstLeftText,
@@ -1955,6 +1964,7 @@ export function runVerticalSideSafeCheck(
     skipped: true,
     flagged: false,
     severity: null,
+    firstViolationSec: null,
     worstLeftPct: null,
     worstRightPct: null,
     worstLeftText: null,

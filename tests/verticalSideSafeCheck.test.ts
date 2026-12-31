@@ -5,11 +5,12 @@ import {
   runVerticalSideSafeCheck,
 } from '../server/verticalQualityChecks';
 
-test('parseVerticalSideSafeCheckJson: parses flagged left/right margins and clean pass', () => {
+test('parseVerticalSideSafeCheckJson: parses flagged left/right margins with timestamp, clean pass, and rejects framesChecked=0', () => {
   const flagged = parseVerticalSideSafeCheckJson(
     JSON.stringify({
       ok: true,
       flagged: true,
+      framesChecked: 12,
       severity: 'alta',
       worstLeftPct: 2.8,
       worstRightPct: 4.1,
@@ -17,11 +18,13 @@ test('parseVerticalSideSafeCheckJson: parses flagged left/right margins and clea
       worstRightText: 'SURVIVORS',
       altaCount: 3,
       mediaCount: 1,
+      violations: [{ t: 14.5, text: 'LINFORD 1912', side: 'left', severity: 'alta' }],
     })
   );
   assert.ok(flagged);
   assert.equal(flagged.flagged, true);
   assert.equal(flagged.severity, 'alta');
+  assert.equal(flagged.firstViolationSec, 14.5);
   assert.equal(flagged.warnings.length, 1);
   assert.match(flagged.warnings[0], /izquierda 2\.8 %/);
   assert.match(flagged.warnings[0], /derecha 4\.1 %/);
@@ -30,6 +33,7 @@ test('parseVerticalSideSafeCheckJson: parses flagged left/right margins and clea
     JSON.stringify({
       ok: true,
       flagged: false,
+      framesChecked: 10,
       severity: 'ok',
       worstLeftPct: 8.4,
       worstRightPct: 14.2,
@@ -41,6 +45,11 @@ test('parseVerticalSideSafeCheckJson: parses flagged left/right margins and clea
   assert.equal(clean.flagged, false);
   assert.equal(clean.warnings.length, 0);
 
+  // Skeptic R1 #2: framesChecked === 0 MUST return null (skipped) instead of clean pass!
+  assert.equal(
+    parseVerticalSideSafeCheckJson(JSON.stringify({ ok: true, flagged: false, framesChecked: 0 })),
+    null
+  );
   assert.equal(parseVerticalSideSafeCheckJson('not json'), null);
 });
 

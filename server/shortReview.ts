@@ -1263,6 +1263,7 @@ export function createShortReview(deps: ShortReviewDeps) {
         skipped: true,
         flagged: false,
         severity: null as 'alta' | 'media' | null,
+        firstViolationSec: null as number | null,
         worstLeftPct: null as number | null,
         worstRightPct: null as number | null,
         worstLeftText: null as string | null,
@@ -1308,14 +1309,20 @@ export function createShortReview(deps: ShortReviewDeps) {
           sees: w,
           should: 'Usar una fuente con cifras alineadas si los números de subtítulos se ven demasiado pequeños (comprobación local en modo AVISO).',
         })),
-        ...sideSafeCheck.warnings.map((w) => ({
-          t: 0,
-          at: '0:00',
-          type: 'margenes_laterales',
-          severity: 'aviso' as ReviewSeverity,
-          sees: w,
-          should: 'Respetar los márgenes laterales seguros (≥6 % izquierda, ≥10 % derecha para botones de TikTok/Reels/Shorts; comprobación local en modo AVISO).',
-        })),
+        ...sideSafeCheck.warnings.map((w) => {
+          const sec =
+            typeof sideSafeCheck.firstViolationSec === 'number' && Number.isFinite(sideSafeCheck.firstViolationSec) && sideSafeCheck.firstViolationSec >= 0
+              ? sideSafeCheck.firstViolationSec
+              : 0;
+          return {
+            t: sec,
+            at: clock(sec),
+            type: 'margenes_laterales',
+            severity: 'aviso' as ReviewSeverity,
+            sees: w,
+            should: 'Corregir hacia los márgenes laterales canónicos (≥6 % izquierda, ≥14 % derecha para botones de TikTok/Reels/Shorts; comprobación local en modo AVISO).',
+          };
+        }),
         ...musicBedWarnings.map((w) => ({
           t: 0,
           at: '0:00',
