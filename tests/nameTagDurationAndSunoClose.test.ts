@@ -112,5 +112,15 @@ test('clipReviewFilter & getClipReviewBadgeState send pre-today remade clips and
 
   // 6) Clicking review toggle on a clean reviewed clip unchecks it cleanly
   const toggleClean = computeNextClipReviewToggle(cleanReviewed, 1798700000000, false);
+  assert.equal(toggleClean.blocked, false);
   assert.equal(toggleClean.nextReviewed, false);
+
+  // 7) Skeptic R1 #1: Pending warning/issue blocks approval on consecutive clicks with explicit reason (never stuck in a silent loop)
+  const click1 = computeNextClipReviewToggle(flaggedNoReplacement, 1798700000000, true);
+  assert.equal(click1.blocked, true);
+  assert.equal(click1.nextReviewed, false);
+  assert.match(String(click1.reason), /fallo o advertencia pendiente/i);
+  const click2 = computeNextClipReviewToggle(flaggedNoReplacement, 1798700001000, true);
+  assert.equal(click2.blocked, true);
+  assert.equal(click2.nextReviewed, false);
 });

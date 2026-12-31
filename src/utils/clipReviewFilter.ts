@@ -72,13 +72,22 @@ export function computeNextClipReviewToggle(
   c: ClipReviewFilterLike | null | undefined,
   nowMs = Date.now(),
   isIssue = false
-): { nextReviewed: boolean; reviewedUpdatedAt: number } {
-  const currentlyReviewed = isClipEffectivelyReviewed(c, isIssue);
+): { nextReviewed: boolean; reviewedUpdatedAt: number; blocked: boolean; reason?: string } {
+  const hasProblem = Boolean(isIssue || hasClipReviewProblem(c));
+  const currentlyReviewed = isClipEffectivelyReviewed(c, hasProblem);
   const nextReviewed = !currentlyReviewed;
+  if (nextReviewed && hasProblem) {
+    return {
+      nextReviewed: false,
+      reviewedUpdatedAt: Number(c?.reviewedUpdatedAt || 0),
+      blocked: true,
+      reason: 'Este clip tiene un fallo o advertencia pendiente: resuélvelo o acepta la versión antes de marcarlo como Revisado.',
+    };
+  }
   const revAt = Number(c?.reviewedUpdatedAt || 0);
   const savedAt = Number(c?.videoSavedAt || 0);
   const reviewedUpdatedAt = nextReviewed
     ? Math.max(nowMs, revAt + 1, savedAt + 1)
     : Math.max(nowMs, revAt + 1);
-  return { nextReviewed, reviewedUpdatedAt };
+  return { nextReviewed, reviewedUpdatedAt, blocked: false };
 }

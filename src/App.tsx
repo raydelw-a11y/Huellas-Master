@@ -28285,13 +28285,21 @@ Explora cómo el idioma, la comida, el fútbol y la identidad argentina fueron m
                                     )}
                                     <button
                                       type="button"
-                                      disabled={!isClipEffectivelyReviewed(clip, isClipIssue(clip)) && isClipUpscalingTo4K(clip.clipNumber)}
+                                      disabled={
+                                        !isClipEffectivelyReviewed(clip, isClipIssue(clip)) &&
+                                        (isClipUpscalingTo4K(clip.clipNumber) || isClipIssue(clip))
+                                      }
                                       onClick={() => {
-                                        const { nextReviewed: nextRev, reviewedUpdatedAt: revTs } = computeNextClipReviewToggle(
+                                        const toggle = computeNextClipReviewToggle(
                                           clip,
                                           Date.now(),
                                           isClipIssue(clip)
                                         );
+                                        if (toggle.blocked) {
+                                          if (toggle.reason) setFlowStatusLog(`⚠️ Clip ${padded}: ${toggle.reason}`);
+                                          return;
+                                        }
+                                        const { nextReviewed: nextRev, reviewedUpdatedAt: revTs } = toggle;
                                         const effDiscName = getEffectiveClipDiscardedFileName(clip);
                                         const isQuarantinedNoActive =
                                           !isClipDiscardOverridden(clip) &&
@@ -28331,7 +28339,9 @@ Explora cómo el idioma, la comida, el fútbol y la identidad argentina fueron m
                                           : 'bg-slate-900 hover:bg-slate-800 text-emerald-300 border-emerald-500/30'
                                       }`}
                                       title={
-                                        !isClipEffectivelyReviewed(clip, isClipIssue(clip)) && isClipUpscalingTo4K(clip.clipNumber)
+                                        !isClipEffectivelyReviewed(clip, isClipIssue(clip)) && isClipIssue(clip)
+                                          ? 'Este clip tiene un fallo o advertencia pendiente: resuélvelo antes de marcarlo como Revisado.'
+                                          : !isClipEffectivelyReviewed(clip, isClipIssue(clip)) && isClipUpscalingTo4K(clip.clipNumber)
                                           ? 'Este clip todavía se está preparando. Podrás marcarlo como Revisado cuando termine.'
                                           : 'Marcar o desmarcar este clip como Revisado'
                                       }
@@ -28620,6 +28630,7 @@ Explora cómo el idioma, la comida, el fútbol y la identidad argentina fueron m
                               type="button"
                               onClick={() => {
                                 const isEligible = (c: DocumentaryClip) => {
+                                  if (hasClipReviewProblem(c)) return false;
                                   const isRejected =
                                     !isClipDiscardOverridden(c) &&
                                     (c.videoAuditStatus === 'rejected' || c.auditStatus === 'mismatch');
@@ -28944,18 +28955,28 @@ Explora cómo el idioma, la comida, el fútbol y la identidad argentina fueron m
                                   {/* ÚNICO Botón de Marcar Revisado */}
                                   <button
                                     type="button"
-                                    disabled={!isClipEffectivelyReviewed(clip, hasClipReviewProblem(clip)) && isClipUpscalingTo4K(clip.clipNumber)}
+                                    disabled={
+                                      !isClipEffectivelyReviewed(clip, hasClipReviewProblem(clip)) &&
+                                      (isClipUpscalingTo4K(clip.clipNumber) || hasClipReviewProblem(clip))
+                                    }
                                     title={
-                                      !isClipEffectivelyReviewed(clip, hasClipReviewProblem(clip)) && isClipUpscalingTo4K(clip.clipNumber)
+                                      !isClipEffectivelyReviewed(clip, hasClipReviewProblem(clip)) && hasClipReviewProblem(clip)
+                                        ? 'Este clip tiene un fallo o advertencia pendiente: resuélvelo antes de marcarlo como Revisado.'
+                                        : !isClipEffectivelyReviewed(clip, hasClipReviewProblem(clip)) && isClipUpscalingTo4K(clip.clipNumber)
                                         ? 'Este clip todavía se está preparando. Podrás marcarlo como Revisado cuando termine.'
                                         : undefined
                                     }
                                     onClick={() => {
-                                      const { nextReviewed: nextChecked, reviewedUpdatedAt: revTs } = computeNextClipReviewToggle(
+                                      const toggle = computeNextClipReviewToggle(
                                         clip,
                                         Date.now(),
                                         hasClipReviewProblem(clip)
                                       );
+                                      if (toggle.blocked) {
+                                        if (toggle.reason) setFlowStatusLog(`⚠️ Clip ${paddedNum}: ${toggle.reason}`);
+                                        return;
+                                      }
+                                      const { nextReviewed: nextChecked, reviewedUpdatedAt: revTs } = toggle;
                                       const effDiscName = getEffectiveClipDiscardedFileName(clip);
                                       const isQuarantinedNoActive =
                                         !isClipDiscardOverridden(clip) &&
