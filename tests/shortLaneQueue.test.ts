@@ -869,15 +869,61 @@ test('head-flow-reroute: sets manualFlowPeopleOverride ONLY for head Cola slot m
     assert.notEqual(d20.manualFlowPeopleOverride, true, 'non-head slot #20 MUST NEVER receive manualFlowPeopleOverride while #19 is ahead');
   }
 
-  // 1b) Skeptic R1 #2: Head slot #19 rerouted with preferredLane='GEMINI' and FLOW only as fallback -> MUST NOT grant manualFlowPeopleOverride!
-  dispatches.length = 0;
-  const r19Fallback = q.rerouteItem('slot-19', { allowedLanes: ['GEMINI', 'FLOW'], preferredLane: 'GEMINI' });
+  // 1b) Skeptic R1 #2 & R3 #1: Head slot #19 rerouted with preferredLane='GEMINI' and FLOW as fallback while GEMINI is busy ->
+  // MUST NOT grant manualFlowPeopleOverride, MUST defer cleanly on FLOW (stay queued, 0 attempts), and launch on GEMINI when GEMINI frees up!
+  const dirFb = makeTmpDir('hm-slq-gemfb-');
+  const qFileFb = path.join(dirFb, 'queue.json');
+  const onFileFb = path.join(dirFb, 'on');
+  const killFileFb = path.join(dirFb, 'kill');
+  fs.writeFileSync(
+    qFileFb,
+    JSON.stringify({
+      version: 1,
+      pausedLanes: {
+        FLOW: { paused: false, reason: '', updatedAt: 0 },
+        VIDS: { paused: true, quotaExhausted: true, autoResumeAtMs: nowMs + 3600_000, reason: 'Cuota diaria de Google Vids agotada', updatedAt: nowMs },
+        GEMINI: { paused: false, reason: '', updatedAt: 0 },
+      },
+      wheel: { nextIndex: 0, nextTrailerSlot: 1, docOrder: ['doc-19'], docsUsedInCycle: [], nextDocIndex: 0, countedTargets: [] },
+      items: [],
+      alerts: [],
+    })
+  );
+  let geminiBusyFb = true;
+  const dispatchesFb: Array<{ id: string; lane: string; manualFlowPeopleOverride?: boolean; deferred?: boolean }> = [];
+  const qFb = new ShortLaneQueue({
+    queueFile: qFileFb,
+    enableSwitchPath: onFileFb,
+    killSwitchPath: killFileFb,
+    now: () => nowMs,
+    getLaneBusy: (l) => (l === 'GEMINI' && geminiBusyFb ? 'busy-other' : null),
+    checkMacLoad: () => ({ ok: true }),
+    dispatchToLane: async (item, lane, ctx) => {
+      if (lane === 'FLOW' && !ctx.manualFlowPeopleOverride && ctx.vidsQuotaExhausted && item.allowedLanes.includes('GEMINI') && !ctx.pausedLanes.GEMINI) {
+        dispatchesFb.push({ id: item.id, lane, manualFlowPeopleOverride: ctx.manualFlowPeopleOverride, deferred: true });
+        return { ok: false, deferred: true, error: 'Esperando a que se libere GEMINI (0 cr).' };
+      }
+      dispatchesFb.push({ id: item.id, lane, manualFlowPeopleOverride: ctx.manualFlowPeopleOverride });
+      return { ok: true, waitCompletion: new Promise(() => {}) };
+    },
+  });
+  qFb.enqueue({ id: 'slot-19-fb', docId: 'doc-19', clipId: 'dyk-1', pieceKind: 'did_you_know', colaId: 'c19', colaOrder: 19, baseAt: 100, allowedLanes: ['GEMINI'], preferredLane: 'GEMINI', authorized: true, authorizedBy: 'Raydel' });
+  const r19Fallback = qFb.rerouteItem('slot-19-fb', { allowedLanes: ['GEMINI', 'FLOW'], preferredLane: 'GEMINI' });
   assert.equal(r19Fallback.ok, true);
-  await q.tick();
-  const d19Fb = dispatches.find((d) => d.id === 'slot-19');
-  assert.ok(d19Fb, 'head slot #19 can still dispatch to FLOW if allowed');
+  fs.writeFileSync(onFileFb, '1');
+  await qFb.tick();
+  const d19Fb = dispatchesFb.find((d) => d.id === 'slot-19-fb' && d.lane === 'FLOW');
+  assert.ok(d19Fb?.deferred, 'preferredLane=GEMINI with FLOW fallback MUST defer cleanly on FLOW when GEMINI is busy');
   assert.notEqual(d19Fb?.manualFlowPeopleOverride, true, 'preferredLane=GEMINI with FLOW as fallback MUST NOT grant manualFlowPeopleOverride');
-  q.cancel('slot-19');
+  const st19Fb = qFb.status().items.find((i) => i.id === 'slot-19-fb');
+  assert.equal(st19Fb?.status, 'queued', '#19 MUST stay queued while waiting for GEMINI');
+  assert.equal(st19Fb?.attempts, 0, '#19 MUST preserve 0 attempts while deferred');
+  // Now GEMINI frees up -> #19 launches automatically on free GEMINI!
+  geminiBusyFb = false;
+  await qFb.tick();
+  const d19Gem = dispatchesFb.find((d) => d.id === 'slot-19-fb' && d.lane === 'GEMINI' && !d.deferred);
+  assert.ok(d19Gem, '#19 MUST launch automatically on free GEMINI once GEMINI becomes available');
+  fs.rmSync(dirFb, { recursive: true, force: true });
 
   // 1c) Skeptic R1 #3 & R2 #1/#2: Head slot #19 RUNNING on GEMINI while #20 (with people) is rerouted to FLOW ->
   // #20 gets manualFlowPeopleWaitingForHead:true, defers cleanly without losing slot/attempts, and auto-launches

@@ -2058,7 +2058,7 @@ export class ShortLaneQueue {
             Number(item.manualOverrideVidsQuotaUpdatedAt || 0) === vidsQuotaUpdatedAt
         );
         const manualFlowPeopleOverride = Boolean(manualFlowEligibleBase && isHeadColaSlot);
-        const manualFlowPeopleWaitingForHead = Boolean(manualFlowEligibleBase && !isHeadColaSlot);
+        const manualFlowPeopleWaitingForHead = Boolean(manualFlowEligibleBase && hasValidColaOrder && !isHeadColaSlot);
         let launchRes: Awaited<ReturnType<ShortLaneQueueDeps['dispatchToLane']>>;
         try {
           launchRes = await this.deps.dispatchToLane(item, lane, {

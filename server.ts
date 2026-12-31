@@ -38100,6 +38100,16 @@ function launchOwnScenesJob(
         error: 'El puesto aún espera alcanzar la cabecera de La Cola antes de usar FLOW con personas (VIDS agotado).',
       };
     }
+    // Skeptic R3 #1: if VIDS is quota-exhausted and free GEMINI is authorized & unpaused (just busy), defer cleanly
+    // instead of failing into needs_attention when FLOW was only listed as fallback!
+    if (opts?.vidsQuotaExhausted === true && opts?.allowedLanes?.includes('GEMINI') && !opts?.pausedLanes?.GEMINI) {
+      return {
+        ok: false,
+        statusCode: 423,
+        deferred: true,
+        error: 'Hay escenas con personas esperando a que se libere GEMINI (vía gratuita con VIDS agotado).',
+      };
+    }
     if (opts?.allowedLanes && !opts.allowedLanes.includes('VIDS')) {
       return {
         ok: false,
