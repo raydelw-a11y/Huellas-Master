@@ -120,6 +120,7 @@ export interface ShortLaneAutoRefillContext {
   wheel: ShortQueueWheelState;
   nextWheel: ShortQueueWheelPlan;
   runningDocIds: string[];
+  queuedTargetBaseKeys: string[];
   existingTargetBaseKeys: string[];
 }
 
@@ -191,8 +192,25 @@ export interface ShortLaneQueueDeps {
     ctx: ShortLaneAutoRefillContext
   ) =>
     | EnqueueShortLaneInput[]
-    | { candidates: EnqueueShortLaneInput[]; blockedReason?: string; blockedOrder?: number | null }
-    | Promise<EnqueueShortLaneInput[] | { candidates: EnqueueShortLaneInput[]; blockedReason?: string; blockedOrder?: number | null }>;
+    | {
+        candidates: EnqueueShortLaneInput[];
+        blockedReason?: string;
+        blockedOrder?: number | null;
+        haltDispatch?: boolean;
+        liveColaOrdersById?: Record<string, number>;
+        publishedTargetKeys?: string[];
+      }
+    | Promise<
+        | EnqueueShortLaneInput[]
+        | {
+            candidates: EnqueueShortLaneInput[];
+            blockedReason?: string;
+            blockedOrder?: number | null;
+            haltDispatch?: boolean;
+            liveColaOrdersById?: Record<string, number>;
+            publishedTargetKeys?: string[];
+          }
+      >;
   /** Optional callback notified (throttled) whenever free lanes remain unfilled even after auto-refill. */
   onRefillBlocked?: (info: ShortLaneRefillBlockedInfo) => void;
   checkMacLoad: () => MacLoadGateSnapshot | Promise<MacLoadGateSnapshot>;
@@ -757,6 +775,16 @@ export class ShortLaneQueue {
     return isShortLaneQueueEnabled(this.enableSwitchPath, this.killSwitchPath);
   }
 
+  private queuedTargetBaseKeys(): Set<string> {
+    const out = new Set<string>();
+    for (const it of this.state.items) {
+      if (it.status === 'queued') {
+        out.add(`${targetKeyOfItem(it)}|${Number(it.baseAt) || 0}`);
+      }
+    }
+    return out;
+  }
+
   private existingTargetBaseKeys(): Set<string> {
     const out = new Set<string>();
     for (const it of this.state.items) {
@@ -767,9 +795,50 @@ export class ShortLaneQueue {
     return out;
   }
 
-  private async tryAutoRefill(freeLanes: ShortLane[]): Promise<{ added: number; blockedReason: string; blockedOrder: number | null }> {
-    if (!this.deps.discoverRefillCandidates || !freeLanes.length) return { added: 0, blockedReason: '', blockedOrder: null };
+  private reconcileQueuedColaItems(
+    liveColaOrdersById?: Record<string, number>,
+    publishedTargetKeys?: readonly string[]
+  ): void {
+    const pubSet = new Set<string>(Array.isArray(publishedTargetKeys) ? publishedTargetKeys : []);
+    const hasLiveOrders = Boolean(liveColaOrdersById && typeof liveColaOrdersById === 'object');
+    let changed = false;
+    const nowMs = this.now();
+    for (const it of this.state.items) {
+      if (it.status !== 'queued') continue;
+      const tKey = targetKeyOfItem(it);
+      if (pubSet.has(tKey)) {
+        it.status = 'cancelled';
+        it.finishedAt = nowMs;
+        it.lastError = 'Retirado automáticamente: la pieza ya figura publicada en :4200.';
+        changed = true;
+        continue;
+      }
+      if (hasLiveOrders && it.colaId) {
+        const liveOrder = liveColaOrdersById![it.colaId];
+        if (!Number.isInteger(liveOrder) || liveOrder <= 0) {
+          it.status = 'cancelled';
+          it.finishedAt = nowMs;
+          it.lastError = 'Retirado automáticamente: la pieza ya no está en_cola en La Cola.';
+          changed = true;
+          continue;
+        }
+        if (it.colaOrder !== liveOrder) {
+          it.colaOrder = liveOrder;
+          changed = true;
+        }
+      }
+    }
+    if (changed) this.persist();
+  }
+
+  private async tryAutoRefill(
+    freeLanes: ShortLane[]
+  ): Promise<{ added: number; blockedReason: string; blockedOrder: number | null; haltDispatch: boolean }> {
+    if (!this.deps.discoverRefillCandidates || !freeLanes.length) {
+      return { added: 0, blockedReason: '', blockedOrder: null, haltDispatch: false };
+    }
     const runningDocIds = [...this.activeRunningDocIds()];
+    const queuedKeys = this.queuedTargetBaseKeys();
     const existingKeys = this.existingTargetBaseKeys();
     const wheelSnap: ShortQueueWheelState = {
       ...this.state.wheel,
@@ -781,12 +850,16 @@ export class ShortLaneQueue {
     let candidates: EnqueueShortLaneInput[] = [];
     let blockedReason = '';
     let blockedOrder: number | null = null;
+    let haltDispatch = false;
+    let liveColaOrdersById: Record<string, number> | undefined;
+    let publishedTargetKeys: string[] | undefined;
     try {
       const rawOut = await this.deps.discoverRefillCandidates({
         freeLanes: [...freeLanes],
         wheel: wheelSnap,
         nextWheel,
         runningDocIds,
+        queuedTargetBaseKeys: [...queuedKeys],
         existingTargetBaseKeys: [...existingKeys],
       });
       if (Array.isArray(rawOut)) {
@@ -796,12 +869,31 @@ export class ShortLaneQueue {
         blockedReason = String(rawOut.blockedReason || '').trim();
         const bo = Number(rawOut.blockedOrder);
         blockedOrder = Number.isInteger(bo) && bo > 0 ? bo : null;
+        haltDispatch = Boolean(rawOut.haltDispatch);
+        if (rawOut.liveColaOrdersById && typeof rawOut.liveColaOrdersById === 'object') {
+          liveColaOrdersById = rawOut.liveColaOrdersById;
+        }
+        if (Array.isArray(rawOut.publishedTargetKeys)) {
+          publishedTargetKeys = rawOut.publishedTargetKeys;
+        }
       }
     } catch (err: any) {
-      this.deps.log?.(`[Cola3Vías] Error buscando candidatos de autorrelleno: ${String(err?.message || err)}`);
-      return { added: 0, blockedReason: `Error leyendo la Cola: ${String(err?.message || err)}`, blockedOrder: null };
+      const msg = `Error leyendo la Cola (despacho suspendido por seguridad): ${String(err?.message || err)}`;
+      this.deps.log?.(`[Cola3Vías] ${msg}`);
+      return { added: 0, blockedReason: msg, blockedOrder: 1, haltDispatch: true };
     }
-    if (!this.isEnabled()) return { added: 0, blockedReason: '', blockedOrder: null };
+    if (!this.isEnabled()) return { added: 0, blockedReason: '', blockedOrder: null, haltDispatch: false };
+    if (haltDispatch) {
+      return {
+        added: 0,
+        blockedReason: blockedReason || 'No se pudo consultar La Cola; despacho suspendido por seguridad.',
+        blockedOrder: blockedOrder ?? 1,
+        haltDispatch: true,
+      };
+    }
+    // Skeptic R3 #2: reconcile/retire already-queued Cola items that were published or removed from La Cola!
+    this.reconcileQueuedColaItems(liveColaOrdersById, publishedTargetKeys);
+
     let added = 0;
     for (const raw of candidates) {
       if (!raw || typeof raw !== 'object') continue;
@@ -811,6 +903,13 @@ export class ShortLaneQueue {
       if (res.ok) {
         existingKeys.add(tKey);
         added += 1;
+      } else {
+        // Skeptic R3 #3: NEVER skip past a failed enqueue to launch a later Cola position!
+        const failOrder = Number.isInteger(Number(raw.colaOrder)) && Number(raw.colaOrder) > 0 ? Number(raw.colaOrder) : 1;
+        const errMsg = 'error' in res ? res.error : 'error al encolar';
+        blockedOrder = blockedOrder !== null ? Math.min(blockedOrder, failOrder) : failOrder;
+        blockedReason = `No se pudo encolar el puesto #${failOrder} (${raw.colaId || raw.id || raw.docId}): ${errMsg}`;
+        break;
       }
     }
     this.lastRefillAt = this.now();
@@ -818,7 +917,7 @@ export class ShortLaneQueue {
     if (added > 0) {
       this.deps.log?.(`[Cola3Vías] Autorrelleno encoló ${added} pieza(s) siguiendo el orden de la Cola.`);
     }
-    return { added, blockedReason, blockedOrder };
+    return { added, blockedReason, blockedOrder, haltDispatch: false };
   }
 
   private maybeNotifyRefillBlocked(freeLanes: ShortLane[], reason: string): void {
@@ -1312,11 +1411,22 @@ export class ShortLaneQueue {
     const isContinuationOrReview = (it: ShortLaneQueueItem) => it.what === 'review' || countedSet.has(targetKeyOfItem(it));
     const isFormatExplorer = (it: ShortLaneQueueItem) => inferPieceKindOfItem(it) === 'format_explorer';
     const hasColaOrder = (it: ShortLaneQueueItem) => Number.isInteger(it.colaOrder) && (it.colaOrder as number) > 0;
-    // Skeptic R2 #1: when La Cola is blocked at `blockedColaOrder`, NEVER let legacy items or higher `colaOrder`
-    // items jump ahead of the blocked slot (only Raydel-approved `format_explorer` or `colaOrder < blockedColaOrder`).
-    if (blockedColaOrder !== null && blockedColaOrder > 0) {
+    // Skeptic R3 doubt: if a lower-order Cola item (whose doc is NOT running) is waiting because its required lane
+    // (e.g. VIDS for people) became busy, cap dispatch at that order so #18 never jumps ahead of #17!
+    let effectiveBlockedOrder = blockedColaOrder;
+    for (const it of allReadyQueued) {
+      if (!hasColaOrder(it)) continue;
+      const hasCompat = freeLanes.some((l) => it.allowedLanes.includes(l) && !(deferredPairs && deferredPairs.has(`${l}|${it.id}`)));
+      if (!hasCompat) {
+        const ord = it.colaOrder as number;
+        effectiveBlockedOrder = effectiveBlockedOrder !== null ? Math.min(effectiveBlockedOrder, ord) : ord;
+      }
+    }
+    // Skeptic R2 #1: when La Cola is blocked at `effectiveBlockedOrder`, NEVER let legacy items or higher `colaOrder`
+    // items jump ahead of the blocked slot (only Raydel-approved `format_explorer` or `colaOrder < effectiveBlockedOrder`).
+    if (effectiveBlockedOrder !== null && effectiveBlockedOrder > 0) {
       const allowedBeforeBlock = eligibleItems.filter(
-        ({ item }) => isFormatExplorer(item) || (hasColaOrder(item) && (item.colaOrder as number) < blockedColaOrder)
+        ({ item }) => isFormatExplorer(item) || (hasColaOrder(item) && (item.colaOrder as number) < effectiveBlockedOrder)
       );
       if (!allowedBeforeBlock.length) return null;
       allowedBeforeBlock.sort((a, b) => {
@@ -1595,6 +1705,9 @@ export class ShortLaneQueue {
           if (refillRes.blockedReason) {
             this.lastSkipReason = refillRes.blockedReason;
             this.maybeNotifyRefillBlocked(activeFreeLanes, refillRes.blockedReason);
+          }
+          if (refillRes.haltDispatch) {
+            break;
           }
         }
 

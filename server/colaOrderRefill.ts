@@ -58,6 +58,10 @@ export interface ColaRefillSelectionResult {
   blockedEntry: NormalizedColaPendingEntry | null;
   skippedRunningDocs: Array<{ order: number; id: string; docId: string }>;
   skippedAlreadyPublished: Array<{ order: number; id: string; docId: string; title: string }>;
+  /** Live Cola `en_cola` order by `colaId`, used to reconcile/retire stale queued items before dispatch. */
+  liveColaOrdersById: Record<string, number>;
+  /** Target keys (`docId~slot` or `docId#clipId`) confirmed published in `:4200`. */
+  publishedTargetKeys: string[];
 }
 
 const KNOWN_DOC_PREFIX_MAP: ReadonlyArray<{ codeRe: RegExp; nameRe: RegExp; docId: string }> = [
@@ -206,16 +210,19 @@ function recipeTargetKey(r: Pick<SavedDiskRecipeCandidate, 'docId' | 'clipId' | 
   return `${r.docId}~${r.slot || 1}`;
 }
 
-// Skeptic R2 #2 & #4: Resolve recipe IDENTITY across the FULL disk inventory FIRST (before checking pendingCount,
+// Skeptic R2 #2 & #4 + R3 #1: Resolve recipe IDENTITY across the FULL disk inventory FIRST (before checking pendingCount,
 // running, mounted, or existingTargetBaseKeys), reject contradictory `colaIdHint`, check published status on the
-// resolved identity even when `pendingCount === 0`, and ONLY THEN verify availability!
+// resolved identity even when `pendingCount === 0`, distinguish already-queued from cancelled/needs_attention,
+// and ONLY THEN verify availability!
 function resolveAndCheckDiskRecipe(
   entry: NormalizedColaPendingEntry,
   recipes: readonly SavedDiskRecipeCandidate[],
-  existingTargetBaseKeys: ReadonlySet<string>,
+  queuedTargetBaseKeys: ReadonlySet<string>,
+  blockedTargetBaseKeys: ReadonlySet<string>,
   publishedSet: ReadonlySet<string>
 ):
   | { status: 'matched'; recipe: SavedDiskRecipeCandidate }
+  | { status: 'already_queued'; recipe: SavedDiskRecipeCandidate }
   | { status: 'already_published' }
   | { status: 'missing' | 'ambiguous' | 'unavailable'; detail: string } {
   const allForDocKind = recipes.filter((r) => r && r.docId === entry.docId && r.pieceKind === entry.pieceKind);
@@ -224,6 +231,7 @@ function resolveAndCheckDiskRecipe(
     recipe: SavedDiskRecipeCandidate
   ):
     | { status: 'matched'; recipe: SavedDiskRecipeCandidate }
+    | { status: 'already_queued'; recipe: SavedDiskRecipeCandidate }
     | { status: 'already_published' }
     | { status: 'unavailable'; detail: string } => {
     if (recipe.colaIdHint && recipe.colaIdHint !== entry.id) {
@@ -248,8 +256,11 @@ function resolveAndCheckDiskRecipe(
       return { status: 'unavailable', detail: 'format_explorer requiere aprobación explícita de Raydel.' };
     }
     const tbKey = `${recipeTargetKey(recipe)}|${Number(recipe.baseAt)}`;
-    if (existingTargetBaseKeys.has(tbKey)) {
-      return { status: 'unavailable', detail: 'Esta receta/versión ya fue encolada, cancelada o requiere atención.' };
+    if (queuedTargetBaseKeys.has(tbKey)) {
+      return { status: 'already_queued', recipe };
+    }
+    if (blockedTargetBaseKeys.has(tbKey)) {
+      return { status: 'unavailable', detail: 'Esta receta/versión fue cancelada o requiere atención.' };
     }
     return { status: 'matched', recipe };
   };
@@ -309,6 +320,9 @@ export function selectNextFromColaOrder(input: {
   diskRecipes: readonly SavedDiskRecipeCandidate[];
   freeLanes: readonly ShortLane[];
   runningDocIds: ReadonlySet<string>;
+  /** Keys (`targetKey|baseAt`) currently in `queued` status (ready to run — must NOT self-block or duplicate!). */
+  queuedTargetBaseKeys?: ReadonlySet<string>;
+  /** Keys (`targetKey|baseAt`) in `running`, `needs_attention`, or `cancelled` status. */
   existingTargetBaseKeys: ReadonlySet<string>;
   /** Target keys (`docId~slot` for trailers, `docId#clipId` for virals) already marked published in `:4200`. */
   publishedTargetKeys?: ReadonlySet<string>;
@@ -318,8 +332,12 @@ export function selectNextFromColaOrder(input: {
   const skippedAlreadyPublished: Array<{ order: number; id: string; docId: string; title: string }> = [];
   const remainingLanes = new Set<ShortLane>(input.freeLanes);
   const busyDocs = new Set<string>(input.runningDocIds);
-  const usedTargetBaseKeys = new Set<string>(input.existingTargetBaseKeys);
+  const queuedSet = new Set<string>(input.queuedTargetBaseKeys || []);
+  const blockedSet = new Set<string>(input.existingTargetBaseKeys);
+  for (const qk of queuedSet) blockedSet.delete(qk);
   const publishedSet = input.publishedTargetKeys || new Set<string>();
+  const liveColaOrdersById: Record<string, number> = {};
+  for (const e of input.colaPending) liveColaOrdersById[e.id] = e.order;
 
   let blockedReason = '';
   let blockedEntry: NormalizedColaPendingEntry | null = null;
@@ -352,9 +370,22 @@ export function selectNextFromColaOrder(input: {
       continue;
     }
 
-    const match = resolveAndCheckDiskRecipe(entry, input.diskRecipes, usedTargetBaseKeys, publishedSet);
+    const match = resolveAndCheckDiskRecipe(entry, input.diskRecipes, queuedSet, blockedSet, publishedSet);
     if (match.status === 'already_published') {
       skippedAlreadyPublished.push({ order: entry.order, id: entry.id, docId: entry.docId, title: entry.title });
+      continue;
+    }
+    if (match.status === 'already_queued') {
+      const recipe = match.recipe;
+      const allowedLanes: ShortLane[] = recipe.hasPeoplePending ? ['VIDS'] : ['FLOW', 'VIDS', 'GEMINI'];
+      const matchingFreeLane = allowedLanes.find((l) => remainingLanes.has(l));
+      if (!matchingFreeLane) {
+        blockedEntry = entry;
+        blockedReason = `El puesto #${entry.order} de la Cola (${entry.id}) ya encolado requiere vía ${allowedLanes.join('/')} pero solo están libres: ${[...remainingLanes].join(', ')}; no se salta de puesto.`;
+        break;
+      }
+      busyDocs.add(entry.docId);
+      remainingLanes.delete(matchingFreeLane);
       continue;
     }
     if (match.status !== 'matched') {
@@ -373,7 +404,7 @@ export function selectNextFromColaOrder(input: {
     }
 
     const tbKey = `${recipeTargetKey(recipe)}|${Number(recipe.baseAt)}`;
-    usedTargetBaseKeys.add(tbKey);
+    queuedSet.add(tbKey);
     busyDocs.add(entry.docId);
     remainingLanes.delete(matchingFreeLane);
 
@@ -394,7 +425,7 @@ export function selectNextFromColaOrder(input: {
     });
   }
 
-  if (!candidates.length && !blockedReason && remainingLanes.size > 0) {
+  if (!candidates.length && !blockedReason && remainingLanes.size > 0 && queuedSet.size === 0) {
     blockedReason =
       input.colaPending.length === 0
         ? 'No hay piezas en estado en_cola en cola.json para llenar las vías libres.'
@@ -403,5 +434,13 @@ export function selectNextFromColaOrder(input: {
           : 'Todos los puestos en_cola de la Cola ya figuran publicados en :4200.';
   }
 
-  return { candidates, blockedReason, blockedEntry, skippedRunningDocs, skippedAlreadyPublished };
+  return {
+    candidates,
+    blockedReason,
+    blockedEntry,
+    skippedRunningDocs,
+    skippedAlreadyPublished,
+    liveColaOrdersById,
+    publishedTargetKeys: [...publishedSet],
+  };
 }

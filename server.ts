@@ -47277,13 +47277,29 @@ const shortLaneQueue = new ShortLaneQueue({
     try {
       const colaPath = path.join(resolveColaVideosDir(), 'cola.json');
       const colaData = readJsonSafe(colaPath);
+      if (!colaData || typeof colaData !== 'object') {
+        return {
+          candidates: [],
+          blockedReason: 'No se pudo leer cola.json (despacho suspendido por seguridad hasta recuperar la lectura).',
+          blockedOrder: 1,
+          haltDispatch: true,
+        };
+      }
       const rawColaItems = Array.isArray(colaData)
         ? colaData
         : Array.isArray(colaData?.items)
           ? colaData.items
           : Array.isArray(colaData?.pieces)
             ? colaData.pieces
-            : [];
+            : null;
+      if (!rawColaItems) {
+        return {
+          candidates: [],
+          blockedReason: 'Estructura inválida en cola.json (despacho suspendido por seguridad).',
+          blockedOrder: 1,
+          haltDispatch: true,
+        };
+      }
       const docs = readDocumentaries();
       const docById = new Map<string, any>();
       const knownDocIds = new Set<string>();
@@ -47389,6 +47405,7 @@ const shortLaneQueue = new ShortLaneQueue({
         diskRecipes,
         freeLanes: ctx.freeLanes,
         runningDocIds: new Set(ctx.runningDocIds),
+        queuedTargetBaseKeys: new Set(ctx.queuedTargetBaseKeys),
         existingTargetBaseKeys: new Set(ctx.existingTargetBaseKeys),
         publishedTargetKeys,
       });
@@ -47401,9 +47418,17 @@ const shortLaneQueue = new ShortLaneQueue({
         candidates: sel.candidates,
         blockedReason: sel.blockedReason,
         blockedOrder: sel.blockedEntry ? sel.blockedEntry.order : null,
+        haltDispatch: false,
+        liveColaOrdersById: sel.liveColaOrdersById,
+        publishedTargetKeys: sel.publishedTargetKeys,
       };
     } catch (err: any) {
-      return { candidates: [], blockedReason: `Error leyendo cola.json: ${String(err?.message || err)}` };
+      return {
+        candidates: [],
+        blockedReason: `Error leyendo cola.json: ${String(err?.message || err)}`,
+        blockedOrder: 1,
+        haltDispatch: true,
+      };
     }
   },
   onRefillBlocked: (info) => {

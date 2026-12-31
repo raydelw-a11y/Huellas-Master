@@ -326,4 +326,136 @@ test('Skeptic R1 #4 & #5: Cola order precedes legacy queued items, and Mac load 
   await q6.tick();
   assert.equal(launched6.length, 0, 'Legacy item must NEVER jump over blocked Cola #17');
   assert.equal(blocked6.length, 1, 'Dispatcher alert MUST fire when Cola #17 is blocked even if legacy items exist');
+
+  // Test #7 (Skeptic R3 #1 & #2 & #3 & #4):
+  // (a) Red load during refill enqueues #17 without launching; second tick in green launches #17 ONCE (no self-block!)
+  // (b) If #17 was published while queued, it is retired and never launched!
+  // (c) If #17 fails to enqueue (invalid), #18 is NOT enqueued behind it!
+  // (d) If discoverRefillCandidates throws (read error), legacy items are suspended (haltDispatch: true)!
+  let loadGreen7 = true;
+  let turnedRedOnce7 = false;
+  const launched7: string[] = [];
+  const pending7 = parseColaPendingItems([
+    { order: 17, id: 'v35-pov', docId: 'doc-1797317860301-2lxy', pieceType: 'viral', slotLabel: 'POV Contemplativo EN', title: 'Flota 1715 POV', status: 'en_cola' },
+  ]);
+  const recipes7: SavedDiskRecipeCandidate[] = [
+    { docId: 'doc-1797317860301-2lxy', clipId: 'pov-17', pieceKind: 'pov_contemplative', baseAt: 500, label: 'POV 17', pendingCount: 5, hasPeoplePending: false },
+  ];
+  const q7 = new ShortLaneQueue({
+    queueFile: path.join(dir, 'q7.json'),
+    enableSwitchPath: onFile,
+    killSwitchPath: killFile,
+    getLaneBusy: () => null,
+    checkMacLoad: () => (loadGreen7 ? { ok: true, pressure: 1 } : { ok: false, reason: 'Carga roja' }),
+    discoverRefillCandidates: (ctx) => {
+      if (!turnedRedOnce7) {
+        turnedRedOnce7 = true;
+        loadGreen7 = false; // turn red right after first refill!
+      }
+      const sel = selectNextFromColaOrder({
+        colaPending: pending7,
+        diskRecipes: recipes7,
+        freeLanes: ctx.freeLanes,
+        runningDocIds: new Set(ctx.runningDocIds),
+        queuedTargetBaseKeys: new Set(ctx.queuedTargetBaseKeys),
+        existingTargetBaseKeys: new Set(ctx.existingTargetBaseKeys),
+        publishedTargetKeys: new Set(),
+      });
+      return {
+        candidates: sel.candidates,
+        blockedReason: sel.blockedReason,
+        blockedOrder: sel.blockedEntry ? sel.blockedEntry.order : null,
+        liveColaOrdersById: sel.liveColaOrdersById,
+        publishedTargetKeys: sel.publishedTargetKeys,
+      };
+    },
+    dispatchToLane: async (item) => {
+      launched7.push(item.id);
+      return { ok: true, waitCompletion: new Promise(() => {}) };
+    },
+  });
+  await q7.tick(); // Enqueues #17, then load turns red -> 0 launches
+  assert.equal(launched7.length, 0);
+  assert.equal(q7.status().counts.queued, 1);
+
+  loadGreen7 = true; // Now back to green -> MUST launch #17 ONCE (no self-block, no duplicate!)
+  await q7.tick();
+  assert.equal(launched7.length, 1, 'Previously queued #17 MUST launch once when Mac returns to green');
+
+  // (b) Queued #17 subsequently marked published -> retired on tick and NEVER launched
+  const launchedPub: string[] = [];
+  const qPub = new ShortLaneQueue({
+    queueFile: path.join(dir, 'qpub.json'),
+    enableSwitchPath: onFile,
+    killSwitchPath: killFile,
+    getLaneBusy: () => null,
+    checkMacLoad: () => ({ ok: true, pressure: 1 }),
+    discoverRefillCandidates: () => ({
+      candidates: [],
+      liveColaOrdersById: {},
+      publishedTargetKeys: ['doc-1797317860301-2lxy#pov-17'],
+    }),
+    dispatchToLane: async (item) => {
+      launchedPub.push(item.id);
+      return { ok: true, waitCompletion: new Promise(() => {}) };
+    },
+  });
+  qPub.enqueue({
+    id: 'cola-17-pub',
+    docId: 'doc-1797317860301-2lxy',
+    clipId: 'pov-17',
+    pieceKind: 'pov_contemplative',
+    baseAt: 500,
+    allowedLanes: ['FLOW'],
+    authorized: true,
+    authorizedBy: 'Autorrelleno Cola #17',
+    colaOrder: 17,
+    colaId: 'v35-pov',
+  });
+  await qPub.tick();
+  assert.equal(launchedPub.length, 0, 'Queued item published in :4200 must be retired and NEVER launched');
+  assert.equal(qPub.status().items[0].status, 'cancelled');
+
+  // (c) Enqueue failure on #17 stops loop so #18 is NOT enqueued behind it
+  const launchedFail: string[] = [];
+  const qFail = new ShortLaneQueue({
+    queueFile: path.join(dir, 'qfail.json'),
+    enableSwitchPath: onFile,
+    killSwitchPath: killFile,
+    getLaneBusy: () => null,
+    checkMacLoad: () => ({ ok: true, pressure: 1 }),
+    discoverRefillCandidates: () => ({
+      candidates: [
+        // Invalid baseAt: 0 causes enqueueInternal to fail on #17!
+        { id: 'bad-17', docId: 'doc-17', clipId: 'c17', baseAt: 0, allowedLanes: ['FLOW'], authorized: true, authorizedBy: 'Cola #17', colaOrder: 17 },
+        { id: 'ok-18', docId: 'doc-18', clipId: 'c18', baseAt: 180, allowedLanes: ['FLOW'], authorized: true, authorizedBy: 'Cola #18', colaOrder: 18 },
+      ],
+    }),
+    dispatchToLane: async (item) => {
+      launchedFail.push(item.id);
+      return { ok: true, waitCompletion: new Promise(() => {}) };
+    },
+  });
+  await qFail.tick();
+  assert.equal(launchedFail.length, 0, '#18 must NEVER launch when #17 failed to enqueue');
+
+  // (d) Read error (exception in discoverRefillCandidates) suspends legacy dispatch (haltDispatch: true)
+  const launchedErr: string[] = [];
+  const qErr = new ShortLaneQueue({
+    queueFile: path.join(dir, 'qerr.json'),
+    enableSwitchPath: onFile,
+    killSwitchPath: killFile,
+    getLaneBusy: () => null,
+    checkMacLoad: () => ({ ok: true, pressure: 1 }),
+    discoverRefillCandidates: () => {
+      throw new Error('EACCES reading cola.json');
+    },
+    dispatchToLane: async (item) => {
+      launchedErr.push(item.id);
+      return { ok: true, waitCompletion: new Promise(() => {}) };
+    },
+  });
+  qErr.enqueue({ id: 'leg-err', docId: 'doc-leg', clipId: 'vc-1', baseAt: 100, allowedLanes: ['FLOW'], authorized: true, authorizedBy: 'Legacy' });
+  await qErr.tick();
+  assert.equal(launchedErr.length, 0, 'Read error on La Cola MUST halt dispatch so legacy items cannot bypass');
 });
