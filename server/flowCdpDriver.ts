@@ -1326,20 +1326,25 @@ export function resolveUniqueStartPickerUploadCandidate<TPane extends StartPicke
   newPanes: TPane[],
   findUploadButtonsInPane: (pane: TPane) => TBtn[],
   startControlsId = ''
-): { pickerOpen: boolean; ambiguous: boolean; button: TBtn | null } {
+): { pickerOpen: boolean; pendingOverlay: boolean; ambiguous: boolean; button: TBtn | null } {
   const dedupTop = (panes: TPane[]) =>
     panes.filter((p, idx) => !panes.some((other, j) => j !== idx && typeof other?.contains === 'function' && other.contains(p)));
   // Resolve explicit aria-controls / aria-owns BEFORE deduplicating nested containers so an inner dialog ID is never dropped!
+  const topAll = dedupTop(newPanes);
   const ownedPanes = startControlsId
     ? dedupTop(newPanes.filter((p) => p.id === startControlsId))
-    : dedupTop(newPanes).filter((p) => Boolean(p.isCdkOrPopper) && Boolean(p.hasMediaPickerSignal));
-  if (ownedPanes.length === 0) return { pickerOpen: false, ambiguous: false, button: null };
-  if (ownedPanes.length > 1) return { pickerOpen: true, ambiguous: true, button: null };
+    : topAll.filter((p) => Boolean(p.isCdkOrPopper) && Boolean(p.hasMediaPickerSignal));
+  if (ownedPanes.length === 0) {
+    // Distinguish "no overlay opened at all" from "a new CDK/popper overlay is already open & still loading media cues"
+    const pendingOverlay = topAll.some((p) => Boolean(p.isCdkOrPopper));
+    return { pickerOpen: false, pendingOverlay, ambiguous: false, button: null };
+  }
+  if (ownedPanes.length > 1) return { pickerOpen: true, pendingOverlay: false, ambiguous: true, button: null };
   const uniqueBtns = new Set<TBtn>();
   for (const btn of findUploadButtonsInPane(ownedPanes[0])) uniqueBtns.add(btn);
-  if (uniqueBtns.size > 1) return { pickerOpen: true, ambiguous: true, button: null };
-  if (uniqueBtns.size === 0) return { pickerOpen: true, ambiguous: false, button: null };
-  return { pickerOpen: true, ambiguous: false, button: [...uniqueBtns][0] };
+  if (uniqueBtns.size > 1) return { pickerOpen: true, pendingOverlay: false, ambiguous: true, button: null };
+  if (uniqueBtns.size === 0) return { pickerOpen: true, pendingOverlay: false, ambiguous: false, button: null };
+  return { pickerOpen: true, pendingOverlay: false, ambiguous: false, button: [...uniqueBtns][0] };
 }
 
 /**
@@ -4101,7 +4106,7 @@ export class FlowCdpDriver {
           for (const el of document.querySelectorAll('[data-hm-pre-start]')) el.removeAttribute('data-hm-pre-start');
           return true;
         })()`).catch(() => false);
-        const findStartPickerState = () => this.evalJson<{ pickerOpen: boolean; uploadPt: { x: number; y: number } | null; ambiguous?: boolean } | { x: number; y: number } | null>(`(() => {
+        const findStartPickerState = () => this.evalJson<{ pickerOpen: boolean; pendingOverlay?: boolean; uploadPt: { x: number; y: number } | null; ambiguous?: boolean } | { x: number; y: number } | null>(`(() => {
           const clean = (s) => String(s || '').replace(/\\s+/g, ' ').trim();
           const visible = (el) => {
             if (!el || !el.isConnected) return false;
@@ -4167,18 +4172,18 @@ export class FlowCdpDriver {
             },
             startControlsId
           );
-          if (!resolved.pickerOpen) return { pickerOpen: false, uploadPt: null };
-          if (resolved.ambiguous) return { pickerOpen: true, uploadPt: null, ambiguous: true };
-          if (!resolved.button) return { pickerOpen: true, uploadPt: null };
+          if (!resolved.pickerOpen) return { pickerOpen: false, pendingOverlay: Boolean(resolved.pendingOverlay), uploadPt: null };
+          if (resolved.ambiguous) return { pickerOpen: true, pendingOverlay: false, uploadPt: null, ambiguous: true };
+          if (!resolved.button) return { pickerOpen: true, pendingOverlay: false, uploadPt: null };
           const b = resolved.button;
           const r = b.getBoundingClientRect();
           const x = Math.round(r.x + r.width / 2);
           const y = Math.round(r.y + r.height / 2);
           if (typeof document.elementFromPoint === 'function') {
             const hit = document.elementFromPoint(x, y);
-            if (!hit || (hit !== b && !b.contains(hit))) return { pickerOpen: true, uploadPt: null };
+            if (!hit || (hit !== b && !b.contains(hit))) return { pickerOpen: true, pendingOverlay: false, uploadPt: null };
           }
-          return { pickerOpen: true, uploadPt: { x, y } };
+          return { pickerOpen: true, pendingOverlay: false, uploadPt: { x, y } };
         })()`).catch(() => null);
         await tagPreStartOverlays();
         let uploadBtnPt: { x: number; y: number } | null = null;
@@ -4190,14 +4195,14 @@ export class FlowCdpDriver {
             await this.sleep(200);
             const rawSt: any = await findStartPickerState();
             const st = rawSt && typeof rawSt.x === 'number' && typeof rawSt.y === 'number'
-              ? { pickerOpen: true, uploadPt: rawSt, ambiguous: false }
-              : (rawSt || { pickerOpen: false, uploadPt: null, ambiguous: false });
+              ? { pickerOpen: true, pendingOverlay: false, uploadPt: rawSt, ambiguous: false }
+              : (rawSt || { pickerOpen: false, pendingOverlay: false, uploadPt: null, ambiguous: false });
             if (st.ambiguous) {
               return { ok: false, error: 'Aparecieron varios botones «Upload media» compatibles en Flow: se detiene sin adjuntar.' };
             }
-            if (st.pickerOpen) pickerEverOpened = true;
+            if (st.pickerOpen || st.pendingOverlay) pickerEverOpened = true;
             if (st.uploadPt) { uploadBtnPt = st.uploadPt; break; }
-            // ONLY retry clicking Start once if after 5 polls (1s) NO picker opened at all — never click Start while picker is already open/loading!
+            // ONLY retry clicking Start once if after 5 polls (1s) NO overlay opened at all — never click Start or re-tag while a new overlay is loading!
             if (i === 4 && !pickerEverOpened) {
               const refreshedStart = await readStartBtnPos();
               if (!refreshedStart?.ok || typeof refreshedStart.x !== 'number' || typeof refreshedStart.y !== 'number') {

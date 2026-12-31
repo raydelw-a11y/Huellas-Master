@@ -663,8 +663,10 @@ test('attachApprovedOpeningImageDirect waits for slow Start picker without doubl
   const img = path.join(tmp, 'Escena_01.jpg');
   fs.writeFileSync(img, Buffer.alloc(128, 0xbb));
 
-  // Case A (Skeptic R1 #3): Picker opens immediately (pickerOpen:true) but Upload media takes 2s (10 polls) -> MUST NOT click Start twice!
+  // Case A (Skeptic R1 #3 & R6 #1/#2): Nearby CDK overlay appears on poll 1 WITHOUT media cues yet (pendingOverlay:true, pickerOpen:false)
+  // and acquires media cues + Upload media on poll 10 (~2s) -> MUST wait without re-clicking Start or re-tagging!
   let startClicksSlow = 0;
+  let tagCallsSlow = 0;
   let pickerPollsSlow = 0;
   const slowDrv: any = Object.create(FlowCdpDriver.prototype);
   slowDrv.sessionId = 'sess-start-slow';
@@ -679,18 +681,21 @@ test('attachApprovedOpeningImageDirect waits for slow Start picker without doubl
     if (expr.includes('startChips')) return { ok: true, x: 92, y: 703 };
     if (expr.includes('cdk-overlay-backdrop')) return false;
     if (expr.includes('data-hm-pre-start')) {
-      if (expr.includes('setAttribute') || expr.includes('removeAttribute')) return true;
+      if (expr.includes('setAttribute')) { tagCallsSlow += 1; return true; }
+      if (expr.includes('removeAttribute')) return true;
       pickerPollsSlow += 1;
-      // Picker is open from poll 1, but Upload media only renders on poll 10 (~2s)!
-      return pickerPollsSlow >= 10
-        ? { pickerOpen: true, uploadPt: { x: 700, y: 90 } }
-        : { pickerOpen: true, uploadPt: null };
+      // Polls 1..9: overlay opened with hasMediaPickerSignal=false -> pickerOpen:false, pendingOverlay:true
+      // Poll 10 (~2s): media cues + Upload media render!
+      const pane = { id: 'cdk-slow', isCdkOrPopper: true, hasMediaPickerSignal: pickerPollsSlow >= 10, contains: () => false };
+      const r = resolveUniqueStartPickerUploadCandidate([pane], () => (pickerPollsSlow >= 10 ? [{ x: 700, y: 90 }] : []));
+      return { pickerOpen: r.pickerOpen, pendingOverlay: r.pendingOverlay, uploadPt: r.button, ambiguous: r.ambiguous };
     }
     return undefined;
   };
   const slowRes = await slowDrv.attachApprovedOpeningImageDirect(img);
-  assert.equal(startClicksSlow, 1, 'when Start picker is already open & loading for 2s, MUST NOT click Start a second time');
-  assert.equal(pickerPollsSlow, 10, 'must wait until poll 10 (~2s) when Upload media finishes rendering');
+  assert.equal(startClicksSlow, 1, 'when new CDK overlay is pending media cues for 2s, MUST NOT click Start a second time');
+  assert.equal(tagCallsSlow, 1, 'must NEVER re-tag the loading overlay as pre-existing');
+  assert.equal(pickerPollsSlow, 10, 'must wait until poll 10 (~2s) when media cues + Upload media finish rendering');
   assert.equal(slowRes.ok, false);
   assert.match(String((slowRes as any).error), /selector de archivo/i);
 
@@ -726,29 +731,29 @@ test('attachApprovedOpeningImageDirect waits for slow Start picker without doubl
   assert.equal(res.ok, false);
   assert.match(String((res as any).error), /selector de archivo/i);
 
-  // Case C (Skeptic R3 #1/#2 & R4 #1/#2): shared `resolveUniqueStartPickerUploadCandidate` (serialized verbatim into browser eval):
+  // Case C (Skeptic R3 #1/#2 & R4 #1/#2 & R6): shared `resolveUniqueStartPickerUploadCandidate` (serialized verbatim into browser eval):
   // 1) Nested .cdk-overlay-pane > [role="dialog"] with 1 Upload button -> allowed
   const uploadBtn = { id: 'upload-1' };
   const innerDialog = { id: 'dialog-1', isCdkOrPopper: false, hasMediaPickerSignal: true, contains: () => false };
   const outerCdkPane = { id: 'cdk-1', isCdkOrPopper: true, hasMediaPickerSignal: true, contains: (other: any) => other === innerDialog };
   const nestedRes = resolveUniqueStartPickerUploadCandidate([outerCdkPane, innerDialog], () => [uploadBtn]);
-  assert.deepEqual(nestedRes, { pickerOpen: true, ambiguous: false, button: uploadBtn }, 'nested overlay pane + dialog with 1 upload button MUST succeed');
+  assert.deepEqual(nestedRes, { pickerOpen: true, pendingOverlay: false, ambiguous: false, button: uploadBtn }, 'nested overlay pane + dialog with 1 upload button MUST succeed');
 
-  // 2) Nearby CDK pane WITHOUT media-picker signals (proximity alone is NOT enough!) -> MUST be ignored!
+  // 2) Nearby CDK pane WITHOUT media-picker signals (proximity alone is NOT enough!) -> pickerOpen:false, pendingOverlay:true (waits, never uploads to it!)
   const nearbyNoCueCdk = { id: 'other-cdk', isCdkOrPopper: true, hasMediaPickerSignal: false, contains: () => false };
   const singleUnrelatedRes = resolveUniqueStartPickerUploadCandidate([nearbyNoCueCdk], () => [uploadBtn]);
-  assert.deepEqual(singleUnrelatedRes, { pickerOpen: false, ambiguous: false, button: null }, 'nearby CDK pane without media-picker signals MUST be ignored');
+  assert.deepEqual(singleUnrelatedRes, { pickerOpen: false, pendingOverlay: true, ambiguous: false, button: null }, 'nearby CDK pane without media-picker signals MUST NOT be selected as upload target');
 
   // 3) Outer cdk-1 wrapping inner dialog start-picker-1 when Start declares aria-controls="start-picker-1" -> MUST match inner dialog!
   const innerTarget = { id: 'start-picker-1', isCdkOrPopper: false, hasMediaPickerSignal: true, contains: () => false };
   const outerWrapper = { id: 'cdk-1', isCdkOrPopper: true, hasMediaPickerSignal: false, contains: (other: any) => other === innerTarget };
   const innerMatchRes = resolveUniqueStartPickerUploadCandidate([outerWrapper, innerTarget], () => [uploadBtn], 'start-picker-1');
-  assert.deepEqual(innerMatchRes, { pickerOpen: true, ambiguous: false, button: uploadBtn }, 'inner dialog matching Start aria-controls MUST NOT be discarded by outer wrapper dedup');
+  assert.deepEqual(innerMatchRes, { pickerOpen: true, pendingOverlay: false, ambiguous: false, button: uploadBtn }, 'inner dialog matching Start aria-controls MUST NOT be discarded by outer wrapper dedup');
 
   // 3b) Start chip with explicit aria-controls="start-picker-1" rejects any other pane even if it is a CDK overlay with Upload media
   const foreignCdkPane = { id: 'foreign-pane', isCdkOrPopper: true, hasMediaPickerSignal: true, contains: () => false };
   const wrongIdRes = resolveUniqueStartPickerUploadCandidate([foreignCdkPane], () => [uploadBtn], 'start-picker-1');
-  assert.deepEqual(wrongIdRes, { pickerOpen: false, ambiguous: false, button: null }, 'pane not matching Start aria-controls MUST be ignored');
+  assert.deepEqual(wrongIdRes, { pickerOpen: false, pendingOverlay: true, ambiguous: false, button: null }, 'pane not matching Start aria-controls MUST NOT be selected');
 
   // 4) Two sibling matching overlays (Start loading + another media overlay with Upload button) -> MUST fail closed as ambiguous!
   const startLoadingPane = { id: 'start-loading', isCdkOrPopper: true, hasMediaPickerSignal: true, contains: () => false };
@@ -756,5 +761,5 @@ test('attachApprovedOpeningImageDirect waits for slow Start picker without doubl
   const dualRes = resolveUniqueStartPickerUploadCandidate([startLoadingPane, secondMediaPane], (p) =>
     p === secondMediaPane ? [uploadBtn] : []
   );
-  assert.deepEqual(dualRes, { pickerOpen: true, ambiguous: true, button: null }, 'Start loading alongside second media overlay MUST fail closed');
+  assert.deepEqual(dualRes, { pickerOpen: true, pendingOverlay: false, ambiguous: true, button: null }, 'Start loading alongside second media overlay MUST fail closed');
 });
