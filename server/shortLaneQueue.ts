@@ -1352,6 +1352,20 @@ export class ShortLaneQueue {
     } else if (allowedLanes.length === 1) {
       preferredLane = allowedLanes[0];
     }
+    // Skeptic R4 #1: before reactivating a needs_attention item, run the same authorization/dedup checks as retry()!
+    const willReactivate = input.resetRetry !== false && item.status === 'needs_attention';
+    if (willReactivate) {
+      if (item.authorized !== true || !String(item.authorizedBy || '').trim() || !Number.isFinite(item.baseAt) || item.baseAt <= 0) {
+        return { ok: false, statusCode: 400, error: 'El pedido no tiene autorización o versión de receta válida para reactivar.' };
+      }
+      const newDedup = dedupKeyOfItem(item);
+      const conflict = this.state.items.find(
+        (x) => x.id !== item.id && (x.status === 'queued' || x.status === 'running') && dedupKeyOfItem(x) === newDedup
+      );
+      if (conflict) {
+        return { ok: false, statusCode: 409, error: `Ya hay otro pedido activo equivalente («${conflict.id}»).` };
+      }
+    }
     item.allowedLanes = allowedLanes;
     item.preferredLane = preferredLane;
     item.laneOverride = true;
@@ -1363,7 +1377,7 @@ export class ShortLaneQueue {
     // Skeptic R1 #4: honor `resetRetry: false` (never clear retryAfterMs prematurely when caller asked not to reset retry)
     if (input.resetRetry !== false) {
       item.retryAfterMs = undefined;
-      if (item.status === 'needs_attention') {
+      if (willReactivate) {
         item.status = 'queued';
         item.attempts = 0;
         item.finishedAt = undefined;
@@ -1400,6 +1414,7 @@ export class ShortLaneQueue {
   setLanePaused(laneRaw: string, paused: boolean, reason = ''): { ok: true; lane: ShortLane; paused: boolean } | { ok: false; error: string } {
     const lane = normalizeLane(laneRaw);
     if (!lane) return { ok: false, error: 'Vía inválida: usa FLOW, VIDS o GEMINI.' };
+    const wasVidsQuota = lane === 'VIDS' && this.state.pausedLanes.VIDS?.quotaExhausted === true;
     this.state.pausedLanes[lane] = {
       paused: Boolean(paused),
       reason: String(reason || '').trim().slice(0, 200),
@@ -1407,7 +1422,9 @@ export class ShortLaneQueue {
     };
     if (paused) {
       this.idleSinceMs[lane] = null;
-    } else if (lane === 'VIDS') {
+    }
+    // Skeptic R4 #2: whenever VIDS leaves auto-quota state (either unpaused OR switched to manual pause), restore auto-rerouted lanes!
+    if (lane === 'VIDS' && (!paused || wasVidsQuota)) {
       this.restoreAutoVidsQuotaReroutes();
     }
     this.persist();
