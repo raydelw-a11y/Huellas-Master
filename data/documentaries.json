@@ -6,7 +6,7 @@
     "productionType": "DOCUMENTAL_16X9",
     "status": "planificacion",
     "createdAt": "2026-12-19T17:06:14.933Z",
-    "updatedAt": "2026-12-31T07:25:48.083Z",
+    "updatedAt": "2026-12-31T08:03:38.918Z",
     "primaryLanguage": "en",
     "primaryLanguageLocked": true,
     "promptConfig": {
@@ -13965,11 +13965,11 @@
         "reviewedForEditor": false,
         "recreated": true,
         "auditStatus": "ok",
-        "auditReason": "Sincronizado con el tramo de voz narrativa.",
+        "auditReason": "v2 Flow Lower Priority 0 cr (1080p): escribano leyendo registro judicial lleno de entradas de época, deslizando el dedo índice (0 hoja en blanco, 0 pesa de latón), audio -45.3 dB.",
         "videoSavedFileName": "335_Clip_Flow_1080p_over_wool_shoulder_17th_4K.mp4",
-        "videoSavedAt": 1798439254774,
+        "videoSavedAt": 1798704211361,
         "videoDiscardOverriddenAt": 1798052204584,
-        "videoAuditStatus": "idle",
+        "videoAuditStatus": "ok",
         "videoAuditReason": "",
         "videoAuditIssues": [],
         "reframe9x16Mode": "auto_pan",
@@ -14113,11 +14113,11 @@
         "imageReady": true,
         "videoReady": true,
         "reviewedForEditor": false,
-        "recreated": false,
+        "recreated": true,
         "auditStatus": "ok",
-        "auditReason": "Sincronizado con el tramo de voz narrativa.",
+        "auditReason": "v2 Flow Lower Priority 0 cr (1080p): ambas puertas dobles abiertas y fijas desde el fotograma 0; 4 mujeres coloniales suben y entran con naturalidad (0 puerta moviéndose sola), audio -29.8 dB.",
         "videoSavedFileName": "340_Clip_Flow_1080p_sunlit_cobble_yard_beside_4K.mp4",
-        "videoSavedAt": 1798051167526,
+        "videoSavedAt": 1798704211361,
         "videoDiscardOverriddenAt": 1798051167526,
         "reframe9x16Mode": "auto_pan",
         "reframeFocusXStart": 30,
@@ -14130,7 +14130,8 @@
         "promptUpdatedAt": 1798700483673,
         "previousVideoPrompt": "Clip 340: Generate a video in 16-9 horizontal aspect ratio across 8 seconds showing a single continuous wide daytime exterior shot of a sunlit cobblestone yard beside a 1720 Georgian red-brick courthouse in Jamaica. Both heavy dark oak double doors stay 100% wide open, latched flat and completely motionless against the brick wall from frame 0 to 8 seconds. Four clearly distinct mature 18th-century colonial women in muted wool skirts and white linen caps walk calmly and naturally up the stone steps straight through the ALREADY-OPEN doorway without anyone touching or moving the doors. Camera locked steady with very slight subtle breathing. Ambient audio only, soft leather footsteps on sunlit stone steps, faint warm tropical courtyard breeze, all background furniture, architectural fixtures, and tabletop props remain 100% gravity-locked and stationary while any held object moves smoothly under natural hand control, fixed subject count from 0s to 8s, single continuous shot, strictly no shot changes, with subtle ambient foley of quiet period room tone and natural atmospheric acoustics. cinematic documentary realism, safe framing composition, 8k resolution, sharp focus, no modern objects, no CGI look, no text, no spoken voice, no human speech, no music. fix the name to Clip_340_generate_a_video_in_16_9",
         "isStaticBroll": false,
-        "brollCameraMotion": "zoom_in"
+        "brollCameraMotion": "zoom_in",
+        "videoAuditStatus": "ok"
       },
       {
         "id": "clip-341-1797829971216-341",
@@ -14392,11 +14393,11 @@
         "imageReady": true,
         "videoReady": true,
         "reviewedForEditor": false,
-        "recreated": false,
+        "recreated": true,
         "auditStatus": "ok",
-        "auditReason": "Sincronizado con el tramo de voz narrativa.",
+        "auditReason": "v2 Flow Lower Priority 0 cr (1080p): cámara fija fuera de la reja desde el fotograma 0 (0 barrotes apareciendo); 4 prisioneros distintos con movimiento natural, audio -32.5 dB.",
         "videoSavedFileName": "349_Clip_Flow_1080p_inside_damp_dim_stone_4K.mp4",
-        "videoSavedAt": 1798054619346,
+        "videoSavedAt": 1798704211361,
         "videoDiscardOverriddenAt": 1798054619346,
         "reframe9x16Mode": "auto_focus",
         "reframeFocusXStart": 19,
@@ -14409,7 +14410,8 @@
         "promptUpdatedAt": 1798700483673,
         "previousVideoPrompt": "Clip 349: Generate a video in 16-9 horizontal aspect ratio across 8 seconds showing a single continuous LOCKED-OFF static shot from outside looking straight through heavy vertical wrought-iron prison cell bars fixed solidly across the foreground from frame 0 to 8 seconds (strictly zero camera pullback, zero bars moving or appearing). Behind the rigid bars inside the dim damp limestone 1720 cell, 4 clearly distinct adult prisoners in varied muted shirts breathe heavily in the stifling heat, one shifting his shoulders slowly against the stone wall, another wiping sweat from his forehead with his forearm, and a third glancing tiredly up toward the high barred window. Zero matching clones, zero sudden appearances. Ambient audio only, faint heavy damp stone cell room tone, subtle quiet cloth rustle, soft distant breeze, all background furniture, architectural fixtures, and tabletop props remain 100% gravity-locked and stationary while any held object moves smoothly under natural hand control, fixed subject count from 0s to 8s, single continuous shot, strictly no shot changes, with subtle ambient foley of quiet period room tone and natural atmospheric acoustics. cinematic documentary realism, safe framing composition, 8k resolution, sharp focus, no modern objects, no CGI look, no text, no spoken voice, no human speech, no music. fix the name to Clip_349_generate_a_video_in_16_9",
         "isStaticBroll": false,
-        "brollCameraMotion": "zoom_in"
+        "brollCameraMotion": "zoom_in",
+        "videoAuditStatus": "ok"
       },
       {
         "id": "clip-350-1797829971217-350",
@@ -14841,11 +14843,11 @@
         "imageReady": true,
         "videoReady": true,
         "reviewedForEditor": false,
-        "recreated": false,
+        "recreated": true,
         "auditStatus": "ok",
-        "auditReason": "Sincronizado con el tramo de voz narrativa.",
+        "auditReason": "v2 Flow Lower Priority 0 cr (1080p): Anne Bonny realista con labios cerrados y expresión serena natural mirando hacia la luz y bajando la mirada (0 boca rígida entreabierta), audio -50.9 dB.",
         "videoSavedFileName": "361_Clip_Flow_1080p_inside_quiet_coral_stone_4K.mp4",
-        "videoSavedAt": 1798233972059,
+        "videoSavedAt": 1798704211361,
         "videoDiscardOverriddenAt": 1798233972059,
         "reframe9x16Mode": "manual",
         "reframeFocusXStart": 50,
@@ -14860,7 +14862,8 @@
         "reframeUpdatedAt": 1798233972059,
         "previousVideoPrompt": "Clip 361: Generate a video in 16-9 horizontal aspect ratio across 8 seconds showing a single continuous medium close-up inside a quiet coral-stone alcove of a 1720 colonial stone gaol. Very slow gentle dolly-in toward the 24-year-old woman sitting quietly with her lips softly and naturally closed in a calm reflective expression (zero parted mouth, zero rigid stare). Watching soft daylight from the barred window off-camera to the left, her chest rises with natural calm breathing, her eyes shift slightly and thoughtfully toward the light, and her shoulders relax subtly. Zero spoken voice, no whispers, no sighs, all background furniture, architectural fixtures, and tabletop props remain 100% gravity-locked and stationary while any held object moves smoothly under natural hand control, fixed subject count from 0s to 8s, single continuous shot, strictly no shot changes, with subtle ambient foley of quiet period room tone and natural atmospheric acoustics. cinematic documentary realism, safe framing composition, 8k resolution, sharp focus, no modern objects, no CGI look, no text, no spoken voice, no human speech, no music. fix the name to Clip_361_generate_a_video_in_16_9",
         "isStaticBroll": false,
-        "brollCameraMotion": "zoom_in"
+        "brollCameraMotion": "zoom_in",
+        "videoAuditStatus": "ok"
       },
       {
         "id": "clip-362-1797829971219-362",
@@ -14967,11 +14970,11 @@
         "imageReady": true,
         "videoReady": true,
         "reviewedForEditor": false,
-        "recreated": false,
+        "recreated": true,
         "auditStatus": "ok",
-        "auditReason": "Sincronizado con el tramo de voz narrativa.",
+        "auditReason": "v2 Flow Lower Priority 0 cr (1080p): familia colonial 1733 con ropa variada caminando con marcha fluida y natural (0 bastón, 0 tropiezos, 0 trajes iguales), audio -36.2 dB.",
         "videoSavedFileName": "365_Clip_Flow_1080p_along_quiet_sunlit_1733_4K.mp4",
-        "videoSavedAt": 1798057300550,
+        "videoSavedAt": 1798704211361,
         "videoDiscardOverriddenAt": 1798057300550,
         "reframe9x16Mode": "auto_focus",
         "reframeFocusXStart": 86,
@@ -14984,7 +14987,8 @@
         "promptUpdatedAt": 1798700483673,
         "previousVideoPrompt": "Clip 365: Generate a video in 16-9 horizontal aspect ratio across 8 seconds showing a single continuous wide bright daytime shot along a quiet sunlit 1733 cobblestone lane in Jamaica. The 3 clearly distinct colonial townspeople walk calmly and naturally forward along the wide flat stone street with smooth, steady, natural human gait — zero canes, zero limping, zero crossed or stumbling legs. The man in navy coat and tricorne hat walks comfortably beside the woman in sage-green dress and the younger woman in terracotta skirt and straw bonnet, warm sunlight filtering through swaying palm fronds overhead. Ambient audio only, soft leather footsteps on sunlit cobblestones, gentle Caribbean trade breeze rustling palm leaves, all background furniture, architectural fixtures, and tabletop props remain 100% gravity-locked and stationary while any held object moves smoothly under natural hand control, fixed subject count from 0s to 8s, single continuous shot, strictly no shot changes, with subtle ambient foley of quiet period room tone and natural atmospheric acoustics. cinematic documentary realism, safe framing composition, 8k resolution, sharp focus, no modern objects, no CGI look, no text, no spoken voice, no human speech, no music. fix the name to Clip_365_generate_a_video_in_16_9",
         "isStaticBroll": false,
-        "brollCameraMotion": "zoom_in"
+        "brollCameraMotion": "zoom_in",
+        "videoAuditStatus": "ok"
       },
       {
         "id": "clip-366-1797829971220-366",
@@ -19914,7 +19918,7 @@
         "at": 1798243626771
       }
     },
-    "rev": 1798700630136
+    "rev": 1798700630137
   },
   {
     "id": "doc-1797317860301-2lxy",
