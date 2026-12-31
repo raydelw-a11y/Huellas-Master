@@ -38143,11 +38143,12 @@ function launchOwnScenesJob(
   const shots = new Map(normalizeOwnShots(t.recipe.shots).map((sh) => [sh.n, sh]));
   const nameless = todo.filter((n) => !shots.has(n));
   if (nameless.length) return { ok: false, statusCode: 400, error: `El guion nombra escenas que no describe: ${nameless.join(', ')}.` };
-  const engine: ShortLane = body?.engine === 'VIDS' ? 'VIDS' : body?.engine === 'GEMINI' ? 'GEMINI' : 'FLOW';
-  // Raydel & Despachador (12/31 6:06–6:07 PM): when VIDS monthly quota is exhausted (either passed from queue
-  // OR live on `shortLaneQueue.isVidsQuotaExhausted()` for direct manual launches), allow BOTH FLOW (Lower Priority
-  // 0 cr first, <= 24 cr cap) and GEMINI (0 cr) for people scenes without bouncing back to VIDS!
+  const requestedEngine: ShortLane = body?.engine === 'VIDS' ? 'VIDS' : body?.engine === 'GEMINI' ? 'GEMINI' : 'FLOW';
+  // Raydel & Despachador (12/31 6:06–6:07 PM) + Skeptic R1 #4: when VIDS monthly quota is exhausted (either passed
+  // from queue OR live on `shortLaneQueue.isVidsQuotaExhausted()` for direct manual launches), NEVER send to exhausted
+  // VIDS (redirect VIDS -> FLOW) and allow BOTH FLOW (Lower Priority 0 cr first, <= 24 cr cap) and GEMINI (0 cr)!
   const effectiveVidsQuotaExhausted = opts?.vidsQuotaExhausted === true || shortLaneQueue.isVidsQuotaExhausted();
+  const engine: ShortLane = !review && requestedEngine === 'VIDS' && effectiveVidsQuotaExhausted ? 'FLOW' : requestedEngine;
   const allowPeopleNonVidsOnQuota =
     effectiveVidsQuotaExhausted && (engine === 'FLOW' || engine === 'GEMINI');
   if (!review && engine !== 'VIDS' && !allowPeopleNonVidsOnQuota && todo.some((n) => Boolean(shots.get(n)?.hasPeople))) {
@@ -47891,7 +47892,14 @@ app.post('/api/short-lane-queue/cancel', (req, res) => {
   }
   const id = String(req.body?.id || '').trim();
   if (!id) return res.status(400).json({ ok: false, error: 'Falta id.' });
-  const r = shortLaneQueue.cancel(id, { byRaydel: req.body?.byRaydel === true });
+  const rawBy = String(req.body?.cancelledBy || '').trim().toLowerCase();
+  const cancelledBy: 'raydel' | 'agent' | 'system' =
+    req.body?.byRaydel === true
+      ? 'raydel'
+      : rawBy === 'agent' || rawBy === 'system'
+        ? rawBy
+        : 'raydel';
+  const r = shortLaneQueue.cancel(id, { cancelledBy });
   if (r.ok === false) return res.status(r.statusCode).json({ ok: false, error: r.error });
   return res.json({ ok: true, item: r.item });
 });

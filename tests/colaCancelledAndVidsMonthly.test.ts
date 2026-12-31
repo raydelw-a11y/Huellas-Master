@@ -48,7 +48,7 @@ test('agent/system cancelled items do NOT block auto-refill, while byRaydel:true
     dispatchToLane: async () => ({ ok: false, error: 'hard fail', retryable: false }),
   });
 
-  // 1) Item cancelled by agent (default) -> must NOT block auto-refill!
+  // 1) Item explicitly cancelled by agent -> must NOT block auto-refill!
   q.enqueue({
     id: 'agent-cancelled-19',
     docId: 'doc-19',
@@ -61,9 +61,9 @@ test('agent/system cancelled items do NOT block auto-refill, while byRaydel:true
     authorizedBy: 'test',
     colaOrder: 19,
   });
-  q.cancel('agent-cancelled-19');
+  q.cancel('agent-cancelled-19', { cancelledBy: 'agent' });
 
-  // 2) Item cancelled manually by Raydel -> MUST block auto-refill!
+  // 2) Item cancelled without explicit agent/system origin (fail-closed -> treated as Raydel) -> MUST block auto-refill!
   q.enqueue({
     id: 'raydel-cancelled-20',
     docId: 'doc-20',
@@ -76,7 +76,12 @@ test('agent/system cancelled items do NOT block auto-refill, while byRaydel:true
     authorizedBy: 'test',
     colaOrder: 20,
   });
-  q.cancel('raydel-cancelled-20', { byRaydel: true });
+  q.cancel('raydel-cancelled-20');
+
+  // 3) Skeptic R1 #1: manual pause with free-text mentioning "VIDS quota" MUST NOT activate quotaExhausted!
+  q.setLanePaused('VIDS', true, 'Comprobar VIDS quota disponible');
+  assert.equal(q.isVidsQuotaExhausted(), false, 'manual pause without quotaExhausted:true must NOT activate auto-reroute');
+  q.setLanePaused('VIDS', false, '');
 
   // 3) Item in needs_attention -> MUST block auto-refill!
   q.enqueue({

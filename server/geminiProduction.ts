@@ -8233,9 +8233,11 @@ export function registerGeminiProductionRoutes(app: any, deps: GeminiProdDeps) {
             // (Lower Priority only); paid Omni (<= 24 cr) remains reserved for attempt 3+ (attemptsDone >= 2)!
             const spentOnShot = getShotSpentCredits(shot.n);
             const remainingShotBudget = Math.max(0, FLOW_OMNI_EXPECTED_CREDITS_PER_VIDEO - spentOnShot);
-            // Raydel (12/31 6:06 PM): when VIDS monthly quota is exhausted, Flow tries Lower Priority (0 cr) first
-            // (`preferLowerPriority: true`) and may spend up to 24 cr/clip if Omni is needed.
-            const enforceZeroCrEarlyPeople = Boolean(shot.hasPeople && spec.vidsQuotaExhausted !== true && s2.attempts - 1 < 2);
+            // Raydel (12/31 6:06 PM) + Skeptic R1 #3: when VIDS monthly quota is exhausted, attempt 1 MUST still
+            // verify 0 cr Lower Priority first; if attempt 1 fails, attempts 2+ may spend up to 24 cr/clip cumulative!
+            const enforceZeroCrEarlyPeople = Boolean(
+              shot.hasPeople && (spec.vidsQuotaExhausted === true ? s2.attempts - 1 < 1 : s2.attempts - 1 < 2)
+            );
             const effectiveShotBudget = enforceZeroCrEarlyPeople ? 0 : remainingShotBudget;
             spec.progress(
               `${label} · escena ${i + 1} de ${total}: Flow (9:16 · Lower Priority primero, saldo clip ${effectiveShotBudget}/${FLOW_OMNI_EXPECTED_CREDITS_PER_VIDEO} cr) crea el video (intento ${s2.attempts})…`,

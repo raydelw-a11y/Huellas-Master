@@ -442,9 +442,9 @@ export function nextVidsMonthlyResetMs(nowMs: number): number {
   return Date.UTC(nextYear, nextMonth - 1, 1, 8, 0, 0, 0);
 }
 
-/** Matches Google Vids quota exhaustion messages (monthly or legacy daily wording, plus remaining-seconds exhaustion). */
+/** Matches unambiguous Google Vids quota exhaustion provider errors (monthly, legacy daily, or remaining-seconds limit). */
 export function isVidsQuotaErrorMessage(errorMsg: string): boolean {
-  return /cuota (?:mensual|diaria) de google vids agotada|vids lleg[oó] a su l[ií]mite de uso|vids.*quota|quota.*vids|quedan\s+\d+\s*s\s+y\s+se\s+necesitan\s+\d+\s*s/i.test(
+  return /cuota (?:mensual|diaria) de google vids agotada|vids lleg[oó] a su l[ií]mite de uso|quedan\s+\d+\s*s\s+y\s+se\s+necesitan\s+\d+\s*s|vids.*quota.*(?:exhausted|exceeded|limit)|quota.*(?:exhausted|exceeded).*vids/i.test(
     String(errorMsg || '')
   );
 }
@@ -873,13 +873,16 @@ export class ShortLaneQueue {
     const out = new Set<string>();
     for (const it of this.state.items) {
       if (it.what === 'review') continue;
-      // Despachador (12/31 6:06 PM): system/agent cancellations must NOT permanently block auto-refill;
-      // only active items, `needs_attention`, or explicit manual cancellations by Raydel block this targetBaseKey.
+      // Despachador (12/31 6:06 PM) + Skeptic R1 #2 (fail-closed):
+      // ONLY cancellations explicitly tagged as `'agent'` or `'system'` unblock auto-refill;
+      // Raydel's cancellations AND legacy cancellations with unknown origin remain blocked!
+      const isAgentOrSystemCancel =
+        it.status === 'cancelled' && (it.cancelledBy === 'agent' || it.cancelledBy === 'system');
       if (
         it.status === 'queued' ||
         it.status === 'running' ||
         it.status === 'needs_attention' ||
-        (it.status === 'cancelled' && it.cancelledBy === 'raydel')
+        (it.status === 'cancelled' && !isAgentOrSystemCancel)
       ) {
         out.add(`${targetKeyOfItem(it)}|${Number(it.baseAt) || 0}`);
       }
@@ -916,6 +919,7 @@ export class ShortLaneQueue {
       const tKey = targetKeyOfItem(it);
       if (pubSet.has(tKey)) {
         it.status = 'cancelled';
+        it.cancelledBy = 'system';
         it.finishedAt = nowMs;
         it.lastError = 'Retirado automáticamente: la pieza ya figura publicada en :4200.';
         changed = true;
@@ -954,6 +958,7 @@ export class ShortLaneQueue {
         const liveOrder = liveColaOrdersById![it.colaId];
         if (!Number.isInteger(liveOrder) || liveOrder <= 0) {
           it.status = 'cancelled';
+          it.cancelledBy = 'system';
           it.finishedAt = nowMs;
           it.lastError = 'Retirado automáticamente: la pieza ya no está en_cola en La Cola.';
           changed = true;
@@ -968,6 +973,7 @@ export class ShortLaneQueue {
             const mismatch = targetOnly ? tKey !== targetOnly : expectedTb !== tbKey;
             if (mismatch) {
               it.status = 'cancelled';
+              it.cancelledBy = 'system';
               it.finishedAt = nowMs;
               it.lastError = 'Retirado automáticamente: el destino o la versión de receta de este puesto cambió en La Cola.';
               changed = true;
@@ -1313,7 +1319,7 @@ export class ShortLaneQueue {
 
   cancel(
     id: string,
-    opts?: { byRaydel?: boolean }
+    opts?: { byRaydel?: boolean; cancelledBy?: 'raydel' | 'agent' | 'system' }
   ): { ok: true; item: ShortLaneQueueItem } | { ok: false; statusCode: number; error: string } {
     const item = this.state.items.find((x) => x.id === id);
     if (!item) return { ok: false, statusCode: 404, error: `No existe el pedido «${id}».` };
@@ -1326,7 +1332,13 @@ export class ShortLaneQueue {
     const wasRunning = prevStatus === 'running';
     item.status = 'cancelled';
     item.finishedAt = this.now();
-    item.cancelledBy = opts?.byRaydel === true ? 'raydel' : 'agent';
+    // Skeptic R1 #2 (fail-closed): default to `'raydel'` when caller does not explicitly declare `'agent'` or `'system'`.
+    item.cancelledBy =
+      opts?.byRaydel === true
+        ? 'raydel'
+        : opts?.cancelledBy === 'agent' || opts?.cancelledBy === 'system'
+          ? opts.cancelledBy
+          : 'raydel';
     // Skeptic R2 #2: persist cancellation strictly; if disk write fails on a queued item, revert and return 500!
     if (!this.persist()) {
       if (!wasRunning) {
@@ -1496,8 +1508,9 @@ export class ShortLaneQueue {
     const nowMs = this.now();
     const wasVidsQuota = lane === 'VIDS' && this.state.pausedLanes.VIDS?.quotaExhausted === true;
     const cleanReason = String(reason || '').trim().slice(0, 200);
-    const markVidsQuota =
-      lane === 'VIDS' && Boolean(paused) && (opts?.quotaExhausted === true || isVidsQuotaErrorMessage(cleanReason));
+    // Skeptic R1 #1: NEVER infer quotaExhausted from free-text `reason` on manual pauses;
+    // require explicit `opts?.quotaExhausted === true`!
+    const markVidsQuota = lane === 'VIDS' && Boolean(paused) && opts?.quotaExhausted === true;
     this.state.pausedLanes[lane] = {
       paused: Boolean(paused),
       reason:

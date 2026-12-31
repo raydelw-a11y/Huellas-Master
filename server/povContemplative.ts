@@ -1465,8 +1465,12 @@ export function registerPovContemplativeRoutes(app: any, deps: PovContemplativeR
     const onlyRaw = Array.isArray(req.body?.only) ? req.body.only.map(Number).filter((n: number) => n >= 1 && n <= POV_CONTEMPLATIVE_SCENE_COUNT) : [];
     const requested = onlyRaw.length > 0 ? state.recipe.scenes.filter((s) => onlyRaw.includes(s.n)) : state.recipe.scenes;
     const ordered = orderScenesRiskyFirst(requested, state.recipe.riskyFirst);
-    const engine: PovContemplativeEngine =
+    const requestedEngine: PovContemplativeEngine =
       req.body?.engine === 'FLOW' ? 'FLOW' : req.body?.engine === 'GEMINI' ? 'GEMINI' : 'VIDS';
+    // Skeptic R1 #4: if VIDS monthly quota is exhausted, NEVER send a manual launch to exhausted VIDS;
+    // automatically redirect to FLOW (Lower Priority 0 cr first, <= 24 cr cap)!
+    const vidsQuotaActive = deps.isVidsQuotaExhausted?.() === true;
+    const engine: PovContemplativeEngine = requestedEngine === 'VIDS' && vidsQuotaActive ? 'FLOW' : requestedEngine;
     const tid = `povc-${ctx.docId}`;
     const stateFile = path.join(dirs.dir, 'escenas_estado.json');
 
@@ -1687,8 +1691,12 @@ export function registerPovContemplativeRoutes(app: any, deps: PovContemplativeR
     const onlyRaw = Array.isArray(req.body?.only) ? req.body.only.map(Number).filter((n: number) => n >= 1 && n <= POV_CONTEMPLATIVE_SCENE_COUNT) : [];
     const requested = onlyRaw.length > 0 ? state.recipe.scenes.filter((s) => onlyRaw.includes(s.n)) : state.recipe.scenes;
     const ordered = orderScenesRiskyFirst(requested, state.recipe.riskyFirst);
-    const engine: PovContemplativeEngine =
+    const requestedEngine: PovContemplativeEngine =
       req.body?.engine === 'FLOW' ? 'FLOW' : req.body?.engine === 'GEMINI' ? 'GEMINI' : 'VIDS';
+    // Skeptic R1 #4: if VIDS monthly quota is exhausted, NEVER send a manual launch to exhausted VIDS;
+    // automatically redirect to FLOW (Lower Priority 0 cr first, <= 24 cr cap)!
+    const vidsQuotaActive = deps.isVidsQuotaExhausted?.() === true;
+    const engine: PovContemplativeEngine = requestedEngine === 'VIDS' && vidsQuotaActive ? 'FLOW' : requestedEngine;
     const tid = `povc-${ctx.docId}`;
     const stateFile = path.join(dirs.dir, 'escenas_estado.json');
 
@@ -1712,7 +1720,7 @@ export function registerPovContemplativeRoutes(app: any, deps: PovContemplativeR
         tid,
         docId: ctx.docId,
         engine,
-        ...(deps.isVidsQuotaExhausted?.() ? { vidsQuotaExhausted: true } : {}),
+        ...(vidsQuotaActive ? { vidsQuotaExhausted: true } : {}),
         own: { label: 'POV Contemplativo', about: `${state.recipe.place}`.slice(0, 120) },
         outDir: dirs.dir,
         stateFile,
