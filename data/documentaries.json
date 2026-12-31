@@ -6,7 +6,7 @@
     "productionType": "DOCUMENTAL_16X9",
     "status": "planificacion",
     "createdAt": "2026-12-19T17:06:14.933Z",
-    "updatedAt": "2026-12-31T07:02:32.913Z",
+    "updatedAt": "2026-12-31T07:04:12.221Z",
     "primaryLanguage": "en",
     "primaryLanguageLocked": true,
     "promptConfig": {
@@ -12160,7 +12160,15 @@
         "reframeFocusY": 50,
         "reframeConfidence": 0.8,
         "reframeReason": "Plano sin personas: encuadre central fijo (50%), sin paneo ni enfoque lateral",
-        "previousVideoPrompt": "Clip 282 (ARCHIVE KEN BURNS): Very gentle 8-second push-in keeping full 1724 title page from \"A GENERAL HISTORY OF THE PYRATES\" to \"1724\" completely readable and unclipped (silent anullsrc track)."
+        "previousVideoPrompt": "Clip 282 (ARCHIVE KEN BURNS): Very gentle 8-second push-in keeping full 1724 title page from \"A GENERAL HISTORY OF THE PYRATES\" to \"1724\" completely readable and unclipped (silent anullsrc track).",
+        "agentReviews": [
+          {
+            "by": "Video 36",
+            "atMs": 1798700644640,
+            "note": "v2 Ken Burns 2x supersampled 0 cr, tipografía 1724 nítida sin recortar, audio mudo -91 dB.",
+            "versionKey": "file:282_Create_an_image_in_16_Broll_4K.mp4|arch:https://archive.org/download/generalhistoryof00defo/page/leaf5.jpg|archAt:1797863665041"
+          }
+        ]
       },
       {
         "id": "clip-283-1797829971210-283",
@@ -12282,7 +12290,15 @@
         "reframeReason": "Plano sin personas: encuadre central fijo (50%), sin paneo ni enfoque lateral",
         "reviewedUpdatedAt": 1798691625704,
         "previousVideoPrompt": "Clip 286: Generate a video in 16-9 horizontal aspect ratio across 8 seconds showing a single continuous wide architectural establishing shot, slow smooth dolly-in gliding straight forward down the soaring central aisle of a quiet 1932 university research library reading hall. Towering floor-to-ceiling oak bookstacks lined with tightly packed cloth- and leather-bound books stay completely rigid on both sides, rolling brass ladders remain fixed on their rails, tall arched leaded-glass windows pour warm amber afternoon sunlight across the dark parquet floor, subtle dust motes drift slowly through the diagonal sunbeams. No desks in foreground, no desk lamps, no loose papers, no blank cards, zero people. Ambient audio only: very soft distant quiet library room tone, faint wooden floor warmth, subtle hushed air. No spoken voice, no human speech, no whispers, no sighs, no music.",
-        "promptUpdatedAt": 1798691858678
+        "promptUpdatedAt": 1798691858678,
+        "agentReviews": [
+          {
+            "by": "Video 36",
+            "atMs": 1798700645019,
+            "note": "v2 Flow 0 cr (1080p): pasillo biblioteca universitaria 1932, sin mesa/lámpara/hoja en blanco, audio limpio -36.4 dB.",
+            "versionKey": "file:286_Create_an_image_in_16_Broll_4K.mp4|saved:1798693463321"
+          }
+        ]
       },
       {
         "id": "clip-287-1797829971211-287",
@@ -12462,7 +12478,15 @@
         "previousVideoPrompt": "Clip 292: Generate a video in 16-9 horizontal aspect ratio across 8 seconds showing a single continuous medium-close shot inside a cool-lit modern university rare-book digitization room. An overhead brushed-aluminum archival scanning bar glides smoothly and steadily from top to bottom over an open aged 18th-century printed book resting in a matte dark-slate cradle, casting a clean glowing cool-white light strip across dense dark-inked historical serif lines (both pages stay completely filled with printed ink, zero blank pages). Zero brown wooden desk, zero brass lamp. Ambient audio only, soft gentle hum of modern electric scanner rail, quiet climate-controlled archive room tone, with zero people present and zero human figures, all background furniture, architectural fixtures, and tabletop props remain 100% gravity-locked and stationary, fixed subject count from 0s to 8s, single continuous shot, strictly no shot changes, with subtle ambient foley of quiet period room tone and natural atmospheric acoustics. cinematic documentary realism, safe framing composition, 8k resolution, sharp focus, no modern objects, no CGI look, no text, no spoken voice, no human speech, no music. fix the name to Clip_292_generate_a_video_in_16_9",
         "isStaticBroll": true,
         "brollCameraMotion": "zoom_in",
-        "videoAuditStatus": "ok"
+        "videoAuditStatus": "ok",
+        "agentReviews": [
+          {
+            "by": "Video 36",
+            "atMs": 1798700645352,
+            "note": "v3 Flow 0 cr (1080p): escáner cenital moderno rígido 0-8 s sobre libro impreso denso, sin barra fantasma, audio -33.2 dB.",
+            "versionKey": "file:292_Clip_Flow_1080p_sunlit_oak_research_table_4K.mp4|saved:1798693995308"
+          }
+        ]
       },
       {
         "id": "clip-293-1797829971211-293",
@@ -12523,7 +12547,15 @@
         "previousVideoPrompt": "Clip 294: Generate a video in 16-9 horizontal aspect ratio across 8 seconds showing a single continuous wide exterior shot of a quiet 1924 London Bloomsbury brick bookshop street facade in crisp overcast morning daylight. Gentle slow lateral tracking drift along the wet dark stone pavement past the deep bottle-green wooden shopfront windows filled with neatly arranged vintage hardcover books and a weathered black wrought-iron streetlamp. Subtle breeze stirs fallen leaves along the curb and soft daylight glints on damp glass panes. Zero modern vehicles, zero modern signs. Ambient audio only, soft distant city breeze, faint rustle of wet leaves, quiet London morning hush, with zero people present and zero human figures, all background furniture, architectural fixtures, and tabletop props remain 100% gravity-locked and stationary, fixed subject count from 0s to 8s, single continuous shot, strictly no shot changes, with subtle ambient foley of quiet period room tone and natural atmospheric acoustics. cinematic documentary realism, safe framing composition, 8k resolution, sharp focus, no modern objects, no CGI look, no text, no spoken voice, no human speech, no music. fix the name to Clip_294_generate_a_video_in_16_9",
         "isStaticBroll": true,
         "brollCameraMotion": "zoom_in",
-        "videoAuditStatus": "ok"
+        "videoAuditStatus": "ok",
+        "agentReviews": [
+          {
+            "by": "Video 36",
+            "atMs": 1798700645903,
+            "note": "v2 Flow 0 cr (1080p): exterior librería Bloomsbury Londres 1924, audio limpio -37.9 dB.",
+            "versionKey": "file:294_Clip_Flow_1080p_quiet_1924_British_oak_4K.mp4|saved:1798693463321"
+          }
+        ]
       },
       {
         "id": "clip-295-1797829971211-295",
@@ -12556,7 +12588,15 @@
         "promptUpdatedAt": 1798691964357,
         "previousVideoPrompt": "Clip 295: Generate a video in 16-9 horizontal aspect ratio across 8 seconds showing a single continuous wide coastal landscape shot overlooking the rocky Jamaican headland near Port Royal at golden-amber dusk. Very slow serene push-in toward an empty weathered wooden pier receding into calm reflective amber-indigo water, gentle ripples lapping softly against dark timber pilings while warm evening clouds drift quietly above the open sea horizon., zero desk, zero bookshelves. Ambient audio only, calm rhythmic evening waves lapping gently against wooden pilings, soft warm coastal breeze, with zero people present and zero human figures, all background furniture, architectural fixtures, and tabletop props remain 100% gravity-locked and stationary, fixed subject count from 0s to 8s, single continuous shot, strictly no shot changes, with subtle ambient foley of quiet period room tone and natural atmospheric acoustics. cinematic documentary realism, safe framing composition, 8k resolution, sharp focus, no modern objects, no CGI look, no text, no spoken voice, no human speech, no music. fix the name to Clip_295_generate_a_video_in_16_9",
         "isStaticBroll": true,
-        "brollCameraMotion": "zoom_in"
+        "brollCameraMotion": "zoom_in",
+        "agentReviews": [
+          {
+            "by": "Video 36",
+            "atMs": 1798700646151,
+            "note": "v2 Flow 0 cr (1080p): muelle y costa rocosa Jamaica al atardecer dorado, audio limpio -33.7 dB.",
+            "versionKey": "file:295_Clip_Flow_1080p_dark_walnut_library_shelf_4K.mp4|saved:1798693463321"
+          }
+        ]
       },
       {
         "id": "clip-296-1797829971211-296",
@@ -12589,7 +12629,15 @@
         "promptUpdatedAt": 1798691964357,
         "previousVideoPrompt": "Clip 296: Generate a video in 16-9 horizontal aspect ratio across 8 seconds showing a single continuous sweeping high-angle maritime aerial shot above sunlit turquoise-blue Caribbean waters. A classic 1720s two-masted wooden sailing brigantine sails steadily forward left-to-right under full billowing cream canvas sails, leaving a bright curling white foam wake across gentle ocean swells with distant misty green islands along the far sunny horizon. Zero desks, zero globes, zero modern craft. Ambient audio only, steady ocean swell rush, crisp wind filling heavy canvas sails, distant open-sea breeze, with no people present and zero human figures, all background furniture, architectural fixtures, and tabletop props remain 100% gravity-locked and stationary, fixed subject count from 0s to 8s, single continuous shot, strictly no shot changes, with subtle ambient foley of quiet period room tone and natural atmospheric acoustics. cinematic documentary realism, safe framing composition, 8k resolution, sharp focus, no modern objects, no CGI look, no text, no spoken voice, no human speech, no music. fix the name to Clip_296_generate_a_video_in_16_9",
         "isStaticBroll": true,
-        "brollCameraMotion": "zoom_in"
+        "brollCameraMotion": "zoom_in",
+        "agentReviews": [
+          {
+            "by": "Video 36",
+            "atMs": 1798700646367,
+            "note": "v2 Flow 0 cr (1080p): bergantín 1720 en mar turquesa del Caribe, audio limpio -25.9 dB.",
+            "versionKey": "file:296_Clip_Flow_1080p_antique_varnished_wooden_desk_4K.mp4|saved:1798693463321"
+          }
+        ]
       },
       {
         "id": "clip-297-1797829971212-297",
@@ -12743,7 +12791,15 @@
         "reframeConfidence": 0.8,
         "reframeReason": "Plano sin personas: encuadre central fijo (50%), sin paneo ni enfoque lateral",
         "previousVideoPrompt": "Clip 301: Generate a video in 16-9 horizontal aspect ratio across 8 seconds showing a single continuous wide interior shot inside a grand empty 1935 classic cinema auditorium. Slow smooth dolly-in moving gently along the side aisle beside rows of dark burgundy velvet theater seats as a shimmering silver-white film projector beam slices diagonally overhead through drifting dust motes in the warm dim Art Deco hall, flickering softly like classic celluloid projection. Zero reels on tables, zero books, zero people. Ambient audio only: soft distant rhythmic hum of a vintage 1935 film projector clicking quietly inside a vast empty theater hall. No spoken voice, no human speech, no music.",
-        "promptUpdatedAt": 1798692086014
+        "promptUpdatedAt": 1798692086014,
+        "agentReviews": [
+          {
+            "by": "Video 36",
+            "atMs": 1798700646766,
+            "note": "v2 Flow 0 cr (1080p): sala cine clásico 1935 con haz de proyector, audio limpio -37.9 dB.",
+            "versionKey": "file:301_Create_an_image_in_16_Broll_4K.mp4|saved:1798693463321"
+          }
+        ]
       },
       {
         "id": "clip-302-1797829971212-302",
@@ -12888,7 +12944,15 @@
         "previousVideoPrompt": "Clip 305: Generate a video in 16-9 horizontal aspect ratio across 8 seconds showing a single continuous wide bright daytime exterior shot of a 1720 Georgian colonial red-brick courthouse and white arched stone portico in Spanish Town Jamaica. Slow gentle lateral pan gliding across the sunlit cobblestone square as soft tropical trade winds sway palm fronds casting moving shadows over the weathered red brick walls and green wooden shutters. Zero modern cars, zero modern signs. Ambient audio only, warm Caribbean breeze rustling palm leaves, faint distant tropical bird call, quiet sunlit square hush, with zero people present and zero human figures, all background furniture, architectural fixtures, and tabletop props remain 100% gravity-locked and stationary, fixed subject count from 0s to 8s, single continuous shot, strictly no shot changes, with subtle ambient foley of quiet period room tone and natural atmospheric acoustics. cinematic documentary realism, safe framing composition, 8k resolution, sharp focus, no modern objects, no CGI look, no text, no spoken voice, no human speech, no music. fix the name to Clip_305_generate_a_video_in_16_9",
         "isStaticBroll": true,
         "brollCameraMotion": "zoom_in",
-        "videoAuditStatus": "ok"
+        "videoAuditStatus": "ok",
+        "agentReviews": [
+          {
+            "by": "Video 36",
+            "atMs": 1798700646967,
+            "note": "v2 Flow 0 cr (1080p): exterior tribunal colonial Spanish Town 1720, audio limpio -35.1 dB.",
+            "versionKey": "file:305_Clip_Flow_1080p_oak_clerk_desk_inside_4K.mp4|saved:1798693513446"
+          }
+        ]
       },
       {
         "id": "clip-306-1797829971212-306",
@@ -12921,7 +12985,15 @@
         "previousVideoPrompt": "Clip 306: Generate a video in 16-9 horizontal aspect ratio across 8 seconds showing a single continuous medium-wide exterior shot looking past the brushed aluminum window frame of a bright 1964 mid-century bookshop display in soft afternoon daylight. Slow subtle lateral tracking glide across rows of colorful vintage 1960s cloth-bound hardcover books on pale-birch tiered shelves behind clean glass showing faint gentle sky reflections drifting across the pane. Zero dark oak desks, zero brass lamps. Ambient audio only, soft distant quiet 1960s city street air, gentle breeze outside glass, with zero people present and zero human figures, all background furniture, architectural fixtures, and tabletop props remain 100% gravity-locked and stationary, fixed subject count from 0s to 8s, single continuous shot, strictly no shot changes, with subtle ambient foley of quiet period room tone and natural atmospheric acoustics. cinematic documentary realism, safe framing composition, 8k resolution, sharp focus, no modern objects, no CGI look, no text, no spoken voice, no human speech, no music. fix the name to Clip_306_generate_a_video_in_16_9",
         "isStaticBroll": true,
         "brollCameraMotion": "zoom_in",
-        "videoAuditStatus": "ok"
+        "videoAuditStatus": "ok",
+        "agentReviews": [
+          {
+            "by": "Video 36",
+            "atMs": 1798700647513,
+            "note": "v2 Flow 0 cr (1080p): escaparate librería luminosa 1964, audio limpio -29.0 dB.",
+            "versionKey": "file:306_Clip_Flow_1080p_sunlit_oak_archive_desk_4K.mp4|saved:1798693463321"
+          }
+        ]
       },
       {
         "id": "clip-307-1797829971212-307",
@@ -12982,7 +13054,15 @@
         "previousVideoPrompt": "Clip 308: Generate a video in 16-9 horizontal aspect ratio across 8 seconds showing a single continuous wide architectural shot inside a bright crisp modern university archive storage vault. Slow smooth steady dolly-in moving forward down the wide central aisle between tall matte-white steel compact shelving rows filled neatly with uniform pale-grey archival boxes under clean cool white overhead lighting and faint reflections on the polished concrete floor. Zero brown wooden desks, zero blank paper sheets, zero brass lamps. Ambient audio only, very soft quiet climate-control air hum in a vast modern archive vault, with zero people present and zero human figures, all background furniture, architectural fixtures, and tabletop props remain 100% gravity-locked and stationary, fixed subject count from 0s to 8s, single continuous shot, strictly no shot changes, with subtle ambient foley of quiet period room tone and natural atmospheric acoustics. cinematic documentary realism, safe framing composition, 8k resolution, sharp focus, no modern objects, no CGI look, no text, no spoken voice, no human speech, no music. fix the name to Clip_308_generate_a_video_in_16_9",
         "isStaticBroll": true,
         "brollCameraMotion": "zoom_in",
-        "videoAuditStatus": "ok"
+        "videoAuditStatus": "ok",
+        "agentReviews": [
+          {
+            "by": "Video 36",
+            "atMs": 1798700647888,
+            "note": "v2 Flow 0 cr (1080p): archivo universitario moderno blanco con estanterías compactas, audio limpio -31.1 dB.",
+            "versionKey": "file:308_Clip_Flow_1080p_sunlit_library_oak_desk_4K.mp4|saved:1798693463321"
+          }
+        ]
       },
       {
         "id": "clip-309-1797829971213-309",
@@ -13015,7 +13095,15 @@
         "previousVideoPrompt": "Clip 309: Generate a video in 16-9 horizontal aspect ratio across 8 seconds showing a single continuous wide daytime maritime shot of an authentic 1720s single-masted wooden Caribbean sloop anchored gently off a sunlit rocky headland. Steady slow lateral boat-side drift over shimmering emerald-turquoise swells as the weathered timber hull rocks naturally, taut rigging creaks lightly, and bright clouds drift above distant green hills and white shoreline. Zero desks, zero courtroom, zero modern craft visible. Ambient audio only, rhythmic sunlit ocean swells, soft hull water lap, gentle creak of wooden mast and trade wind, with zero people present and zero human figures, all background furniture, architectural fixtures, and tabletop props remain 100% gravity-locked and stationary, fixed subject count from 0s to 8s, single continuous shot, strictly no shot changes, with subtle ambient foley of quiet period room tone and natural atmospheric acoustics. cinematic documentary realism, safe framing composition, 8k resolution, sharp focus, no modern objects, no CGI look, no text, no spoken voice, no human speech, no music. fix the name to Clip_309_generate_a_video_in_16_9",
         "isStaticBroll": true,
         "brollCameraMotion": "zoom_in",
-        "videoAuditStatus": "ok"
+        "videoAuditStatus": "ok",
+        "agentReviews": [
+          {
+            "by": "Video 36",
+            "atMs": 1798700648487,
+            "note": "v2 Flow 0 cr (1080p): balandra 1720 anclada en cabo rocoso del Caribe, audio limpio -27.7 dB.",
+            "versionKey": "file:309_Clip_Flow_1080p_inside_empty_paneled_1720_4K.mp4|saved:1798693463321"
+          }
+        ]
       },
       {
         "id": "clip-310-1797829971213-310",
@@ -13462,7 +13550,15 @@
           "imageUrl": "https://thumb.wikimedia.org/wikipedia/commons/thumb/3/3c/Moll_World_Map_1719_master-gmd-gmd3-g3200-g3200-mf000001Z.jpg/3840px-Moll_World_Map_1719_master-gmd-gmd3-g3200-g3200-mf000001Z.jpg",
           "author": "Herman Moll",
           "licenseUrl": "https://creativecommons.org/publicdomain/mark/1.0/"
-        }
+        },
+        "agentReviews": [
+          {
+            "by": "Video 36",
+            "atMs": 1798700648909,
+            "note": "Archivo real mapa Herman Moll 1719 (PD, LOC): nítido, paneo continuo izq→der, audio limpio -31.7 dB.",
+            "versionKey": "file:322_Archivo_Mapa_Mundo_1719_4K.mp4|saved:1798415648139|arch:https://thumb.wikimedia.org/wikipedia/commons/thumb/3/3c/Moll_World_Map_1719_master-gmd-gmd3-g3200-g3200-mf000001Z.jpg/3840px-Moll_World_Map_1719_master-gmd-gmd3-g3200-g3200-mf000001Z.jpg"
+          }
+        ]
       },
       {
         "id": "clip-323-1797829971214-323",
@@ -13749,7 +13845,15 @@
         "reframeReason": "Plano sin personas: encuadre central fijo (50%), sin paneo ni enfoque lateral",
         "reviewedUpdatedAt": 1798692354203,
         "previousVideoPrompt": "Clip 331: Generate a video in 16-9 horizontal aspect ratio across 8 seconds showing a single continuous wide architectural shot inside a bright sunlit 17th-century English law-library alcove. Slow smooth push-in gliding past a tall leaded-glass window toward a carved dark-oak standing reading lectern holding an open thick 1632 leather law folio filled with dense dark serif ink, crisp natural daylight beams illuminating subtle floating dust motes above the stone floor. Zero lit candles, zero flat desk still life, zero people. Ambient audio only: faint quiet stone-room air tone, distant soft courtyard breeze outside window glass. No spoken voice, no human speech, no music.",
-        "promptUpdatedAt": 1798692757390
+        "promptUpdatedAt": 1798692757390,
+        "agentReviews": [
+          {
+            "by": "Video 36",
+            "atMs": 1798700649157,
+            "note": "v2 Flow 0 cr (1080p): atril de roble junto a ventanal soleado con tomo 1632 impreso denso (0 velas), audio -29.4 dB.",
+            "versionKey": "file:331_Create_an_image_in_16_Broll_4K.mp4|saved:1798694046469"
+          }
+        ]
       },
       {
         "id": "clip-332-1797829971215-332",
@@ -14172,7 +14276,15 @@
         "previousVideoPrompt": "Clip 345: Generate a video in 16-9 horizontal aspect ratio across 8 seconds showing a single continuous calm shot inside a sunlit 1720 Georgian brick clerk room. Extremely gentle, minimal straight push-in toward an already-written formal 1720 parchment court order filled with dense neat archival ink lines and a dull crimson wax seal intact at bottom left. Every single object — parchment sheet, intact wax seal, pewter inkwell, and resting goose quill — stays 100% gravity-locked, rigid, and motionless on the heavy oak desk from 0 to 8 seconds (zero sliding, zero morphing, zero blank areas, zero camera rotation). Zero lit candles. Ambient audio only, very soft quiet sunlit brick room tone, faint distant warm breeze, with zero people present and zero human figures, all background furniture, architectural fixtures, and tabletop props remain 100% gravity-locked and stationary, fixed subject count from 0s to 8s, single continuous shot, strictly no shot changes, with subtle ambient foley of quiet period room tone and natural atmospheric acoustics. cinematic documentary realism, safe framing composition, 8k resolution, sharp focus, no modern objects, no CGI look, no text, no spoken voice, no human speech, no music. fix the name to Clip_345_generate_a_video_in_16_9",
         "isStaticBroll": true,
         "brollCameraMotion": "zoom_in",
-        "videoAuditStatus": "ok"
+        "videoAuditStatus": "ok",
+        "agentReviews": [
+          {
+            "by": "Video 36",
+            "atMs": 1798700649585,
+            "note": "v2 Flow 0 cr (1080p): orden judicial 1720 escrita y fija con sello intacto, 0 objetos deslizándose, audio -30.2 dB.",
+            "versionKey": "file:345_Clip_Flow_1080p_inside_1720_Georgian_brick_4K.mp4|saved:1798693995308"
+          }
+        ]
       },
       {
         "id": "clip-346-1797829971217-346",
@@ -14425,7 +14537,15 @@
         "reframeFocusXEnd": 50,
         "reframeFocusY": 50,
         "reframeConfidence": 0.8,
-        "reframeReason": "Plano sin personas: encuadre central fijo (50%), sin paneo ni enfoque lateral"
+        "reframeReason": "Plano sin personas: encuadre central fijo (50%), sin paneo ni enfoque lateral",
+        "agentReviews": [
+          {
+            "by": "Video 36",
+            "atMs": 1798700649975,
+            "note": "Archivo real grabado colonial 4K 60fps: nítido, movimiento suave continuo, audio mudo -91 dB.",
+            "versionKey": "file:352_Create_an_image_in_16_Broll_4K.mp4|saved:1797901067591|arch:https://upload.wikimedia.org/wikipedia/commons/5/5d/Hakewill%2C_A_Picturesque_Tour_of_the_Island_of_Jamaica%2C_Plate_01.jpg|archAt:1797901068120"
+          }
+        ]
       },
       {
         "id": "clip-353-1797829971218-353",
@@ -14459,7 +14579,15 @@
         "promptUpdatedAt": 1798693124102,
         "previousVideoPrompt": "Clip 353: Generate a video in 16-9 horizontal aspect ratio across 8 seconds showing a single continuous wide bright daytime exterior shot of a weathered 1721 colonial Georgian red-brick Anglican parish church in Spanish Town Jamaica. Slow smooth push-in along the sunlit stone churchyard path toward the brick entrance and modest square bell tower as tropical trade winds sway coconut palms softly against a crisp blue sky with gentle drifting clouds. Zero desks, zero books, zero modern vehicles. Ambient audio only, soft warm Caribbean breeze rustling palm fronds, faint distant tropical bird call, quiet churchyard hush, with zero people present and zero human figures, all background furniture, architectural fixtures, and tabletop props remain 100% gravity-locked and stationary, fixed subject count from 0s to 8s, single continuous shot, strictly no shot changes, with subtle ambient foley of quiet period room tone and natural atmospheric acoustics. cinematic documentary realism, safe framing composition, 8k resolution, sharp focus, no modern objects, no CGI look, no text, no spoken voice, no human speech, no music. fix the name to Clip_353_generate_a_video_in_16_9",
         "isStaticBroll": true,
-        "brollCameraMotion": "zoom_in"
+        "brollCameraMotion": "zoom_in",
+        "agentReviews": [
+          {
+            "by": "Video 36",
+            "atMs": 1798700650468,
+            "note": "v2 Flow 0 cr (1080p): exterior diurno iglesia anglicana Spanish Town 1721, audio limpio -39.5 dB.",
+            "versionKey": "file:353_Clip_Flow_1080p_atop_1721_Anglican_parish_4K.mp4|saved:1798693995308"
+          }
+        ]
       },
       {
         "id": "clip-354-1797829971218-354",
@@ -14641,7 +14769,15 @@
         "previousVideoPrompt": "Clip 359: Generate a video in 16-9 horizontal aspect ratio across 8 seconds showing a single continuous wide contemplative exterior shot of an empty pale-limestone coastal lane curving quietly between low weathered stone walls near Spanish Town Jamaica at soft late-afternoon twilight. Slow gentle push-in down the deserted path toward distant hazy hills and warm muted clouds drifting softly across the pale sky. Zero desks, zero folders, zero books. Ambient audio only, soft warm evening wind brushing dry grass and stone walls, faint quiet coastal air, with zero people present and zero human figures, all background furniture, architectural fixtures, and tabletop props remain 100% gravity-locked and stationary, fixed subject count from 0s to 8s, single continuous shot, strictly no shot changes, with subtle ambient foley of quiet period room tone and natural atmospheric acoustics. cinematic documentary realism, safe framing composition, 8k resolution, sharp focus, no modern objects, no CGI look, no text, no spoken voice, no human speech, no music. fix the name to Clip_359_generate_a_video_in_16_9",
         "isStaticBroll": true,
         "brollCameraMotion": "zoom_in",
-        "videoAuditStatus": "ok"
+        "videoAuditStatus": "ok",
+        "agentReviews": [
+          {
+            "by": "Video 36",
+            "atMs": 1798700650805,
+            "note": "v2 Flow 0 cr (1080p): camino costero calizo vacío al atardecer en Jamaica, audio limpio -32.8 dB.",
+            "versionKey": "file:359_Clip_Flow_1080p_dim_mahogany_colonial_record_4K.mp4|saved:1798694333929"
+          }
+        ]
       },
       {
         "id": "clip-360-1797829971219-360",
@@ -14674,7 +14810,15 @@
         "videoAuditStatus": "ok",
         "previousVideoPrompt": "Clip 360: Generate a video in 16-9 horizontal aspect ratio across 8 seconds showing a single continuous wide atmospheric shot of a misty 1724 London Thames riverfront cobblestone wharf at deep dusk night. Slow gentle lateral drift along the wet stone quay wall as cool river fog curls past dark timber pilings and faint silhouettes of wooden merchant ship masts while warm amber reflections of distant oil harbor lanterns ripple on the dark Thames water. Zero desks, zero candles on tables, zero modern buildings. Ambient audio only, soft dark river water lapping stone quay wall, faint cool London night mist wind, distant subtle wooden creak of moored rigging, with zero people present and zero human figures, all background furniture, architectural fixtures, and tabletop props remain 100% gravity-locked and stationary, fixed subject count from 0s to 8s, single continuous shot, strictly no shot changes, with subtle ambient foley of quiet period room tone and natural atmospheric acoustics. cinematic documentary realism, safe framing composition, 8k resolution, sharp focus, no modern objects, no CGI look, no text, no spoken voice, no human speech, no music. fix the name to Clip_360_generate_a_video_in_16_9",
         "isStaticBroll": true,
-        "brollCameraMotion": "zoom_in"
+        "brollCameraMotion": "zoom_in",
+        "agentReviews": [
+          {
+            "by": "Video 36",
+            "atMs": 1798700651212,
+            "note": "v2 Flow 0 cr (1080p): muelle brumoso del Támesis 1724 al anochecer, audio limpio -40.9 dB.",
+            "versionKey": "file:360_Clip_Flow_1080p_candlelit_1724_London_oak_4K.mp4|saved:1798694429943"
+          }
+        ]
       },
       {
         "id": "clip-361-1797829971219-361",
@@ -14949,7 +15093,15 @@
         "reframeFocusXEnd": 50,
         "reframeFocusY": 50,
         "reframeConfidence": 0.8,
-        "reframeReason": "Plano sin personas: encuadre central fijo (50%), sin paneo ni enfoque lateral"
+        "reframeReason": "Plano sin personas: encuadre central fijo (50%), sin paneo ni enfoque lateral",
+        "agentReviews": [
+          {
+            "by": "Video 36",
+            "atMs": 1798700651550,
+            "note": "v2 Flow 0 cr (1080p): documentos escritos fijos bajo pisapapeles de latón, quitada música → -91 dB.",
+            "versionKey": "file:369_Clip_Flow_1080p_sunlit_mahogany_colonial_archive_4K.mp4|saved:1798694459987"
+          }
+        ]
       },
       {
         "id": "clip-370-1797829971220-370",
@@ -15414,7 +15566,15 @@
         "reframeFocusXEnd": 50,
         "reframeFocusY": 50,
         "reframeConfidence": 0.8,
-        "reframeReason": "Plano sin personas: encuadre central fijo (50%), sin paneo ni enfoque lateral"
+        "reframeReason": "Plano sin personas: encuadre central fijo (50%), sin paneo ni enfoque lateral",
+        "agentReviews": [
+          {
+            "by": "Video 36",
+            "atMs": 1798700651889,
+            "note": "Archivo real grabado B. Cole 1724 4K 60fps: nítido, acercamiento continuo, audio mudo -91 dB.",
+            "versionKey": "file:383_Create_an_image_in_16_Broll_4K.mp4|saved:1797901129088|arch:https://upload.wikimedia.org/wikipedia/commons/7/7d/General_History_of_the_Pyrates_-_Ann_Bonny_and_Mary_Read.jpg|archAt:1797901129441"
+          }
+        ]
       },
       {
         "id": "clip-384-1797829971222-384",
@@ -15472,7 +15632,15 @@
         "reframeReason": "Plano sin personas: encuadre central fijo (50%), sin paneo ni enfoque lateral",
         "videoAuditReason": "",
         "videoAuditIssues": [],
-        "videoAuditStatus": "ok"
+        "videoAuditStatus": "ok",
+        "agentReviews": [
+          {
+            "by": "Video 36",
+            "atMs": 1798700652221,
+            "note": "v2 Flow 0 cr (1080p): plano marino abierto del Caribe al atardecer con veleros 1720, audio limpio -36.8 dB.",
+            "versionKey": "file:385_Clip_Flow_1080p_warm_lamp_lit_oak_4K.mp4|saved:1798694724091"
+          }
+        ]
       },
       {
         "id": "clip-386-1797829971223-386",
@@ -19738,7 +19906,7 @@
         "at": 1798243626771
       }
     },
-    "rev": 1798700630113
+    "rev": 1798700630134
   },
   {
     "id": "doc-1797317860301-2lxy",
