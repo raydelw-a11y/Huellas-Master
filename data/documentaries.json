@@ -6,7 +6,7 @@
     "productionType": "DOCUMENTAL_16X9",
     "status": "planificacion",
     "createdAt": "2026-12-19T17:06:14.933Z",
-    "updatedAt": "2026-12-31T15:26:55.415Z",
+    "updatedAt": "2026-12-31T15:27:59.442Z",
     "primaryLanguage": "en",
     "primaryLanguageLocked": true,
     "promptConfig": {
@@ -15123,9 +15123,9 @@
         "reviewedForEditor": false,
         "recreated": true,
         "auditStatus": "ok",
-        "auditReason": "v3 Flow Lower Priority 0 cr (1080p): plano diagonal con avance real (fondo pasa claramente de 0 a 8 s), 3 personas distintas sin bastón ni posar a cámara, audio -32.7 dB.",
+        "auditReason": "v4 recorte limpio 0.0-5.8 s de v3 estirado suavemente a 8.0 s (0.725x, 0 cr): eliminado el doble paso de 6.0-7.25 s, avance diagonal fluido sin mirar a cámara, miniatura al día.",
         "videoSavedFileName": "365_Clip_Flow_1080p_along_quiet_sunlit_1733_4K.mp4",
-        "videoSavedAt": 1798730596276,
+        "videoSavedAt": 1798730877939,
         "videoDiscardOverriddenAt": 1798057300550,
         "reframe9x16Mode": "auto_focus",
         "reframeFocusXStart": 86,
@@ -15143,9 +15143,9 @@
         "agentReviews": [
           {
             "by": "Video 36",
-            "atMs": 1798730598029,
-            "note": "v3 Flow Lower Priority 0 cr (1080p) + miniatura al día + audio limpio.",
-            "versionKey": "file:365_Clip_Flow_1080p_along_quiet_sunlit_1733_4K.mp4|saved:1798730596276"
+            "atMs": 1798730879442,
+            "note": "v4 0 cr: tramo limpio 0-5.8 s estirado suavemente a 8 s (eliminado doble paso final), miniatura al día.",
+            "versionKey": "file:365_Clip_Flow_1080p_along_quiet_sunlit_1733_4K.mp4|saved:1798730877939"
           }
         ]
       },
@@ -20126,7 +20126,7 @@
         "at": 1798243626771
       }
     },
-    "rev": 1798729750617
+    "rev": 1798729750619
   },
   {
     "id": "doc-1797317860301-2lxy",
