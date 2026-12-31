@@ -4086,22 +4086,40 @@ export class FlowCdpDriver {
               error: 'Se esperaba exactamente 1 control Start (empty-chip) visible en el compositor activo y aparecieron ' + startChips.length + ': se detiene sin adjuntar.',
             };
           }
+          // Ensure Start is scrolled inside the viewport before measuring getBoundingClientRect & elementFromPoint!
+          try { startChips[0].scrollIntoView?.({ block: 'center', inline: 'center', behavior: 'instant' }); } catch {}
           const r = startChips[0].getBoundingClientRect();
           const x = Math.round(r.x + r.width / 2);
           const y = Math.round(r.y + r.height / 2);
           if (typeof document.elementFromPoint === 'function') {
             const hit = document.elementFromPoint(x, y);
-            if (!hit || (hit !== startChips[0] && !startChips[0].contains(hit))) {
-              return { ok: false, occluded: true, error: 'El control Start en Flow está cubierto por otra capa: se detiene sin adjuntar.' };
+            const directHit = Boolean(hit && (hit === startChips[0] || startChips[0].contains(hit)));
+            if (!directHit) {
+              const hitTag = hit
+                ? String(hit.tagName || '').toLowerCase() +
+                  (hit.className && typeof hit.className === 'string'
+                    ? '.' + hit.className.trim().split(/\\s+/).slice(0, 2).join('.')
+                    : '')
+                : 'fuera-viewport';
+              return {
+                ok: false,
+                occluded: true,
+                error: 'El control Start en Flow está cubierto por otra capa (' + hitTag + '): se detiene sin adjuntar.',
+              };
             }
           }
           return { ok: true, x, y };
         })()`);
         let startBtnPos = await readStartBtnPos();
-        // If Start is covered by a lingering overlay/tooltip/menu (even without .cdk-overlay-backdrop), dismiss overlays
-        // cleanly via closeOverlays() + CDP Escape and re-check Start coordinates ONCE before failing closed.
+        // If Start is covered by a lingering overlay/tooltip/menu (even without visible .cdk-overlay-backdrop), dismiss
+        // overlays cleanly via closeOverlays() + clicking any backdrop + CDP Escape and re-check Start coordinates ONCE.
         if (startBtnPos && !startBtnPos.ok && startBtnPos.occluded) {
           await this.closeOverlays().catch(() => {});
+          await this.evalJson(`(() => {
+            const bd = document.querySelector('.cdk-overlay-backdrop');
+            if (bd && typeof bd.click === 'function') bd.click();
+            return true;
+          })()`).catch(() => {});
           if (this.cdp) {
             await this.cdp
               .send('Input.dispatchKeyEvent', { type: 'keyDown', key: 'Escape', code: 'Escape', windowsVirtualKeyCode: 27 }, this.sessionId)
