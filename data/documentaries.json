@@ -6,7 +6,7 @@
     "productionType": "DOCUMENTAL_16X9",
     "status": "planificacion",
     "createdAt": "2026-12-19T17:06:14.933Z",
-    "updatedAt": "2026-12-31T22:17:26.463Z",
+    "updatedAt": "2026-12-31T22:22:48.287Z",
     "primaryLanguage": "en",
     "primaryLanguageLocked": true,
     "promptConfig": {
@@ -3260,7 +3260,8 @@
             "note": "Ficha de archivo aprobada cargada en docStore (brollOrigin: \"archive\", archiveImage completo con fuente/autor/año/institución/licencia). reviewedForEditor en false per regla 12/31 4:45 PM.",
             "versionKey": "file:16_Create_an_image_in_16_Broll_4K.mp4|saved:1798218822894|arch:https://commons.wikimedia.org/wiki/File:Herman_Moll._A_New_Map_of_the_Island_of_Jamaica._1717.jpg|archAt:1798754047542"
           }
-        ]
+        ],
+        "archiveStatus": "found"
       },
       {
         "id": "clip-17-1797829971183-17",
@@ -4828,7 +4829,8 @@
             "note": "Ficha de archivo aprobada cargada en docStore (brollOrigin: \"archive\", archiveImage completo con fuente/autor/año/institución/licencia). reviewedForEditor en false per regla 12/31 4:45 PM.",
             "versionKey": "file:61_Create_an_image_in_16_Broll_4K.mp4|saved:1797909949937|arch:https://archive.org/details/the-tryals-of-captain-john-rackham/page/n18/mode/1up|archAt:1798754047542"
           }
-        ]
+        ],
+        "archiveStatus": "found"
       },
       {
         "id": "clip-62-1797829971187-62",
@@ -5505,11 +5507,11 @@
         "reviewedForEditor": false,
         "recreated": true,
         "auditStatus": "ok",
-        "auditReason": "Sincronizado con el tramo de voz narrativa.",
+        "auditReason": "v2 0 cr (Flow Veo 3.1 Lite LP + Inicial_81_v2 Nano Banana 3): toma única 8 s con movimiento real de barco partiendo a la izquierda, olas en la piedra y nubes avanzando; sin bandera, sin farol, sin personas ni aves; audio limpio de olas (-34.8 dB), miniatura actualizada, reviewedForEditor=false.",
         "videoSavedFileName": "81_Clip_Flow_1080p_dusk_1716_colonial_Jamaican_4K.mp4",
-        "videoSavedAt": 1798436318132,
+        "videoSavedAt": 1798755762000,
         "videoDiscardOverriddenAt": 1797953945790,
-        "videoAuditStatus": "idle",
+        "videoAuditStatus": "ok",
         "videoAuditReason": "",
         "videoAuditIssues": [],
         "reframe9x16Mode": "auto_center",
@@ -5518,7 +5520,15 @@
         "reframeFocusY": 50,
         "reframeConfidence": 0.8,
         "reframeReason": "Plano sin personas: encuadre central fijo (50%), sin paneo ni enfoque lateral",
-        "reviewedUpdatedAt": 1798412464859
+        "reviewedUpdatedAt": 1798412464859,
+        "agentReviews": [
+          {
+            "by": "Video 36",
+            "atMs": 1798755768287,
+            "note": "v2 0 cr (Flow Veo 3.1 Lite LP + Inicial_81_v2): barco partiendo suavemente izq, olas y nubes con movimiento real, 0 banderas/faroles/aves/personas, audio limpio de olas (-34.8 dB / -15.1 dB pico). Miniatura refrescada.",
+            "versionKey": "file:81_Clip_Flow_1080p_dusk_1716_colonial_Jamaican_4K.mp4|saved:1798755762000"
+          }
+        ]
       },
       {
         "id": "clip-82-1797829971189-82",
@@ -8397,7 +8407,8 @@
             "note": "Ficha de archivo aprobada cargada en docStore (brollOrigin: \"archive\", archiveImage completo con fuente/autor/año/institución/licencia). reviewedForEditor en false per regla 12/31 4:45 PM.",
             "versionKey": "file:166_Create_an_image_in_16_Broll_4K.mp4|saved:1797976829834|arch:https://commons.wikimedia.org/wiki/File:Boston_Gazette_Woodes_Rogers_Proclamation.jpg|archAt:1798754047542"
           }
-        ]
+        ],
+        "archiveStatus": "found"
       },
       {
         "id": "clip-167-1797829971197-167",
@@ -8893,7 +8904,8 @@
             "note": "Ficha de archivo aprobada cargada en docStore (brollOrigin: \"archive\", archiveImage completo con fuente/autor/año/institución/licencia). reviewedForEditor en false per regla 12/31 4:45 PM.",
             "versionKey": "file:181_Create_an_image_in_16_Broll_4K.mp4|saved:1797981868142|arch:https://commons.wikimedia.org/wiki/File:A_new_map_of_Jamaica;_in_which_the_several_towns,_forts,_and_settlements,_are_accurately_laid_down_as_well_as_ye_situations_%26_depts._of_ye_most_noted_harbours_%26_anchoring_places_..._LOC_73691842.jpg|archAt:1798754047542"
           }
-        ]
+        ],
+        "archiveStatus": "found"
       },
       {
         "id": "clip-182-1797829971198-182",
@@ -11911,7 +11923,8 @@
             "note": "Ficha de archivo aprobada cargada en docStore (brollOrigin: \"archive\", archiveImage completo con fuente/autor/año/institución/licencia). reviewedForEditor en false per regla 12/31 4:45 PM.",
             "versionKey": "file:271_Create_an_image_in_16_Broll_4K.mp4|saved:1798036970248|arch:https://commons.wikimedia.org/wiki/File:Old_Bailey_in_1750._Sessions_House._Wellcome_L0001329.jpg|archAt:1798754047542"
           }
-        ]
+        ],
+        "archiveStatus": "found"
       },
       {
         "id": "clip-272-1797829971209-272",
@@ -20288,7 +20301,7 @@
         "at": 1798243626771
       }
     },
-    "rev": 1798754751123
+    "rev": 1798755614341
   },
   {
     "id": "doc-1797317860301-2lxy",
