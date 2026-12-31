@@ -28,6 +28,7 @@ test('isVidsQuotaErrorMessage matches monthly, legacy daily, and remaining-secon
   assert.equal(isVidsQuotaErrorMessage('Google Vids: quedan 1 s y se necesitan 10 s'), true);
   assert.equal(isVidsQuotaErrorMessage('VIDS quota limit check failed'), false);
   assert.equal(isVidsQuotaErrorMessage('VIDS quota check failed: timeout exceeded'), false);
+  assert.equal(isVidsQuotaErrorMessage('Gemini quota exceeded'), false);
   assert.equal(isVidsQuotaErrorMessage('Error de red temporal'), false);
 });
 

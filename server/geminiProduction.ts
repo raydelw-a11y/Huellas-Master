@@ -8394,8 +8394,9 @@ export function registerGeminiProductionRoutes(app: any, deps: GeminiProdDeps) {
                 flowCreditsSpent: Number(state.flowCreditsSpent || 0),
               };
             }
-            // Skeptic R3 #1: record the 0-cr Lower Priority attempt ONLY after Flow confirms effective 0-cr submission!
-            if (enforceZeroCrEarlyPeople && sendVid.sent !== false && reservedCredits === 0) {
+            // Skeptic R3 #1 + R4 #1: record the 0-cr Lower Priority attempt ONLY after positive confirmation (`sendVid.ok === true`)
+            // so an uncertain or failed click NEVER unlocks paid Omni credits on the next attempt!
+            if (enforceZeroCrEarlyPeople && sendVid.ok === true && sendVid.sent !== false && reservedCredits === 0) {
               s2.flowFreeAttempts = flowFreeTried + 1;
               save();
             }
