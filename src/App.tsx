@@ -1,6 +1,7 @@
 import React, { useState, useEffect, useMemo, useRef, useCallback } from 'react';
 import { buildQuoteSourcesBlock } from './utils/quoteSources';
 import { getClipReviewBadgeState } from './utils/clipReviewStatus';
+import { isClipEffectivelyReviewed, matchesPorRevisarFilter } from './utils/clipReviewFilter';
 import { pickFolderVoiceFile } from './utils/folderVoiceFile';
 import { flushSync, createPortal } from 'react-dom';
 import {
@@ -27762,9 +27763,9 @@ Explora cómo el idioma, la comida, el fútbol y la identidad argentina fueron m
                         case 'RECREADO':
                           return isClipRecreated(c);
                         case 'REVISADO':
-                          return Boolean(c.reviewedForEditor);
+                          return isClipEffectivelyReviewed(c);
                         case 'SIN_REVISAR':
-                          return isClipCreated(c) && !c.reviewedForEditor;
+                          return matchesPorRevisarFilter(c, isClipCreated(c), isClipIssue(c));
                         case 'STATIC_BROLL':
                           return isActiveStaticBroll(c);
                         default:
@@ -27845,7 +27846,7 @@ Explora cómo el idioma, la comida, el fútbol y la identidad argentina fueron m
                       {
                         key: 'REVISADO',
                         label: '☑️ Revisado',
-                        count: allClipsList.filter((c) => c.reviewedForEditor).length,
+                        count: allClipsList.filter((c) => isClipEffectivelyReviewed(c)).length,
                         activeClass: 'bg-emerald-500 text-slate-950 border-emerald-300 shadow',
                         idleClass:
                           'bg-emerald-950/40 text-emerald-200 border-emerald-500/40 hover:bg-emerald-950/60',
@@ -27853,7 +27854,7 @@ Explora cómo el idioma, la comida, el fútbol y la identidad argentina fueron m
                       {
                         key: 'SIN_REVISAR',
                         label: '○ Por Revisar',
-                        count: allClipsList.filter((c) => isClipCreated(c) && !c.reviewedForEditor).length,
+                        count: allClipsList.filter((c) => matchesPorRevisarFilter(c, isClipCreated(c), isClipIssue(c))).length,
                         activeClass: 'bg-amber-500 text-slate-950 border-amber-300 shadow',
                         idleClass: 'bg-slate-900 text-slate-400 border-slate-700 hover:bg-slate-800',
                       },

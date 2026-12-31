@@ -919,12 +919,14 @@ async function huellasCloseFinishedWorkTabs(now, focusedWin) {
       continue;
     }
     if (t.pinned || huellasTabInGroup(t)) continue;
-    const musicJobFinished = rec.svc === 'music' && Number(rec.endedAt) > 0;
-    if (
-      typeof huellasIsSessionWorkWindowId === 'function' &&
-      huellasIsSessionWorkWindowId(t.windowId) &&
-      !musicJobFinished
-    ) {
+    const isDedicatedWorkWin = typeof huellasWorkWindow.id === 'number' && t.windowId === huellasWorkWindow.id;
+    const isSessionWorkWin =
+      typeof huellasIsSessionWorkWindowId === 'function' && huellasIsSessionWorkWindowId(t.windowId);
+    const isManagedWorkWin = isDedicatedWorkWin || isSessionWorkWin;
+    // Skeptic R1 #1/#2: fast 15s close applies ONLY to successfully finished music work tabs that remain
+    // inside a managed work window (never failed jobs, which keep 10m error grace, and never tabs Raydel moved to his window).
+    const musicJobSucceeded = rec.svc === 'music' && Number(rec.endedAt) > 0 && !rec.endedWithError;
+    if (isSessionWorkWin && !musicJobSucceeded) {
       continue;
     }
     const busy = await huellasWorkTabBusyReason(t, rec, now).catch(() => 'check-failed');
@@ -941,18 +943,18 @@ async function huellasCloseFinishedWorkTabs(now, focusedWin) {
       Number(rec.touchedAt) || 0,
       Number(rec.busyAt) || 0
     );
-    const grace =
-      musicJobFinished && rec.endedAt >= quietSince
-        ? HUELLAS_MUSIC_TAB_GRACE_MS
-        : rec.endedWithError && rec.endedAt >= quietSince
-          ? HUELLAS_WORK_TAB_ERROR_GRACE_MS
-          : HUELLAS_WORK_TAB_GRACE_MS;
+    const fastMusicClose = musicJobSucceeded && isManagedWorkWin && rec.endedAt >= quietSince;
+    const grace = fastMusicClose
+      ? HUELLAS_MUSIC_TAB_GRACE_MS
+      : rec.endedWithError && rec.endedAt >= quietSince
+        ? HUELLAS_WORK_TAB_ERROR_GRACE_MS
+        : HUELLAS_WORK_TAB_GRACE_MS;
     if (now - quietSince < grace) continue;
     // In the extension's own work window (especially a 1-tab window where the sole tab is always active:true),
-    // passive focus must not stretch a completed review tab from 3 min to 10 min. Finished music work tabs also close promptly.
-    const isDedicatedWorkWin = typeof huellasWorkWindow.id === 'number' && t.windowId === huellasWorkWindow.id;
+    // passive focus must not stretch a completed review tab from 3 min to 10 min. Finished music work tabs in
+    // a managed work window also close promptly; tabs moved to Raydel's own window keep full inView protection.
     const inView = Boolean(
-      !isDedicatedWorkWin && !musicJobFinished && t.active && focusedWin && focusedWin.focused && focusedWin.id === t.windowId
+      !isDedicatedWorkWin && !fastMusicClose && t.active && focusedWin && focusedWin.focused && focusedWin.id === t.windowId
     );
     if (inView && now - quietSince < HUELLAS_WORK_TAB_IN_VIEW_MAX_MS) continue;
     // a tab that would not close is tried again every 2 minutes (it stays on the list meanwhile)

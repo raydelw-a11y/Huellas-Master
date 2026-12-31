@@ -239,13 +239,14 @@ export function nameTagEntryExitSec(g: { name?: string; role?: string }): { entr
   return { entrySec, exitSec: DOC_GRAPHIC_FADE_OUT_SEC };
 }
 
-/** Minimum total duration so a name_tag stays still and complete on screen for at least `minStillSec` (default 4.0s). */
+/** Minimum total duration so a name_tag stays still and complete on screen for at least `minStillSec` (default 4.0s).
+ * Always rounds UP to the next tenth of a second (Skeptic R1 #3: never rounds below 4.0s still time). */
 export function nameTagMinTotalDurationSec(
   g: { name?: string; role?: string },
   minStillSec = NAME_TAG_MIN_STILL_SEC
 ): number {
   const { entrySec, exitSec } = nameTagEntryExitSec(g);
-  return Number((entrySec + Math.max(0, minStillSec) + exitSec).toFixed(1));
+  return Math.ceil((entrySec + Math.max(0, minStillSec) + exitSec) * 10 - 1e-9) / 10;
 }
 
 /** Seconds the name_tag remains completely still and legible (total duration minus entry animation and fade-out). */

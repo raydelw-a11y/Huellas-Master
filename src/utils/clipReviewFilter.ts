@@ -1,0 +1,56 @@
+/**
+ * Shared Stage 6 «Revisado» / «Por Revisar» classification (Raydel 12/31/2026:
+ * «los clips re hechos o con problemas no estan yendo a por revisar»).
+ *
+ * A clip counts as effectively reviewed ONLY when:
+ * 1. Raydel marked `reviewedForEditor: true`,
+ * 2. It has NO active audit/problem flag (`rejected`, `warning`, `mismatch`, or unresolved `videoAuditIssues`), AND
+ * 3. Its current video file was NOT saved after the review timestamp (`videoSavedAt <= reviewedUpdatedAt`).
+ *
+ * Any clip that was remade (even before today's server guard) OR flagged with a problem (even before replacement)
+ * automatically returns to «Por Revisar».
+ */
+export interface ClipReviewFilterLike {
+  reviewedForEditor?: boolean;
+  reviewedUpdatedAt?: number;
+  videoSavedAt?: number;
+  videoAuditStatus?: string;
+  auditStatus?: string;
+  videoAuditIssues?: unknown[];
+  videoReady?: boolean;
+  isStaticBroll?: boolean;
+  imageReady?: boolean;
+  videoSavedFileName?: string;
+}
+
+export function hasClipReviewProblem(c: ClipReviewFilterLike | null | undefined): boolean {
+  if (!c) return false;
+  if (c.videoAuditStatus === 'rejected' || c.videoAuditStatus === 'warning') return true;
+  if (c.auditStatus === 'mismatch' || c.auditStatus === 'warning') return true;
+  if (Array.isArray(c.videoAuditIssues) && c.videoAuditIssues.length > 0) return true;
+  return false;
+}
+
+export function wasClipReplacedAfterReview(c: ClipReviewFilterLike | null | undefined): boolean {
+  if (!c || !c.reviewedForEditor) return false;
+  const revAt = Number(c.reviewedUpdatedAt || 0);
+  const savedAt = Number(c.videoSavedAt || 0);
+  return revAt > 0 && savedAt > revAt;
+}
+
+export function isClipEffectivelyReviewed(c: ClipReviewFilterLike | null | undefined): boolean {
+  if (!c || !c.reviewedForEditor) return false;
+  if (hasClipReviewProblem(c)) return false;
+  if (wasClipReplacedAfterReview(c)) return false;
+  return true;
+}
+
+export function matchesPorRevisarFilter(
+  c: ClipReviewFilterLike | null | undefined,
+  isCreated: boolean,
+  isIssue: boolean
+): boolean {
+  if (!c) return false;
+  if (isClipEffectivelyReviewed(c)) return false;
+  return Boolean(isCreated || isIssue || hasClipReviewProblem(c));
+}
