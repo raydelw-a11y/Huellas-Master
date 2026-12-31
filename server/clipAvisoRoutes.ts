@@ -90,17 +90,22 @@ export function registerClipAvisoRoutes(app: express.Application, deps: ClipAvis
   });
 
   // Momentos 1, 2 y 3 (Raydel 12/31 09:54 AM): advisory ±5 similar neighbor scenes check (prompts + optional generated images).
+  let imageCheckInFlight = false;
   const collectDocInitialImages = (doc: any): SimilarImageInput[] => {
     const dir = deps.resolveDocClipsDir ? deps.resolveDocClipsDir(doc) : null;
     if (!dir || !fs.existsSync(dir)) return [];
     const byClip = new Map<number, string>();
     try {
       for (const f of fs.readdirSync(dir)) {
-        const m = /^(?:Inicial|Broll|Imagen_Inicial)_0*(\d+)_.*\.(?:jpg|jpeg|png|webp)$/i.exec(f);
+        // Skeptic R1 #1: support BOTH `Inicial_292_...jpg` / `Imagen_Inicial_292_...jpg` AND `292_Imagen_Inicial_...jpg` / `292_Broll_...jpg`!
+        const mPrefix = /^(?:Inicial|Broll|Imagen_Inicial)_0*(\d+)(?:_|\.).*\.(?:jpg|jpeg|png|webp)$/i.exec(f);
+        const mNumFirst = /^0*(\d+)_(?:Inicial|Broll|Imagen_Inicial)(?:_|\.).*\.(?:jpg|jpeg|png|webp)$/i.exec(f);
+        const m = mPrefix || mNumFirst;
         if (!m) continue;
         const n = Number(m[1]);
         if (!Number.isFinite(n)) continue;
-        if (!byClip.has(n) || /^(?:Inicial|Broll)_/i.test(f)) {
+        const isPreferred = /^(?:Inicial|Broll)_/i.test(f) || /^0*\d+_(?:Inicial|Broll)_/i.test(f);
+        if (!byClip.has(n) || isPreferred) {
           byClip.set(n, path.join(dir, f));
         }
       }
@@ -109,6 +114,10 @@ export function registerClipAvisoRoutes(app: express.Application, deps: ClipAvis
   };
 
   app.get('/api/documentaries/:id/similar-scenes-check', async (req, res) => {
+    // Skeptic R1 #2: enforce direct-local request guard matching all other clip-audit routes
+    if (!deps.isDirectLocalRequest(req)) {
+      return res.status(403).json({ ok: false, error: 'Solo peticiones locales directas desde la Mac.' });
+    }
     const docId = String(req.params.id || '').trim();
     const doc = docId && deps.peekDoc ? deps.peekDoc(docId) : null;
     if (!doc) return res.status(404).json({ ok: false, error: 'Documental no encontrado.' });
@@ -128,13 +137,22 @@ export function registerClipAvisoRoutes(app: express.Application, deps: ClipAvis
       windowSize: Number.isFinite(windowSize) ? windowSize : SIMILAR_SCENES_DEFAULT_WINDOW,
     });
     const includeImages = String(req.query.includeImages || '') === '1';
-    const imageResult = includeImages
-      ? await compareGeneratedNeighborImages(collectDocInitialImages(doc), {
+    let imageResult: Awaited<ReturnType<typeof compareGeneratedNeighborImages>> | null = null;
+    if (includeImages) {
+      if (imageCheckInFlight) {
+        return res.status(409).json({ ok: false, busy: true, error: 'Ya hay una comparación de imágenes vecinas en marcha.' });
+      }
+      imageCheckInFlight = true;
+      try {
+        imageResult = await compareGeneratedNeighborImages(collectDocInitialImages(doc), {
           ffmpegBin: deps.ffmpegPath(),
           windowSize: Number.isFinite(windowSize) ? windowSize : SIMILAR_SCENES_DEFAULT_WINDOW,
           ...(targetClipNumber !== undefined && Number.isFinite(targetClipNumber) ? { targetClipNumber } : {}),
-        })
-      : null;
+        });
+      } finally {
+        imageCheckInFlight = false;
+      }
+    }
     return res.status(200).json({
       ok: true,
       blocking: false,
@@ -142,11 +160,24 @@ export function registerClipAvisoRoutes(app: express.Application, deps: ClipAvis
       enabled: promptResult.enabled,
       windowSize: promptResult.windowSize,
       warnings: promptResult.warnings,
-      ...(imageResult ? { imageWarnings: imageResult.warnings } : {}),
+      ...(imageResult
+        ? {
+            imageWarnings: imageResult.warnings,
+            imageStats: {
+              analyzedCount: imageResult.analyzedCount,
+              failedCount: imageResult.failedCount,
+              failedClips: imageResult.failedClips,
+            },
+          }
+        : {}),
     });
   });
 
   app.post('/api/documentaries/:id/similar-scenes-check', (req, res) => {
+    // Skeptic R1 #2: enforce direct-local request guard matching all other clip-audit routes
+    if (!deps.isDirectLocalRequest(req)) {
+      return res.status(403).json({ ok: false, error: 'Solo peticiones locales directas desde la Mac.' });
+    }
     const docId = String(req.params.id || '').trim();
     const doc = docId && deps.peekDoc ? deps.peekDoc(docId) : null;
     if (!doc) return res.status(404).json({ ok: false, error: 'Documental no encontrado.' });

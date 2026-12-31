@@ -447,10 +447,17 @@ export function compareScenePair(
     (sharedSettings.length > 0 || tokenSim >= 0.32) &&
     sameOrEquivFraming;
 
+  const isDominantThemeOnly =
+    !bothLibraryDeskBooks &&
+    !bothEmptySameSubject &&
+    sharedSubjects.every((s) => s === 'ship_vessel' || s === 'sea_water' || s === 'street_alley' || s === 'courtyard_campus' || s === 'person_worker_clerk');
+
+  const passesThemeNoiseGuard = !isDominantThemeOnly || (dist <= 2 && tokenSim >= 0.22) || tokenSim >= 0.36;
+
   const shouldWarn =
     bothLibraryDeskBooks ||
     bothEmptySameSubject ||
-    (sharedSubjects.length > 0 && sharedSettings.length > 0 && sameOrEquivFraming) ||
+    (sharedSubjects.length > 0 && sharedSettings.length > 0 && sameOrEquivFraming && passesThemeNoiseGuard) ||
     (tokenSim >= 0.52 && sharedSettings.length > 0 && sameOrEquivFraming);
 
   if (!shouldWarn) return null;
@@ -535,7 +542,18 @@ export interface SimilarImagePairWarning {
   message: string;
 }
 
+const imageRgbCache = new Map<string, Uint8Array>();
+
 async function decodeImage16x9Rgb(ffmpegBin: string, filePath: string, timeoutMs = 8000): Promise<Uint8Array | null> {
+  let cacheKey = '';
+  try {
+    const st = fs.statSync(filePath);
+    cacheKey = `${path.resolve(filePath)}:${st.mtimeMs}:${st.size}`;
+    const cached = imageRgbCache.get(cacheKey);
+    if (cached) return cached;
+  } catch {
+    return null;
+  }
   try {
     const { stdout } = await execFileAsync(
       ffmpegBin,
@@ -543,7 +561,13 @@ async function decodeImage16x9Rgb(ffmpegBin: string, filePath: string, timeoutMs
       { encoding: 'buffer', maxBuffer: 64 * 1024, timeout: timeoutMs }
     );
     const buf = Buffer.isBuffer(stdout) ? stdout : Buffer.from(stdout);
-    return buf.length >= 16 * 9 * 3 ? new Uint8Array(buf.subarray(0, 16 * 9 * 3)) : null;
+    if (buf.length < 16 * 9 * 3) return null;
+    const rgb = new Uint8Array(buf.subarray(0, 16 * 9 * 3));
+    if (cacheKey) {
+      if (imageRgbCache.size > 2000) imageRgbCache.clear();
+      imageRgbCache.set(cacheKey, rgb);
+    }
+    return rgb;
   } catch {
     return null;
   }
@@ -559,16 +583,16 @@ export function rgbNormalizedSimilarity(a: Uint8Array, b: Uint8Array): number {
 
 /**
  * Momento 3 (0 cr, local): compares generated neighbor images (`Inicial_N` / `Broll_N`) within ±windowSize clips
- * using downscaled 16x9 RGB layout similarity. Advisory AVISO only.
+ * using downscaled 16x9 RGB layout similarity (cached by mtime+size, bounded sequential execution). Advisory AVISO only.
  */
 export async function compareGeneratedNeighborImages(
   images: SimilarImageInput[],
   opts?: { ffmpegBin?: string; windowSize?: number; similarityThreshold?: number; targetClipNumber?: number; killSwitchPath?: string }
-): Promise<{ enabled: boolean; warnings: SimilarImagePairWarning[] }> {
+): Promise<{ enabled: boolean; analyzedCount: number; failedCount: number; failedClips: number[]; warnings: SimilarImagePairWarning[] }> {
   const windowSize = Math.max(1, Number(opts?.windowSize ?? SIMILAR_SCENES_DEFAULT_WINDOW));
   const threshold = Number(opts?.similarityThreshold ?? 0.90);
   if (!isSimilarScenesCheckEnabled(opts?.killSwitchPath)) {
-    return { enabled: false, warnings: [] };
+    return { enabled: false, analyzedCount: 0, failedCount: 0, failedClips: [], warnings: [] };
   }
   const ffmpegBin = opts?.ffmpegBin || 'ffmpeg';
   const sorted = [...images]
@@ -582,9 +606,11 @@ export async function compareGeneratedNeighborImages(
       : sorted;
 
   const sigs = new Map<number, Uint8Array>();
+  const failedClips: number[] = [];
   for (const item of relevant) {
     const rgb = await decodeImage16x9Rgb(ffmpegBin, item.filePath);
     if (rgb) sigs.set(Number(item.clipNumber), rgb);
+    else failedClips.push(Number(item.clipNumber));
   }
 
   const warnings: SimilarImagePairWarning[] = [];
@@ -613,7 +639,7 @@ export async function compareGeneratedNeighborImages(
         if (Number(other.clipNumber) !== target) checkPair(cur, other);
       }
     }
-    return { enabled: true, warnings };
+    return { enabled: true, analyzedCount: sigs.size, failedCount: failedClips.length, failedClips, warnings };
   }
 
   for (let i = 0; i < relevant.length; i += 1) {
@@ -622,5 +648,5 @@ export async function compareGeneratedNeighborImages(
       checkPair(relevant[i], relevant[j]);
     }
   }
-  return { enabled: true, warnings };
+  return { enabled: true, analyzedCount: sigs.size, failedCount: failedClips.length, failedClips, warnings };
 }
