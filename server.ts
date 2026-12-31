@@ -47395,8 +47395,8 @@ const shortLaneQueue = new ShortLaneQueue({
               (saved as any).pieceKind,
               (saved.recipe as any)?.pieceKind
             );
-            if (!kindRes.ok) continue;
-            const recordedKind = kindRes.pieceKind;
+            const recordedKind = kindRes.ok ? kindRes.pieceKind : 'viral_clip';
+            const kindConflictError = kindRes.ok ? undefined : ('error' in kindRes ? kindRes.error : 'Tipo de receta contradictorio en disco.');
             const shots = normalizeOwnShots(saved.recipe.shots);
             if (!shots.length) continue;
             const own = viralTrailerOwnFiles(doc, saved.recipe);
@@ -47417,6 +47417,7 @@ const shortLaneQueue = new ShortLaneQueue({
               isRunning:
                 ownScenesJobs.get(tid)?.status === 'running' || viralTrailerJobs.get(tid)?.status === 'running',
               colaIdHint: String((saved as any).colaId || '').trim(),
+              ...(kindConflictError ? { kindConflictError } : {}),
             });
           }
         }
@@ -47517,8 +47518,13 @@ const shortLaneQueue = new ShortLaneQueue({
     // Skeptic R3 #1/#2 + R4 #1 + R5 #2: derive real kind from disk FIRST (shared with discoverRefillCandidates),
     // fail closed if root & recipe disagree or clipId is ambiguous, enforce exact match for ALL kinds,
     // and check Raydel's approval against the real kind.
+    const itemClipId = String(item.clipId || '').trim();
+    const origClipId = String(orig.clipId || '').trim();
+    if (itemClipId && origClipId && itemClipId !== origClipId) {
+      return { ok: false, reason: `clipId en cola (${itemClipId}) no coincide con el archivo en disco (${origClipId}).` };
+    }
     const kindRes = inferDiskOriginalPieceKind(
-      String(item.clipId || orig.clipId || ''),
+      itemClipId || origClipId,
       (orig as any).pieceKind,
       (orig.recipe as any)?.pieceKind
     );

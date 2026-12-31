@@ -1205,11 +1205,53 @@ test('Skeptic R1 #4 & #5: Cola order precedes legacy queued items, and Mac load 
   await qN.tick();
   assert.deepEqual(launchedN, ['vc-4', 'pov-17'], 'When busy doc finishes, #17 MUST launch before #18');
 
-  // (o) Disk original pieceKind inference for POV/DYK saved without explicit pieceKind field
+  // (o) Disk original pieceKind inference for POV/DYK saved without explicit pieceKind field + Skeptic R1 #1/#2
   assert.deepEqual(inferDiskOriginalPieceKind('vc-pov-havana-1715'), { ok: true, pieceKind: 'pov_contemplative' });
   assert.deepEqual(inferDiskOriginalPieceKind('v31-dyk-1'), { ok: true, pieceKind: 'did_you_know' });
   assert.deepEqual(inferDiskOriginalPieceKind('vc-1796261037955-4'), { ok: true, pieceKind: 'viral_clip' });
+  assert.deepEqual(inferDiskOriginalPieceKind('vc-did_you_knowledge'), { ok: true, pieceKind: 'viral_clip' }, 'partial did_you_knowledge must NOT match did_you_know');
   assert.deepEqual(inferDiskOriginalPieceKind('vc-pov-havana-1715', 'viral_clip'), { ok: true, pieceKind: 'viral_clip' });
   assert.equal(inferDiskOriginalPieceKind('vc-pov-havana-1715', 'pov_contemplative', 'viral_clip').ok, false);
   assert.equal(inferDiskOriginalPieceKind('vc-pov-dyk-1').ok, false);
+
+  // End-to-end selection for #18 (vc-pov-havana-1715) and #19 (v31-dyk-1) using inferred kinds
+  const k18 = inferDiskOriginalPieceKind('vc-pov-havana-1715');
+  const k19 = inferDiskOriginalPieceKind('v31-dyk-1');
+  assert.equal(k18.ok && k19.ok, true);
+  const sel1819 = selectNextFromColaOrder({
+    colaPending: parseColaPendingItems([
+      { order: 18, id: 'v35-pov-contemplativo', docId: 'doc-1797317860301-2lxy', pieceType: 'viral', slotLabel: 'POV Contemplativo EN', title: 'Flota 1715 POV', status: 'en_cola' },
+      { order: 19, id: 'v31-dyk-1', docId: 'doc-1795401867074-v32r', pieceType: 'viral', slotLabel: 'Did You Know EN', title: 'ESB DYK', status: 'en_cola' },
+    ]),
+    diskRecipes: [
+      { docId: 'doc-1797317860301-2lxy', clipId: 'vc-pov-havana-1715', pieceKind: (k18 as any).pieceKind, baseAt: 1798721703309, label: 'POV 1715', pendingCount: 22, hasPeoplePending: false },
+      { docId: 'doc-1795401867074-v32r', clipId: 'v31-dyk-1', pieceKind: (k19 as any).pieceKind, baseAt: 1798721709999, label: 'ESB DYK', pendingCount: 24, hasPeoplePending: false },
+    ],
+    freeLanes: ['FLOW', 'GEMINI'],
+    runningDocIds: new Set(),
+    existingTargetBaseKeys: new Set(),
+  });
+  assert.deepEqual(
+    sel1819.candidates.map((c) => `${c.colaOrder}:${c.clipId}`),
+    ['18:vc-pov-havana-1715', '19:v31-dyk-1'],
+    'Inferred POV (#18) and DYK (#19) recipes MUST be selected in ascending order'
+  );
+
+  // Skeptic R1 #1: Ambiguous/conflicting recipe on disk (vc-pov-dyk-1 linked to #18) MUST block #18 instead of falling back to another POV!
+  const kBad = inferDiskOriginalPieceKind('vc-pov-dyk-1');
+  assert.equal(kBad.ok, false);
+  const selConflict = selectNextFromColaOrder({
+    colaPending: parseColaPendingItems([
+      { order: 18, id: 'v35-pov-contemplativo', docId: 'doc-1797317860301-2lxy', pieceType: 'viral', slotLabel: 'POV Contemplativo EN', title: 'Flota 1715 POV', status: 'en_cola' },
+    ]),
+    diskRecipes: [
+      { docId: 'doc-1797317860301-2lxy', clipId: 'vc-pov-dyk-1', pieceKind: 'viral_clip', baseAt: 100, label: 'Conflict', pendingCount: 10, hasPeoplePending: false, colaIdHint: 'v35-pov-contemplativo', kindConflictError: (kBad as any).error },
+      { docId: 'doc-1797317860301-2lxy', clipId: 'vc-pov-other', pieceKind: 'pov_contemplative', baseAt: 200, label: 'Other POV', pendingCount: 10, hasPeoplePending: false },
+    ],
+    freeLanes: ['FLOW'],
+    runningDocIds: new Set(),
+    existingTargetBaseKeys: new Set(),
+  });
+  assert.equal(selConflict.candidates.length, 0, 'Conflicting recipe on disk MUST block slot instead of picking another POV');
+  assert.equal(selConflict.blockedEntry?.order, 18);
 });

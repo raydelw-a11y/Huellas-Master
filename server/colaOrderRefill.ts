@@ -50,6 +50,8 @@ export interface SavedDiskRecipeCandidate {
   alreadyMountedForBaseAt?: boolean;
   isRunning?: boolean;
   colaIdHint?: string;
+  /** Non-empty when the saved recipe on disk has contradictory/ambiguous pieceKind metadata (must fail closed, never be silently dropped!). */
+  kindConflictError?: string;
 }
 
 export interface QueuedColaBinding {
@@ -213,7 +215,7 @@ export function inferDiskOriginalPieceKind(
   }
   const cid = String(clipId || '').trim();
   const isPov = /(?:^|[-_])pov(?:[-_]|$)/i.test(cid);
-  const isDyk = /(?:^|[-_])dyk(?:[-_]|$)|did[_-]?you[_-]?know/i.test(cid);
+  const isDyk = /(?:^|[-_])(?:dyk|did[_-]?you[_-]?know)(?:[-_]|$)/i.test(cid);
   if (isPov && isDyk) {
     return {
       ok: false,
@@ -304,7 +306,23 @@ function resolveAndCheckDiskRecipe(
   | { status: 'already_queued'; recipe: SavedDiskRecipeCandidate }
   | { status: 'already_published' }
   | { status: 'missing' | 'ambiguous' | 'unavailable'; detail: string } {
-  const allForDocKind = recipes.filter((r) => r && r.docId === entry.docId && r.pieceKind === entry.pieceKind);
+  // Skeptic R1 #1 (disk-kind-infer): check contradictory/ambiguous disk recipes for this doc FIRST so a broken
+  // recipe linked to this Cola slot (or ambiguous POV/DYK recipe on the same doc) NEVER gets silently dropped
+  // to let a different singleton recipe launch by mistake!
+  const allForDoc = recipes.filter((r) => r && r.docId === entry.docId);
+  const conflictingForSlot = allForDoc.find(
+    (r) =>
+      Boolean(r.kindConflictError) &&
+      ((r.colaIdHint && r.colaIdHint === entry.id) ||
+        (entry.clipIdHint && r.clipId && r.clipId === entry.clipIdHint) ||
+        entry.pieceKind === 'pov_contemplative' ||
+        entry.pieceKind === 'did_you_know')
+  );
+  if (conflictingForSlot?.kindConflictError) {
+    return { status: 'ambiguous', detail: conflictingForSlot.kindConflictError };
+  }
+
+  const allForDocKind = allForDoc.filter((r) => r.pieceKind === entry.pieceKind && !r.kindConflictError);
 
   const checkResolved = (
     recipe: SavedDiskRecipeCandidate
