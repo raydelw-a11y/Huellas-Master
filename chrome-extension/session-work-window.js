@@ -135,7 +135,7 @@ function huellasCreateSessionWorkWindowManager(world) {
   const muteSafeTab = async (t) => {
     if (isTabProtectedFromMute(t)) return { ok: false, skippedProtected: true };
     if (t.mutedInfo && t.mutedInfo.muted === true) return { ok: true, skippedProtected: false };
-    if (typeof world.muteTab !== 'function') return { ok: true, skippedProtected: false };
+    if (typeof world.muteTab !== 'function') return { ok: false, skippedProtected: false };
     const updated = await Promise.resolve(world.muteTab(t.id)).catch(() => null);
     const confirmed = Boolean(updated && updated.mutedInfo && updated.mutedInfo.muted === true);
     return { ok: confirmed, skippedProtected: false };
@@ -263,10 +263,10 @@ function huellasCreateSessionWorkWindowManager(world) {
       if (existing) {
         const tabsNow = Array.isArray(existing.tabs) ? existing.tabs : [];
         if (task && task.reuseUrl === true) {
-          const match = tabsNow.find((t) => String(t && (t.pendingUrl || t.url || '')) === url);
+          const match = tabsNow.find((t) => !isTabProtectedFromMute(t) && String(t && (t.pendingUrl || t.url || '')) === url);
           if (match && typeof match.id === 'number') {
             const muteRes = await muteSafeTab(match);
-            if (!muteRes.ok && !muteRes.skippedProtected) {
+            if (!muteRes.ok) {
               return {
                 ok: false,
                 owner,
@@ -311,7 +311,17 @@ function huellasCreateSessionWorkWindowManager(world) {
           };
         }
         if (muteBeforeNavigate) {
-          await Promise.resolve(world.navigateTab(tab.id, url)).catch(() => null);
+          const navRes = await Promise.resolve(world.navigateTab(tab.id, url)).catch(() => null);
+          if (!navRes) {
+            await world.removeTab(tab.id).catch(() => {});
+            return {
+              ok: false,
+              owner,
+              windowId: existing.id,
+              tabId: null,
+              error: 'No se pudo navegar la pestaña de trabajo a la URL solicitada.',
+            };
+          }
         }
         windowsByOwner.set(owner, { windowId: existing.id, updatedAt: world.now() });
         await save();
@@ -373,8 +383,21 @@ function huellasCreateSessionWorkWindowManager(world) {
         }
       }
       const firstTab = tabs[0] || null;
-      if (muteBeforeNavigate && firstTab && typeof firstTab.id === 'number') {
-        await Promise.resolve(world.navigateTab(firstTab.id, url)).catch(() => null);
+      if (muteBeforeNavigate) {
+        const navRes =
+          firstTab && typeof firstTab.id === 'number'
+            ? await Promise.resolve(world.navigateTab(firstTab.id, url)).catch(() => null)
+            : null;
+        if (!navRes) {
+          await world.removeWindow(created.id).catch(() => {});
+          return {
+            ok: false,
+            owner,
+            windowId: null,
+            tabId: null,
+            error: 'No se pudo navegar la ventana de trabajo a la URL solicitada.',
+          };
+        }
       }
       windowsByOwner.set(owner, { windowId: created.id, updatedAt: world.now() });
       await save();
@@ -547,9 +570,18 @@ function huellasCreateSessionWorkWindowManager(world) {
             error: 'Esa pestaña no pertenece a la ventana de trabajo de esta sesión.',
           };
         }
+        if (isTabProtectedFromMute(target)) {
+          return {
+            ok: false,
+            owner,
+            windowId: w.id,
+            tabId: reqTabId,
+            error: 'Esa pestaña está protegida y no se silencia automáticamente.',
+          };
+        }
         const muteRes = await muteSafeTab(target);
-        if (!muteRes.ok && !muteRes.skippedProtected) failedCount += 1;
-        else if (muteRes.ok) mutedIds.add(target.id);
+        if (!muteRes.ok) failedCount += 1;
+        else mutedIds.add(target.id);
       } else {
         for (const t of tabs) {
           if (!t || typeof t.id !== 'number') continue;

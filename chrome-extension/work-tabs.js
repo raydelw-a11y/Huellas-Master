@@ -136,9 +136,11 @@ async function huellasWindowHasNoAppTab(windowId, knownAppWindowIds) {
   return true;
 }
 
-// Centralized guard: NEVER mutes a protected tab or ANY tab inside a window that hosts the Huellas Master app tab.
+// Centralized guard: NEVER mutes a protected tab, ANY tab outside managed work windows, or ANY tab inside a window
+// that hosts the Huellas Master app tab (fail-CLOSED).
 async function huellasEnsureTabMuted(t, reason, knownAppWindowIds) {
   if (huellasIsTabProtectedFromMute(t)) return false;
+  if (!huellasIsManagedWorkWindowId(t.windowId)) return false;
   if (!(await huellasWindowHasNoAppTab(t.windowId, knownAppWindowIds))) return false;
   if (t.mutedInfo && t.mutedInfo.muted === true) return false;
   const updateTab =

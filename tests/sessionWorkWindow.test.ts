@@ -20,6 +20,7 @@ function loadExtensionManager(
     getWorkBounds?: (ctx?: any) => any;
     rejectFocusedWithMinimized?: boolean;
     failMute?: boolean;
+    failNavigate?: boolean;
     withNavigateTab?: boolean;
   } = {}
 ) {
@@ -140,6 +141,7 @@ function loadExtensionManager(
     ...(opts.withNavigateTab
       ? {
           navigateTab: async (tabId: number, url: string) => {
+            if (opts.failNavigate) throw new Error('Tab navigation failed');
             navigatedTabs.push({ tabId, url });
             for (const w of windows.values()) {
               const t = w.tabs.find((x: any) => x.id === tabId);
@@ -687,4 +689,20 @@ test('session-work-window.js: auto-mutes via about:blank->mute->navigate, isolat
   assert.equal(failOpen.ok, false);
   assert.equal(envFail.navigatedTabs.length, 0, 'must NEVER navigate to noisy URL when mute fails');
   assert.equal(envFail.removedWindows.length, 1, 'must close unmuted window on failure');
+
+  // 3. Skeptic R2 #1: reuseUrl skips pinned/grouped tabs and creates a fresh muted tab; explicit MUTE on pinned tabId returns ok: false
+  env.windows.get(smm1.windowId).tabs[0].pinned = true;
+  env.windows.get(smm1.windowId).tabs[0].mutedInfo = { muted: false };
+  const reusePinned = await env.mgr.openTab({ owner: 'smm', url: 'https://rumble.com/upload.php', reuseUrl: true });
+  assert.equal(reusePinned.ok, true);
+  assert.equal(reusePinned.reusedTab, false, 'must NOT reuse pinned protected tab');
+  assert.notEqual(reusePinned.tabId, smm1.tabId);
+  const mutePinnedExplicit = await env.mgr.runTask({ action: 'MUTE', owner: 'smm', tabId: smm1.tabId });
+  assert.equal(mutePinnedExplicit.ok, false, 'explicit MUTE on protected tabId must return ok: false');
+
+  // 4. Skeptic R2 #3: navigateTab failure returns ok: false and cleans up the empty about:blank window/tab
+  const envNavFail = loadExtensionManager({ withNavigateTab: true, failNavigate: true });
+  const navFailOpen = await envNavFail.mgr.openTab({ owner: 'smm', url: 'https://rumble.com/upload.php' });
+  assert.equal(navFailOpen.ok, false);
+  assert.equal(envNavFail.removedWindows.length, 1, 'must clean up empty about:blank window when navigation fails');
 });

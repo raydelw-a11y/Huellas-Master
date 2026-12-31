@@ -323,4 +323,18 @@ test('work-tabs auto-mute: mutes ONLY verified work/session windows and tracked 
   await sandbox.huellasHandleTabUpdatedForAutoMute(601, { audible: true }, tabs.get(601));
   assert.equal(mutedCalls.length, beforeLen, 'tabs.query failure must fail CLOSED and never mute');
   sandbox.chrome.tabs.query = origQuery;
+
+  // 5. Skeptic R2 #2: Raydel drags tracked work tab 703 out of work window 20 into his personal non-app window 40 -> NEVER re-muted!
+  sandbox.huellasWorkTabOpened(703, 'vids', 'tab');
+  tabs.get(703)!.windowId = 40;
+  tabs.get(703)!.mutedInfo = { muted: false };
+  const beforeDragLen = mutedCalls.length;
+  await sandbox.huellasHandleTabUpdatedForAutoMute(703, { audible: true }, tabs.get(703));
+  await sandbox.huellasSweepAutoMuteWorkTabs();
+  assert.equal(tabs.get(703)!.mutedInfo.muted, false, 'Tracked tab dragged to a personal non-app window must stay unmuted');
+  assert.equal(
+    mutedCalls.slice(beforeDragLen).some((c) => c.id === 703),
+    false,
+    'Tracked tab dragged to a personal non-app window must NEVER be re-muted'
+  );
 });
