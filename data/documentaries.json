@@ -6,7 +6,7 @@
     "productionType": "DOCUMENTAL_16X9",
     "status": "planificacion",
     "createdAt": "2026-11-25T22:15:59.273Z",
-    "updatedAt": "2026-12-31T23:55:34.619Z",
+    "updatedAt": "2026-12-31T23:55:43.119Z",
     "promptConfig": {
       "TIPO_PRODUCCION": "REELS",
       "SUB_OPCION_POST": "EXPECTATIVA_ESTRENO",
@@ -3349,7 +3349,7 @@
         "pauseNotes": "",
         "imageReady": true,
         "videoReady": true,
-        "reviewedForEditor": true,
+        "reviewedForEditor": false,
         "recreated": false,
         "auditStatus": "ok",
         "auditReason": "Sincronizado con el tramo de voz narrativa.",
@@ -3858,7 +3858,7 @@
       "source": "hand",
       "editedAt": 1797211436705
     },
-    "rev": 1798757572202
+    "rev": 1798757572203
   },
   {
     "id": "doc-1797699974934-35rs",
