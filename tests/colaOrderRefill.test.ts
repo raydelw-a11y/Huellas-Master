@@ -16,7 +16,7 @@ test('colaOrderRefill: picks strictly by ascending Cola order (#17 -> #18 -> #19
     { order: 19, id: 'v31-dyk-1', docId: 'doc-1795401867074-v32r', pieceType: 'viral', slotLabel: 'Did You Know EN', title: 'Empire State DYK', status: 'en_cola' },
     { order: 17, id: 'v33-t3-pov', docId: 'doc-1796304464154-ixuz', pieceType: 'trailer', slotLabel: 'Tráiler 3 (POV)', title: 'Cartagena 1708 POV', status: 'en_cola' },
     { order: 18, id: 'v35-pov-contemplativo', docId: 'doc-1797317860301-2lxy', pieceType: 'viral', slotLabel: 'POV Contemplativo EN', title: 'Flota 1715 POV', status: 'en_cola' },
-    { order: 20, id: 'ep07-tsunami2004-vc-new', docId: '', docLabel: 'Ep.07 · Tsunami 2004', pieceType: 'viral', slotLabel: 'VC Nuevo EN', title: 'Tsunami 2004 VC', status: 'en_cola' },
+    { order: 20, id: 'ep07-tsunami2004-vc-new', docId: '', docLabel: 'Ep.07 · Tsunami 2004', pieceType: 'viral', slotLabel: 'VC Nuevo EN', clipId: 'vc-5', title: 'Tsunami 2004 VC', status: 'en_cola' },
     { order: 16, id: 'v16-vc4-done', docId: 'doc-1797014275797-0d88', pieceType: 'viral', slotLabel: 'VC#4', title: 'Already published', status: 'publicado' },
   ];
 
@@ -76,6 +76,42 @@ test('colaOrderRefill: picks strictly by ascending Cola order (#17 -> #18 -> #19
   assert.equal(resC.candidates.length, 1);
   assert.deepEqual(resC.candidates[0].allowedLanes, ['VIDS']);
   assert.equal(resC.candidates[0].preferredLane, 'VIDS');
+
+  // Case D (Skeptic R1 #1): VC#3 with explicit clipId missing -> MUST NEVER substitute VC#4 of the same doc!
+  const vc3Missing = parseColaPendingItems([
+    { order: 21, id: 'v16-vc3', docId: 'doc-1797014275797-0d88', pieceType: 'viral', slotLabel: 'VC#3', clipId: 'vc-3', title: 'Titanic VC#3', status: 'en_cola' },
+  ]);
+  const resD = selectNextFromColaOrder({
+    colaPending: vc3Missing,
+    diskRecipes: [
+      { docId: 'doc-1797014275797-0d88', clipId: 'vc-4', pieceKind: 'viral_clip', baseAt: 2000, label: 'Titanic VC#4', pendingCount: 5, hasPeoplePending: false },
+    ],
+    freeLanes: ['FLOW'],
+    runningDocIds: new Set(),
+    existingTargetBaseKeys: new Set(),
+  });
+  assert.equal(resD.candidates.length, 0, 'must NEVER substitute VC#4 when Cola asks for VC#3');
+  assert.match(resD.blockedReason, /vc-3/);
+
+  // Case E (Skeptic R1 #2): Trailer 5 parses as slot 5 (NEVER coerced to 1); contradictory id/label blocks cleanly!
+  const t5AndBad = parseColaPendingItems([
+    { order: 22, id: 'v35-t5-timeline', docId: 'doc-1797317860301-2lxy', pieceType: 'trailer', slotLabel: 'Tráiler 5 (Timeline)', title: 'T5', status: 'en_cola' },
+    { order: 23, id: 'v35-t5-conflict', docId: 'doc-1797317860301-2lxy', pieceType: 'trailer', slotLabel: 'Tráiler 1 (Épico)', title: 'Conflict', status: 'en_cola' },
+  ]);
+  assert.equal(t5AndBad[0].trailerSlot, 5);
+  assert.equal(t5AndBad[1].trailerSlot, null);
+  assert.ok(t5AndBad[1].invalidSlotReason, 'contradictory trailer slot must set invalidSlotReason');
+  const resE = selectNextFromColaOrder({
+    colaPending: [t5AndBad[1]],
+    diskRecipes: [
+      { docId: 'doc-1797317860301-2lxy', slot: 1, pieceKind: 'trailer', baseAt: 3000, label: 'T1', pendingCount: 5, hasPeoplePending: false },
+    ],
+    freeLanes: ['FLOW'],
+    runningDocIds: new Set(),
+    existingTargetBaseKeys: new Set(),
+  });
+  assert.equal(resE.candidates.length, 0, 'contradictory trailer slot must NEVER fall back to slot 1');
+  assert.match(resE.blockedReason, /contradictorio/i);
 });
 
 test('ShortLaneQueue auto-refill: fills free lanes from Cola order, overrides legacy wheel conflict, and notifies Dispatchers (throttled) when blocked', async (t) => {
@@ -143,4 +179,87 @@ test('ShortLaneQueue auto-refill: fills free lanes from Cola order, overrides le
   clock += 11 * 60 * 1000;
   await q.tick();
   assert.equal(blockedNotices.length, 2);
+});
+
+test('Skeptic R1 #4 & #5: Cola order precedes legacy queued items, and Mac load turning red during async refill aborts dispatch', async (t) => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'hm-slq-r1-45-'));
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+  const onFile = path.join(dir, 'on');
+  const killFile = path.join(dir, 'kill');
+  fs.writeFileSync(onFile, '1');
+
+  // Test #4: legacy item already queued, but Cola #17 is discovered on tick -> Cola #17 MUST launch FIRST!
+  const launched4: string[] = [];
+  const q4 = new ShortLaneQueue({
+    queueFile: path.join(dir, 'q4.json'),
+    enableSwitchPath: onFile,
+    killSwitchPath: killFile,
+    getLaneBusy: () => null,
+    checkMacLoad: () => ({ ok: true, pressure: 1 }),
+    discoverRefillCandidates: () => ({
+      candidates: [
+        {
+          id: 'cola-17-first',
+          docId: 'doc-17',
+          clipId: 'pov-17',
+          pieceKind: 'pov_contemplative',
+          baseAt: 170,
+          allowedLanes: ['FLOW'],
+          authorized: true,
+          authorizedBy: 'Autorrelleno Cola #17',
+          colaOrder: 17,
+        },
+      ],
+    }),
+    dispatchToLane: async (item) => {
+      launched4.push(item.id);
+      return { ok: true, waitCompletion: new Promise(() => {}) };
+    },
+  });
+  q4.enqueue({
+    id: 'legacy-old',
+    docId: 'doc-legacy',
+    clipId: 'vc-old',
+    baseAt: 100,
+    allowedLanes: ['FLOW'],
+    authorized: true,
+    authorizedBy: 'Legacy',
+  });
+  await q4.tick();
+  assert.deepEqual(launched4, ['cola-17-first'], 'Cola #17 MUST beat legacy queued item on the same lane');
+
+  // Test #5: Mac load turns red (Blender starts) DURING async discoverRefillCandidates -> ZERO launches!
+  let loadOk = true;
+  let launched5 = 0;
+  const q5 = new ShortLaneQueue({
+    queueFile: path.join(dir, 'q5.json'),
+    enableSwitchPath: onFile,
+    killSwitchPath: killFile,
+    getLaneBusy: () => null,
+    checkMacLoad: () => (loadOk ? { ok: true, pressure: 1 } : { ok: false, reason: 'Blender arrancó durante autorrelleno' }),
+    discoverRefillCandidates: async () => {
+      loadOk = false; // Blender starts while refill is scanning disk!
+      return {
+        candidates: [
+          {
+            id: 'cola-18-blocked-by-load',
+            docId: 'doc-18',
+            clipId: 'pov-18',
+            pieceKind: 'pov_contemplative',
+            baseAt: 180,
+            allowedLanes: ['FLOW'],
+            authorized: true,
+            authorizedBy: 'Autorrelleno Cola #18',
+            colaOrder: 18,
+          },
+        ],
+      };
+    },
+    dispatchToLane: async () => {
+      launched5 += 1;
+      return { ok: true, waitCompletion: new Promise(() => {}) };
+    },
+  });
+  await q5.tick();
+  assert.equal(launched5, 0, 'Must re-check Mac load after async refill and abort dispatch when load turns red');
 });

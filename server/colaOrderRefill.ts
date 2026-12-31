@@ -31,6 +31,7 @@ export interface NormalizedColaPendingEntry {
   docLabel: string;
   pieceKind: Exclude<ShortPieceKind, 'format_explorer'>;
   trailerSlot: number | null;
+  invalidSlotReason?: string;
   clipIdHint: string;
   title: string;
 }
@@ -92,15 +93,35 @@ export function resolveColaDocId(
 export function inferColaPieceKindAndSlot(entry: Pick<ColaRawEntry, 'id' | 'pieceType' | 'slotLabel' | 'title'>): {
   pieceKind: Exclude<ShortPieceKind, 'format_explorer'>;
   trailerSlot: number | null;
+  invalidSlotReason?: string;
 } {
   const pType = String(entry.pieceType || '').trim().toLowerCase();
   const sLabel = String(entry.slotLabel || '').trim();
   const id = String(entry.id || '').trim();
   const combo = `${id} ${sLabel} ${entry.title || ''}`;
-  if (pType === 'trailer' || /\btr[aá]iler\b/i.test(sLabel) || /-t[1-4](?:-|$)/i.test(id)) {
-    const slotMatch = sLabel.match(/\btr[aá]iler\s*([1-4])\b/i) || id.match(/-t([1-4])(?:-|$)/i);
-    const slot = slotMatch ? Number(slotMatch[1]) : 1;
-    return { pieceKind: 'trailer', trailerSlot: slot >= 1 && slot <= 4 ? slot : 1 };
+  const labelSlotMatch = sLabel.match(/\btr[aá]iler\s*(\d+)\b/i);
+  const idSlotMatch = id.match(/-t(\d+)(?:-|$)/i);
+  if (pType === 'trailer' || /\btr[aá]iler\b/i.test(sLabel) || Boolean(idSlotMatch)) {
+    const labelSlot = labelSlotMatch ? Number(labelSlotMatch[1]) : null;
+    const idSlot = idSlotMatch ? Number(idSlotMatch[1]) : null;
+    if (labelSlot !== null && (!Number.isInteger(labelSlot) || labelSlot < 1 || labelSlot > 5)) {
+      return { pieceKind: 'trailer', trailerSlot: null, invalidSlotReason: `Número de tráiler fuera de rango 1..5 en etiqueta («${sLabel}»).` };
+    }
+    if (idSlot !== null && (!Number.isInteger(idSlot) || idSlot < 1 || idSlot > 5)) {
+      return { pieceKind: 'trailer', trailerSlot: null, invalidSlotReason: `Número de tráiler fuera de rango 1..5 en id («${id}»).` };
+    }
+    if (labelSlot !== null && idSlot !== null && labelSlot !== idSlot) {
+      return {
+        pieceKind: 'trailer',
+        trailerSlot: null,
+        invalidSlotReason: `Número de tráiler contradictorio entre id (T${idSlot}) y etiqueta (T${labelSlot}).`,
+      };
+    }
+    const resolved = labelSlot ?? idSlot;
+    if (resolved === null) {
+      return { pieceKind: 'trailer', trailerSlot: null, invalidSlotReason: `Falta número de tráiler verificable en «${id}».` };
+    }
+    return { pieceKind: 'trailer', trailerSlot: resolved };
   }
   if (/\bpov\b/i.test(sLabel) || /\bpov[-_\s]/i.test(combo)) {
     return { pieceKind: 'pov_contemplative', trailerSlot: null };
@@ -124,7 +145,7 @@ export function parseColaPendingItems(
     const id = String(it.id || '').trim();
     if (!id) continue;
     const docId = resolveColaDocId(it, knownDocIds);
-    const { pieceKind, trailerSlot } = inferColaPieceKindAndSlot(it);
+    const { pieceKind, trailerSlot, invalidSlotReason } = inferColaPieceKindAndSlot(it);
     out.push({
       order,
       id,
@@ -132,6 +153,7 @@ export function parseColaPendingItems(
       docLabel: String(it.docLabel || '').trim(),
       pieceKind,
       trailerSlot,
+      ...(invalidSlotReason ? { invalidSlotReason } : {}),
       clipIdHint: String(it.clipId || '').trim(),
       title: String(it.title || id).trim(),
     });
@@ -149,7 +171,7 @@ function matchDiskRecipeForColaEntry(
   entry: NormalizedColaPendingEntry,
   recipes: readonly SavedDiskRecipeCandidate[],
   existingTargetBaseKeys: ReadonlySet<string>
-): SavedDiskRecipeCandidate | null {
+): { status: 'matched'; recipe: SavedDiskRecipeCandidate } | { status: 'missing' | 'ambiguous'; detail: string } {
   const eligible = recipes.filter((r) => {
     if (!r || r.docId !== entry.docId) return false;
     if (r.isRunning || r.alreadyMountedForBaseAt) return false;
@@ -159,24 +181,53 @@ function matchDiskRecipeForColaEntry(
     if (existingTargetBaseKeys.has(tbKey)) return false;
     return true;
   });
-  if (!eligible.length) return null;
 
   if (entry.pieceKind === 'trailer') {
-    return (
-      eligible.find((r) => r.pieceKind === 'trailer' && Number(r.slot || 1) === Number(entry.trailerSlot || 1)) || null
-    );
+    if (!Number.isInteger(entry.trailerSlot) || (entry.trailerSlot as number) < 1) {
+      return { status: 'ambiguous', detail: entry.invalidSlotReason || 'Falta número de tráiler.' };
+    }
+    const hits = eligible.filter((r) => r.pieceKind === 'trailer' && Number(r.slot) === Number(entry.trailerSlot));
+    if (hits.length === 1) return { status: 'matched', recipe: hits[0] };
+    if (hits.length > 1) return { status: 'ambiguous', detail: `Hay ${hits.length} recetas de Tráiler ${entry.trailerSlot} en disco.` };
+    return { status: 'missing', detail: `Sin receta guardada con escenas pendientes para Tráiler ${entry.trailerSlot}.` };
   }
+
+  // Skeptic R1 #1: NEVER guess between multiple viral clips (e.g. VC#3 vs VC#4).
+  // If `clipIdHint` is present, require EXACT `clipId` match (never fall back to another clip!).
   if (entry.clipIdHint) {
-    const exactClip = eligible.find((r) => r.clipId === entry.clipIdHint && r.pieceKind === entry.pieceKind);
-    if (exactClip) return exactClip;
+    const exact = eligible.filter((r) => r.clipId === entry.clipIdHint && r.pieceKind === entry.pieceKind);
+    if (exact.length === 1) return { status: 'matched', recipe: exact[0] };
+    return {
+      status: 'missing',
+      detail: `Sin receta pendiente exacta para clipId «${entry.clipIdHint}» (no se sustituye por otro clip).`,
+    };
   }
-  const byColaId = eligible.find((r) => r.colaIdHint && r.colaIdHint === entry.id && r.pieceKind === entry.pieceKind);
-  if (byColaId) return byColaId;
-  // Fall back to the newest saved recipe on disk matching BOTH docId and exact pieceKind
-  const sameKind = eligible
-    .filter((r) => r.pieceKind === entry.pieceKind && Boolean(r.clipId))
-    .sort((a, b) => b.baseAt - a.baseAt);
-  return sameKind[0] || null;
+
+  // Next, exact `colaIdHint` match
+  const byColaId = eligible.filter((r) => r.colaIdHint && r.colaIdHint === entry.id && r.pieceKind === entry.pieceKind);
+  if (byColaId.length === 1) return { status: 'matched', recipe: byColaId[0] };
+  if (byColaId.length > 1) {
+    return { status: 'ambiguous', detail: `Hay ${byColaId.length} recetas ambiguas marcadas con colaId «${entry.id}».` };
+  }
+
+  // For viral_clip (a documentary has VC#1..VC#5), require explicit clipId or colaId link — NEVER pick "latest" viral!
+  if (entry.pieceKind === 'viral_clip') {
+    return {
+      status: 'ambiguous',
+      detail: `El puesto viral «${entry.id}» no tiene clipId ni colaId vinculado a una receta en disco (no se elige otro viral al azar).`,
+    };
+  }
+
+  // For singleton kinds (pov_contemplative / did_you_know), allow ONLY when there is strictly 1 matching recipe on disk
+  const sameKind = eligible.filter((r) => r.pieceKind === entry.pieceKind && Boolean(r.clipId));
+  if (sameKind.length === 1) return { status: 'matched', recipe: sameKind[0] };
+  if (sameKind.length > 1) {
+    return {
+      status: 'ambiguous',
+      detail: `Hay ${sameKind.length} recetas de ${entry.pieceKind} en disco para ${entry.docId} sin colaId explícito.`,
+    };
+  }
+  return { status: 'missing', detail: `Sin receta guardada con escenas pendientes para ${entry.pieceKind}.` };
 }
 
 /**
@@ -211,10 +262,15 @@ export function selectNextFromColaOrder(input: {
       blockedReason = `El puesto #${entry.order} de la Cola (${entry.id} · ${entry.title}) no tiene docId resuelto; no se salta de puesto.`;
       break;
     }
+    if (entry.invalidSlotReason) {
+      blockedEntry = entry;
+      blockedReason = `El puesto #${entry.order} de la Cola (${entry.id}): ${entry.invalidSlotReason} No se salta de puesto.`;
+      break;
+    }
     // Never launch or stall on a piece already marked published in `:4200` (e.g. #17 v33-t3-pov published 12/20/2026)
     const exactPubKey =
-      entry.pieceKind === 'trailer'
-        ? `${entry.docId}~${entry.trailerSlot || 1}`
+      entry.pieceKind === 'trailer' && entry.trailerSlot !== null
+        ? `${entry.docId}~${entry.trailerSlot}`
         : entry.clipIdHint
           ? `${entry.docId}#${entry.clipIdHint}`
           : '';
@@ -227,15 +283,16 @@ export function selectNextFromColaOrder(input: {
       continue;
     }
 
-    const recipe = matchDiskRecipeForColaEntry(entry, input.diskRecipes, usedTargetBaseKeys);
-    if (recipe && publishedSet.has(recipeTargetKey(recipe))) {
+    const match = matchDiskRecipeForColaEntry(entry, input.diskRecipes, usedTargetBaseKeys);
+    if (match.status !== 'matched') {
+      blockedEntry = entry;
+      blockedReason = `El puesto #${entry.order} de la Cola (${entry.id} · ${entry.title}): ${match.detail} No se salta de puesto.`;
+      break;
+    }
+    const recipe = match.recipe;
+    if (publishedSet.has(recipeTargetKey(recipe))) {
       skippedAlreadyPublished.push({ order: entry.order, id: entry.id, docId: entry.docId, title: entry.title });
       continue;
-    }
-    if (!recipe) {
-      blockedEntry = entry;
-      blockedReason = `El puesto #${entry.order} de la Cola (${entry.id} · ${entry.title}) aún no tiene receta guardada con escenas pendientes en disco; no se salta de puesto.`;
-      break;
     }
 
     const allowedLanes: ShortLane[] = recipe.hasPeoplePending ? ['VIDS'] : ['FLOW', 'VIDS', 'GEMINI'];

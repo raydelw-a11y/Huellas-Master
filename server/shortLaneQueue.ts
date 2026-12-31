@@ -1308,17 +1308,14 @@ export class ShortLaneQueue {
     const isContinuationOrReview = (it: ShortLaneQueueItem) => it.what === 'review' || countedSet.has(targetKeyOfItem(it));
     const isFormatExplorer = (it: ShortLaneQueueItem) => inferPieceKindOfItem(it) === 'format_explorer';
     const hasColaOrder = (it: ShortLaneQueueItem) => Number.isInteger(it.colaOrder) && (it.colaOrder as number) > 0;
-    // Unified Cola order (Raydel 12/31/2026 07:52 AM): when items carry explicit `colaOrder` from La Cola,
-    // La Cola IS the single source of truth — never let the legacy wheel block or reorder them!
-    const colaOrderedPool = eligibleItems.filter(({ item }) => isFormatExplorer(item) || item.what === 'review' || hasColaOrder(item));
+    // Unified Cola order (Raydel 12/31/2026 07:52 AM + Skeptic R1 #4): when items carry explicit `colaOrder` from
+    // La Cola, La Cola IS the single primary order — ONLY Raydel-approved `format_explorer` may jump ahead of `colaOrder`!
+    const colaOrderedPool = eligibleItems.filter(({ item }) => isFormatExplorer(item) || hasColaOrder(item));
     if (colaOrderedPool.some(({ item }) => hasColaOrder(item))) {
       colaOrderedPool.sort((a, b) => {
         const aFe = isFormatExplorer(a.item) ? 0 : 1;
         const bFe = isFormatExplorer(b.item) ? 0 : 1;
         if (aFe !== bFe) return aFe - bFe;
-        const aRev = a.item.what === 'review' ? 0 : 1;
-        const bRev = b.item.what === 'review' ? 0 : 1;
-        if (aRev !== bRev) return aRev - bRev;
         const ao = hasColaOrder(a.item) ? (a.item.colaOrder as number) : 999_999;
         const bo = hasColaOrder(b.item) ? (b.item.colaOrder as number) : 999_999;
         if (ao !== bo) return ao - bo;
@@ -1531,29 +1528,49 @@ export class ShortLaneQueue {
         }
         if (!freeLanes.length) break;
 
-        const yellowCloudOnly = Boolean(laneLoad.yellowCloudAllowed);
-        let picked = this.pickNextGlobalDispatch(freeLanes, this.now(), deferredPairs, yellowCloudOnly);
-        if (!picked && !attemptedAutoRefill && this.deps.discoverRefillCandidates) {
+        // Skeptic R1 #4 & #5: consult La Cola FIRST (before legacy queued items can jump ahead), and ALWAYS re-check
+        // switch, Mac load, and free lanes AFTER async `tryAutoRefill` before dispatching!
+        let activeFreeLanes = freeLanes;
+        let yellowCloudOnly = Boolean(laneLoad.yellowCloudAllowed);
+        if (!attemptedAutoRefill && this.deps.discoverRefillCandidates) {
           attemptedAutoRefill = true;
-          const refillRes = await this.tryAutoRefill(freeLanes);
+          const refillRes = await this.tryAutoRefill(activeFreeLanes);
           if (!this.isEnabled()) {
             this.lastSkipReason = 'interruptor apagado durante el autorrelleno';
             break;
           }
-          if (refillRes.added > 0) {
-            picked = this.pickNextGlobalDispatch(freeLanes, this.now(), deferredPairs, yellowCloudOnly);
-          }
-          if (!picked) {
-            const blockedReason =
-              refillRes.blockedReason ||
-              (refillRes.added > 0
-                ? 'las piezas encontradas no coinciden con las vías libres'
-                : 'no hay recetas guardadas con escenas pendientes listas para las vías libres');
-            this.lastSkipReason = blockedReason;
-            this.maybeNotifyRefillBlocked(freeLanes, blockedReason);
+          const postRefillLoad = await this.deps.checkMacLoad();
+          if (!this.isEnabled()) {
+            this.lastSkipReason = 'interruptor apagado durante la comprobación de carga tras autorrelleno';
             break;
           }
+          if (!postRefillLoad.ok) {
+            this.lastSkipReason = postRefillLoad.reason || 'carga de Mac sobre límite seguro tras autorrelleno';
+            break;
+          }
+          yellowCloudOnly = Boolean(postRefillLoad.yellowCloudAllowed);
+          activeFreeLanes = [];
+          for (const l of ALL_SHORT_LANES) {
+            if (this.state.pausedLanes[l]?.paused) continue;
+            if (this.dispatchingLanes.has(l)) continue;
+            if (this.deps.getLaneBusy(l)) {
+              this.idleSinceMs[l] = null;
+              continue;
+            }
+            activeFreeLanes.push(l);
+          }
+          if (!activeFreeLanes.length) break;
+          if (refillRes.added === 0 && refillRes.blockedReason) {
+            const hasExplicitReady = Boolean(this.pickNextGlobalDispatch(activeFreeLanes, this.now(), deferredPairs, yellowCloudOnly));
+            if (!hasExplicitReady) {
+              this.lastSkipReason = refillRes.blockedReason;
+              this.maybeNotifyRefillBlocked(activeFreeLanes, refillRes.blockedReason);
+              break;
+            }
+          }
         }
+
+        const picked = this.pickNextGlobalDispatch(activeFreeLanes, this.now(), deferredPairs, yellowCloudOnly);
         if (!picked) {
           if (yellowCloudOnly && this.state.items.some((i) => i.status === 'queued' && i.what === 'review')) {
             this.lastSkipReason = 'memoria en amarillo: revisiones locales aplazadas hasta verde';

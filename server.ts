@@ -47305,12 +47305,11 @@ const shortLaneQueue = new ShortLaneQueue({
 
       for (const docId of seenDocIds) {
         const doc = docById.get(docId) || { id: docId, title: docId };
-        // 1. Trailers (slots 1..4)
+        // 1. Trailers (all official slots 1..5 in VIRAL_TRAILER_SLOTS)
         for (const slot of VIRAL_TRAILER_SLOTS) {
           const tid = viralTrailerId(docId, slot);
-          const pubFile = readJsonSafe(path.join(viralTrailerDirFor(tid), 'publicado.json'));
-          const pubNets = pubFile && typeof pubFile === 'object' ? Object.values(pubFile).filter(Boolean) : [];
-          if (pubNets.length > 0) {
+          // Skeptic R1 #3: use official `viralTrailerPublished(tid)` reader (never `Object.values().some(Boolean)`!)
+          if (viralTrailerPublished(tid).published) {
             publishedTargetKeys.add(`${docId}~${slot}`);
             continue;
           }
@@ -47339,14 +47338,13 @@ const shortLaneQueue = new ShortLaneQueue({
           });
         }
 
-        // 2. Viral clips / POV / Did You Know originals on disk
-        const pubMap = readJsonSafe(path.join(DATA_DIR, `viral_published_${docId.replace(/[^a-zA-Z0-9_-]/g, '_')}.json`));
-        if (pubMap && typeof pubMap === 'object') {
-          for (const [cid, nets] of Object.entries(pubMap)) {
-            if (nets && typeof nets === 'object' && Object.values(nets as any).some(Boolean)) {
-              publishedTargetKeys.add(`${docId}#${cid}`);
-            }
-          }
+        // 2. Viral clips / POV / Did You Know originals on disk — read official published status from `viralSavedFileFor(docId)`
+        const savedClipsDoc = readJsonSafe(viralSavedFileFor(docId));
+        for (const c of Array.isArray(savedClipsDoc?.clips) ? savedClipsDoc.clips : []) {
+          const cid = String(c?.id || '').trim();
+          if (!cid) continue;
+          const isPub = Boolean(c?.published) || normalizePublishedNetworks(c?.publishedNetworks).length > 0;
+          if (isPub) publishedTargetKeys.add(`${docId}#${cid}`);
         }
         const origDir = path.join(VIRAL_ORIGINALS_DIR, docId.replace(/[^a-zA-Z0-9_-]/g, '_'));
         if (fs.existsSync(origDir)) {
