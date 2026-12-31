@@ -6,7 +6,7 @@
     "productionType": "DOCUMENTAL_16X9",
     "status": "planificacion",
     "createdAt": "2026-12-19T17:06:14.933Z",
-    "updatedAt": "2026-12-31T22:24:36.793Z",
+    "updatedAt": "2026-12-31T22:25:24.502Z",
     "primaryLanguage": "en",
     "primaryLanguageLocked": true,
     "promptConfig": {
@@ -4631,10 +4631,10 @@
         "reviewedForEditor": false,
         "recreated": false,
         "auditStatus": "ok",
-        "auditReason": "Sincronizado con el tramo de voz narrativa.",
+        "auditReason": "v3 0 cr (T1 intacta 0-4s + nueva T2 4-8s de Flow Veo 3.1 Lite LP con Inicial_56_S2_v2): 2 marineros franceses exactos a #57 (joven afeitado pañuelo azul + pelirrojo barba casaca gris-oliva), bocas cerradas, sin suspiro (audio limpio de sala en T2), miniatura actualizada, reviewedForEditor=false.",
         "videoSavedFileName": "56_Clip_Flow_1080p_tied_rolls_cured_tobacco_4K.mp4",
-        "videoSavedAt": 1797913400094,
-        "videoAuditStatus": "idle",
+        "videoSavedAt": 1798755919000,
+        "videoAuditStatus": "ok",
         "videoAuditReason": "",
         "videoAuditIssues": [],
         "videoDiscardOverriddenAt": 1797913400094,
@@ -4647,7 +4647,15 @@
         "frameKeys9x16": [],
         "frameTransformAt": 1798391709000,
         "promptUpdatedAt": 1798389986834,
-        "reviewedUpdatedAt": 1798412034581
+        "reviewedUpdatedAt": 1798412034581,
+        "agentReviews": [
+          {
+            "by": "Video 36",
+            "atMs": 1798755924502,
+            "note": "v3 0 cr: T1 intacta (0-4s) + nueva T2 (4-8s) de Clip_56_S2_v2 con 2 marineros franceses exactos a #57, bocas cerradas, parpadeos naturales, audio limpio de sala sin suspiro en T2. Miniatura refrescada.",
+            "versionKey": "file:56_Clip_Flow_1080p_tied_rolls_cured_tobacco_4K.mp4|saved:1798755919000"
+          }
+        ]
       },
       {
         "id": "clip-57-1797829971187-57",
@@ -20301,7 +20309,7 @@
         "at": 1798243626771
       }
     },
-    "rev": 1798755614372
+    "rev": 1798755614376
   },
   {
     "id": "doc-1797317860301-2lxy",
