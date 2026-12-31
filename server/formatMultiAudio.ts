@@ -224,6 +224,10 @@ export function excludeSloganRangesFromSilenceWindows(
       out.push(w);
       continue;
     }
+    // Skeptic R1 #1: preserve `muteVoice: true` across the full original window; ONLY carve slogan ranges out of music/SFX!
+    if (w.muteVoice) {
+      out.push({ startSec: w.startSec, endSec: w.endSec, muteMusic: false, muteSfx: false, muteVoice: true });
+    }
     let pieces: Array<{ startSec: number; endSec: number }> = [{ startSec: w.startSec, endSec: w.endSec }];
     for (const r of ex) {
       const next: Array<{ startSec: number; endSec: number }> = [];
@@ -239,7 +243,13 @@ export function excludeSloganRangesFromSilenceWindows(
     }
     for (const p of pieces) {
       if (p.endSec - p.startSec > 0.05) {
-        out.push({ ...w, startSec: Number(p.startSec.toFixed(3)), endSec: Number(p.endSec.toFixed(3)) });
+        out.push({
+          startSec: Number(p.startSec.toFixed(3)),
+          endSec: Number(p.endSec.toFixed(3)),
+          muteMusic: Boolean(w.muteMusic),
+          muteSfx: Boolean(w.muteSfx),
+          muteVoice: false,
+        });
       }
     }
   }
@@ -301,12 +311,16 @@ export function buildMultiAudioPlan(
       muteVoice: Boolean(w.muteVoice),
     });
   }
-  const sloganProtectedRanges: Array<{ startSec: number; endSec: number }> = [
-    ...(Array.isArray(spec.sloganRanges) ? spec.sloganRanges : []),
-    ...(spec.voiceSegments || [])
-      .filter((seg) => hasSlogan(seg?.text) && Number.isFinite(seg.startSec) && Number.isFinite(seg.endSec))
-      .map((seg) => ({ startSec: Number(seg.startSec), endSec: Number(seg.endSec) })),
-  ];
+  // Skeptic R1 #2: prefer explicit `spec.sloganRanges` when provided; fall back to text-based detection on `voiceSegments` only when absent.
+  const explicitSloganRanges = (Array.isArray(spec.sloganRanges) ? spec.sloganRanges : []).filter(
+    (r) => Number.isFinite(r?.startSec) && Number.isFinite(r?.endSec) && r.endSec > r.startSec
+  );
+  const sloganProtectedRanges: Array<{ startSec: number; endSec: number }> =
+    explicitSloganRanges.length > 0
+      ? explicitSloganRanges
+      : (spec.voiceSegments || [])
+          .filter((seg) => hasSlogan(seg?.text) && Number.isFinite(seg.startSec) && Number.isFinite(seg.endSec))
+          .map((seg) => ({ startSec: Number(seg.startSec), endSec: Number(seg.endSec) }));
   const silenceWindows = excludeSloganRangesFromSilenceWindows(rawSilenceWindows, sloganProtectedRanges);
 
   const args: string[] = [];
