@@ -39401,17 +39401,17 @@ async function renderViralTrailer(tid: string, rawRecipe: any, job: ViralTrailer
     ...(opts.forcedOverride ? { forcedOverride: opts.forcedOverride } : {}),
   });
   writeFileAtomicUtf8(path.join(dir, 'trailer.json'), JSON.stringify(state));
-  // Skeptic R5 #1: prune old rendered stems ONLY after trailer.json is durably written, keeping current + 1 prior for any in-flight review.
+  // Skeptic R5 #1 + R6 #1: prune old rendered stems ONLY after trailer.json is durably written,
+  // preserving the current stem AND every stem referenced by any pending or active shortReview!
   if (trailerMusicStemFileName) {
     try {
-      const oldStems = fs
-        .readdirSync(dir)
-        .filter((f) => /^musica_montada_\d+\.wav$/.test(f) && f !== trailerMusicStemFileName)
-        .sort()
-        .reverse();
-      for (const f of oldStems.slice(1)) {
+      const protectedStems = shortReview.referencedMusicStemPaths();
+      for (const f of fs.readdirSync(dir)) {
+        if (!/^musica_montada_\d+\.wav$/.test(f) || f === trailerMusicStemFileName) continue;
+        const full = path.resolve(dir, f);
+        if (protectedStems.has(full)) continue;
         try {
-          fs.unlinkSync(path.join(dir, f));
+          fs.unlinkSync(full);
         } catch {}
       }
     } catch {}
@@ -40094,14 +40094,13 @@ async function renderViralOriginal(docId: string, clipId: string, lang: ViralLan
     });
     if (origMusicStemFileName) {
       try {
-        const oldStems = fs
-          .readdirSync(persistedStemDir)
-          .filter((f) => /^musica_montada_\d+\.wav$/.test(f) && f !== origMusicStemFileName)
-          .sort()
-          .reverse();
-        for (const f of oldStems.slice(1)) {
+        const protectedStems = shortReview.referencedMusicStemPaths();
+        for (const f of fs.readdirSync(persistedStemDir)) {
+          if (!/^musica_montada_\d+\.wav$/.test(f) || f === origMusicStemFileName) continue;
+          const full = path.resolve(persistedStemDir, f);
+          if (protectedStems.has(full)) continue;
           try {
-            fs.unlinkSync(path.join(persistedStemDir, f));
+            fs.unlinkSync(full);
           } catch {}
         }
       } catch {}

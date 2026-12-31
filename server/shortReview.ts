@@ -1532,6 +1532,17 @@ export function createShortReview(deps: ShortReviewDeps) {
     },
     /** True while any piece is being asked in Gemini (a documentary review waits for all active pieces to finish). */
     busy: () => active.some((j) => j.step === 'preguntando'),
+    /** Full resolved paths of rendered music stems currently referenced by queued or active reviews (must never be pruned). */
+    referencedMusicStemPaths(): Set<string> {
+      const out = new Set<string>();
+      for (const q of queue) {
+        if (q.piece.musicStemFile) out.add(path.resolve(q.piece.musicStemFile));
+      }
+      for (const j of active) {
+        if (!j.cancelled && j.piece.musicStemFile) out.add(path.resolve(j.piece.musicStemFile));
+      }
+      return out;
+    },
     /** Takes a piece out of the queue, or stops only that active piece (leaving sibling active pieces untouched). */
     cancel(kind: ShortKind, id: string): boolean {
       const k = `${kind}:${id}`;
