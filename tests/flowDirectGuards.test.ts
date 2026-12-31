@@ -726,18 +726,29 @@ test('attachApprovedOpeningImageDirect waits for slow Start picker without doubl
   assert.equal(res.ok, false);
   assert.match(String((res as any).error), /selector de archivo/i);
 
-  // Case C (Skeptic R3 #1 & #2): nested .cdk-overlay-pane > [role="dialog"] with 1 Upload button is allowed;
-  // 2 sibling new overlays (Start loading + unrelated dialog with Upload button) MUST fail closed as ambiguous!
+  // Case C (Skeptic R3 #1/#2 & R4 #1/#2): shared `resolveUniqueStartPickerUploadCandidate` (serialized verbatim into browser eval):
+  // 1) Nested .cdk-overlay-pane > [role="dialog"] with 1 Upload button -> allowed
   const uploadBtn = { id: 'upload-1' };
-  const innerDialog = { id: 'dialog-1', contains: () => false };
-  const outerCdkPane = { id: 'cdk-1', contains: (other: any) => other === innerDialog };
+  const innerDialog = { id: 'dialog-1', isCdkOrPopper: false, hasMediaPickerSignal: true, contains: () => false };
+  const outerCdkPane = { id: 'cdk-1', isCdkOrPopper: true, hasMediaPickerSignal: true, contains: (other: any) => other === innerDialog };
   const nestedRes = resolveUniqueStartPickerUploadCandidate([outerCdkPane, innerDialog], () => [uploadBtn]);
   assert.deepEqual(nestedRes, { pickerOpen: true, ambiguous: false, button: uploadBtn }, 'nested overlay pane + dialog with 1 upload button MUST succeed');
 
-  const startLoadingPane = { id: 'start-loading', contains: () => false };
-  const unrelatedDialog = { id: 'other-dialog', contains: () => false };
-  const dualRes = resolveUniqueStartPickerUploadCandidate([startLoadingPane, unrelatedDialog], (p) =>
-    p === unrelatedDialog ? [uploadBtn] : []
+  // 2) Single UNRELATED dialog with Upload media appearing while Start picker hasn't opened yet -> MUST be ignored (pickerOpen: false)!
+  const unrelatedModal = { id: 'other-modal', isCdkOrPopper: false, hasMediaPickerSignal: false, contains: () => false };
+  const singleUnrelatedRes = resolveUniqueStartPickerUploadCandidate([unrelatedModal], () => [uploadBtn]);
+  assert.deepEqual(singleUnrelatedRes, { pickerOpen: false, ambiguous: false, button: null }, 'unrelated dialog with Upload media before Start opens MUST be ignored');
+
+  // 3) Start chip with explicit aria-controls="start-picker-1" rejects any other pane even if it is a CDK overlay with Upload media
+  const foreignCdkPane = { id: 'foreign-pane', isCdkOrPopper: true, hasMediaPickerSignal: true, contains: () => false };
+  const wrongIdRes = resolveUniqueStartPickerUploadCandidate([foreignCdkPane], () => [uploadBtn], 'start-picker-1');
+  assert.deepEqual(wrongIdRes, { pickerOpen: false, ambiguous: false, button: null }, 'pane not matching Start aria-controls MUST be ignored');
+
+  // 4) Two sibling matching overlays (Start loading + another media overlay with Upload button) -> MUST fail closed as ambiguous!
+  const startLoadingPane = { id: 'start-loading', isCdkOrPopper: true, hasMediaPickerSignal: true, contains: () => false };
+  const secondMediaPane = { id: 'other-media', isCdkOrPopper: true, hasMediaPickerSignal: true, contains: () => false };
+  const dualRes = resolveUniqueStartPickerUploadCandidate([startLoadingPane, secondMediaPane], (p) =>
+    p === secondMediaPane ? [uploadBtn] : []
   );
-  assert.deepEqual(dualRes, { pickerOpen: true, ambiguous: true, button: null }, 'Start loading alongside unrelated dialog with Upload button MUST fail closed');
+  assert.deepEqual(dualRes, { pickerOpen: true, ambiguous: true, button: null }, 'Start loading alongside second media overlay MUST fail closed');
 });

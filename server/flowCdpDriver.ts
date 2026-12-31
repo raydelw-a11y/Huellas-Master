@@ -1307,22 +1307,39 @@ function stripMaterialIconPrefix(raw: string): string {
     .trim();
 }
 
+export interface StartPickerPaneLike {
+  id?: string;
+  isCdkOrPopper?: boolean;
+  hasMediaPickerSignal?: boolean;
+  contains?: (other: any) => boolean;
+}
+
 /**
- * Pure helper for Flow Start picker resolution: deduplicates nested overlays (e.g. `.cdk-overlay-pane` wrapping
- * `[role="dialog"]`) into top-level new panes, fails closed if >1 distinct new top-level overlay is open, and
- * deduplicates upload button candidates across all panes using a single `Set`.
+ * Shared pure helper (also serialized verbatim into the browser eval in `attachApprovedOpeningImageDirect` so test
+ * and runtime execute the exact same decision logic!):
+ * - If `startControlsId` is declared by the Start chip (`aria-controls` / `aria-owns`), restricts strictly to that pane.
+ * - Otherwise requires newly opened top-level `.cdk-overlay-pane` / `[data-radix-popper-content-wrapper]` panes that
+ *   carry a positive Flow Start/media-picker signal (`hasMediaPickerSignal`), ignoring unrelated dialogs.
+ * - Deduplicates nested panes and fails closed if >1 distinct matching top-level pane or >1 unique upload button exists.
  */
-export function resolveUniqueStartPickerUploadCandidate<TPane extends { contains?: (other: any) => boolean }, TBtn>(
+export function resolveUniqueStartPickerUploadCandidate<TPane extends StartPickerPaneLike, TBtn>(
   newPanes: TPane[],
-  findUploadButtonsInPane: (pane: TPane) => TBtn[]
+  findUploadButtonsInPane: (pane: TPane) => TBtn[],
+  startControlsId = ''
 ): { pickerOpen: boolean; ambiguous: boolean; button: TBtn | null } {
   const topPanes = newPanes.filter(
     (p, idx) => !newPanes.some((other, j) => j !== idx && typeof other?.contains === 'function' && other.contains(p))
   );
-  if (topPanes.length === 0) return { pickerOpen: false, ambiguous: false, button: null };
-  if (topPanes.length > 1) return { pickerOpen: true, ambiguous: true, button: null };
+  let ownedPanes: TPane[];
+  if (startControlsId) {
+    ownedPanes = topPanes.filter((p) => p.id === startControlsId);
+  } else {
+    ownedPanes = topPanes.filter((p) => Boolean(p.isCdkOrPopper) && Boolean(p.hasMediaPickerSignal));
+  }
+  if (ownedPanes.length === 0) return { pickerOpen: false, ambiguous: false, button: null };
+  if (ownedPanes.length > 1) return { pickerOpen: true, ambiguous: true, button: null };
   const uniqueBtns = new Set<TBtn>();
-  for (const btn of findUploadButtonsInPane(topPanes[0])) uniqueBtns.add(btn);
+  for (const btn of findUploadButtonsInPane(ownedPanes[0])) uniqueBtns.add(btn);
   if (uniqueBtns.size > 1) return { pickerOpen: true, ambiguous: true, button: null };
   if (uniqueBtns.size === 0) return { pickerOpen: true, ambiguous: false, button: null };
   return { pickerOpen: true, ambiguous: false, button: [...uniqueBtns][0] };
@@ -4096,39 +4113,68 @@ export class FlowCdpDriver {
             const r = el.getBoundingClientRect?.();
             return Boolean(r && r.width >= 4 && r.height >= 4);
           };
+          const resolveUniqueStartPickerUploadCandidate = ${resolveUniqueStartPickerUploadCandidate.toString()};
           const pre = ${JSON.stringify(preStartTag)};
-          // Skeptic R2 #3: identify Start picker strictly among newly opened overlays (ignoring tooltips/unrelated dialogs)
-          // and fail closed if >1 compatible Upload media candidate appears across open overlays!
+          const startAnchor = ${JSON.stringify({ x: startBtnPos.x, y: startBtnPos.y })};
+          const box = document.querySelector('[role="textbox"][contenteditable="true"]');
+          const composer = box?.closest?.('flow-base-prompt-box, form, [data-composer]') || document.querySelector('flow-base-prompt-box');
+          const startChip = composer
+            ? Array.from(composer.querySelectorAll('button[type="button"].empty-chip'))
+                .find((b) => visible(b) && !b.disabled && clean(b.innerText || '') === 'Start')
+            : null;
+          const startControlsId = clean(startChip?.getAttribute?.('aria-controls') || startChip?.getAttribute?.('aria-owns') || '');
+          const isAnchoredNearStart = (el) => {
+            const r = el.getBoundingClientRect?.();
+            if (!r) return false;
+            const dx = Math.max(0, r.left - startAnchor.x, startAnchor.x - r.right);
+            const dy = Math.max(0, r.top - startAnchor.y, startAnchor.y - r.bottom);
+            return dx <= 420 && dy <= 420;
+          };
           const rawNewPanes = Array.from(document.querySelectorAll('.cdk-overlay-pane, [data-radix-popper-content-wrapper], [role="dialog"]'))
             .filter((p) => {
               if (!visible(p) || p.getAttribute('data-hm-pre-start') === pre) return false;
               if (p.querySelector?.('[role="tooltip"], .credit-cost-tooltip, .mdc-tooltip--shown')) return false;
               if (p.querySelector?.('button[aria-label="Select model family"]')) return false;
               return true;
+            })
+            .map((el) => {
+              const txt = clean(el.innerText || el.textContent || '');
+              const hasPickerCue =
+                Boolean(el.querySelector?.('img[src*="/asb/"], input[placeholder*="Search" i], input[aria-label*="Search" i]')) ||
+                /\\b(?:start\\s+frame|first\\s+frame|search\\s+media|recent|my\\s+media|select\\s+media)\\b/i.test(txt) ||
+                isAnchoredNearStart(el);
+              return {
+                el,
+                id: clean(el.id || el.querySelector?.('[id]')?.id || ''),
+                isCdkOrPopper: Boolean(el.matches?.('.cdk-overlay-pane, [data-radix-popper-content-wrapper]')),
+                hasMediaPickerSignal: hasPickerCue,
+                contains: (other) => Boolean(other?.el && el.contains(other.el)),
+              };
             });
-          // Deduplicate nested panes (e.g. .cdk-overlay-pane wrapping [role="dialog"]) so a single Start picker is 1 pane,
-          // and fail closed if >1 distinct top-level new overlay is open simultaneously (cannot guarantee which belongs to Start).
-          const topNewPanes = rawNewPanes.filter(
-            (p, idx) => !rawNewPanes.some((other, j) => j !== idx && typeof other.contains === 'function' && other.contains(p))
+          const resolved = resolveUniqueStartPickerUploadCandidate(
+            rawNewPanes,
+            (paneObj) => {
+              const pane = paneObj.el;
+              const btns = [];
+              const exact = pane.querySelector('button[aria-label="Upload media"]');
+              if (exact && visible(exact) && !exact.disabled) btns.push(exact);
+              for (const el of pane.querySelectorAll('button')) {
+                if (!visible(el) || el.disabled) continue;
+                const aria = clean(el.getAttribute('aria-label') || '');
+                const txt = clean(el.innerText || el.textContent || '').replace(/^(?:upload|upload_file|cloud_upload|add_photo_alternate)\\s+/i, '');
+                if (/^(?:upload(?:\\s+media)?|subir(?:\\s+(?:medios?|archivo|imagen))?)$/i.test(aria) ||
+                    /^(?:upload(?:\\s+media)?|subir(?:\\s+(?:medios?|archivo|imagen))?)$/i.test(txt)) {
+                  btns.push(el);
+                }
+              }
+              return btns;
+            },
+            startControlsId
           );
-          if (topNewPanes.length === 0) return { pickerOpen: false, uploadPt: null };
-          if (topNewPanes.length > 1) return { pickerOpen: true, uploadPt: null, ambiguous: true };
-          const uniqueBtns = new Set();
-          const pane = topNewPanes[0];
-          const exact = pane.querySelector('button[aria-label="Upload media"]');
-          if (exact && visible(exact) && !exact.disabled) uniqueBtns.add(exact);
-          for (const el of pane.querySelectorAll('button')) {
-            if (uniqueBtns.has(el) || !visible(el) || el.disabled) continue;
-            const aria = clean(el.getAttribute('aria-label') || '');
-            const txt = clean(el.innerText || el.textContent || '').replace(/^(?:upload|upload_file|cloud_upload|add_photo_alternate)\\s+/i, '');
-            if (/^(?:upload(?:\\s+media)?|subir(?:\\s+(?:medios?|archivo|imagen))?)$/i.test(aria) ||
-                /^(?:upload(?:\\s+media)?|subir(?:\\s+(?:medios?|archivo|imagen))?)$/i.test(txt)) {
-              uniqueBtns.add(el);
-            }
-          }
-          if (uniqueBtns.size > 1) return { pickerOpen: true, uploadPt: null, ambiguous: true };
-          if (uniqueBtns.size === 0) return { pickerOpen: true, uploadPt: null };
-          const b = Array.from(uniqueBtns)[0];
+          if (!resolved.pickerOpen) return { pickerOpen: false, uploadPt: null };
+          if (resolved.ambiguous) return { pickerOpen: true, uploadPt: null, ambiguous: true };
+          if (!resolved.button) return { pickerOpen: true, uploadPt: null };
+          const b = resolved.button;
           const r = b.getBoundingClientRect();
           const x = Math.round(r.x + r.width / 2);
           const y = Math.round(r.y + r.height / 2);
