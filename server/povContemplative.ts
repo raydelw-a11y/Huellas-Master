@@ -1765,12 +1765,18 @@ export function registerPovContemplativeRoutes(app: any, deps: PovContemplativeR
               let dirty = false;
               for (const n of verifiedNums) {
                 const expectedMark = savedMarks[String(n)];
-                if (expectedMark && liveMarks[String(n)] === expectedMark && latest.animatedImageMarks[String(n)] !== expectedMark) {
-                  latest.animatedImageMarks[String(n)] = expectedMark;
-                  dirty = true;
+                if (expectedMark && liveMarks[String(n)] === expectedMark) {
+                  if (latest.animatedImageMarks[String(n)] !== expectedMark) {
+                    latest.animatedImageMarks[String(n)] = expectedMark;
+                    dirty = true;
+                  }
+                } else {
+                  unreplaced.push(n);
                 }
               }
               if (dirty) saveState(latest);
+            } else {
+              unreplaced.push(...verifiedNums);
             }
           }
         }
