@@ -21335,6 +21335,10 @@ app.post('/api/flow/quarantine-rejected-clip', async (req, res) => {
           const nextClip: any = {
             ...c,
             videoReady: false,
+            reviewedForEditor: false,
+            reviewedUpdatedAt: Math.max(discardedAt, Number(c.reviewedUpdatedAt || 0) + 1),
+            agentReviews: [],
+            agentReviewsClearedAt: Math.max(discardedAt, Number(c.agentReviewsClearedAt || 0) + 1),
             discardedVideoFileName: discardedFileName || c.discardedVideoFileName || c.videoSavedFileName || '',
             videoDiscardedAt: discardedAt,
             videoAuditStatus: videoAuditStatus || 'rejected',
@@ -21451,15 +21455,17 @@ app.post('/api/flow/purge-discarded-clip', async (req, res) => {
             c.auditStatus === 'mismatch';
           if (!hadDiscard && !fileName && purgedCount === 0) return c;
           updatedDoc = true;
+          const prevSavedAt = Number(c.videoSavedAt || 0);
+          const replacedOnDisk =
+            hadDiscard ||
+            Boolean(fileName && c.videoSavedFileName && !isSameServerClipVideoFile(c.videoSavedFileName, fileName)) ||
+            (savedAt > 0 && prevSavedAt > 0 && savedAt > prevSavedAt + 1000);
           const nextClip: any = {
             ...c,
-            videoSavedAt: Math.max(Number(c.videoSavedAt || 0), savedAt),
+            videoSavedAt: Math.max(prevSavedAt, savedAt),
             videoDiscardOverriddenAt: savedAt,
             ...(fileName ? { videoSavedFileName: String(fileName) } : {}),
-            ...(fileName &&
-            c.reviewedForEditor &&
-            c.videoSavedFileName &&
-            !isSameServerClipVideoFile(c.videoSavedFileName, fileName)
+            ...(c.reviewedForEditor && replacedOnDisk
               ? {
                   reviewedForEditor: false,
                   reviewedUpdatedAt: Math.max(savedAt, Number(c.reviewedUpdatedAt || 0) + 1),
@@ -24660,13 +24666,25 @@ async function useArchiveImageForClip(
     }
 
     const clip = patchArchiveClipInDocs(resolvedRoot, o.docId, docTitle, clipNumber, (c) => {
+      const nowMs = Date.now();
       c.brollOrigin = 'archive';
       c.archiveImage = candidate;
       c.archiveStatus = 'found';
+      c.reviewedForEditor = false;
+      c.reviewedUpdatedAt = Math.max(nowMs, Number(c.reviewedUpdatedAt || 0) + 1);
       const list: ArchiveImageCredit[] = Array.isArray(c.archiveCandidates) ? c.archiveCandidates : [];
       if (!list.some((x) => x && x.imageUrl === candidate.imageUrl)) c.archiveCandidates = [candidate, ...list].slice(0, 8);
       c.auditReason = `🗂️ Imagen real de archivo lista (Sin revisar) — ${archiveOnScreenCredit(candidate)} · ${candidate.license}.`;
     });
+    if (!clip || clip.brollOrigin !== 'archive' || !clip.archiveImage || clip.archiveStatus !== 'found') {
+      return {
+        status: 500,
+        body: {
+          ok: false,
+          error: `El B-Roll de archivo se renderizó pero no se pudo guardar su ficha de archivo en el documental (Clip ${padded}): vuelve a intentarlo o revisa el ID del documental.`,
+        },
+      };
+    }
     console.log(
       `[ArchiveImages] Escena ${padded}: imagen real (${candidate.provider}, ${candidate.license}, ${prepared.srcWidth}x${prepared.srcHeight}, ${prepared.mode}) -> ${captured.body.fileName}`
     );
@@ -48282,6 +48300,11 @@ app.post('/api/documentaries/:id/clips/:clipNumber/agent-review', (req, res) => 
       return res.status(appended.status || 400).json({ ok: false, error: appended.error });
     }
     clip.agentReviews = appended.reviews;
+    if (req.body?.redo === true || req.body?.sendToFix === true) {
+      const resetAt = Date.now();
+      clip.reviewedForEditor = false;
+      clip.reviewedUpdatedAt = Math.max(resetAt, Number(clip.reviewedUpdatedAt || 0) + 1);
+    }
     doc.updatedAt = new Date().toISOString();
     writeDocumentaries(docs, false);
     return res.json({

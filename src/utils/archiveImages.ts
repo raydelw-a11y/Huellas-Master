@@ -319,16 +319,58 @@ export const ARCHIVE_CLIP_FIELDS = [
 
 /** Returns `base` with the archive fields of `other` when `other` changed them later (merge of two copies). */
 export function withNewerArchiveFields<T extends Record<string, any>>(base: T, other: Record<string, any> | null | undefined): T {
-  if (!other) return base;
+  const normalizeArchiveStatus = <U extends Record<string, any>>(row: U): U => {
+    if (row?.brollOrigin === 'archive' && row?.archiveImage && !row?.archiveStatus) {
+      return { ...row, archiveStatus: 'found' };
+    }
+    return row;
+  };
+  if (!other) return normalizeArchiveStatus(base);
   const bAt = Number(base?.archiveUpdatedAt || 0);
   const oAt = Number(other?.archiveUpdatedAt || 0);
-  if (oAt <= bAt) return base;
+  const otherHasRealArchive =
+    other.brollOrigin === 'archive' &&
+    Boolean(other.archiveImage && (other.archiveImage.imageUrl || other.archiveImage.sourceUrl));
+  const baseHasRealArchive =
+    base?.brollOrigin === 'archive' &&
+    Boolean(base?.archiveImage && (base.archiveImage.imageUrl || base.archiveImage.sourceUrl));
+  const preserveTieArchive =
+    oAt === bAt &&
+    otherHasRealArchive &&
+    !baseHasRealArchive &&
+    base?.archiveStatus !== 'rejected';
+  if (oAt < bAt || (oAt === bAt && !preserveTieArchive)) return normalizeArchiveStatus(base);
   const out: Record<string, any> = { ...base };
   for (const k of ARCHIVE_CLIP_FIELDS) {
     if (other[k] === undefined) delete out[k];
     else out[k] = other[k];
   }
-  return out as T;
+  return normalizeArchiveStatus(out) as T;
+}
+
+export interface IncompleteArchiveClipIssue {
+  clipNumber: number;
+  reason: 'missing_archive_image' | 'missing_broll_origin' | 'missing_archive_status';
+}
+
+/** Detects archive clips whose metadata is incomplete (missing `brollOrigin: 'archive'`, `archiveImage`, or `archiveStatus: 'found'`). */
+export function findIncompleteArchiveClips(
+  clips: Array<{ clipNumber: number; brollOrigin?: string; archiveImage?: any; archiveStatus?: string }> | null | undefined
+): IncompleteArchiveClipIssue[] {
+  const issues: IncompleteArchiveClipIssue[] = [];
+  for (const c of clips || []) {
+    if (!c) continue;
+    const clipNumber = Number(c.clipNumber || 0);
+    const hasImg = Boolean(c.archiveImage && (c.archiveImage.imageUrl || c.archiveImage.sourceUrl));
+    if (c.brollOrigin === 'archive' && !hasImg) {
+      issues.push({ clipNumber, reason: 'missing_archive_image' });
+    } else if (c.brollOrigin === 'archive' && hasImg && c.archiveStatus !== 'found') {
+      issues.push({ clipNumber, reason: 'missing_archive_status' });
+    } else if (hasImg && c.archiveStatus !== 'rejected' && c.brollOrigin !== 'archive') {
+      issues.push({ clipNumber, reason: 'missing_broll_origin' });
+    }
+  }
+  return issues;
 }
 
 /**
