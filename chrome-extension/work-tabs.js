@@ -76,6 +76,21 @@ function huellasWorkSvcOf(url) {
   return '';
 }
 
+// When Google redirects a work tab (e.g. Gemini or Vids) to google.com/sorry/index?continue=...,
+// keep recognizing its service so the tab is NEVER untagged and orphaned forever (Raydel 12/30/2026 07:59 PM).
+function huellasWorkSorrySvcOf(url) {
+  let u;
+  try {
+    u = new URL(String(url || ''));
+  } catch {
+    return '';
+  }
+  if (!/^(?:www\.)?google\.com$/i.test(u.hostname)) return '';
+  if (!/^\/sorry(?:\/|$)/i.test(u.pathname)) return '';
+  const cont = u.searchParams.get('continue') || '';
+  return cont ? huellasWorkSvcOf(cont) : '';
+}
+
 // The app itself (its page, any #view or ?query), not a file or an API address of the same server
 function huellasIsAppTabUrl(url) {
   let u;
@@ -597,6 +612,18 @@ async function huellasWorkTabBusyReason(t, rec, now) {
     if (huellasSunoDrawOrders.has(id)) return 'song';
     if (huellasFrontLock && huellasFrontLock.tabId === id) return 'song-front';
   }
+  const sorrySvc = huellasWorkSorrySvcOf(t.pendingUrl || t.url || '');
+  if (sorrySvc === rec.svc) {
+    // Redirected to google.com/sorry/: never inject/solve CAPTCHA and never let global Vids queue hold a dead sorry tab.
+    // Only wait while an explicit order still holds this exact tabId.
+    const assignedAt = Math.max(
+      Number(rec.usedAt) || 0,
+      rec.svc === 'gemini' ? Number(huellasGeminiTabAssignedAt.get(id)) || 0 : 0
+    );
+    const inFlight = assignedAt > (Number(rec.endedAt) || 0);
+    if (inFlight && now - assignedAt < HUELLAS_WORK_TAB_GRACE_MS) return 'sorry-order-grace';
+    return '';
+  }
   if (rec.svc === 'vids' && (huellasVidsBusy || huellasVidsQueue.length > 0)) return 'vids-clip';
   if (rec.svc === 'gemini') {
     if (huellasGeminiAcquiringCount > 0 && now - huellasGeminiAcquiringSince < 3 * 60 * 1000) return 'order-choosing-tab';
@@ -677,7 +704,57 @@ async function huellasCloseWorkTab(id) {
   }
 }
 
+// Recover ONLY untagged google.com/sorry/ redirect tabs (for Gemini/Vids/music/chat) sitting inside the extension's
+// dedicated work window (Skeptic R1 #1: never adopt normal unrecorded user chats without extension provenance).
+// NEVER touches Raydel's windows, any window hosting the Huellas Master app tab (checking both url and pendingUrl),
+// pinned tabs, tab groups, or session work windows.
+async function huellasAdoptOrphansInWorkWindow(now) {
+  const workWinId = huellasWorkWindow && typeof huellasWorkWindow.id === 'number' ? huellasWorkWindow.id : null;
+  if (workWinId === null) return;
+  if (typeof huellasIsSessionWorkWindowId === 'function' && huellasIsSessionWorkWindowId(workWinId)) return;
+  const tabs = await chrome.tabs.query({ windowId: workWinId }).catch(() => null);
+  if (!Array.isArray(tabs) || !tabs.length) return;
+  // Never adopt from a window that hosts (or is navigating to/from) the Huellas Master app tab
+  if (tabs.some((x) => x && (huellasIsAppTabUrl(x.url || '') || huellasIsAppTabUrl(x.pendingUrl || '')))) return;
+  let adopted = 0;
+  for (const t of tabs) {
+    if (!t || typeof t.id !== 'number' || t.incognito || t.pinned || huellasTabInGroup(t)) continue;
+    if (huellasWorkTabs.has(t.id)) continue;
+    if (huellasIsAppTabUrl(t.url || '') || huellasIsAppTabUrl(t.pendingUrl || '')) continue;
+    const svc = huellasWorkSorrySvcOf(t.pendingUrl || t.url || '');
+    if (!svc) continue;
+    huellasWorkTabs.set(t.id, {
+      svc,
+      openedAt: now,
+      usedAt: 0,
+      endedAt: now,
+      endedWithError: false,
+      touchedAt: 0,
+      busyAt: 0,
+      lookedAt: 0,
+      seeded: true,
+    });
+    adopted += 1;
+  }
+  if (adopted > 0) {
+    huellasWorkTabsSave();
+    huellasDebugLog('bg:work-tabs-orphans-adopted', { windowId: workWinId, count: adopted });
+  }
+}
+
 async function huellasCloseFinishedWorkTabs(now, focusedWin) {
+  await huellasAdoptOrphansInWorkWindow(now).catch(() => {});
+  const workWinId = huellasWorkWindow && typeof huellasWorkWindow.id === 'number' ? huellasWorkWindow.id : null;
+  const workWinIsSession =
+    workWinId !== null && typeof huellasIsSessionWorkWindowId === 'function' && huellasIsSessionWorkWindowId(workWinId);
+  let workWinTabs = null;
+  if (workWinId !== null && !workWinIsSession) {
+    workWinTabs = await chrome.tabs.query({ windowId: workWinId }).catch(() => null);
+  }
+  const workWinHasAppTab =
+    Array.isArray(workWinTabs) &&
+    workWinTabs.some((x) => x && (huellasIsAppTabUrl(x.url || '') || huellasIsAppTabUrl(x.pendingUrl || '')));
+  const workWinVerifiedSafe = workWinId !== null && !workWinIsSession && Array.isArray(workWinTabs) && !workWinHasAppTab;
   for (const [id, rec] of Array.from(huellasWorkTabs.entries())) {
     const t = await chrome.tabs.get(id).catch(() => null);
     if (!t) {
@@ -687,9 +764,29 @@ async function huellasCloseFinishedWorkTabs(now, focusedWin) {
     }
     const url = t.pendingUrl || t.url || '';
     if (!url) continue;
+    // Adopted (seeded) /sorry/ tabs:
+    // - Release immediately if moved out of the dedicated work window, if the app tab opened there, if it became a
+    //   session window, or if it left /sorry/ (e.g. Raydel recovered it into a normal Gemini conversation).
+    // - Fail CLOSED (defer) if chrome.tabs.query failed so we never close without verifying the window is app-free.
+    if (rec.seeded) {
+      const stillSorry = huellasWorkSorrySvcOf(url) === rec.svc;
+      if (workWinId === null || workWinIsSession || t.windowId !== workWinId || workWinHasAppTab || !stillSorry) {
+        huellasWorkTabs.delete(id);
+        huellasWorkTabsSave();
+        huellasDebugLog('bg:work-tab-released', {
+          tabId: id,
+          svc: rec.svc,
+          reason: !stillSorry ? 'seeded-left-sorry' : 'seeded-user-window',
+        });
+        continue;
+      }
+      if (!workWinVerifiedSafe) continue;
+    }
     // The tab went to another site (a Google sign-in, or the user took it): it is not a work tab any more.
-    // Never untag a brand-new 1-tab work window while Chrome is still loading about:blank or passing through brief SSO.
-    if (huellasWorkSvcOf(url) !== rec.svc) {
+    // Never untag a brand-new 1-tab work window while Chrome is still loading about:blank or passing through brief SSO,
+    // and NEVER untag a google.com/sorry/ redirect for the same service (otherwise it becomes a permanent orphan!).
+    const urlSvc = huellasWorkSvcOf(url) || huellasWorkSorrySvcOf(url);
+    if (urlSvc !== rec.svc) {
       const transientLoad =
         t.status === 'loading' ||
         /^(?:about:blank|chrome:\/\/newtab)/i.test(url) ||
