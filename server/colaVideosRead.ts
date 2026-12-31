@@ -1004,7 +1004,7 @@ export async function ensureColaLightVideo(opts: {
 
 // Atomic locked mutation helper using the EXACT same `fcntl.flock` `.lock` + `cambios.jsonl` format as `~/claude/tools/cola-videos`
 const PY_MUTATE_COLA = `
-import datetime, fcntl, hashlib, json, os, secrets, sys
+import datetime, fcntl, hashlib, json, os, secrets, sys, unicodedata
 from zoneinfo import ZoneInfo
 
 payload = json.loads(sys.stdin.read())
@@ -1032,6 +1032,18 @@ def sha256_file(p):
                 break
             h.update(chunk)
     return h.hexdigest().lower()
+
+def same_real_file(a, b):
+    if not a or not b:
+        return False
+    ra = os.path.realpath(str(a))
+    rb = os.path.realpath(str(b))
+    try:
+        if not os.path.samefile(ra, rb):
+            return False
+    except OSError:
+        return False
+    return unicodedata.normalize("NFC", ra) == unicodedata.normalize("NFC", rb)
 
 def norm_nets(raw):
     if not isinstance(raw, list):
@@ -1077,7 +1089,7 @@ with open(lock_file, "a+") as lfp:
             if not valid_mp4 or not os.path.isfile(valid_mp4):
                 print(json.dumps({"ok": False, "status": 409, "error": "El archivo de video ya no está disponible para aprobar."}))
                 sys.exit(0)
-            if os.path.realpath(str(it.get("mp4Path") or "")) != os.path.realpath(valid_mp4):
+            if not same_real_file(it.get("mp4Path"), valid_mp4):
                 print(json.dumps({"ok": False, "status": 409, "error": "El archivo de la pieza cambió en la cola; recarga antes de aprobar."}))
                 sys.exit(0)
             cur_ver = str(it.get("version") or "")
@@ -1117,6 +1129,9 @@ with open(lock_file, "a+") as lfp:
                 sys.exit(0)
             expected_sha = str(payload.get("expectedSha256") or "").lower()
             valid_mp4 = str(payload.get("validatedMp4Path") or "")
+            if valid_mp4 and not same_real_file(it.get("mp4Path"), valid_mp4):
+                print(json.dumps({"ok": False, "status": 409, "error": "El archivo de la pieza cambió en la cola; recarga antes de pedir arreglo."}))
+                sys.exit(0)
             if expected_sha and valid_mp4 and os.path.isfile(valid_mp4):
                 cur_sha = sha256_file(valid_mp4)
                 if cur_sha != expected_sha:

@@ -319,3 +319,112 @@ test('parseByteRange handles full, partial, suffix, and invalid byte ranges', ()
   assert.deepEqual(parseByteRange('bytes=500-200', 1000), { ok: false });
   assert.deepEqual(parseByteRange('invalid', 1000), { ok: false });
 });
+
+test('approveColaVideoItem and requestChangesColaVideoItem accept NFC vs NFD accented folder paths and reject genuinely different files', async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'hm-cola-nfc-'));
+  try {
+    const allowedRoot = path.join(dir, 'allowed');
+    const accentedFolderNfc = '16 Construcci\u00f3n del Titanic';
+    const mp4Nfc = path.join(allowedRoot, accentedFolderNfc, 'VC3_Construcci\u00f3n.mp4');
+    const otherMp4 = path.join(allowedRoot, accentedFolderNfc, 'VC3_otro.mp4');
+    writeFakeMp4(mp4Nfc, 'titanic-vc3-payload');
+    writeFakeMp4(otherMp4, 'titanic-vc3-payload');
+
+    // Simulate macOS APFS NFD path returned by fs.realpathSync.native vs NFC stored in cola.json
+    const mp4Nfd = mp4Nfc.normalize('NFD');
+    assert.notEqual(mp4Nfc, mp4Nfd, 'NFC and NFD strings must differ for accented folder');
+    const resolvedNative = resolveAllowedColaMediaFile(mp4Nfc, [allowedRoot]);
+    assert.ok(resolvedNative, 'resolveAllowedColaMediaFile must resolve accented path');
+    const sha = await computeFileSha256Async(resolvedNative!);
+
+    const colaFile = path.join(dir, 'cola.json');
+    fs.writeFileSync(
+      colaFile,
+      JSON.stringify({
+        schemaVersion: 1,
+        updatedAt: '12/30/2026 11:20 PM',
+        updatedBy: 'Viral Clips',
+        items: [
+          {
+            id: 'v16-vc3',
+            order: 1,
+            docLabel: 'Video 16 · Titanic',
+            docId: 'doc-16',
+            type: 'viral',
+            title: 'Construcción del Titanic VC#3',
+            version: 'v2',
+            filename: 'VC3_Construcción.mp4',
+            mp4Path: mp4Nfc,
+            status: 'pendiente_ok',
+            targetNetworks: ['rumble', 'facebook', 'instagram', 'tiktok'],
+          },
+        ],
+      })
+    );
+
+    // 1) Approve when cola.json stores NFC path and macOS fs.realpathSync.native returns NFD -> MUST succeed!
+    const okApprove = await approveColaVideoItem({
+      colaDir: dir,
+      allowedRoots: [allowedRoot],
+      id: 'v16-vc3',
+      expectedVersion: 'v2',
+      expectedSha256: sha,
+      expectedNetworks: ['rumble', 'facebook', 'instagram', 'tiktok'],
+    });
+    assert.equal(okApprove.ok, true);
+
+    // 2) Request changes with accented NFC folder path -> MUST succeed!
+    const okChanges = await requestChangesColaVideoItem({
+      colaDir: dir,
+      allowedRoots: [allowedRoot],
+      id: 'v16-vc3',
+      expectedVersion: 'v2',
+      expectedSha256: sha,
+      note: 'Ajustar volumen final',
+    });
+    assert.equal(okChanges.ok, true);
+
+    // 3) Also works when cola.json itself stores NFD path
+    const curData = JSON.parse(fs.readFileSync(colaFile, 'utf8'));
+    curData.items[0].mp4Path = mp4Nfd;
+    fs.writeFileSync(colaFile, JSON.stringify(curData));
+    const okApproveNfd = await approveColaVideoItem({
+      colaDir: dir,
+      allowedRoots: [allowedRoot],
+      id: 'v16-vc3',
+      expectedVersion: 'v2',
+      expectedSha256: sha,
+      expectedNetworks: ['rumble', 'facebook', 'instagram', 'tiktok'],
+    });
+    assert.equal(okApproveNfd.ok, true);
+
+    // 4) Replacing mp4Path with a different file with different content -> MUST fail with 409!
+    writeFakeMp4(otherMp4, 'different-content');
+    curData.items[0].mp4Path = otherMp4;
+    curData.items[0].status = 'pendiente_ok';
+    fs.writeFileSync(colaFile, JSON.stringify(curData));
+    const badApprove = await approveColaVideoItem({
+      colaDir: dir,
+      allowedRoots: [allowedRoot],
+      id: 'v16-vc3',
+      expectedVersion: 'v2',
+      expectedSha256: sha,
+      expectedNetworks: ['rumble', 'facebook', 'instagram', 'tiktok'],
+    });
+    assert.equal(badApprove.ok, false);
+    assert.equal(badApprove.status, 409);
+
+    const badChanges = await requestChangesColaVideoItem({
+      colaDir: dir,
+      allowedRoots: [allowedRoot],
+      id: 'v16-vc3',
+      expectedVersion: 'v2',
+      expectedSha256: sha,
+      note: 'Otro arreglo distinto',
+    });
+    assert.equal(badChanges.ok, false);
+    assert.equal(badChanges.status, 409);
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
