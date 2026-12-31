@@ -814,3 +814,98 @@ test('Skeptic R2 #1: sole remaining doc in cycle MUST NOT deadlock when it also 
 
   fs.rmSync(dir, { recursive: true, force: true });
 });
+
+test('head-flow-reroute: sets manualFlowPeopleOverride ONLY for head Cola slot manually rerouted to FLOW when VIDS quota is exhausted', async () => {
+  const dir = makeTmpDir('hm-slq-headflow-');
+  const qFile = path.join(dir, 'queue.json');
+  const onFile = path.join(dir, 'on');
+  const killFile = path.join(dir, 'kill');
+  const nowMs = 1_800_000_000_000;
+  // Persist VIDS in auto-quota-exhausted state (`quotaExhausted: true`, `autoResumeAtMs` in future)
+  fs.writeFileSync(
+    qFile,
+    JSON.stringify({
+      version: 1,
+      pausedLanes: {
+        FLOW: { paused: false, reason: '', updatedAt: 0 },
+        VIDS: { paused: true, quotaExhausted: true, autoResumeAtMs: nowMs + 3600_000, reason: 'Cuota diaria de Google Vids agotada', updatedAt: nowMs },
+        GEMINI: { paused: false, reason: '', updatedAt: 0 },
+      },
+      wheel: { nextIndex: 0, nextTrailerSlot: 1, docOrder: ['doc-19', 'doc-20'], docsUsedInCycle: [], nextDocIndex: 0, countedTargets: [] },
+      items: [],
+      alerts: [],
+    })
+  );
+
+  const dispatches: Array<{ id: string; lane: string; vidsQuotaExhausted?: boolean; manualFlowPeopleOverride?: boolean }> = [];
+  const q = new ShortLaneQueue({
+    queueFile: qFile,
+    enableSwitchPath: onFile,
+    killSwitchPath: killFile,
+    now: () => nowMs,
+    getLaneBusy: (l) => (l === 'FLOW' ? null : 'busy-other'),
+    checkMacLoad: () => ({ ok: true }),
+    dispatchToLane: async (item, lane, ctx) => {
+      dispatches.push({
+        id: item.id,
+        lane,
+        vidsQuotaExhausted: ctx.vidsQuotaExhausted,
+        manualFlowPeopleOverride: ctx.manualFlowPeopleOverride,
+      });
+      return { ok: true, waitCompletion: new Promise(() => {}) };
+    },
+  });
+
+  q.enqueue({ id: 'slot-19', docId: 'doc-19', clipId: 'dyk-1', pieceKind: 'did_you_know', colaId: 'c19', colaOrder: 19, baseAt: 100, allowedLanes: ['GEMINI'], preferredLane: 'GEMINI', authorized: true, authorizedBy: 'Raydel' });
+  q.enqueue({ id: 'slot-20', docId: 'doc-20', clipId: 'vc-20', pieceKind: 'viral_clip', colaId: 'c20', colaOrder: 20, baseAt: 100, allowedLanes: ['GEMINI'], preferredLane: 'GEMINI', authorized: true, authorizedBy: 'Raydel' });
+
+  // 1) Reroute NON-head slot #20 to FLOW while #19 is still queued ahead -> MUST NOT grant manualFlowPeopleOverride!
+  const r20 = q.rerouteItem('slot-20', { allowedLanes: ['FLOW'], preferredLane: 'FLOW' });
+  assert.equal(r20.ok, true);
+  fs.writeFileSync(onFile, '1');
+  await q.tick();
+  const d20 = dispatches.find((d) => d.id === 'slot-20');
+  if (d20) {
+    assert.notEqual(d20.manualFlowPeopleOverride, true, 'non-head slot #20 MUST NEVER receive manualFlowPeopleOverride while #19 is ahead');
+  }
+
+  // 2) Reroute HEAD slot #19 to FLOW while VIDS quota is exhausted -> MUST receive manualFlowPeopleOverride: true!
+  dispatches.length = 0;
+  const r19 = q.rerouteItem('slot-19', { allowedLanes: ['FLOW'], preferredLane: 'FLOW' });
+  assert.equal(r19.ok, true);
+  await q.tick();
+  const d19 = dispatches.find((d) => d.id === 'slot-19');
+  assert.ok(d19, 'head slot #19 should dispatch to FLOW');
+  assert.equal(d19?.lane, 'FLOW');
+  assert.equal(d19?.vidsQuotaExhausted, true);
+  assert.equal(d19?.manualFlowPeopleOverride, true, 'head slot manually rerouted to FLOW under VIDS quota exhaustion MUST receive manualFlowPeopleOverride: true');
+
+  // 3) Manual VIDS pause (NOT quota exhaustion) MUST NEVER grant manualFlowPeopleOverride!
+  const dir2 = makeTmpDir('hm-slq-manpause-');
+  const qFile2 = path.join(dir2, 'queue.json');
+  const onFile2 = path.join(dir2, 'on');
+  const killFile2 = path.join(dir2, 'kill');
+  const dispatches2: Array<{ id: string; manualFlowPeopleOverride?: boolean }> = [];
+  const q2 = new ShortLaneQueue({
+    queueFile: qFile2,
+    enableSwitchPath: onFile2,
+    killSwitchPath: killFile2,
+    now: () => nowMs,
+    getLaneBusy: (l) => (l === 'FLOW' ? null : 'busy-other'),
+    checkMacLoad: () => ({ ok: true }),
+    dispatchToLane: async (item, _lane, ctx) => {
+      dispatches2.push({ id: item.id, manualFlowPeopleOverride: ctx.manualFlowPeopleOverride });
+      return { ok: true, waitCompletion: new Promise(() => {}) };
+    },
+  });
+  q2.setLanePaused('VIDS', true, 'pausa manual de Raydel');
+  q2.enqueue({ id: 'slot-19-man', docId: 'doc-19', clipId: 'dyk-1', pieceKind: 'did_you_know', colaId: 'c19', colaOrder: 19, baseAt: 100, allowedLanes: ['VIDS'], preferredLane: 'VIDS', authorized: true, authorizedBy: 'Raydel' });
+  q2.rerouteItem('slot-19-man', { allowedLanes: ['FLOW'], preferredLane: 'FLOW' });
+  fs.writeFileSync(onFile2, '1');
+  await q2.tick();
+  assert.equal(dispatches2.length, 1);
+  assert.notEqual(dispatches2[0].manualFlowPeopleOverride, true, 'manual VIDS pause MUST NEVER grant manualFlowPeopleOverride');
+
+  fs.rmSync(dir, { recursive: true, force: true });
+  fs.rmSync(dir2, { recursive: true, force: true });
+});

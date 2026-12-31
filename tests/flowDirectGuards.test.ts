@@ -770,3 +770,74 @@ test('attachApprovedOpeningImageDirect waits for slow Start picker without doubl
   );
   assert.deepEqual(mixedDualRes, { pickerOpen: true, pendingOverlay: false, ambiguous: true, button: null }, 'unidentified Start overlay alongside another media overlay MUST fail closed as ambiguous');
 });
+
+test('attachApprovedOpeningImageDirect dismisses lingering overlay + sends CDP Escape when Start is occluded, and fails closed if still occluded', async (t) => {
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'hm-fd-occ-start-'));
+  t.after(() => fs.rmSync(tmp, { recursive: true, force: true }));
+  const img = path.join(tmp, 'Escena_01.jpg');
+  fs.writeFileSync(img, Buffer.alloc(128, 0xcc));
+
+  // Case 1: Start is initially occluded (no .cdk-overlay-backdrop, e.g. tooltip/menu), closeOverlays + Escape clears it -> proceeds!
+  let startReads1 = 0;
+  let closeCalls1 = 0;
+  const keys1: string[] = [];
+  const clicks1: Array<{ x: number; y: number }> = [];
+  const drv1: any = Object.create(FlowCdpDriver.prototype);
+  drv1.sessionId = 'sess-occ1';
+  drv1.sleep = async () => {};
+  drv1.closeOverlays = async () => { closeCalls1 += 1; };
+  drv1.nativeClickPoint = async (x: number, y: number) => { clicks1.push({ x, y }); };
+  drv1.cdp = {
+    on: () => () => {},
+    send: async (method: string, params: any) => {
+      if (method === 'Input.dispatchKeyEvent' && params?.type === 'keyDown') keys1.push(String(params.key || ''));
+      return {};
+    },
+  };
+  drv1.evalJson = async (expr: string) => {
+    if (expr.includes('querySelectorAll(\'img[src]\')')) return [];
+    if (expr.includes('cdk-overlay-backdrop')) return false;
+    if (expr.includes('startChips')) {
+      startReads1 += 1;
+      return startReads1 === 1
+        ? { ok: false, occluded: true, error: 'El control Start en Flow está cubierto por otra capa: se detiene sin adjuntar.' }
+        : { ok: true, x: 95, y: 705 };
+    }
+    if (expr.includes('data-hm-pre-start')) {
+      if (expr.includes('setAttribute') || expr.includes('removeAttribute')) return true;
+      return { pickerOpen: true, pendingOverlay: false, uploadPt: { x: 700, y: 90 }, ambiguous: false };
+    }
+    return undefined;
+  };
+  const res1 = await drv1.attachApprovedOpeningImageDirect(img);
+  assert.equal(closeCalls1, 1, 'must call closeOverlays() when Start is occluded');
+  assert.ok(keys1.includes('Escape'), 'must send CDP Escape when Start is occluded');
+  assert.equal(startReads1, 2, 'must re-read Start coordinates after dismissing overlays');
+  assert.deepEqual(clicks1[0], { x: 95, y: 705 }, 'must click recovered Start coordinates');
+  assert.equal(res1.ok, false);
+  assert.match(String((res1 as any).error), /selector de archivo/i);
+
+  // Case 2: Start REMAINS occluded even after closeOverlays() + Escape -> MUST fail closed with 0 clicks!
+  let startReads2 = 0;
+  const clicks2: Array<{ x: number; y: number }> = [];
+  const drv2: any = Object.create(FlowCdpDriver.prototype);
+  drv2.sessionId = 'sess-occ2';
+  drv2.sleep = async () => {};
+  drv2.closeOverlays = async () => {};
+  drv2.nativeClickPoint = async (x: number, y: number) => { clicks2.push({ x, y }); };
+  drv2.cdp = { on: () => () => {}, send: async () => ({}) };
+  drv2.evalJson = async (expr: string) => {
+    if (expr.includes('querySelectorAll(\'img[src]\')')) return [];
+    if (expr.includes('cdk-overlay-backdrop')) return false;
+    if (expr.includes('startChips')) {
+      startReads2 += 1;
+      return { ok: false, occluded: true, error: 'El control Start en Flow está cubierto por otra capa: se detiene sin adjuntar.' };
+    }
+    return undefined;
+  };
+  const res2 = await drv2.attachApprovedOpeningImageDirect(img);
+  assert.equal(startReads2, 2, 'must re-check once after Escape');
+  assert.equal(clicks2.length, 0, 'must NEVER click Start if it remains occluded');
+  assert.equal(res2.ok, false);
+  assert.match(String((res2 as any).error), /cubierto por otra capa/i);
+});

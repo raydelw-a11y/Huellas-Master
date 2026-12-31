@@ -1147,7 +1147,7 @@ export interface PovContemplativeQueueController {
     docId: string,
     engine: PovContemplativeEngine,
     baseAt: number,
-    opts?: { only?: number[]; what?: 'review'; vidsQuotaExhausted?: boolean }
+    opts?: { only?: number[]; what?: 'review'; vidsQuotaExhausted?: boolean; manualFlowPeopleOverride?: boolean }
   ) => Promise<
     | { ok: true; waitCompletion: Promise<{ ok: boolean; error?: string; nonRetryable?: boolean }> }
     | { ok: false; error: string; retryable?: boolean; deferred?: boolean }
@@ -2103,7 +2103,9 @@ export function registerPovContemplativeRoutes(app: any, deps: PovContemplativeR
     // Skeptic R1 #4 + R2 doubt + vids-quota-reroute R1 #1: re-validate people-on-VIDS restriction immediately before launching;
     // allow free GEMINI (0 cr) ONLY when VIDS daily quota is exhausted (`vidsQuotaExhausted === true`), NEVER paid FLOW!
     const allowFreeGeminiPeople = engine === 'GEMINI' && opts?.vidsQuotaExhausted === true;
-    if (engine !== 'VIDS' && !allowFreeGeminiPeople && pendingScenes.some((s) => Boolean(s.hasPeople))) {
+    const allowManualFlowPeopleOnVidsQuota =
+      engine === 'FLOW' && opts?.vidsQuotaExhausted === true && opts?.manualFlowPeopleOverride === true;
+    if (engine !== 'VIDS' && !allowFreeGeminiPeople && !allowManualFlowPeopleOnVidsQuota && pendingScenes.some((s) => Boolean(s.hasPeople))) {
       return {
         ok: false,
         deferred: true,
@@ -2150,6 +2152,7 @@ export function registerPovContemplativeRoutes(app: any, deps: PovContemplativeR
         docId,
         engine,
         ...(opts?.vidsQuotaExhausted ? { vidsQuotaExhausted: true } : {}),
+        ...(allowManualFlowPeopleOnVidsQuota ? { manualFlowPeopleOverride: true } : {}),
         own: { label: 'POV Contemplativo', about: `${freshState.recipe.place}`.slice(0, 120) },
         outDir: dirs.dir,
         stateFile,

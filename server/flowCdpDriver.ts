@@ -4066,7 +4066,7 @@ export class FlowCdpDriver {
           await this.sleep(200);
         }
         const preStartTag = `hm_pre_start_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`;
-        const readStartBtnPos = () => this.evalJson<{ ok: boolean; x?: number; y?: number; error?: string }>(`(() => {
+        const readStartBtnPos = () => this.evalJson<{ ok: boolean; occluded?: boolean; x?: number; y?: number; error?: string }>(`(() => {
           const clean = (s) => String(s || '').replace(/\\s+/g, ' ').trim();
           const visible = (el) => {
             if (!el || !el.isConnected) return false;
@@ -4092,12 +4092,27 @@ export class FlowCdpDriver {
           if (typeof document.elementFromPoint === 'function') {
             const hit = document.elementFromPoint(x, y);
             if (!hit || (hit !== startChips[0] && !startChips[0].contains(hit))) {
-              return { ok: false, error: 'El control Start en Flow está cubierto por otra capa: se detiene sin adjuntar.' };
+              return { ok: false, occluded: true, error: 'El control Start en Flow está cubierto por otra capa: se detiene sin adjuntar.' };
             }
           }
           return { ok: true, x, y };
         })()`);
-        const startBtnPos = await readStartBtnPos();
+        let startBtnPos = await readStartBtnPos();
+        // If Start is covered by a lingering overlay/tooltip/menu (even without .cdk-overlay-backdrop), dismiss overlays
+        // cleanly via closeOverlays() + CDP Escape and re-check Start coordinates ONCE before failing closed.
+        if (startBtnPos && !startBtnPos.ok && startBtnPos.occluded) {
+          await this.closeOverlays().catch(() => {});
+          if (this.cdp) {
+            await this.cdp
+              .send('Input.dispatchKeyEvent', { type: 'keyDown', key: 'Escape', code: 'Escape', windowsVirtualKeyCode: 27 }, this.sessionId)
+              .catch(() => {});
+            await this.cdp
+              .send('Input.dispatchKeyEvent', { type: 'keyUp', key: 'Escape', code: 'Escape', windowsVirtualKeyCode: 27 }, this.sessionId)
+              .catch(() => {});
+          }
+          await this.sleep(250);
+          startBtnPos = await readStartBtnPos();
+        }
         if (!startBtnPos?.ok || typeof startBtnPos.x !== 'number' || typeof startBtnPos.y !== 'number') {
           return { ok: false, error: startBtnPos?.error || 'No se encontró el control Start en Flow.' };
         }

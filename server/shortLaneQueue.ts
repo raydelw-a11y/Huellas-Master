@@ -244,7 +244,7 @@ export interface ShortLaneQueueDeps {
   dispatchToLane: (
     item: ShortLaneQueueItem,
     lane: ShortLane,
-    ctx: { pausedLanes: Record<ShortLane, boolean>; vidsQuotaExhausted?: boolean }
+    ctx: { pausedLanes: Record<ShortLane, boolean>; vidsQuotaExhausted?: boolean; manualFlowPeopleOverride?: boolean }
   ) => Promise<
     | { ok: true; waitCompletion: Promise<{ ok: boolean; error?: string; nonRetryable?: boolean }> }
     | { ok: false; error: string; retryable?: boolean; deferred?: boolean }
@@ -2013,9 +2013,42 @@ export class ShortLaneQueue {
           GEMINI: Boolean(this.state.pausedLanes.GEMINI?.paused),
         };
         const vidsQuotaExhausted = Boolean(this.state.pausedLanes.VIDS?.paused && this.state.pausedLanes.VIDS?.quotaExhausted === true);
+        // Allow manual reroute to FLOW for people scenes ONLY when:
+        // 1) VIDS is auto-paused due to daily quota exhaustion (never manual pause),
+        // 2) This item was explicitly manually rerouted to FLOW (`laneOverrideSource === 'manual'`), AND
+        // 3) This item is strictly the head Cola slot (no active/pending lower colaOrder ahead of it).
+        const itemOrder = Number(item.colaOrder);
+        const hasValidColaOrder = Number.isInteger(itemOrder) && itemOrder > 0;
+        const hasEarlierActiveColaItem = hasValidColaOrder
+          ? this.state.items.some(
+              (other) =>
+                other.id !== item.id &&
+                other.what !== 'review' &&
+                (other.status === 'queued' || other.status === 'needs_attention') &&
+                Number.isInteger(Number(other.colaOrder)) &&
+                Number(other.colaOrder) > 0 &&
+                Number(other.colaOrder) < itemOrder
+            )
+          : false;
+        const blockedByEarlierCola =
+          hasValidColaOrder && tickBlockedColaOrder !== null && itemOrder > tickBlockedColaOrder;
+        const isHeadColaSlot = hasValidColaOrder && !hasEarlierActiveColaItem && !blockedByEarlierCola;
+        const manualFlowPeopleOverride = Boolean(
+          lane === 'FLOW' &&
+            vidsQuotaExhausted &&
+            item.what !== 'review' &&
+            item.laneOverride === true &&
+            item.laneOverrideSource === 'manual' &&
+            item.allowedLanes.includes('FLOW') &&
+            isHeadColaSlot
+        );
         let launchRes: Awaited<ReturnType<ShortLaneQueueDeps['dispatchToLane']>>;
         try {
-          launchRes = await this.deps.dispatchToLane(item, lane, { pausedLanes, vidsQuotaExhausted });
+          launchRes = await this.deps.dispatchToLane(item, lane, {
+            pausedLanes,
+            vidsQuotaExhausted,
+            ...(manualFlowPeopleOverride ? { manualFlowPeopleOverride: true } : {}),
+          });
         } catch (err: any) {
           launchRes = { ok: false, error: String(err?.message || err || 'Error al arrancar pedido.'), retryable: lane !== 'FLOW' };
         }

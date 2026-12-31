@@ -38023,7 +38023,7 @@ let onShortScenesLaneFinished: ((engine: ShortLane) => void) | null = null;
 
 function launchOwnScenesJob(
   body: any,
-  opts?: { pausedLanes?: Record<ShortLane, boolean>; allowedLanes?: ShortLane[]; vidsQuotaExhausted?: boolean }
+  opts?: { pausedLanes?: Record<ShortLane, boolean>; allowedLanes?: ShortLane[]; vidsQuotaExhausted?: boolean; manualFlowPeopleOverride?: boolean }
 ):
   | { ok: true; alreadyRunning?: boolean; job: ViralTrailerJob; scenes?: number; waitCompletion?: Promise<{ ok: boolean; error?: string }> }
   | { ok: false; statusCode: number; conflict?: boolean; deferred?: boolean; error: string } {
@@ -38078,9 +38078,12 @@ function launchOwnScenesJob(
   if (nameless.length) return { ok: false, statusCode: 400, error: `El guion nombra escenas que no describe: ${nameless.join(', ')}.` };
   const engine: ShortLane = body?.engine === 'VIDS' ? 'VIDS' : body?.engine === 'GEMINI' ? 'GEMINI' : 'FLOW';
   // Skeptic R3 #1/#3 & R4 #1 + vids-quota-reroute R1 #1: check ONLY the actual pending `todo` scenes across non-VIDS engines;
-  // allow free GEMINI (0 cr) when VIDS daily quota is exhausted (`vidsQuotaExhausted === true`), NEVER bypassing for paid FLOW!
+  // allow free GEMINI (0 cr) when VIDS daily quota is exhausted (`vidsQuotaExhausted === true`), or an explicit manual
+  // head-slot reroute to FLOW (`manualFlowPeopleOverride === true`, Lower Priority 0 cr first / Omni <= 24 cr/clip).
   const allowFreeGeminiPeople = engine === 'GEMINI' && opts?.vidsQuotaExhausted === true;
-  if (!review && engine !== 'VIDS' && !allowFreeGeminiPeople && todo.some((n) => Boolean(shots.get(n)?.hasPeople))) {
+  const allowManualFlowPeopleOnVidsQuota =
+    engine === 'FLOW' && opts?.vidsQuotaExhausted === true && opts?.manualFlowPeopleOverride === true;
+  if (!review && engine !== 'VIDS' && !allowFreeGeminiPeople && !allowManualFlowPeopleOnVidsQuota && todo.some((n) => Boolean(shots.get(n)?.hasPeople))) {
     if (opts?.allowedLanes && !opts.allowedLanes.includes('VIDS')) {
       return {
         ok: false,
@@ -38118,6 +38121,7 @@ function launchOwnScenesJob(
       docId: t.docId,
       engine,
       ...(opts?.vidsQuotaExhausted ? { vidsQuotaExhausted: true } : {}),
+      ...(allowManualFlowPeopleOnVidsQuota ? { manualFlowPeopleOverride: true } : {}),
       own: { label: t.label, about: String(t.doc.publishTitle || t.doc.title || t.recipe.title || '').slice(0, 200) },
       outDir: own.dir,
       stateFile,
@@ -47725,6 +47729,7 @@ const shortLaneQueue = new ShortLaneQueue({
           ...(item.only ? { only: item.only } : {}),
           ...(item.what ? { what: item.what } : {}),
           ...(ctx.vidsQuotaExhausted ? { vidsQuotaExhausted: true } : {}),
+          ...(ctx.manualFlowPeopleOverride ? { manualFlowPeopleOverride: true } : {}),
         });
         if (!res.ok) {
           if ('deferred' in res && res.deferred) {
@@ -47748,6 +47753,7 @@ const shortLaneQueue = new ShortLaneQueue({
           pausedLanes: ctx.pausedLanes,
           allowedLanes: item.allowedLanes,
           vidsQuotaExhausted: ctx.vidsQuotaExhausted === true,
+          ...(ctx.manualFlowPeopleOverride ? { manualFlowPeopleOverride: true } : {}),
         }
       );
       if (out.ok === false) {
