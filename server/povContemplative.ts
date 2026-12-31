@@ -2285,9 +2285,17 @@ export function registerPovContemplativeRoutes(app: any, deps: PovContemplativeR
     if (!pendingScenes.length && !needsPrepOnly) {
       return { ok: false, error: 'Todas las escenas solicitadas de POV Contemplativo ya tienen video válido.', retryable: false };
     }
-    // Raydel & Despachador (12/31 6:06–6:07 PM): when VIDS monthly quota is exhausted, allow BOTH FLOW
-    // (Lower Priority 0 cr first, <= 24 cr cap) and GEMINI (0 cr) automatically for people scenes!
+    // Raydel & Despachador (12/31 6:06–6:07 PM) + Skeptic R5: if VIDS monthly quota is already exhausted when
+    // engine === 'VIDS', defer cleanly (0 attempts) so the queue immediately reassigns to FLOW/GEMINI; otherwise
+    // allow BOTH FLOW (Lower Priority 0 cr first, <= 24 cr cap) and GEMINI (0 cr) for people scenes!
     const effectiveVidsQuotaExhausted = opts?.vidsQuotaExhausted === true || deps.isVidsQuotaExhausted?.() === true;
+    if (engine === 'VIDS' && effectiveVidsQuotaExhausted) {
+      return {
+        ok: false,
+        deferred: true,
+        error: 'Cuota mensual de Google Vids agotada: esperando reasignación a Flow o Gemini.',
+      };
+    }
     const allowPeopleNonVidsOnQuota =
       effectiveVidsQuotaExhausted && (engine === 'FLOW' || engine === 'GEMINI');
     if (engine !== 'VIDS' && !allowPeopleNonVidsOnQuota && pendingScenes.some((s) => Boolean(s.hasPeople))) {
@@ -2504,6 +2512,12 @@ export function registerPovContemplativeRoutes(app: any, deps: PovContemplativeR
           job.pct = 100;
           job.step = '7 imágenes aprobadas y escenas verificadas';
           return { ok: true };
+        }
+
+        // Skeptic R5: if VIDS monthly quota became exhausted while Phase A/B were running, stop BEFORE Phase C
+        // with the canonical quota error so ShortLaneQueue automatically reroutes to FLOW/GEMINI (0 attempts)!
+        if (engine === 'VIDS' && deps.isVidsQuotaExhausted?.() === true) {
+          return failJob('Cuota mensual de Google Vids agotada: se detiene antes de animar en VIDS para reasignar a Flow/Gemini.');
         }
 
         // Skeptic R2 #4: check people-on-VIDS guard BEFORE touching disk or launching Phase C!
