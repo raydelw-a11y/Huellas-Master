@@ -1750,9 +1750,10 @@ export function registerPovContemplativeRoutes(app: any, deps: PovContemplativeR
             const markAfter = sceneFileMark(vidPath);
             const expectedMark = savedMarks[String(s.n)] || '';
             const neededReplacement = !markBefore || state.animatedImageMarks?.[String(s.n)] !== expectedMark;
-            if (markAfter && markAfter !== markBefore && (await hasValidSceneVideoOnDiskAsync(dirs.dir, s.n))) {
+            const isValid = Boolean(markAfter) && (await hasValidSceneVideoOnDiskAsync(dirs.dir, s.n));
+            if (isValid && markAfter !== markBefore) {
               verifiedNums.push(s.n);
-            } else if (neededReplacement) {
+            } else if (!isValid || neededReplacement) {
               unreplaced.push(s.n);
             }
           }
@@ -1774,7 +1775,9 @@ export function registerPovContemplativeRoutes(app: any, deps: PovContemplativeR
           }
         }
         job.finishedAt = nowFn();
-        const finalErr = r.error || (unreplaced.length > 0 ? `Escenas sin video nuevo válido tras generar: ${unreplaced.join(', ')}.` : '');
+        const finalErr = job.cancelRequested
+          ? 'Producción cancelada.'
+          : r.error || (unreplaced.length > 0 ? `Escenas sin video nuevo válido tras generar: ${unreplaced.join(', ')}.` : '');
         job.status = finalErr ? 'error' : 'done';
         if (finalErr) job.error = finalErr;
         else {
