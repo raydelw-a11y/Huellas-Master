@@ -380,11 +380,30 @@ export function selectNextFromColaOrder(input: {
   const liveColaOrdersById: Record<string, number> = {};
   for (const e of input.colaPending) liveColaOrdersById[e.id] = e.order;
 
-  // Skeptic R7 #1: Reconcile publication status, expected targetBaseKey, and legacy bindings across ALL `colaPending`
-  // entries BEFORE limiting candidate selection by `remainingLanes.size` (so a substituted/published #18 is retired
-  // immediately even if only 1 lane is free for #17 and a second lane frees up mid-tick!).
+  // Skeptic R7 #1 + R8 #1: Reconcile publication status, expected targetBaseKey, legacy bindings, AND first blocked
+  // free-doc slot across ALL `colaPending` entries BEFORE limiting candidate selection by `remainingLanes.size`
+  // (so a substituted/published/unresolved #18 retires stale items AND sets the barrier even if only 1 lane was free
+  // for #17 and a second lane frees up mid-tick!).
+  const preBusyDocs = new Set<string>(input.runningDocIds);
+  let preBlockedEntry: NormalizedColaPendingEntry | null = null;
+  let preBlockedReason = '';
   for (const entry of input.colaPending) {
-    if (!entry.docId || entry.invalidSlotReason) continue;
+    if (!entry.docId) {
+      liveColaExpectedTargetBaseById[entry.id] = '__UNRESOLVED__';
+      if (!preBlockedEntry) {
+        preBlockedEntry = entry;
+        preBlockedReason = `El puesto #${entry.order} de la Cola (${entry.id} · ${entry.title}): ${entry.docConflictReason || 'no tiene docId resuelto.'} No se salta de puesto.`;
+      }
+      continue;
+    }
+    if (entry.invalidSlotReason) {
+      liveColaExpectedTargetBaseById[entry.id] = '__UNRESOLVED__';
+      if (!preBlockedEntry && !preBusyDocs.has(entry.docId)) {
+        preBlockedEntry = entry;
+        preBlockedReason = `El puesto #${entry.order} de la Cola (${entry.id}): ${entry.invalidSlotReason} No se salta de puesto.`;
+      }
+      continue;
+    }
     const exactPubKey =
       entry.pieceKind === 'trailer' && entry.trailerSlot !== null
         ? `${entry.docId}~${entry.trailerSlot}`
@@ -403,6 +422,7 @@ export function selectNextFromColaOrder(input: {
     if (preMatch.status === 'matched' || preMatch.status === 'already_queued') {
       const tbKey = `${recipeTargetKey(preMatch.recipe)}|${Number(preMatch.recipe.baseAt)}`;
       liveColaExpectedTargetBaseById[entry.id] = tbKey;
+      preBusyDocs.add(entry.docId);
       if (preMatch.status === 'already_queued') {
         const allowedLanes: ShortLane[] = preMatch.recipe.hasPeoplePending ? ['VIDS'] : ['FLOW', 'VIDS', 'GEMINI'];
         queuedBindings.push({
@@ -412,6 +432,13 @@ export function selectNextFromColaOrder(input: {
           allowedLanes,
         });
       }
+      continue;
+    }
+    // Skeptic R8 #1: missing / ambiguous / unavailable — invalidate stale queued items for this colaId and set barrier!
+    liveColaExpectedTargetBaseById[entry.id] = '__UNRESOLVED__';
+    if (!preBlockedEntry && !preBusyDocs.has(entry.docId)) {
+      preBlockedEntry = entry;
+      preBlockedReason = `El puesto #${entry.order} de la Cola (${entry.id} · ${entry.title}): ${preMatch.detail} No se salta de puesto.`;
     }
   }
 
@@ -513,6 +540,11 @@ export function selectNextFromColaOrder(input: {
       colaOrder: entry.order,
       colaId: entry.id,
     });
+  }
+
+  if (!blockedEntry && preBlockedEntry) {
+    blockedEntry = preBlockedEntry;
+    if (!blockedReason) blockedReason = preBlockedReason;
   }
 
   if (!candidates.length && !blockedReason && remainingLanes.size > 0 && queuedSet.size === 0) {

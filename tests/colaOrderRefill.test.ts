@@ -875,4 +875,80 @@ test('Skeptic R1 #4 & #5: Cola order precedes legacy queued items, and Mac load 
   await qR7.tick();
   assert.deepEqual(launchedR7, ['pov-17'], 'Only #17 must launch; stale #18 VC#3 must NEVER launch even when GEMINI frees mid-tick');
   assert.equal(qR7.status().items.find((i) => i.id === 'stale-18-vc3')?.status, 'cancelled');
+
+  // (j) Skeptic R8 #1: Start with ONLY FLOW free (taken by #17), #18 has NO recipe (missing), #19 is ALREADY queued for GEMINI;
+  // GEMINI frees mid-tick during #17's dispatch -> ONLY #17 launches, #19 MUST wait behind #18 barrier, and #18 block is notified!
+  let geminiBusyR8: string | null = 'ocupado';
+  const launchedR8: string[] = [];
+  const blockedR8: string[] = [];
+  const qR8 = new ShortLaneQueue({
+    queueFile: path.join(dir, 'qr8.json'),
+    enableSwitchPath: onFile,
+    killSwitchPath: killFile,
+    getLaneBusy: (lane) => (lane === 'FLOW' ? null : lane === 'GEMINI' ? geminiBusyR8 : 'ocupado'),
+    checkMacLoad: () => ({ ok: true, pressure: 1 }),
+    discoverRefillCandidates: (ctx) => {
+      const sel = selectNextFromColaOrder({
+        colaPending: parseColaPendingItems([
+          { order: 17, id: 'v35-pov-17', docId: 'doc-1797317860301-2lxy', pieceType: 'viral', slotLabel: 'POV Contemplativo EN', title: 'Flota 1715 POV', status: 'en_cola' },
+          { order: 18, id: 'v31-vc-missing', docId: 'doc-1795401867074-v32r', pieceType: 'viral', slotLabel: 'Viral Clip', title: 'VC#4 sin receta', clipId: 'vc-4', status: 'en_cola' },
+          { order: 19, id: 'v33-dyk-19', docId: 'doc-1796304464154-ixuz', pieceType: 'viral', slotLabel: 'Did You Know EN', title: 'Cartagena DYK', status: 'en_cola' },
+        ]),
+        diskRecipes: [
+          { docId: 'doc-1797317860301-2lxy', clipId: 'pov-17', pieceKind: 'pov_contemplative', baseAt: 500, label: 'POV 17', pendingCount: 5, hasPeoplePending: false },
+          // #18 vc-4 has NO recipe on disk! Only stale vc-3 exists.
+          { docId: 'doc-1795401867074-v32r', clipId: 'vc-3', pieceKind: 'viral_clip', baseAt: 300, label: 'VC 3 viejo', pendingCount: 5, hasPeoplePending: false },
+          { docId: 'doc-1796304464154-ixuz', clipId: 'dyk-19', pieceKind: 'did_you_know', baseAt: 900, label: 'DYK 19', pendingCount: 5, hasPeoplePending: false },
+        ],
+        freeLanes: ctx.freeLanes,
+        runningDocIds: new Set(ctx.runningDocIds),
+        queuedTargetBaseKeys: new Set(ctx.queuedTargetBaseKeys),
+        existingTargetBaseKeys: new Set(ctx.existingTargetBaseKeys),
+      });
+      return {
+        candidates: sel.candidates,
+        blockedReason: sel.blockedReason,
+        blockedOrder: sel.blockedEntry ? sel.blockedEntry.order : null,
+        liveColaOrdersById: sel.liveColaOrdersById,
+        publishedTargetKeys: sel.publishedTargetKeys,
+        queuedBindings: sel.queuedBindings,
+        liveColaExpectedTargetBaseById: sel.liveColaExpectedTargetBaseById,
+      };
+    },
+    onRefillBlocked: (info) => blockedR8.push(info.reason),
+    dispatchToLane: async (item) => {
+      launchedR8.push(`${item.clipId}`);
+      if (item.clipId === 'pov-17') geminiBusyR8 = null; // free GEMINI mid-tick!
+      return { ok: true, waitCompletion: new Promise(() => {}) };
+    },
+  });
+  qR8.enqueue({
+    id: 'stale-18-unres',
+    docId: 'doc-1795401867074-v32r',
+    clipId: 'vc-3',
+    pieceKind: 'viral_clip',
+    baseAt: 300,
+    allowedLanes: ['GEMINI'],
+    authorized: true,
+    authorizedBy: 'Autorrelleno Cola #18',
+    colaOrder: 18,
+    colaId: 'v31-vc-missing',
+  });
+  qR8.enqueue({
+    id: 'queued-19',
+    docId: 'doc-1796304464154-ixuz',
+    clipId: 'dyk-19',
+    pieceKind: 'did_you_know',
+    baseAt: 900,
+    allowedLanes: ['GEMINI'],
+    authorized: true,
+    authorizedBy: 'Autorrelleno Cola #19',
+    colaOrder: 19,
+    colaId: 'v33-dyk-19',
+  });
+  await qR8.tick();
+  assert.deepEqual(launchedR8, ['pov-17'], 'Only #17 must launch; #19 MUST NOT jump over missing #18 when GEMINI frees mid-tick');
+  assert.equal(qR8.status().items.find((i) => i.id === 'stale-18-unres')?.status, 'cancelled', 'Stale VC#3 for unresolved #18 must be retired');
+  assert.equal(qR8.status().items.find((i) => i.id === 'queued-19')?.status, 'queued', '#19 must stay queued behind #18 barrier');
+  assert.ok(blockedR8.some((r) => /#18/.test(r)), 'Dispatcher alert MUST report #18 missing recipe block');
 });
