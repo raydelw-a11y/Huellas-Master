@@ -1147,7 +1147,7 @@ export interface PovContemplativeQueueController {
     docId: string,
     engine: PovContemplativeEngine,
     baseAt: number,
-    opts?: { only?: number[]; what?: 'review' }
+    opts?: { only?: number[]; what?: 'review'; vidsQuotaExhausted?: boolean }
   ) => Promise<
     | { ok: true; waitCompletion: Promise<{ ok: boolean; error?: string; nonRetryable?: boolean }> }
     | { ok: false; error: string; retryable?: boolean; deferred?: boolean }
@@ -2100,8 +2100,10 @@ export function registerPovContemplativeRoutes(app: any, deps: PovContemplativeR
     if (!pendingScenes.length) {
       return { ok: false, error: 'Todas las escenas solicitadas de POV Contemplativo ya tienen video válido.', retryable: false };
     }
-    // Skeptic R1 #4 + R2 doubt: re-validate people-on-VIDS restriction immediately before launching; defer (never poison) so VIDS can pick it up!
-    if (engine !== 'VIDS' && pendingScenes.some((s) => Boolean(s.hasPeople))) {
+    // Skeptic R1 #4 + R2 doubt + vids-quota-reroute R1 #1: re-validate people-on-VIDS restriction immediately before launching;
+    // allow free GEMINI (0 cr) ONLY when VIDS daily quota is exhausted (`vidsQuotaExhausted === true`), NEVER paid FLOW!
+    const allowFreeGeminiPeople = engine === 'GEMINI' && opts?.vidsQuotaExhausted === true;
+    if (engine !== 'VIDS' && !allowFreeGeminiPeople && pendingScenes.some((s) => Boolean(s.hasPeople))) {
       return {
         ok: false,
         deferred: true,

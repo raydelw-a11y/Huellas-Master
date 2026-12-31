@@ -125,6 +125,7 @@ export interface ShortLaneAutoRefillContext {
   queuedTargetBaseKeys: string[];
   existingTargetBaseKeys: string[];
   pausedLanes?: ShortLane[];
+  vidsQuotaExhausted?: boolean;
   reroutedAllowedLanesByTbKey?: Record<string, ShortLane[]>;
 }
 
@@ -151,7 +152,7 @@ export interface MacLoadGateSnapshot {
 
 export interface ShortLaneQueuePersist {
   version: 1;
-  pausedLanes: Record<ShortLane, { paused: boolean; reason: string; updatedAt: number }>;
+  pausedLanes: Record<ShortLane, { paused: boolean; reason: string; updatedAt: number; quotaExhausted?: boolean; autoResumeAtMs?: number }>;
   wheel: ShortQueueWheelState;
   items: ShortLaneQueueItem[];
   alerts: ShortLaneQueueAlert[];
@@ -237,7 +238,7 @@ export interface ShortLaneQueueDeps {
   dispatchToLane: (
     item: ShortLaneQueueItem,
     lane: ShortLane,
-    ctx: { pausedLanes: Record<ShortLane, boolean> }
+    ctx: { pausedLanes: Record<ShortLane, boolean>; vidsQuotaExhausted?: boolean }
   ) => Promise<
     | { ok: true; waitCompletion: Promise<{ ok: boolean; error?: string; nonRetryable?: boolean }> }
     | { ok: false; error: string; retryable?: boolean; deferred?: boolean }
@@ -949,9 +950,11 @@ export class ShortLaneQueue {
     let liveColaExpectedTargetBaseById: Record<string, string> | undefined;
     try {
       const pausedLanesList = ALL_SHORT_LANES.filter((l) => Boolean(this.state.pausedLanes[l]?.paused));
+      const vidsQuotaExhausted = Boolean(this.state.pausedLanes.VIDS?.paused && this.state.pausedLanes.VIDS?.quotaExhausted === true);
       const reroutedAllowedLanesByTbKey: Record<string, ShortLane[]> = {};
+      // Skeptic R1 #3: exclude `what === 'review'` so a rerouted review NEVER overrides a generation job's allowedLanes!
       for (const it of this.state.items) {
-        if (it.status === 'queued' && it.laneOverride && Array.isArray(it.allowedLanes) && it.allowedLanes.length > 0) {
+        if (it.status === 'queued' && it.what !== 'review' && it.laneOverride && Array.isArray(it.allowedLanes) && it.allowedLanes.length > 0) {
           reroutedAllowedLanesByTbKey[`${targetKeyOfItem(it)}|${Number(it.baseAt) || 0}`] = [...it.allowedLanes];
         }
       }
@@ -963,6 +966,7 @@ export class ShortLaneQueue {
         queuedTargetBaseKeys: [...queuedKeys],
         existingTargetBaseKeys: [...existingKeys],
         pausedLanes: pausedLanesList,
+        vidsQuotaExhausted,
         reroutedAllowedLanesByTbKey,
       });
       if (Array.isArray(rawOut)) {
@@ -1336,12 +1340,15 @@ export class ShortLaneQueue {
     item.allowedLanes = allowedLanes;
     item.preferredLane = preferredLane;
     item.laneOverride = true;
-    item.retryAfterMs = undefined;
-    if (input.resetRetry !== false && item.status === 'needs_attention') {
-      item.status = 'queued';
-      item.attempts = 0;
-      item.finishedAt = undefined;
-      item.lastError = undefined;
+    // Skeptic R1 #4: honor `resetRetry: false` (never clear retryAfterMs prematurely when caller asked not to reset retry)
+    if (input.resetRetry !== false) {
+      item.retryAfterMs = undefined;
+      if (item.status === 'needs_attention') {
+        item.status = 'queued';
+        item.attempts = 0;
+        item.finishedAt = undefined;
+        item.lastError = undefined;
+      }
     }
     this.persist();
     void this.tick();
@@ -1780,6 +1787,17 @@ export class ShortLaneQueue {
 
   private async runSingleTickPass(): Promise<void> {
     const nowMs = this.now();
+    // Skeptic R1 doubt: automatically unpause VIDS once its temporary daily-quota cooldown expires
+    let unpausedAny = false;
+    for (const lane of ALL_SHORT_LANES) {
+      const p = this.state.pausedLanes[lane];
+      if (p?.paused && typeof p.autoResumeAtMs === 'number' && p.autoResumeAtMs > 0 && nowMs >= p.autoResumeAtMs) {
+        this.state.pausedLanes[lane] = { paused: false, reason: '', updatedAt: nowMs };
+        unpausedAny = true;
+        this.deps.log?.(`[Cola3Vías] Vía ${lane} reactivada automáticamente tras expirar su pausa por cuota.`);
+      }
+    }
+    if (unpausedAny) this.persist();
       if (!this.isEnabled()) {
         this.lastSkipReason = 'interruptor apagado';
         this.checkIdleAlerts(nowMs, false);
@@ -1932,9 +1950,10 @@ export class ShortLaneQueue {
           VIDS: Boolean(this.state.pausedLanes.VIDS?.paused),
           GEMINI: Boolean(this.state.pausedLanes.GEMINI?.paused),
         };
+        const vidsQuotaExhausted = Boolean(this.state.pausedLanes.VIDS?.paused && this.state.pausedLanes.VIDS?.quotaExhausted === true);
         let launchRes: Awaited<ReturnType<ShortLaneQueueDeps['dispatchToLane']>>;
         try {
-          launchRes = await this.deps.dispatchToLane(item, lane, { pausedLanes });
+          launchRes = await this.deps.dispatchToLane(item, lane, { pausedLanes, vidsQuotaExhausted });
         } catch (err: any) {
           launchRes = { ok: false, error: String(err?.message || err || 'Error al arrancar pedido.'), retryable: lane !== 'FLOW' };
         }
@@ -2008,7 +2027,9 @@ export class ShortLaneQueue {
       const nowMs = this.now();
       this.state.pausedLanes.VIDS = {
         paused: true,
-        reason: 'Cuota diaria de Google Vids agotada (auto-pausa para pasar a vías gratuitas).',
+        quotaExhausted: true,
+        autoResumeAtMs: nowMs + 6 * 3600_000,
+        reason: 'Cuota diaria de Google Vids agotada (auto-pausa temporal 6 h para pasar a vías gratuitas).',
         updatedAt: nowMs,
       };
       const hadFlowFree = item.allowedLanes.includes('FLOW');

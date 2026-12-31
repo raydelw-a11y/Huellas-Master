@@ -38023,7 +38023,7 @@ let onShortScenesLaneFinished: ((engine: ShortLane) => void) | null = null;
 
 function launchOwnScenesJob(
   body: any,
-  opts?: { pausedLanes?: Record<ShortLane, boolean>; allowedLanes?: ShortLane[] }
+  opts?: { pausedLanes?: Record<ShortLane, boolean>; allowedLanes?: ShortLane[]; vidsQuotaExhausted?: boolean }
 ):
   | { ok: true; alreadyRunning?: boolean; job: ViralTrailerJob; scenes?: number; waitCompletion?: Promise<{ ok: boolean; error?: string }> }
   | { ok: false; statusCode: number; conflict?: boolean; deferred?: boolean; error: string } {
@@ -38077,9 +38077,10 @@ function launchOwnScenesJob(
   const nameless = todo.filter((n) => !shots.has(n));
   if (nameless.length) return { ok: false, statusCode: 400, error: `El guion nombra escenas que no describe: ${nameless.join(', ')}.` };
   const engine: ShortLane = body?.engine === 'VIDS' ? 'VIDS' : body?.engine === 'GEMINI' ? 'GEMINI' : 'FLOW';
-  // Skeptic R3 #1/#3 & R4 #1: check ONLY the actual pending `todo` scenes across ANY non-VIDS engine (FLOW or GEMINI);
-  // people shots route to VIDS first, so verify BOTH that VIDS is allowed in `allowedLanes` AND that VIDS is not paused!
-  if (!review && engine !== 'VIDS' && todo.some((n) => Boolean(shots.get(n)?.hasPeople))) {
+  // Skeptic R3 #1/#3 & R4 #1 + vids-quota-reroute R1 #1: check ONLY the actual pending `todo` scenes across non-VIDS engines;
+  // allow free GEMINI (0 cr) when VIDS daily quota is exhausted (`vidsQuotaExhausted === true`), NEVER bypassing for paid FLOW!
+  const allowFreeGeminiPeople = engine === 'GEMINI' && opts?.vidsQuotaExhausted === true;
+  if (!review && engine !== 'VIDS' && !allowFreeGeminiPeople && todo.some((n) => Boolean(shots.get(n)?.hasPeople))) {
     if (opts?.allowedLanes && !opts.allowedLanes.includes('VIDS')) {
       return {
         ok: false,
@@ -47560,6 +47561,7 @@ const shortLaneQueue = new ShortLaneQueue({
         existingTargetBaseKeys: new Set(ctx.existingTargetBaseKeys),
         publishedTargetKeys,
         pausedLanes: new Set(ctx.pausedLanes || []),
+        vidsQuotaExhausted: ctx.vidsQuotaExhausted === true,
         reroutedAllowedLanesByTbKey: ctx.reroutedAllowedLanesByTbKey,
       });
       if (sel.skippedAlreadyPublished.length > 0) {
@@ -47721,6 +47723,7 @@ const shortLaneQueue = new ShortLaneQueue({
         const res = await povContemplativeCtrl.launchScenesForQueue(item.docId, lane, item.baseAt, {
           ...(item.only ? { only: item.only } : {}),
           ...(item.what ? { what: item.what } : {}),
+          ...(ctx.vidsQuotaExhausted ? { vidsQuotaExhausted: true } : {}),
         });
         if (!res.ok) {
           if ('deferred' in res && res.deferred) {
@@ -47740,7 +47743,11 @@ const shortLaneQueue = new ShortLaneQueue({
           ...(item.expectedMarks ? { expectedMarks: item.expectedMarks } : {}),
           engine: lane,
         },
-        { pausedLanes: ctx.pausedLanes, allowedLanes: item.allowedLanes }
+        {
+          pausedLanes: ctx.pausedLanes,
+          allowedLanes: item.allowedLanes,
+          vidsQuotaExhausted: ctx.vidsQuotaExhausted === true,
+        }
       );
       if (out.ok === false) {
         if (out.deferred) {

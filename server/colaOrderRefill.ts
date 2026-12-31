@@ -442,8 +442,10 @@ export function selectNextFromColaOrder(input: {
   existingTargetBaseKeys: ReadonlySet<string>;
   /** Target keys (`docId~slot` for trailers, `docId#clipId` for virals) already marked published in `:4200`. */
   publishedTargetKeys?: ReadonlySet<string>;
-  /** Lanes currently paused (e.g. VIDS out of daily quota) so people scenes fall back to free GEMINI (0 cr) first. */
+  /** Lanes currently paused. */
   pausedLanes?: ReadonlySet<ShortLane>;
+  /** True ONLY when VIDS is paused specifically due to daily quota exhaustion (never on manual pause). */
+  vidsQuotaExhausted?: boolean;
   /** Rerouted `allowedLanes` for queued items whose lanes were explicitly/auto-overridden (`targetKey|baseAt -> lanes`). */
   reroutedAllowedLanesByTbKey?: Readonly<Record<string, ShortLane[]>>;
 }): ColaRefillSelectionResult {
@@ -458,13 +460,15 @@ export function selectNextFromColaOrder(input: {
   const queuedSet = new Set<string>(input.queuedTargetBaseKeys || []);
   const blockedSet = new Set<string>(input.existingTargetBaseKeys);
   const pausedSet = input.pausedLanes || new Set<ShortLane>();
+  const vidsQuotaExhausted = input.vidsQuotaExhausted === true;
   const reroutedMap = input.reroutedAllowedLanesByTbKey || {};
   const allowedLanesForRecipe = (recipe: SavedDiskRecipeCandidate, tbKey?: string): ShortLane[] => {
     if (tbKey && Array.isArray(reroutedMap[tbKey]) && reroutedMap[tbKey].length > 0) {
       return [...reroutedMap[tbKey]];
     }
     if (recipe.hasPeoplePending) {
-      return pausedSet.has('VIDS') ? ['GEMINI'] : ['VIDS'];
+      // Skeptic R1 #2: ONLY fall back to free GEMINI when VIDS is paused due to daily quota exhaustion (NEVER on manual pause!)
+      return vidsQuotaExhausted ? ['GEMINI'] : ['VIDS'];
     }
     const freeFirst: ShortLane[] = (['FLOW', 'VIDS', 'GEMINI'] as ShortLane[]).filter((l) => !pausedSet.has(l));
     return freeFirst.length > 0 ? freeFirst : ['FLOW', 'VIDS', 'GEMINI'];

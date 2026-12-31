@@ -1355,9 +1355,9 @@ test('Skeptic R1 #4 & #5: Cola order precedes legacy queued items, and Mac load 
   assert.equal(selAllMontage.candidates.length, 0);
   assert.match(selAllMontage.blockedReason, /listos para montaje/i);
 
-  // Despachador 12/31 10:43 AM: when VIDS is paused (daily quota exhausted), people-scenes fall back to free GEMINI (0 cr)
-  // and rerouted queued items preserve their overridden lanes!
-  const selVidsPaused = selectNextFromColaOrder({
+  // Despachador 12/31 10:43 AM + Skeptic R1 #2: ONLY when VIDS is paused due to daily quota exhaustion (`vidsQuotaExhausted: true`)
+  // do people-scenes fall back to free GEMINI (0 cr); manual pause keeps VIDS restriction!
+  const selVidsManualPause = selectNextFromColaOrder({
     colaPending: parseColaPendingItems([
       { order: 20, id: 'ep07-tsunami2004-vc-new', docId: 'doc-1798053715725-3e1a', pieceType: 'viral', slotLabel: 'Nuevo VC EN', title: 'Tsunami 2004', clipId: 'vc-1798055084881-3', status: 'en_cola' },
     ]),
@@ -1368,8 +1368,24 @@ test('Skeptic R1 #4 & #5: Cola order precedes legacy queued items, and Mac load 
     runningDocIds: new Set(),
     existingTargetBaseKeys: new Set(),
     pausedLanes: new Set(['VIDS']),
+    vidsQuotaExhausted: false,
   });
-  assert.equal(selVidsPaused.candidates.length, 1);
-  assert.deepEqual(selVidsPaused.candidates[0].allowedLanes, ['GEMINI']);
-  assert.equal(selVidsPaused.candidates[0].preferredLane, 'GEMINI');
+  assert.equal(selVidsManualPause.candidates.length, 0, 'Manual VIDS pause MUST NOT reroute people-scenes to GEMINI');
+
+  const selVidsQuota = selectNextFromColaOrder({
+    colaPending: parseColaPendingItems([
+      { order: 20, id: 'ep07-tsunami2004-vc-new', docId: 'doc-1798053715725-3e1a', pieceType: 'viral', slotLabel: 'Nuevo VC EN', title: 'Tsunami 2004', clipId: 'vc-1798055084881-3', status: 'en_cola' },
+    ]),
+    diskRecipes: [
+      { docId: 'doc-1798053715725-3e1a', clipId: 'vc-1798055084881-3', pieceKind: 'viral_clip', baseAt: 300, label: 'Tsunami #20', pendingCount: 4, allScenesGenerated: false, hasPeoplePending: true },
+    ],
+    freeLanes: ['GEMINI'],
+    runningDocIds: new Set(),
+    existingTargetBaseKeys: new Set(),
+    pausedLanes: new Set(['VIDS']),
+    vidsQuotaExhausted: true,
+  });
+  assert.equal(selVidsQuota.candidates.length, 1);
+  assert.deepEqual(selVidsQuota.candidates[0].allowedLanes, ['GEMINI']);
+  assert.equal(selVidsQuota.candidates[0].preferredLane, 'GEMINI');
 });
