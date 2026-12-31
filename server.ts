@@ -10190,6 +10190,8 @@ app.post('/api/editor/render-ffmpeg', exportChildPriority, async (req, res) => {
         fs.writeFileSync(logoFile, Buffer.from(cleanB64, 'base64'));
         rawLogoPath = logoFile;
       } else {
+        // Official channel logo (Raydel, 12/31/2026): planet-only transparent PNG for ALL documentaries (existing & future).
+        const planetLogoCandidate = VIRAL_PLANET_LOGO_ICLOUD_PNG;
         const diskLogoCandidate = path.join(
           targetRoot,
           '03_Miniaturas',
@@ -10197,7 +10199,9 @@ app.post('/api/editor/render-ffmpeg', exportChildPriority, async (req, res) => {
         );
         const masterLogoCandidate =
           '/Users/raydelsantana/Library/Mobile Documents/com~apple~CloudDocs/0YouTube/Huellas de la Humanidad/LOGO DEFINITIVO.png';
-        if (fs.existsSync(diskLogoCandidate)) {
+        if (fs.existsSync(planetLogoCandidate)) {
+          rawLogoPath = planetLogoCandidate;
+        } else if (fs.existsSync(diskLogoCandidate)) {
           rawLogoPath = diskLogoCandidate;
         } else if (fs.existsSync(masterLogoCandidate)) {
           rawLogoPath = masterLogoCandidate;
@@ -14797,6 +14801,10 @@ const OFFICIAL_LOGO_FILE = path.join(DATA_DIR, 'official_huellas_logo.json');
 const OFFICIAL_LOGO_ASSETS_FILE = path.join(DATA_DIR, 'assets', 'official_huellas_logo.json');
 const OFFICIAL_LOGO_ICLOUD_PNG = path.join(
   process.env.HOME || '',
+  'Library/Mobile Documents/com~apple~CloudDocs/0YouTube/Huellas de la Humanidad/Logos/Logo_Planeta_Transparente_800x800.png'
+);
+const OFFICIAL_LOGO_LEGACY_ICLOUD_PNG = path.join(
+  process.env.HOME || '',
   'Library/Mobile Documents/com~apple~CloudDocs/0YouTube/Huellas de la Humanidad/LOGO DEFINITIVO.png'
 );
 
@@ -14831,7 +14839,7 @@ function resolveOfficialLogoPayloadServer(): { logoDataUrl: string; updatedAt: s
   probeIcloudDriveReadyAsync(icloudVideosDir);
 
   const pngCandidates: string[] = [
-    ...(icloudDriveVerifiedReady ? [OFFICIAL_LOGO_ICLOUD_PNG] : []),
+    ...(icloudDriveVerifiedReady ? [OFFICIAL_LOGO_ICLOUD_PNG, OFFICIAL_LOGO_LEGACY_ICLOUD_PNG] : []),
     path.join(process.cwd(), 'public', 'Logo_Huellas_de_la_Humanidad.png'),
     path.join(process.cwd(), 'public', 'logo.png'),
   ].filter(Boolean);
