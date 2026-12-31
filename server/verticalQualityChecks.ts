@@ -2033,22 +2033,42 @@ export interface AlignedVoiceWordRecord {
 
 /**
  * Shared loader for real voice word-alignment JSON used by BOTH Format Explorer subtitle generation
- * and shortReview pre-OK drift checks. Checks `dir` and its parent (when `dir` is `output/`).
+ * and shortReview pre-OK drift checks.
+ * Skeptic R2 #2: prefers exact `<videoStem>.align.json` first, then run-dir `audio/voice_align.json` / `audio/words.json`
+ * (resolving parent run dir before `output/` so stale files in `output/` never shadow the active audio's alignment),
+ * and skips files whose `videoFile` / `audioFile` metadata contradicts `opts.expectedMediaBase`.
  */
-export function loadAlignedVoiceWordsFromDir(dir: string): AlignedVoiceWordRecord[] {
+export function loadAlignedVoiceWordsFromDir(
+  dir: string,
+  opts?: { expectedMediaBase?: string }
+): AlignedVoiceWordRecord[] {
   if (!dir) return [];
   const resolved = path.resolve(dir);
-  const dirsToCheck = path.basename(resolved).toLowerCase() === 'output' ? [resolved, path.dirname(resolved)] : [resolved];
-  for (const base of dirsToCheck) {
-    for (const rel of ['audio/words.json', 'audio/voice_align.json', 'voice_align.json', 'words.json']) {
-      const p = path.join(base, rel);
-      try {
-        if (!fs.existsSync(p)) continue;
-        const raw = JSON.parse(fs.readFileSync(p, 'utf8'));
-        const arr = Array.isArray(raw) ? raw : Array.isArray(raw?.words) ? raw.words : [];
-        if (arr.length > 0) return arr;
-      } catch {}
-    }
+  const runRoot = path.basename(resolved).toLowerCase() === 'output' ? path.dirname(resolved) : resolved;
+  const mediaBase = opts?.expectedMediaBase ? path.basename(opts.expectedMediaBase) : '';
+  const mediaStem = mediaBase ? path.basename(mediaBase, path.extname(mediaBase)) : '';
+  const candidates: string[] = [];
+  if (mediaStem) {
+    candidates.push(path.join(resolved, `${mediaStem}.align.json`));
+    if (runRoot !== resolved) candidates.push(path.join(runRoot, `${mediaStem}.align.json`));
+  }
+  candidates.push(
+    path.join(runRoot, 'audio', 'voice_align.json'),
+    path.join(runRoot, 'audio', 'words.json'),
+    path.join(runRoot, 'voice_align.json'),
+    path.join(runRoot, 'words.json')
+  );
+  for (const p of candidates) {
+    try {
+      if (!fs.existsSync(p)) continue;
+      const raw = JSON.parse(fs.readFileSync(p, 'utf8'));
+      if (mediaBase && raw && typeof raw === 'object' && !Array.isArray(raw)) {
+        const declaredVideo = typeof raw.videoFile === 'string' ? path.basename(raw.videoFile) : '';
+        if (declaredVideo && declaredVideo !== mediaBase) continue;
+      }
+      const arr = Array.isArray(raw) ? raw : Array.isArray(raw?.words) ? raw.words : [];
+      if (arr.length > 0) return arr;
+    } catch {}
   }
   return [];
 }

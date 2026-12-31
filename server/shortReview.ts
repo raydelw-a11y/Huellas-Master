@@ -1280,17 +1280,31 @@ export function createShortReview(deps: ShortReviewDeps) {
       const captionSplitCheck = Array.isArray(captionCheck.raw?.captionCues)
         ? checkSplitCaptionBreaks(captionCheck.raw.captionCues)
         : { ok: true, flagged: false, cueCount: 0, affectedCueCount: 0, issueCount: 0, issues: [], warnings: [] as string[] };
-      // Raydel 12/31 10:22 AM + Skeptic R1 #3: shared voice word-alignment loader (checks MP4 dir + parent run dir when in output/)
+      // Raydel 12/31 10:22 AM + Skeptic R1 #3 + R2 #2/#4: shared voice word-alignment loader bound to the active video/run dir;
+      // when subtitles exist on screen but no word alignment is available, emit an explicit advisory "sin comprobar" instead of silent pass!
       const voiceWordsForDrift =
         Array.isArray(piece.voiceWords) && piece.voiceWords.length > 0
           ? piece.voiceWords
           : piece.file
-            ? loadAlignedVoiceWordsFromDir(path.dirname(piece.file))
+            ? loadAlignedVoiceWordsFromDir(path.dirname(piece.file), { expectedMediaBase: path.basename(piece.file) })
             : [];
+      const hasScreenCaptions = Array.isArray(captionCheck.raw?.captionCues) && captionCheck.raw.captionCues.length > 0;
       const captionDriftCheck =
-        Array.isArray(captionCheck.raw?.captionCues) && voiceWordsForDrift.length > 0
+        hasScreenCaptions && voiceWordsForDrift.length > 0
           ? checkCaptionVoiceDrift(captionCheck.raw.captionCues, voiceWordsForDrift, { maxDriftSec: 0.3 })
-          : { ok: true, flagged: false, maxAllowedDriftSec: 0.3, maxObservedDriftSec: 0, checkedCueCount: 0, driftedCount: 0, issues: [], warnings: [] as string[] };
+          : {
+              ok: true,
+              skipped: true,
+              flagged: false,
+              maxAllowedDriftSec: 0.3,
+              maxObservedDriftSec: 0,
+              checkedCueCount: 0,
+              driftedCount: 0,
+              issues: [],
+              warnings: hasScreenCaptions
+                ? ['AVISO (desfase voz-subtítulos sin comprobar): faltan marcas de voz alineadas para verificar la sincronización de subtítulos.']
+                : ([] as string[]),
+            };
       if (expectedSha && sha256OfFile(piece.file) !== expectedSha) {
         return fail('failed', 'El video cambió mientras se comprobaban títulos, subtítulos y música: el resultado se descarta para no aprobar otro archivo.', sent);
       }

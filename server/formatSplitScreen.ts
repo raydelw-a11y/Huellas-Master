@@ -278,12 +278,28 @@ export function deriveSubtitleCuesFromBeats(
     const yPct = topRatio >= 0.99 ? 0.74 : 0.81;
     const approvedWords = line.split(' ');
 
-    // Skeptic R1 #2: prefer real voice-aligned word timestamps ONLY when they cover the approved line completely
-    // (same word count), consume globalAligned monotonically so a word is NEVER duplicated across consecutive beats,
-    // and ALWAYS preserve the approved `beat.line` text!
+    // Skeptic R1 #2 + R2 #1: prefer real voice-aligned word timestamps ONLY when they cover the approved line completely
+    // (same word count AND >= 75% normalized word agreement), consume globalAligned monotonically so a word is NEVER
+    // duplicated across consecutive beats, and ALWAYS preserve the approved `beat.line` text!
+    const normWord = (w: string) =>
+      String(w || '')
+        .normalize('NFD')
+        .replace(/[\u0300-\u036f]/g, '')
+        .toLowerCase()
+        .replace(/[^a-z0-9]+/g, '');
+    const wordsMatchApproved = (cand: Array<{ word: string; startSec: number; endSec: number }>): boolean => {
+      if (cand.length !== approvedWords.length || cand.length === 0) return false;
+      let hits = 0;
+      for (let k = 0; k < cand.length; k += 1) {
+        const a = normWord(cand[k].word);
+        const b = normWord(approvedWords[k]);
+        if (a && b && a === b) hits += 1;
+      }
+      return hits / cand.length >= 0.75;
+    };
     const beatWords = normalizeAlignedWords(b.words);
     let aligned: Array<{ word: string; startSec: number; endSec: number }> = [];
-    if (beatWords.length === approvedWords.length) {
+    if (wordsMatchApproved(beatWords)) {
       aligned = beatWords;
     } else if (globalAligned.length > 0) {
       const sliced: Array<{ word: string; startSec: number; endSec: number }> = [];
@@ -296,7 +312,7 @@ export function deriveSubtitleCuesFromBeats(
         sliced.push(globalAligned[nextCursor]);
         nextCursor += 1;
       }
-      if (sliced.length === approvedWords.length) {
+      if (wordsMatchApproved(sliced)) {
         aligned = sliced;
         globalWordCursor = nextCursor;
       } else {
