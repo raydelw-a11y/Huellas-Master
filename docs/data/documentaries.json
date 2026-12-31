@@ -6,7 +6,7 @@
     "productionType": "DOCUMENTAL_16X9",
     "status": "planificacion",
     "createdAt": "2026-12-19T17:06:14.933Z",
-    "updatedAt": "2026-12-31T21:52:06.596Z",
+    "updatedAt": "2026-12-31T21:54:29.885Z",
     "primaryLanguage": "en",
     "primaryLanguageLocked": true,
     "promptConfig": {
@@ -3217,7 +3217,7 @@
         "pauseNotes": "",
         "imageReady": true,
         "videoReady": true,
-        "reviewedForEditor": true,
+        "reviewedForEditor": false,
         "recreated": false,
         "auditStatus": "ok",
         "auditReason": "🖼️ Escena B-Roll Solo Imagen (Zoom In) lista — movimiento 4K 60fps local en Editor.",
@@ -3236,7 +3236,23 @@
         "reframeConfidence": 0.8,
         "reframeReason": "Plano sin personas: encuadre central fijo (50%), sin paneo ni enfoque lateral",
         "promptUpdatedAt": 1798219921456,
-        "reviewedUpdatedAt": 1798348401340
+        "reviewedUpdatedAt": 1798348401340,
+        "brollOrigin": "archive",
+        "archiveImage": {
+          "provider": "wikimedia_commons",
+          "title": "A New Map of the Island of Jamaica",
+          "author": "Herman Moll",
+          "institution": "Wikimedia Commons",
+          "year": "1717",
+          "license": "Public domain",
+          "licenseUrl": "https://creativecommons.org/publicdomain/mark/1.0/",
+          "sourceUrl": "https://commons.wikimedia.org/wiki/File:Herman_Moll._A_New_Map_of_the_Island_of_Jamaica._1717.jpg",
+          "imageUrl": "https://commons.wikimedia.org/wiki/File:Herman_Moll._A_New_Map_of_the_Island_of_Jamaica._1717.jpg",
+          "width": 3223,
+          "height": 2328,
+          "searchTerm": "Herman Moll New Map of Jamaica 1717"
+        },
+        "archiveUpdatedAt": 1798754047542
       },
       {
         "id": "clip-17-1797829971183-17",
@@ -4753,7 +4769,7 @@
         "pauseNotes": "",
         "imageReady": true,
         "videoReady": true,
-        "reviewedForEditor": true,
+        "reviewedForEditor": false,
         "recreated": false,
         "auditStatus": "ok",
         "auditReason": "🖼️ Escena B-Roll Solo Imagen (Zoom In) lista — movimiento 4K 60fps local en Editor.",
@@ -4772,7 +4788,23 @@
         "reframeConfidence": 0.8,
         "reframeReason": "Plano sin personas: encuadre central fijo (50%), sin paneo ni enfoque lateral",
         "promptUpdatedAt": 1798389193169,
-        "reviewedUpdatedAt": 1798412124886
+        "reviewedUpdatedAt": 1798412124886,
+        "brollOrigin": "archive",
+        "archiveImage": {
+          "provider": "internet_archive",
+          "title": "The Tryals of Captain John Rackam, and other Pirates, pág. 19 (quick with Child)",
+          "author": "Robert Baldwin (impresor)",
+          "institution": "National Library of Jamaica vía Internet Archive",
+          "year": "1721",
+          "license": "Public domain",
+          "licenseUrl": "http://creativecommons.org/publicdomain/mark/1.0/",
+          "sourceUrl": "https://archive.org/details/the-tryals-of-captain-john-rackham/page/n18/mode/1up",
+          "imageUrl": "https://archive.org/details/the-tryals-of-captain-john-rackham/page/n18/mode/1up",
+          "width": 4283,
+          "height": 7005,
+          "searchTerm": "Tryals of Captain John Rackam 1721 page 19 quick with child"
+        },
+        "archiveUpdatedAt": 1798754047542
       },
       {
         "id": "clip-62-1797829971187-62",
@@ -8299,7 +8331,7 @@
         "pauseNotes": "",
         "imageReady": true,
         "videoReady": true,
-        "reviewedForEditor": true,
+        "reviewedForEditor": false,
         "recreated": false,
         "auditStatus": "ok",
         "auditReason": "🖼️ Escena B-Roll Solo Imagen (Pan Derecha) lista — movimiento 4K 60fps local en Editor.",
@@ -8317,7 +8349,23 @@
         "reframeFocusY": 50,
         "reframeConfidence": 0.8,
         "reframeReason": "Plano sin personas: encuadre central fijo (50%), sin paneo ni enfoque lateral",
-        "reviewedUpdatedAt": 1798433508402
+        "reviewedUpdatedAt": 1798433508402,
+        "brollOrigin": "archive",
+        "archiveImage": {
+          "provider": "wikimedia_commons",
+          "title": "Proclama de Woodes Rogers (5 de septiembre de 1720), The Boston Gazette",
+          "author": "Woodes Rogers",
+          "institution": "Wikimedia Commons",
+          "year": "1720",
+          "license": "Public domain (original 1720 text; Wikimedia CC BY-SA 4.0)",
+          "licenseUrl": "https://creativecommons.org/licenses/by-sa/4.0/",
+          "sourceUrl": "https://commons.wikimedia.org/wiki/File:Boston_Gazette_Woodes_Rogers_Proclamation.jpg",
+          "imageUrl": "https://commons.wikimedia.org/wiki/File:Boston_Gazette_Woodes_Rogers_Proclamation.jpg",
+          "width": 1000,
+          "height": 1528,
+          "searchTerm": "Boston Gazette Woodes Rogers Proclamation 1720"
+        },
+        "archiveUpdatedAt": 1798754047542
       },
       {
         "id": "clip-167-1797829971197-167",
@@ -8771,7 +8819,7 @@
         "pauseNotes": "",
         "imageReady": true,
         "videoReady": true,
-        "reviewedForEditor": true,
+        "reviewedForEditor": false,
         "recreated": false,
         "auditStatus": "ok",
         "auditReason": "🖼️ Escena B-Roll Solo Imagen (Zoom In) lista — movimiento 4K 60fps local en Editor.",
@@ -8789,7 +8837,23 @@
         "reframeFocusY": 50,
         "reframeConfidence": 0.8,
         "reframeReason": "Plano sin personas: encuadre central fijo (50%), sin paneo ni enfoque lateral",
-        "reviewedUpdatedAt": 1798433790850
+        "reviewedUpdatedAt": 1798433790850,
+        "brollOrigin": "archive",
+        "archiveImage": {
+          "provider": "library_of_congress",
+          "title": "A New Map of Jamaica... A General Plan of Port-Royal",
+          "author": "Patrick Browne / Sheffield / J. Bayly",
+          "institution": "Library of Congress (73691842) vía Wikimedia Commons",
+          "year": "1755",
+          "license": "Public domain",
+          "licenseUrl": "https://www.loc.gov/legal/",
+          "sourceUrl": "https://commons.wikimedia.org/wiki/File:A_new_map_of_Jamaica;_in_which_the_several_towns,_forts,_and_settlements,_are_accurately_laid_down_as_well_as_ye_situations_%26_depts._of_ye_most_noted_harbours_%26_anchoring_places_..._LOC_73691842.jpg",
+          "imageUrl": "https://commons.wikimedia.org/wiki/File:A_new_map_of_Jamaica;_in_which_the_several_towns,_forts,_and_settlements,_are_accurately_laid_down_as_well_as_ye_situations_%26_depts._of_ye_most_noted_harbours_%26_anchoring_places_..._LOC_73691842.jpg",
+          "width": 15475,
+          "height": 8530,
+          "searchTerm": "Patrick Browne New Map of Jamaica 1755 Port Royal"
+        },
+        "archiveUpdatedAt": 1798754047542
       },
       {
         "id": "clip-182-1797829971198-182",
@@ -11765,7 +11829,7 @@
         "pauseNotes": "",
         "imageReady": true,
         "videoReady": true,
-        "reviewedForEditor": true,
+        "reviewedForEditor": false,
         "recreated": false,
         "auditStatus": "ok",
         "auditReason": "🖼️ Escena B-Roll Solo Imagen (Zoom Out) lista — movimiento 4K 60fps local en Editor.",
@@ -11783,7 +11847,23 @@
         "reframeFocusY": 50,
         "reframeConfidence": 0.8,
         "reframeReason": "Plano sin personas: encuadre central fijo (50%), sin paneo ni enfoque lateral",
-        "reviewedUpdatedAt": 1798641651026
+        "reviewedUpdatedAt": 1798641651026,
+        "brollOrigin": "archive",
+        "archiveImage": {
+          "provider": "wikimedia_commons",
+          "title": "Old Bailey in 1750. Sessions House",
+          "author": "Anónimo (siglo XIX)",
+          "institution": "Wellcome Collection (L0001329) vía Wikimedia Commons",
+          "year": "1750 (ilustración s. XIX)",
+          "license": "CC BY 4.0",
+          "licenseUrl": "https://creativecommons.org/licenses/by/4.0/",
+          "sourceUrl": "https://commons.wikimedia.org/wiki/File:Old_Bailey_in_1750._Sessions_House._Wellcome_L0001329.jpg",
+          "imageUrl": "https://commons.wikimedia.org/wiki/File:Old_Bailey_in_1750._Sessions_House._Wellcome_L0001329.jpg",
+          "width": 1650,
+          "height": 1152,
+          "searchTerm": "Old Bailey in 1750 Sessions House Wellcome L0001329"
+        },
+        "archiveUpdatedAt": 1798754047542
       },
       {
         "id": "clip-272-1797829971209-272",
@@ -20160,7 +20240,7 @@
         "at": 1798243626771
       }
     },
-    "rev": 1798752958163
+    "rev": 1798752958183
   },
   {
     "id": "doc-1797317860301-2lxy",
