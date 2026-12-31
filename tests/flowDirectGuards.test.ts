@@ -762,4 +762,11 @@ test('attachApprovedOpeningImageDirect waits for slow Start picker without doubl
     p === secondMediaPane ? [uploadBtn] : []
   );
   assert.deepEqual(dualRes, { pickerOpen: true, pendingOverlay: false, ambiguous: true, button: null }, 'Start loading alongside second media overlay MUST fail closed');
+
+  // 5) Skeptic R7: Start overlay still loading (hasMediaPickerSignal:false) alongside another CDK media overlay (hasMediaPickerSignal:true + Upload) -> MUST fail closed as ambiguous!
+  const startUnidentifiedPane = { id: 'start-loading-nocues', isCdkOrPopper: true, hasMediaPickerSignal: false, contains: () => false };
+  const mixedDualRes = resolveUniqueStartPickerUploadCandidate([startUnidentifiedPane, secondMediaPane], (p) =>
+    p === secondMediaPane ? [uploadBtn] : []
+  );
+  assert.deepEqual(mixedDualRes, { pickerOpen: true, pendingOverlay: false, ambiguous: true, button: null }, 'unidentified Start overlay alongside another media overlay MUST fail closed as ambiguous');
 });

@@ -1331,6 +1331,12 @@ export function resolveUniqueStartPickerUploadCandidate<TPane extends StartPicke
     panes.filter((p, idx) => !panes.some((other, j) => j !== idx && typeof other?.contains === 'function' && other.contains(p)));
   // Resolve explicit aria-controls / aria-owns BEFORE deduplicating nested containers so an inner dialog ID is never dropped!
   const topAll = dedupTop(newPanes);
+  if (!startControlsId) {
+    // Without explicit aria-controls, if >1 distinct CDK/popper overlay is open simultaneously (even if one is still
+    // loading media cues), we cannot prove which belongs to Start — fail closed as ambiguous!
+    const topCdk = topAll.filter((p) => Boolean(p.isCdkOrPopper));
+    if (topCdk.length > 1) return { pickerOpen: true, pendingOverlay: false, ambiguous: true, button: null };
+  }
   const ownedPanes = startControlsId
     ? dedupTop(newPanes.filter((p) => p.id === startControlsId))
     : topAll.filter((p) => Boolean(p.isCdkOrPopper) && Boolean(p.hasMediaPickerSignal));
