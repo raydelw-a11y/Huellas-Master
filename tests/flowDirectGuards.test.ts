@@ -734,12 +734,18 @@ test('attachApprovedOpeningImageDirect waits for slow Start picker without doubl
   const nestedRes = resolveUniqueStartPickerUploadCandidate([outerCdkPane, innerDialog], () => [uploadBtn]);
   assert.deepEqual(nestedRes, { pickerOpen: true, ambiguous: false, button: uploadBtn }, 'nested overlay pane + dialog with 1 upload button MUST succeed');
 
-  // 2) Single UNRELATED dialog with Upload media appearing while Start picker hasn't opened yet -> MUST be ignored (pickerOpen: false)!
-  const unrelatedModal = { id: 'other-modal', isCdkOrPopper: false, hasMediaPickerSignal: false, contains: () => false };
-  const singleUnrelatedRes = resolveUniqueStartPickerUploadCandidate([unrelatedModal], () => [uploadBtn]);
-  assert.deepEqual(singleUnrelatedRes, { pickerOpen: false, ambiguous: false, button: null }, 'unrelated dialog with Upload media before Start opens MUST be ignored');
+  // 2) Nearby CDK pane WITHOUT media-picker signals (proximity alone is NOT enough!) -> MUST be ignored!
+  const nearbyNoCueCdk = { id: 'other-cdk', isCdkOrPopper: true, hasMediaPickerSignal: false, contains: () => false };
+  const singleUnrelatedRes = resolveUniqueStartPickerUploadCandidate([nearbyNoCueCdk], () => [uploadBtn]);
+  assert.deepEqual(singleUnrelatedRes, { pickerOpen: false, ambiguous: false, button: null }, 'nearby CDK pane without media-picker signals MUST be ignored');
 
-  // 3) Start chip with explicit aria-controls="start-picker-1" rejects any other pane even if it is a CDK overlay with Upload media
+  // 3) Outer cdk-1 wrapping inner dialog start-picker-1 when Start declares aria-controls="start-picker-1" -> MUST match inner dialog!
+  const innerTarget = { id: 'start-picker-1', isCdkOrPopper: false, hasMediaPickerSignal: true, contains: () => false };
+  const outerWrapper = { id: 'cdk-1', isCdkOrPopper: true, hasMediaPickerSignal: false, contains: (other: any) => other === innerTarget };
+  const innerMatchRes = resolveUniqueStartPickerUploadCandidate([outerWrapper, innerTarget], () => [uploadBtn], 'start-picker-1');
+  assert.deepEqual(innerMatchRes, { pickerOpen: true, ambiguous: false, button: uploadBtn }, 'inner dialog matching Start aria-controls MUST NOT be discarded by outer wrapper dedup');
+
+  // 3b) Start chip with explicit aria-controls="start-picker-1" rejects any other pane even if it is a CDK overlay with Upload media
   const foreignCdkPane = { id: 'foreign-pane', isCdkOrPopper: true, hasMediaPickerSignal: true, contains: () => false };
   const wrongIdRes = resolveUniqueStartPickerUploadCandidate([foreignCdkPane], () => [uploadBtn], 'start-picker-1');
   assert.deepEqual(wrongIdRes, { pickerOpen: false, ambiguous: false, button: null }, 'pane not matching Start aria-controls MUST be ignored');

@@ -1327,15 +1327,12 @@ export function resolveUniqueStartPickerUploadCandidate<TPane extends StartPicke
   findUploadButtonsInPane: (pane: TPane) => TBtn[],
   startControlsId = ''
 ): { pickerOpen: boolean; ambiguous: boolean; button: TBtn | null } {
-  const topPanes = newPanes.filter(
-    (p, idx) => !newPanes.some((other, j) => j !== idx && typeof other?.contains === 'function' && other.contains(p))
-  );
-  let ownedPanes: TPane[];
-  if (startControlsId) {
-    ownedPanes = topPanes.filter((p) => p.id === startControlsId);
-  } else {
-    ownedPanes = topPanes.filter((p) => Boolean(p.isCdkOrPopper) && Boolean(p.hasMediaPickerSignal));
-  }
+  const dedupTop = (panes: TPane[]) =>
+    panes.filter((p, idx) => !panes.some((other, j) => j !== idx && typeof other?.contains === 'function' && other.contains(p)));
+  // Resolve explicit aria-controls / aria-owns BEFORE deduplicating nested containers so an inner dialog ID is never dropped!
+  const ownedPanes = startControlsId
+    ? dedupTop(newPanes.filter((p) => p.id === startControlsId))
+    : dedupTop(newPanes).filter((p) => Boolean(p.isCdkOrPopper) && Boolean(p.hasMediaPickerSignal));
   if (ownedPanes.length === 0) return { pickerOpen: false, ambiguous: false, button: null };
   if (ownedPanes.length > 1) return { pickerOpen: true, ambiguous: true, button: null };
   const uniqueBtns = new Set<TBtn>();
@@ -4139,15 +4136,14 @@ export class FlowCdpDriver {
             })
             .map((el) => {
               const txt = clean(el.innerText || el.textContent || '');
-              const hasPickerCue =
+              const hasMediaCue =
                 Boolean(el.querySelector?.('img[src*="/asb/"], input[placeholder*="Search" i], input[aria-label*="Search" i]')) ||
-                /\\b(?:start\\s+frame|first\\s+frame|search\\s+media|recent|my\\s+media|select\\s+media)\\b/i.test(txt) ||
-                isAnchoredNearStart(el);
+                /\\b(?:start\\s+frame|first\\s+frame|search\\s+media|recent|my\\s+media|select\\s+media)\\b/i.test(txt);
               return {
                 el,
-                id: clean(el.id || el.querySelector?.('[id]')?.id || ''),
+                id: clean(el.id || ''),
                 isCdkOrPopper: Boolean(el.matches?.('.cdk-overlay-pane, [data-radix-popper-content-wrapper]')),
-                hasMediaPickerSignal: hasPickerCue,
+                hasMediaPickerSignal: Boolean(hasMediaCue && isAnchoredNearStart(el)),
                 contains: (other) => Boolean(other?.el && el.contains(other.el)),
               };
             });
