@@ -337,4 +337,21 @@ test('Flow image mode guard: recognizes exact Nano Banana 9:16 x1 trigger and sn
     preferLowerPriority: true,
   });
   assert.equal(noLowerPriority.ok, false, 'video mode with preferLowerPriority=true MUST reject Omni/non-Lower-Priority');
+
+  // Skeptic R1 #1 (flow-video-mode-fix): EVEN with modeConfirmed=true, framesConfirmed=true, x1Confirmed=true,
+  // Omni Flash MUST be rejected when preferLowerPriority=true!
+  const confirmedOmni = await mkConfirmedDrv('Omni 1.2 Flash crop_9_16 8s x1').ensureDirectPromptMode({
+    projectUrl: 'https://flow.google.com/project/abc',
+    mode: 'video',
+    aspectRatio: '9:16',
+    preferLowerPriority: true,
+  });
+  assert.equal(confirmedOmni.ok, false, 'Omni Flash MUST fail closed when preferLowerPriority=true even with all 3 flags true');
+  assert.match(String(confirmedOmni.reason), /Lower Priority/i);
+
+  // Skeptic R1 #2: verify findComposerRoot in flowCdpDriver.ts NEVER falls back to `document` (returns null on 0 or >1 textboxes)
+  const driverSrc = fs.readFileSync(path.join(process.cwd(), 'server', 'flowCdpDriver.ts'), 'utf8');
+  assert.ok(driverSrc.includes('if (boxes.length === 1) return cur;'), 'findComposerRoot must require unique active textbox');
+  assert.ok(driverSrc.includes('if (boxes.length > 1) return null;'), 'findComposerRoot must return null when multiple composers are present');
+  assert.ok(!driverSrc.includes('findComposerRoot(freshStBtn || stBtn)'), 'must anchor strictly to freshStBtn with no document fallback');
 });

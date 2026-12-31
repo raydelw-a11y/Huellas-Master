@@ -2645,18 +2645,22 @@ export class FlowCdpDriver {
         const freshStBtn = document.querySelector('button[aria-label="Settings trigger"]');
         const finalStTxt = freshStBtn && visible(freshStBtn) ? clean(freshStBtn.innerText || freshStBtn.textContent || '') : '';
         if (/\\bx\\s*[2-9]\\b/i.test(finalStTxt)) x1Confirmed = false;
-        // Confirm Frames mode directly on the active composer: exactly 1 visible, enabled Start empty-chip
+        // Confirm Frames mode directly on the active composer ONLY (never fall back to document!)
         const findComposerRoot = (anchor) => {
           let cur = anchor && anchor.parentElement;
           for (let d = 0; cur && d < 8; d += 1, cur = cur.parentElement) {
-            if (cur.querySelector('[role="textbox"], [data-slate-editor="true"]')) return cur;
+            const boxes = Array.from(cur.querySelectorAll('[role="textbox"], [data-slate-editor="true"]')).filter(visible);
+            if (boxes.length === 1) return cur;
+            if (boxes.length > 1) return null;
           }
-          return document;
+          return null;
         };
-        const composerRoot = findComposerRoot(freshStBtn || stBtn);
-        const startChips = Array.from(composerRoot.querySelectorAll('button[type="button"].empty-chip'))
-          .filter((b) => visible(b) && !b.disabled && clean(b.innerText || '') === 'Start');
-        const composerHasStartFrameChip = startChips.length === 1;
+        const composerRoot = freshStBtn ? findComposerRoot(freshStBtn) : null;
+        const startChips = composerRoot
+          ? Array.from(composerRoot.querySelectorAll('button[type="button"].empty-chip'))
+              .filter((b) => visible(b) && !b.disabled && clean(b.innerText || '') === 'Start')
+          : [];
+        const composerHasStartFrameChip = Boolean(composerRoot && startChips.length === 1);
         return { hasSettings: true, modeConfirmed, framesConfirmed, x1Confirmed, lowerSelected, finalStTxt, composerHasStartFrameChip };
       })()`);
       let cfg = await runConfigureAttempt();
@@ -2670,9 +2674,12 @@ export class FlowCdpDriver {
         isFlowTriggerAlreadyExactForVideo(c?.finalStTxt || '', opts.aspectRatio, Boolean(opts.preferLowerPriority));
       const hasAspectContradiction = (c: typeof cfg) =>
         hasFlowTriggerContradictoryAspectRatio(c?.finalStTxt || '', opts.aspectRatio);
+      const missingRequiredLowerPriority = (c: typeof cfg) =>
+        opts.mode === 'video' && Boolean(opts.preferLowerPriority) && !/\blower\s+priority\b/i.test(String(c?.finalStTxt || ''));
       if (
         cfg?.hasSettings &&
         (hasAspectContradiction(cfg) ||
+          missingRequiredLowerPriority(cfg) ||
           (!triggerAlreadyExactImage(cfg) &&
             !triggerAlreadyExactVideo(cfg) &&
             (!cfg.modeConfirmed || !triggerMatchesMode(cfg) || cfg.x1Confirmed !== true || (opts.mode === 'video' && !cfg.framesConfirmed))))
@@ -2681,8 +2688,9 @@ export class FlowCdpDriver {
         cfg = await runConfigureAttempt();
       }
       const aspectContradicts = hasAspectContradiction(cfg);
+      const lpMissing = missingRequiredLowerPriority(cfg);
       const exactImageOk = !aspectContradicts && triggerAlreadyExactImage(cfg);
-      const exactVideoOk = !aspectContradicts && triggerAlreadyExactVideo(cfg);
+      const exactVideoOk = !aspectContradicts && !lpMissing && triggerAlreadyExactVideo(cfg);
       const modeMatchesTrigger = Boolean((cfg?.modeConfirmed && triggerMatchesMode(cfg)) || exactImageOk || exactVideoOk);
       const x1Ok = Boolean(cfg?.x1Confirmed === true || exactImageOk || exactVideoOk);
       const framesOk = Boolean(opts.mode !== 'video' || cfg?.framesConfirmed || exactVideoOk);
@@ -2690,6 +2698,7 @@ export class FlowCdpDriver {
       const allConfirmed = Boolean(
         cfg?.hasSettings &&
           !aspectContradicts &&
+          !lpMissing &&
           modeMatchesTrigger &&
           x1Ok &&
           framesOk
@@ -2697,18 +2706,20 @@ export class FlowCdpDriver {
       return {
         ok: allConfirmed,
         directMode: Boolean(cfg?.hasSettings),
-        lowerPrioritySelected: Boolean(cfg?.lowerSelected || (exactVideoOk && opts.preferLowerPriority)),
+        lowerPrioritySelected: Boolean(!lpMissing && (cfg?.lowerSelected || (exactVideoOk && opts.preferLowerPriority))),
         ...(allConfirmed
           ? {}
           : !cfg?.hasSettings
             ? { reason: 'No se encontró el panel de modo directo (Settings trigger) en Flow.' }
             : aspectContradicts
               ? { reason: `La orientación en Flow no coincide con ${opts.aspectRatio} (Settings trigger muestra «${String(cfg?.finalStTxt || '').slice(0, 80)}»): se detiene sin generar.` }
-              : !modeMatchesTrigger
-                ? { reason: `No se pudo confirmar la selección de modo ${opts.mode} en el panel de Flow${cfg?.finalStTxt ? ` (Settings trigger muestra «${cfg.finalStTxt.slice(0, 80)}»)` : ''}.` }
-                : !x1Ok
-                  ? { reason: 'No se pudo confirmar positivamente la salida única (x1) en el panel de Flow: se detiene para no generar 4 tarjetas.' }
-                  : { reason: 'No se pudo confirmar el modo Frames (fotograma inicial) en el panel de Flow: se detiene sin generar.' }),
+              : lpMissing
+                ? { reason: `No se pudo confirmar Lower Priority en Flow (Settings trigger muestra «${String(cfg?.finalStTxt || '').slice(0, 80)}»): se detiene sin generar.` }
+                : !modeMatchesTrigger
+                  ? { reason: `No se pudo confirmar la selección de modo ${opts.mode} en el panel de Flow${cfg?.finalStTxt ? ` (Settings trigger muestra «${cfg.finalStTxt.slice(0, 80)}»)` : ''}.` }
+                  : !x1Ok
+                    ? { reason: 'No se pudo confirmar positivamente la salida única (x1) en el panel de Flow: se detiene para no generar 4 tarjetas.' }
+                    : { reason: 'No se pudo confirmar el modo Frames (fotograma inicial) en el panel de Flow: se detiene sin generar.' }),
       };
     } catch (e: any) {
       return { ok: false, directMode: false, lowerPrioritySelected: false, reason: String(e?.message || e).slice(0, 160) };
