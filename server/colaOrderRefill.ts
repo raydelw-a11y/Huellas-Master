@@ -306,20 +306,16 @@ function resolveAndCheckDiskRecipe(
   | { status: 'already_queued'; recipe: SavedDiskRecipeCandidate }
   | { status: 'already_published' }
   | { status: 'missing' | 'ambiguous' | 'unavailable'; detail: string } {
-  // Skeptic R1 #1 (disk-kind-infer): check contradictory/ambiguous disk recipes for this doc FIRST so a broken
-  // recipe linked to this Cola slot (or ambiguous POV/DYK recipe on the same doc) NEVER gets silently dropped
-  // to let a different singleton recipe launch by mistake!
+  // Skeptic R1 #1 + R2 #2 (disk-kind-infer): check conflicting recipes explicitly linked to THIS slot first,
+  // without letting an unrelated conflict belonging to another `colaIdHint` paralyze an exact match!
   const allForDoc = recipes.filter((r) => r && r.docId === entry.docId);
-  const conflictingForSlot = allForDoc.find(
+  const directConflict = allForDoc.find(
     (r) =>
       Boolean(r.kindConflictError) &&
-      ((r.colaIdHint && r.colaIdHint === entry.id) ||
-        (entry.clipIdHint && r.clipId && r.clipId === entry.clipIdHint) ||
-        entry.pieceKind === 'pov_contemplative' ||
-        entry.pieceKind === 'did_you_know')
+      ((r.colaIdHint && r.colaIdHint === entry.id) || (entry.clipIdHint && r.clipId && r.clipId === entry.clipIdHint))
   );
-  if (conflictingForSlot?.kindConflictError) {
-    return { status: 'ambiguous', detail: conflictingForSlot.kindConflictError };
+  if (directConflict?.kindConflictError) {
+    return { status: 'ambiguous', detail: directConflict.kindConflictError };
   }
 
   const allForDocKind = allForDoc.filter((r) => r.pieceKind === entry.pieceKind && !r.kindConflictError);
@@ -396,6 +392,11 @@ function resolveAndCheckDiskRecipe(
   }
 
   // Singleton kinds (pov_contemplative / did_you_know): check uniqueness across ALL recipes of that kind on disk (even unavailable ones!)
+  // Also fail closed if an UNLINKED conflicting recipe exists on this doc (since it could be the intended singleton!).
+  const unlinkedConflict = allForDoc.find((r) => Boolean(r.kindConflictError) && !r.colaIdHint);
+  if (unlinkedConflict?.kindConflictError) {
+    return { status: 'ambiguous', detail: unlinkedConflict.kindConflictError };
+  }
   const unlinkedOrAll = allForDocKind.filter((r) => Boolean(r.clipId));
   if (unlinkedOrAll.length === 1) return checkResolved(unlinkedOrAll[0]);
   if (unlinkedOrAll.length > 1) {

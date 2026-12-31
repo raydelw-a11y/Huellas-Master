@@ -1237,7 +1237,7 @@ test('Skeptic R1 #4 & #5: Cola order precedes legacy queued items, and Mac load 
     'Inferred POV (#18) and DYK (#19) recipes MUST be selected in ascending order'
   );
 
-  // Skeptic R1 #1: Ambiguous/conflicting recipe on disk (vc-pov-dyk-1 linked to #18) MUST block #18 instead of falling back to another POV!
+  // Skeptic R1 #1 + R2 #1: Conflicting recipe for #18 even with pendingCount: 0 (0 valid shots) MUST block #18!
   const kBad = inferDiskOriginalPieceKind('vc-pov-dyk-1');
   assert.equal(kBad.ok, false);
   const selConflict = selectNextFromColaOrder({
@@ -1245,13 +1245,32 @@ test('Skeptic R1 #4 & #5: Cola order precedes legacy queued items, and Mac load 
       { order: 18, id: 'v35-pov-contemplativo', docId: 'doc-1797317860301-2lxy', pieceType: 'viral', slotLabel: 'POV Contemplativo EN', title: 'Flota 1715 POV', status: 'en_cola' },
     ]),
     diskRecipes: [
-      { docId: 'doc-1797317860301-2lxy', clipId: 'vc-pov-dyk-1', pieceKind: 'viral_clip', baseAt: 100, label: 'Conflict', pendingCount: 10, hasPeoplePending: false, colaIdHint: 'v35-pov-contemplativo', kindConflictError: (kBad as any).error },
+      { docId: 'doc-1797317860301-2lxy', clipId: 'vc-pov-dyk-1', pieceKind: 'viral_clip', baseAt: 100, label: 'Conflict 0 shots', pendingCount: 0, hasPeoplePending: false, colaIdHint: 'v35-pov-contemplativo', kindConflictError: (kBad as any).error },
       { docId: 'doc-1797317860301-2lxy', clipId: 'vc-pov-other', pieceKind: 'pov_contemplative', baseAt: 200, label: 'Other POV', pendingCount: 10, hasPeoplePending: false },
     ],
     freeLanes: ['FLOW'],
     runningDocIds: new Set(),
     existingTargetBaseKeys: new Set(),
   });
-  assert.equal(selConflict.candidates.length, 0, 'Conflicting recipe on disk MUST block slot instead of picking another POV');
+  assert.equal(selConflict.candidates.length, 0, 'Conflicting recipe on disk (even with 0 shots) MUST block slot instead of picking another POV');
   assert.equal(selConflict.blockedEntry?.order, 18);
+
+  // Skeptic R2 #2: Valid exact recipe for #18 MUST still launch when a conflicting recipe belongs ONLY to a DIFFERENT colaIdHint!
+  const selIsolated = selectNextFromColaOrder({
+    colaPending: parseColaPendingItems([
+      { order: 18, id: 'v35-pov-contemplativo', docId: 'doc-1797317860301-2lxy', pieceType: 'viral', slotLabel: 'POV Contemplativo EN', title: 'Flota 1715 POV', clipId: 'vc-pov-havana-1715', status: 'en_cola' },
+    ]),
+    diskRecipes: [
+      { docId: 'doc-1797317860301-2lxy', clipId: 'vc-pov-dyk-other', pieceKind: 'viral_clip', baseAt: 100, label: 'Alien conflict', pendingCount: 0, hasPeoplePending: false, colaIdHint: 'v35-other-slot', kindConflictError: (kBad as any).error },
+      { docId: 'doc-1797317860301-2lxy', clipId: 'vc-pov-havana-1715', pieceKind: 'pov_contemplative', baseAt: 200, label: 'Exact POV 18', pendingCount: 10, hasPeoplePending: false },
+    ],
+    freeLanes: ['FLOW'],
+    runningDocIds: new Set(),
+    existingTargetBaseKeys: new Set(),
+  });
+  assert.deepEqual(
+    selIsolated.candidates.map((c) => `${c.colaOrder}:${c.clipId}`),
+    ['18:vc-pov-havana-1715'],
+    'Valid exact #18 MUST NOT be paralyzed by a conflicting recipe explicitly linked to a different Cola slot'
+  );
 });
