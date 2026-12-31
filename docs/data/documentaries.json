@@ -6,7 +6,7 @@
     "productionType": "DOCUMENTAL_16X9",
     "status": "planificacion",
     "createdAt": "2026-12-19T17:06:14.933Z",
-    "updatedAt": "2026-12-31T05:20:30.896Z",
+    "updatedAt": "2026-12-31T05:21:00.956Z",
     "primaryLanguage": "en",
     "primaryLanguageLocked": true,
     "promptConfig": {
@@ -14928,13 +14928,13 @@
         "imageReady": true,
         "videoReady": true,
         "reviewedForEditor": false,
-        "recreated": false,
+        "recreated": true,
         "auditStatus": "ok",
-        "auditReason": "Sincronizado con el tramo de voz narrativa.",
+        "auditReason": "v2 Flow Lower Priority 0 cr (1080p) + música quitada: pila de documentos ya escritos sujetos bajo pisapapeles de latón 100 % fijos (0 hojas en blanco, 0 movimiento fantasma), audio mudo limpio -91.0 dB.",
         "videoSavedFileName": "369_Clip_Flow_1080p_sunlit_mahogany_colonial_archive_4K.mp4",
-        "videoSavedAt": 1798059580563,
+        "videoSavedAt": 1798694459987,
         "videoDiscardOverriddenAt": 1798059580563,
-        "videoAuditStatus": "idle",
+        "videoAuditStatus": "ok",
         "videoAuditReason": "",
         "videoAuditIssues": [],
         "reframe9x16Mode": "auto_center",
@@ -19730,7 +19730,7 @@
         "at": 1798243626771
       }
     },
-    "rev": 1798691939397
+    "rev": 1798691939398
   },
   {
     "id": "doc-1797317860301-2lxy",
