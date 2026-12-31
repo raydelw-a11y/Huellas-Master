@@ -49,6 +49,13 @@ import {
   resolveColaVideosDir,
   type LiveQueueJobHint,
 } from './server/colaVideosRead';
+import {
+  extractPublishedNetworksFromColaItem,
+  loadSavedViralClipsFromFile,
+  mergeCardPublishedNetworks,
+  resolveColaItemToCardTarget,
+  type DocSummaryLike,
+} from './server/colaPublishedSync';
 import { createColaHumanSessionManager, verifySameOriginRequest } from './server/colaHumanSession';
 import { currentRssMB, formatVideoSaveErrorLog, removeVideoRescueCopy, saveVideoRescueCopy } from './server/videoRescue';
 import multer from 'multer';
@@ -47770,6 +47777,181 @@ app.post('/api/cola-videos/request-changes', async (req, res) => {
   res.setHeader('Cache-Control', 'no-store');
   if (out.ok === false) return res.status(out.status).json({ ok: false, error: out.error });
   return res.json(out);
+});
+
+const buildColaDocSummaries = (): DocSummaryLike[] => {
+  try {
+    return (readDocumentaries() || []).map((d: any) => ({
+      id: String(d?.id || ''),
+      videoNumber: Number.isFinite(Number(d?.videoNumber)) ? Number(d.videoNumber) : undefined,
+      title: String(d?.title || ''),
+      topic: String(d?.topic || ''),
+      folderName: String(d?.downloadFolderName || ''),
+    }));
+  } catch {
+    return [];
+  }
+};
+
+// Synchronize ONE piece's published networks from Cola de Videos -> its Viral Clip card or Documentary Trailer.
+// Triggered by `cola-videos publicado` / `_panel_red` (never mutates old data unless called for that explicit id).
+app.post('/api/cola-videos/sync-published', (req, res) => {
+  if (!isDirectLocalRequest(req)) {
+    return res.status(403).json({ ok: false, error: 'Solo peticiones locales directas desde la Mac.' });
+  }
+  try {
+    const id = String(req.body?.id || '').trim();
+    if (!id) return res.status(400).json({ ok: false, error: 'Falta id de pieza en la Cola.' });
+    const removedNetwork = normalizePublishedNetworks([req.body?.removedNetwork])[0];
+    const dryRun = req.body?.dryRun === true;
+    const colaFile = path.join(resolveColaVideosDir(), 'cola.json');
+    if (!fs.existsSync(colaFile)) {
+      return res.status(404).json({ ok: false, error: 'No existe cola.json.' });
+    }
+    const colaData = JSON.parse(fs.readFileSync(colaFile, 'utf8'));
+    const item = (Array.isArray(colaData?.items) ? colaData.items : []).find((x: any) => String(x?.id || '') === id);
+    if (!item) {
+      return res.status(404).json({ ok: false, error: `No existe la pieza "${id}" en la Cola.` });
+    }
+    const { networks: colaNets, latestAt } = extractPublishedNetworksFromColaItem(item);
+    const target = resolveColaItemToCardTarget(item, {
+      docs: buildColaDocSummaries(),
+      loadSavedClips: (docId) => loadSavedViralClipsFromFile(viralSavedFileFor(docId)),
+    });
+    if (target.ok === false) {
+      return res.json({ ok: true, matched: false, synced: false, reason: target.reason, colaNetworks: colaNets });
+    }
+    if (target.kind === 'trailer') {
+      const tid = viralTrailerId(target.docId, target.slot);
+      const prev = viralTrailerPublished(tid);
+      const nextNets = mergeCardPublishedNetworks(prev.publishedNetworks, colaNets, removedNetwork);
+      const nextPublished = nextNets.length > 0 || (!removedNetwork && Boolean(prev.published) && colaNets.length === 0);
+      const changed =
+        Boolean(prev.published) !== nextPublished ||
+        JSON.stringify(normalizePublishedNetworks(prev.publishedNetworks)) !== JSON.stringify(nextNets);
+      if (!dryRun && changed) {
+        const now = Math.max(Date.now(), (Number(prev.publishedChangedAt) || 0) + 1);
+        const publishedAt = String(prev.publishedAt || latestAt || '').slice(0, 40);
+        fs.mkdirSync(viralTrailerDirFor(tid), { recursive: true });
+        writeFileAtomicUtf8(
+          viralTrailerPublishedFile(tid),
+          JSON.stringify({
+            published: nextPublished,
+            publishedAt: nextPublished ? publishedAt : '',
+            ...(nextPublished && nextNets.length > 0 ? { publishedNetworks: nextNets } : {}),
+            publishedChangedAt: now,
+          })
+        );
+        scheduleViralTrailerPublicCopy(tid, 3000);
+      }
+      return res.json({
+        ok: true,
+        matched: true,
+        synced: !dryRun && changed,
+        dryRun,
+        target,
+        published: nextPublished,
+        publishedNetworks: nextNets,
+      });
+    }
+
+    const f = viralSavedFileFor(target.docId);
+    const data = fs.existsSync(f) ? JSON.parse(fs.readFileSync(f, 'utf8')) : null;
+    const clip = (Array.isArray(data?.clips) ? data.clips : []).find((c: any) => String(c?.id || '') === target.clipId);
+    if (!clip) {
+      return res.json({ ok: true, matched: false, synced: false, reason: `Clip ${target.clipId} no encontrado en ${target.docId}.` });
+    }
+    const prevNets = normalizePublishedNetworks(clip.publishedNetworks);
+    const nextNets = mergeCardPublishedNetworks(prevNets, colaNets, removedNetwork);
+    const nextPublished = nextNets.length > 0 || (!removedNetwork && Boolean(clip.published) && colaNets.length === 0);
+    const changed = Boolean(clip.published) !== nextPublished || JSON.stringify(prevNets) !== JSON.stringify(nextNets);
+    if (!dryRun && changed) {
+      clip.published = nextPublished;
+      const publishedAt = String(clip.publishedAt || latestAt || '').slice(0, 40);
+      if (clip.published && publishedAt) clip.publishedAt = publishedAt;
+      else delete clip.publishedAt;
+      if (clip.published && nextNets.length > 0) clip.publishedNetworks = nextNets;
+      else delete clip.publishedNetworks;
+      clip.publishedChangedAt = Math.max(Date.now(), (Number(clip.publishedChangedAt) || 0) + 1);
+      data.savedAt = Date.now();
+      writeFileAtomicUtf8(f, JSON.stringify(data));
+      scheduleViralPublicCopy(target.docId);
+    }
+    return res.json({
+      ok: true,
+      matched: true,
+      synced: !dryRun && changed,
+      dryRun,
+      target,
+      published: nextPublished,
+      publishedNetworks: nextNets,
+    });
+  } catch (err: any) {
+    return res.status(500).json({ ok: false, error: err?.message || 'Error sincronizando marca de publicado.' });
+  }
+});
+
+// Read-only audit listing any historical Cola published items whose viral card / trailer is missing networks.
+app.get('/api/cola-videos/published-sync-audit', (req, res) => {
+  if (!isDirectLocalRequest(req)) {
+    return res.status(403).json({ ok: false, error: 'Solo peticiones locales directas desde la Mac.' });
+  }
+  try {
+    const colaFile = path.join(resolveColaVideosDir(), 'cola.json');
+    if (!fs.existsSync(colaFile)) return res.json({ ok: true, totalPublishedInCola: 0, inSync: 0, outOfSync: [], unmatched: [] });
+    const colaData = JSON.parse(fs.readFileSync(colaFile, 'utf8'));
+    const docs = buildColaDocSummaries();
+    const clipsCache = new Map<string, ReturnType<typeof loadSavedViralClipsFromFile>>();
+    const loadClips = (docId: string) => {
+      if (!clipsCache.has(docId)) clipsCache.set(docId, loadSavedViralClipsFromFile(viralSavedFileFor(docId)));
+      return clipsCache.get(docId)!;
+    };
+    let totalPublishedInCola = 0;
+    let inSync = 0;
+    const outOfSync: any[] = [];
+    const unmatched: any[] = [];
+    for (const item of Array.isArray(colaData?.items) ? colaData.items : []) {
+      const { networks: colaNets } = extractPublishedNetworksFromColaItem(item);
+      if (item?.status !== 'publicado' && colaNets.length === 0) continue;
+      if (String(item?.pieceType || item?.type || '').toLowerCase() === 'documental') continue;
+      totalPublishedInCola += 1;
+      const target = resolveColaItemToCardTarget(item, { docs, loadSavedClips: loadClips });
+      if (target.ok === false) {
+        unmatched.push({ id: item.id, docLabel: item.docLabel, title: item.title, colaNetworks: colaNets, reason: target.reason });
+        continue;
+      }
+      let cardPublished = false;
+      let cardNets: string[] = [];
+      if (target.kind === 'trailer') {
+        const cur = viralTrailerPublished(viralTrailerId(target.docId, target.slot));
+        cardPublished = Boolean(cur.published);
+        cardNets = normalizePublishedNetworks(cur.publishedNetworks);
+      } else {
+        const c = loadClips(target.docId).find((x) => x.id === target.clipId);
+        cardPublished = Boolean(c?.published);
+        cardNets = normalizePublishedNetworks(c?.publishedNetworks);
+      }
+      const missingNets = colaNets.filter((n) => !cardNets.includes(n));
+      const needsPublishFlag = item?.status === 'publicado' && !cardPublished;
+      if (missingNets.length === 0 && !needsPublishFlag) {
+        inSync += 1;
+      } else {
+        outOfSync.push({
+          id: item.id,
+          docLabel: item.docLabel,
+          title: item.title,
+          target,
+          colaNetworks: colaNets,
+          cardPublished,
+          cardNetworks: cardNets,
+          missingNetworks: missingNets,
+        });
+      }
+    }
+    return res.json({ ok: true, totalPublishedInCola, inSync, outOfSync, unmatched });
+  } catch (err: any) {
+    return res.status(500).json({ ok: false, error: err?.message || 'Error auditando marcas de publicado.' });
+  }
 });
 
 // Catálogo local AVISO de Video Auditor (631ae4c5, 0 cr, blocking: false)
