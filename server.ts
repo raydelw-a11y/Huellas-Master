@@ -10136,21 +10136,12 @@ app.post('/api/editor/render-ffmpeg', exportChildPriority, async (req, res) => {
       wPx: number;
     } | null = null;
     if (overlays?.burnInLogo !== false) {
-      const clientPrebakedOpacity = Boolean(overlays?.logo?.pngDataUrl);
-      let logoDataUrl = overlays?.logo?.pngDataUrl || '';
-      if (!logoDataUrl) {
-        for (const logoJsonCandidate of [OFFICIAL_LOGO_ASSETS_FILE, OFFICIAL_LOGO_FILE]) {
-          if (fs.existsSync(logoJsonCandidate)) {
-            try {
-              const parsedLogo = JSON.parse(fs.readFileSync(logoJsonCandidate, 'utf8'));
-              if (parsedLogo?.logoDataUrl) {
-                logoDataUrl = parsedLogo.logoDataUrl;
-                break;
-              }
-            } catch {}
-          }
-        }
-      }
+      // Official channel logo (Raydel, 12/31/2026): ALWAYS prefer the current official planet logo stored on the server
+      // so stale browser tabs or legacy montages can never re-bake the old logo during re-exports.
+      const officialLogoResolved = resolveOfficialLogoPayloadServer();
+      const usedServerOfficialLogo = Boolean(officialLogoResolved.logoDataUrl);
+      const clientPrebakedOpacity = !usedServerOfficialLogo && Boolean(overlays?.logo?.pngDataUrl);
+      let logoDataUrl = officialLogoResolved.logoDataUrl || overlays?.logo?.pngDataUrl || '';
       const useMigrated16x9Defaults =
         targetFormatKey === '16:9' &&
         !Boolean(savedClientState?.formatProfiles?._v4_16x9_logoDefault5);
@@ -10190,21 +10181,13 @@ app.post('/api/editor/render-ffmpeg', exportChildPriority, async (req, res) => {
         fs.writeFileSync(logoFile, Buffer.from(cleanB64, 'base64'));
         rawLogoPath = logoFile;
       } else {
-        // Official channel logo (Raydel, 12/31/2026): planet-only transparent PNG for ALL documentaries (existing & future).
-        const planetLogoCandidate = VIRAL_PLANET_LOGO_ICLOUD_PNG;
-        const diskLogoCandidate = path.join(
-          targetRoot,
-          '03_Miniaturas',
-          'Logo_Huellas_de_la_Humanidad.png'
-        );
-        const masterLogoCandidate =
-          '/Users/raydelsantana/Library/Mobile Documents/com~apple~CloudDocs/0YouTube/Huellas de la Humanidad/LOGO DEFINITIVO.png';
-        if (fs.existsSync(planetLogoCandidate)) {
-          rawLogoPath = planetLogoCandidate;
-        } else if (fs.existsSync(diskLogoCandidate)) {
-          rawLogoPath = diskLogoCandidate;
-        } else if (fs.existsSync(masterLogoCandidate)) {
-          rawLogoPath = masterLogoCandidate;
+        // Official channel logo (Raydel, 12/31/2026): planet-only transparent PNG — never fall back to legacy text logos.
+        if (fs.existsSync(VIRAL_PLANET_LOGO_ICLOUD_PNG)) {
+          rawLogoPath = VIRAL_PLANET_LOGO_ICLOUD_PNG;
+        } else {
+          throw new Error(
+            'Exportación detenida: no se encontró el logo oficial del planeta (ni en caché local ni en iCloud). Verifica Logos/Logo_Planeta_Transparente_800x800.png antes de exportar.'
+          );
         }
       }
       if (rawLogoPath && fs.existsSync(rawLogoPath)) {
@@ -14803,10 +14786,6 @@ const OFFICIAL_LOGO_ICLOUD_PNG = path.join(
   process.env.HOME || '',
   'Library/Mobile Documents/com~apple~CloudDocs/0YouTube/Huellas de la Humanidad/Logos/Logo_Planeta_Transparente_800x800.png'
 );
-const OFFICIAL_LOGO_LEGACY_ICLOUD_PNG = path.join(
-  process.env.HOME || '',
-  'Library/Mobile Documents/com~apple~CloudDocs/0YouTube/Huellas de la Humanidad/LOGO DEFINITIVO.png'
-);
 
 function persistOfficialLogoPayloadServer(logoDataUrl: string): string {
   const updatedAt = new Date().toISOString();
@@ -14819,7 +14798,8 @@ function persistOfficialLogoPayloadServer(logoDataUrl: string): string {
 }
 
 function resolveOfficialLogoPayloadServer(): { logoDataUrl: string; updatedAt: string } {
-  for (const jsonCandidate of [OFFICIAL_LOGO_ASSETS_FILE, OFFICIAL_LOGO_FILE]) {
+  // 1) Verified local SSD copies of the official planet logo (available immediately on boot even before iCloud mounts)
+  for (const jsonCandidate of [OFFICIAL_LOGO_ASSETS_FILE, VIRAL_PLANET_LOGO_ASSETS_FILE]) {
     try {
       if (fs.existsSync(jsonCandidate)) {
         const parsed = JSON.parse(fs.readFileSync(jsonCandidate, 'utf8'));
@@ -14832,45 +14812,20 @@ function resolveOfficialLogoPayloadServer(): { logoDataUrl: string; updatedAt: s
       }
     } catch {}
   }
-  const icloudVideosDir = path.join(
-    process.env.HOME || '',
-    'Library/Mobile Documents/com~apple~CloudDocs/0YouTube/Huellas de la Humanidad/Videos'
-  );
-  probeIcloudDriveReadyAsync(icloudVideosDir);
-
-  const pngCandidates: string[] = [
-    ...(icloudDriveVerifiedReady ? [OFFICIAL_LOGO_ICLOUD_PNG, OFFICIAL_LOGO_LEGACY_ICLOUD_PNG] : []),
-    path.join(process.cwd(), 'public', 'Logo_Huellas_de_la_Humanidad.png'),
-    path.join(process.cwd(), 'public', 'logo.png'),
-  ].filter(Boolean);
-  if (icloudDriveVerifiedReady) {
-    try {
-      if (fs.existsSync(icloudVideosDir) && fs.statSync(icloudVideosDir).isDirectory()) {
-        for (const entry of listIcloudVideosDirCached(icloudVideosDir)) {
-          const cand = path.join(
-            icloudVideosDir,
-            entry,
-            '03_Miniaturas',
-            'Logo_Huellas_de_la_Humanidad.png'
-          );
-          pngCandidates.push(cand);
-        }
-      }
-    } catch {}
-  }
-
-  for (const pngCandidate of pngCandidates) {
-    try {
-      if (pngCandidate && fs.existsSync(pngCandidate)) {
-        const buf = fs.readFileSync(pngCandidate);
+  // 2) Master planet PNG on iCloud (hydrated into local SSD cache on first read; never falls back to legacy text logos)
+  try {
+    if (OFFICIAL_LOGO_ICLOUD_PNG && fs.existsSync(OFFICIAL_LOGO_ICLOUD_PNG)) {
+      const st = fs.statSync(OFFICIAL_LOGO_ICLOUD_PNG);
+      if (st.size > 100 && (typeof st.blocks !== 'number' || st.blocks > 0)) {
+        const buf = fs.readFileSync(OFFICIAL_LOGO_ICLOUD_PNG);
         if (buf.length > 100) {
           const logoDataUrl = `data:image/png;base64,${buf.toString('base64')}`;
           const updatedAt = persistOfficialLogoPayloadServer(logoDataUrl);
           return { logoDataUrl, updatedAt };
         }
       }
-    } catch {}
-  }
+    }
+  } catch {}
   return { logoDataUrl: '', updatedAt: '' };
 }
 
