@@ -6,7 +6,7 @@
     "productionType": "DOCUMENTAL_16X9",
     "status": "planificacion",
     "createdAt": "2026-12-19T17:06:14.933Z",
-    "updatedAt": "2026-12-31T21:33:54.250Z",
+    "updatedAt": "2026-12-31T21:35:48.385Z",
     "primaryLanguage": "en",
     "primaryLanguageLocked": true,
     "promptConfig": {
@@ -4011,7 +4011,15 @@
           "height": 3754,
           "searchTerm": "18th century Jamaican trial pamphlet cover"
         },
-        "reviewedUpdatedAt": 1798382928801
+        "reviewedUpdatedAt": 1798382928801,
+        "agentReviews": [
+          {
+            "by": "Video 36",
+            "atMs": 1798752948385,
+            "note": "v2 0 cr (ffmpeg 60fps): encuadre alejado (1160px) con bordes laterales desenfocados y oscurecidos, recorrido tilt_down mucho más lento y legible de THE TRYALS a Robert Baldwin 1721. Miniatura refrescada.",
+            "versionKey": "file:39_Create_an_image_in_16_Broll_4K.mp4|saved:1798752830000|arch:https://commons.wikimedia.org/wiki/File:The_Tryals_Of_Captain_John_Rackham_and_Other_Pirates.pdf|archAt:1798344900000"
+          }
+        ]
       },
       {
         "id": "clip-40-1797829971185-40",
@@ -20152,7 +20160,7 @@
         "at": 1798243626771
       }
     },
-    "rev": 1798733693337
+    "rev": 1798752958154
   },
   {
     "id": "doc-1797317860301-2lxy",
