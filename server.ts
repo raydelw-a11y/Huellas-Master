@@ -47559,6 +47559,8 @@ const shortLaneQueue = new ShortLaneQueue({
         queuedTargetBaseKeys: new Set(ctx.queuedTargetBaseKeys),
         existingTargetBaseKeys: new Set(ctx.existingTargetBaseKeys),
         publishedTargetKeys,
+        pausedLanes: new Set(ctx.pausedLanes || []),
+        reroutedAllowedLanesByTbKey: ctx.reroutedAllowedLanesByTbKey,
       });
       if (sel.skippedAlreadyPublished.length > 0) {
         console.log(
@@ -47794,6 +47796,21 @@ app.post('/api/short-lane-queue/retry', (req, res) => {
   const id = String(req.body?.id || '').trim();
   if (!id) return res.status(400).json({ ok: false, error: 'Falta id.' });
   const r = shortLaneQueue.retry(id);
+  if (r.ok === false) return res.status(r.statusCode).json({ ok: false, error: r.error });
+  return res.json({ ok: true, item: r.item });
+});
+
+app.post('/api/short-lane-queue/reroute', (req, res) => {
+  if (!isDirectLocalRequest(req)) {
+    return res.status(403).json({ ok: false, error: 'Solo peticiones locales directas desde la Mac.' });
+  }
+  const id = String(req.body?.id || '').trim();
+  if (!id) return res.status(400).json({ ok: false, error: 'Falta id.' });
+  const r = shortLaneQueue.rerouteItem(id, {
+    preferredLane: req.body?.preferredLane,
+    allowedLanes: Array.isArray(req.body?.allowedLanes) ? req.body.allowedLanes : undefined,
+    resetRetry: req.body?.resetRetry !== false,
+  });
   if (r.ok === false) return res.status(r.statusCode).json({ ok: false, error: r.error });
   return res.json({ ok: true, item: r.item });
 });

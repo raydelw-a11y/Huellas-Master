@@ -88,6 +88,8 @@ export interface ShortLaneQueueItem {
   expectedMarks?: Record<string, string>;
   preferredLane: 'auto' | ShortLane;
   allowedLanes: ShortLane[];
+  /** True when the item's lane(s) were explicitly rerouted (manually or via VIDS daily quota free-first fallback). */
+  laneOverride?: boolean;
   authorized: true;
   authorizedBy: string;
   priority: number;
@@ -122,6 +124,8 @@ export interface ShortLaneAutoRefillContext {
   runningDocIds: string[];
   queuedTargetBaseKeys: string[];
   existingTargetBaseKeys: string[];
+  pausedLanes?: ShortLane[];
+  reroutedAllowedLanesByTbKey?: Record<string, ShortLane[]>;
 }
 
 export interface ShortLaneRefillBlockedInfo {
@@ -859,14 +863,16 @@ export class ShortLaneQueue {
           it.colaOrder = bind.colaOrder;
           changed = true;
         }
-        const nextAllowed = Array.isArray(bind.allowedLanes) && bind.allowedLanes.length ? [...bind.allowedLanes] : it.allowedLanes;
-        if (it.allowedLanes.join(',') !== nextAllowed.join(',')) {
-          it.allowedLanes = nextAllowed;
-          changed = true;
-        }
-        if (it.preferredLane !== 'auto' && !it.allowedLanes.includes(it.preferredLane)) {
-          it.preferredLane = it.allowedLanes[0] || 'auto';
-          changed = true;
+        if (!it.laneOverride) {
+          const nextAllowed = Array.isArray(bind.allowedLanes) && bind.allowedLanes.length ? [...bind.allowedLanes] : it.allowedLanes;
+          if (it.allowedLanes.join(',') !== nextAllowed.join(',')) {
+            it.allowedLanes = nextAllowed;
+            changed = true;
+          }
+          if (it.preferredLane !== 'auto' && !it.allowedLanes.includes(it.preferredLane)) {
+            it.preferredLane = it.allowedLanes[0] || 'auto';
+            changed = true;
+          }
         }
         const minPrio = Math.max(1, 10000 - bind.colaOrder);
         if (it.priority < minPrio) {
@@ -942,6 +948,13 @@ export class ShortLaneQueue {
       | undefined;
     let liveColaExpectedTargetBaseById: Record<string, string> | undefined;
     try {
+      const pausedLanesList = ALL_SHORT_LANES.filter((l) => Boolean(this.state.pausedLanes[l]?.paused));
+      const reroutedAllowedLanesByTbKey: Record<string, ShortLane[]> = {};
+      for (const it of this.state.items) {
+        if (it.status === 'queued' && it.laneOverride && Array.isArray(it.allowedLanes) && it.allowedLanes.length > 0) {
+          reroutedAllowedLanesByTbKey[`${targetKeyOfItem(it)}|${Number(it.baseAt) || 0}`] = [...it.allowedLanes];
+        }
+      }
       const rawOut = await this.deps.discoverRefillCandidates({
         freeLanes: [...freeLanes],
         wheel: wheelSnap,
@@ -949,6 +962,8 @@ export class ShortLaneQueue {
         runningDocIds,
         queuedTargetBaseKeys: [...queuedKeys],
         existingTargetBaseKeys: [...existingKeys],
+        pausedLanes: pausedLanesList,
+        reroutedAllowedLanesByTbKey,
       });
       if (Array.isArray(rawOut)) {
         candidates = rawOut;
@@ -1280,6 +1295,54 @@ export class ShortLaneQueue {
     item.lastError = undefined;
     item.assignedLane = undefined;
     item.finishedAt = undefined;
+    this.persist();
+    void this.tick();
+    return { ok: true, item };
+  }
+
+  /**
+   * Reroutes an already-queued (or needs_attention) item to another lane(s) (e.g. from exhausted VIDS to free GEMINI/FLOW),
+   * preserving its Cola order, baseAt, and `only` subset without losing its slot.
+   */
+  rerouteItem(
+    id: string,
+    input: { preferredLane?: string; allowedLanes?: unknown[]; resetRetry?: boolean }
+  ): { ok: true; item: ShortLaneQueueItem } | { ok: false; statusCode: number; error: string } {
+    const item = this.state.items.find((i) => i.id === id);
+    if (!item) return { ok: false, statusCode: 404, error: `Pedido no encontrado: ${id}` };
+    if (item.status !== 'queued' && item.status !== 'needs_attention') {
+      return { ok: false, statusCode: 409, error: `Solo se puede cambiar de vía un pedido en cola o en atención (estado actual: ${item.status}).` };
+    }
+    if (!Array.isArray(input.allowedLanes) || input.allowedLanes.length === 0) {
+      return { ok: false, statusCode: 400, error: 'allowedLanes debe incluir al menos una vía válida (FLOW, VIDS o GEMINI).' };
+    }
+    const parsed: ShortLane[] = [];
+    for (const rawL of input.allowedLanes) {
+      const norm = normalizeLane(rawL);
+      if (!norm) return { ok: false, statusCode: 400, error: `Vía inválida en allowedLanes: «${String(rawL)}».` };
+      parsed.push(norm);
+    }
+    const allowedLanes = [...new Set(parsed)];
+    let preferredLane: 'auto' | ShortLane = 'auto';
+    if (input.preferredLane !== undefined && String(input.preferredLane).trim().toLowerCase() !== 'auto') {
+      const normPref = normalizeLane(input.preferredLane);
+      if (!normPref || !allowedLanes.includes(normPref)) {
+        return { ok: false, statusCode: 400, error: `preferredLane «${String(input.preferredLane)}» no pertenece a allowedLanes (${allowedLanes.join(', ')}).` };
+      }
+      preferredLane = normPref;
+    } else if (allowedLanes.length === 1) {
+      preferredLane = allowedLanes[0];
+    }
+    item.allowedLanes = allowedLanes;
+    item.preferredLane = preferredLane;
+    item.laneOverride = true;
+    item.retryAfterMs = undefined;
+    if (input.resetRetry !== false && item.status === 'needs_attention') {
+      item.status = 'queued';
+      item.attempts = 0;
+      item.finishedAt = undefined;
+      item.lastError = undefined;
+    }
     this.persist();
     void this.tick();
     return { ok: true, item };
@@ -1934,6 +1997,40 @@ export class ShortLaneQueue {
   private handleItemFailure(item: ShortLaneQueueItem, errorMsg: string, retryable: boolean): void {
     const cleanErr = String(errorMsg || 'Fallo desconocido').slice(0, 400);
     item.lastError = cleanErr;
+    // Raydel / Despachador (12/31 10:43 AM): when Google Vids hits its daily quota, auto-pause VIDS and reroute
+    // the item to a free lane FIRST (GEMINI 0 cr for people scenes; GEMINI/FLOW 0 cr for non-people scenes)
+    // without losing its Cola order or auto-spending paid Flow credits!
+    const isVidsQuota =
+      item.assignedLane === 'VIDS' &&
+      item.what !== 'review' &&
+      /cuota diaria de google vids agotada|vids lleg[oó] a su l[ií]mite de uso|vids.*quota|quota.*vids/i.test(cleanErr);
+    if (isVidsQuota) {
+      const nowMs = this.now();
+      this.state.pausedLanes.VIDS = {
+        paused: true,
+        reason: 'Cuota diaria de Google Vids agotada (auto-pausa para pasar a vías gratuitas).',
+        updatedAt: nowMs,
+      };
+      const hadFlowFree = item.allowedLanes.includes('FLOW');
+      item.allowedLanes = hadFlowFree ? ['GEMINI', 'FLOW'] : ['GEMINI'];
+      item.preferredLane = hadFlowFree ? 'auto' : 'GEMINI';
+      item.laneOverride = true;
+      item.status = 'queued';
+      item.attempts = 0;
+      item.finishedAt = undefined;
+      item.retryAfterMs = nowMs + 5_000;
+      this.persist();
+      this.deps.log?.(
+        `[Cola3Vías] Cuota diaria de VIDS agotada en ${item.id}: auto-pausa de VIDS y desvío a vía gratis (${item.allowedLanes.join('/')}).`
+      );
+      this.pushAlert({
+        kind: 'refill_blocked',
+        lane: 'VIDS',
+        itemId: item.id,
+        message: `Cuota diaria de Google Vids agotada: VIDS en pausa y ${item.id} reasignado a vía gratuita (${item.allowedLanes.join('/')}) respetando el orden de La Cola.`,
+      });
+      return;
+    }
     const cap = Math.min(MAX_ALLOWED_ATTEMPTS, item.maxAttempts || MAX_ALLOWED_ATTEMPTS);
     if (retryable && item.attempts < cap) {
       item.status = 'queued';

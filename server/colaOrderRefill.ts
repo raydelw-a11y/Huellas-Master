@@ -442,6 +442,10 @@ export function selectNextFromColaOrder(input: {
   existingTargetBaseKeys: ReadonlySet<string>;
   /** Target keys (`docId~slot` for trailers, `docId#clipId` for virals) already marked published in `:4200`. */
   publishedTargetKeys?: ReadonlySet<string>;
+  /** Lanes currently paused (e.g. VIDS out of daily quota) so people scenes fall back to free GEMINI (0 cr) first. */
+  pausedLanes?: ReadonlySet<ShortLane>;
+  /** Rerouted `allowedLanes` for queued items whose lanes were explicitly/auto-overridden (`targetKey|baseAt -> lanes`). */
+  reroutedAllowedLanesByTbKey?: Readonly<Record<string, ShortLane[]>>;
 }): ColaRefillSelectionResult {
   const candidates: EnqueueShortLaneInput[] = [];
   const skippedRunningDocs: Array<{ order: number; id: string; docId: string }> = [];
@@ -453,6 +457,18 @@ export function selectNextFromColaOrder(input: {
   const busyDocs = new Set<string>(input.runningDocIds);
   const queuedSet = new Set<string>(input.queuedTargetBaseKeys || []);
   const blockedSet = new Set<string>(input.existingTargetBaseKeys);
+  const pausedSet = input.pausedLanes || new Set<ShortLane>();
+  const reroutedMap = input.reroutedAllowedLanesByTbKey || {};
+  const allowedLanesForRecipe = (recipe: SavedDiskRecipeCandidate, tbKey?: string): ShortLane[] => {
+    if (tbKey && Array.isArray(reroutedMap[tbKey]) && reroutedMap[tbKey].length > 0) {
+      return [...reroutedMap[tbKey]];
+    }
+    if (recipe.hasPeoplePending) {
+      return pausedSet.has('VIDS') ? ['GEMINI'] : ['VIDS'];
+    }
+    const freeFirst: ShortLane[] = (['FLOW', 'VIDS', 'GEMINI'] as ShortLane[]).filter((l) => !pausedSet.has(l));
+    return freeFirst.length > 0 ? freeFirst : ['FLOW', 'VIDS', 'GEMINI'];
+  };
   for (const qk of queuedSet) blockedSet.delete(qk);
   const publishedSet = input.publishedTargetKeys || new Set<string>();
   const liveColaOrdersById: Record<string, number> = {};
@@ -502,7 +518,7 @@ export function selectNextFromColaOrder(input: {
       const docWasFree = !preBusyDocs.has(entry.docId);
       preBusyDocs.add(entry.docId);
       if (preMatch.status === 'already_queued') {
-        const allowedLanes: ShortLane[] = preMatch.recipe.hasPeoplePending ? ['VIDS'] : ['FLOW', 'VIDS', 'GEMINI'];
+        const allowedLanes = allowedLanesForRecipe(preMatch.recipe, tbKey);
         queuedBindings.push({
           targetBaseKey: tbKey,
           colaId: entry.id,
@@ -582,7 +598,7 @@ export function selectNextFromColaOrder(input: {
       const recipe = match.recipe;
       const tbKey = `${recipeTargetKey(recipe)}|${Number(recipe.baseAt)}`;
       liveColaExpectedTargetBaseById[entry.id] = tbKey;
-      const allowedLanes: ShortLane[] = recipe.hasPeoplePending ? ['VIDS'] : ['FLOW', 'VIDS', 'GEMINI'];
+      const allowedLanes = allowedLanesForRecipe(recipe, tbKey);
       // Skeptic R4 #2: bind existing queued item (including legacy items without colaId/colaOrder) to this Cola slot & lanes
       queuedBindings.push({
         targetBaseKey: tbKey,
@@ -606,8 +622,8 @@ export function selectNextFromColaOrder(input: {
       break;
     }
     const recipe = match.recipe;
-
-    const allowedLanes: ShortLane[] = recipe.hasPeoplePending ? ['VIDS'] : ['FLOW', 'VIDS', 'GEMINI'];
+    const tbKeyForAllowed = `${recipeTargetKey(recipe)}|${Number(recipe.baseAt)}`;
+    const allowedLanes = allowedLanesForRecipe(recipe, tbKeyForAllowed);
     const matchingFreeLane = allowedLanes.find((l) => remainingLanes.has(l));
     if (!matchingFreeLane) {
       blockedEntry = entry;
@@ -615,7 +631,7 @@ export function selectNextFromColaOrder(input: {
       break;
     }
 
-    const tbKey = `${recipeTargetKey(recipe)}|${Number(recipe.baseAt)}`;
+    const tbKey = tbKeyForAllowed;
     liveColaExpectedTargetBaseById[entry.id] = tbKey;
     queuedSet.add(tbKey);
     busyDocs.add(entry.docId);
@@ -628,7 +644,7 @@ export function selectNextFromColaOrder(input: {
       pieceKind: recipe.pieceKind,
       label: `#${entry.order} Cola · ${entry.title}`.slice(0, 120),
       baseAt: recipe.baseAt,
-      preferredLane: recipe.hasPeoplePending ? 'VIDS' : 'auto',
+      preferredLane: allowedLanes.length === 1 ? allowedLanes[0] : 'auto',
       allowedLanes,
       authorized: true,
       authorizedBy: `Autorrelleno Cola #${entry.order} (${entry.id})`,
