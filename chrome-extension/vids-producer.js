@@ -54,6 +54,37 @@ function huellasVidsSettingsMatch(settingsLabel, seconds, rawAspectRatio) {
   return /1080p/i.test(s) && orient.labelRe.test(s) && new RegExp(`\\b${seconds} (?:seconds?|segundos?)\\b`, 'i').test(s);
 }
 
+// Computes the exact click coordinates along a duration slider track for `targetSeconds` (used before Arrow keys so
+// unfocused background Vids windows reliably focus and jump the slider thumb directly to 8s).
+function huellasVidsSliderTargetPoint(slider, targetSeconds) {
+  if (!slider || slider.disabled) return null;
+  const min = Number(slider.min);
+  const max = Number(slider.max);
+  const left = Number(slider.left);
+  const width = Number(slider.width);
+  const y = Number(slider.y);
+  const target = Number(targetSeconds);
+  if (
+    !Number.isFinite(min) ||
+    !Number.isFinite(max) ||
+    !(max > min) ||
+    !Number.isFinite(left) ||
+    !Number.isFinite(width) ||
+    !(width > 8) ||
+    !Number.isFinite(y) ||
+    !Number.isFinite(target)
+  ) {
+    return null;
+  }
+  const ratio = Math.min(1, Math.max(0, (target - min) / (max - min)));
+  const inset = Math.min(8, Math.floor(width / 4));
+  const usable = Math.max(0, width - inset * 2);
+  return {
+    x: Math.round(left + inset + ratio * usable),
+    y: Math.round(y),
+  };
+}
+
 function huellasVidsVideoOrientationOk(w, h, rawAspectRatio) {
   const width = Number(w) || 0;
   const height = Number(h) || 0;
@@ -739,11 +770,58 @@ function huellasVidsPage(q) {
     }
     case 'box':
       return box() ? center(box()) : null;
-    case 'focusSlider': {
-      const s = document.querySelector('input[type=range][aria-label="Video duration"]');
+    case 'focusSlider':
+    case 'setSliderValue': {
+      const findDurationSlider = () => {
+        const d = dialog();
+        const root = d || document;
+        const candidates = Array.from(root.querySelectorAll('input[type=range],[role=slider]')).filter((e) => vis(e));
+        const exact = candidates.filter((e) => /^(?:video duration|duraci[oó]n del video)$/i.test(label(e).trim()));
+        if (exact.length === 1) return exact[0];
+        if (exact.length > 1) return null;
+        const generic = candidates.filter((e) => /^(?:duration|duraci[oó]n)$/i.test(label(e).trim()));
+        return generic.length === 1 ? generic[0] : null;
+      };
+      const s = findDurationSlider();
       if (!s) return null;
-      s.focus();
-      return { value: Number(s.value), min: Number(s.min), max: Number(s.max), focused: document.activeElement === s };
+      const readState = (el) => {
+        const r = el.getBoundingClientRect();
+        const isInput = el.tagName === 'INPUT';
+        const value = Number(isInput ? el.value : el.getAttribute('aria-valuenow'));
+        const min = Number(isInput ? el.min : el.getAttribute('aria-valuemin'));
+        const max = Number(isInput ? el.max : el.getAttribute('aria-valuemax'));
+        const disabled = Boolean(el.disabled || el.getAttribute('aria-disabled') === 'true');
+        return {
+          value,
+          min,
+          max,
+          disabled,
+          focused: document.activeElement === el,
+          left: r.left,
+          width: r.width,
+          x: Math.round(r.left + r.width / 2),
+          y: Math.round(r.top + r.height / 2),
+        };
+      };
+      try {
+        s.focus();
+      } catch {}
+      if (q.op === 'setSliderValue' && s.tagName === 'INPUT' && !s.disabled) {
+        const cur = readState(s);
+        const target = Number(q.value);
+        if (Number.isFinite(target) && Number.isFinite(cur.min) && Number.isFinite(cur.max) && cur.max >= cur.min) {
+          const clamped = Math.min(cur.max, Math.max(cur.min, target));
+          const proto = Object.getPrototypeOf(s);
+          const desc =
+            (proto && Object.getOwnPropertyDescriptor(proto, 'value')) ||
+            (typeof HTMLInputElement !== 'undefined' && Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value'));
+          if (desc && typeof desc.set === 'function') desc.set.call(s, String(clamped));
+          else s.value = String(clamped);
+          s.dispatchEvent(new Event('input', { bubbles: true, composed: true }));
+          s.dispatchEvent(new Event('change', { bubbles: true, composed: true }));
+        }
+      }
+      return readState(s);
     }
     case 'resolution': {
       const d = dialog();
@@ -1482,16 +1560,47 @@ async function huellasVidsMakeClip(cmd, ctx = {}, opts = {}) {
         }
       }
       let slider = await huellasVidsEval(tabId, huellasVidsPage, { op: 'focusSlider' });
-      for (let i = 0; slider && slider.value !== seconds && i < 15; i++) {
-        const right = slider.value < seconds;
+      const sliderBefore = slider ? { value: slider.value, min: slider.min, max: slider.max, focused: slider.focused, disabled: slider.disabled } : null;
+      // Tier 1: real CDP click on the slider track at the target position (works in unfocused background windows where
+      // element.focus() alone does not route ArrowRight keys to the range input).
+      if (slider && !slider.disabled && slider.value !== seconds) {
+        const pt = huellasVidsSliderTargetPoint(slider, seconds);
+        if (pt) {
+          await huellasVidsClickAt(tabId, pt.x, pt.y);
+          await sleep(200);
+          slider = await huellasVidsEval(tabId, huellasVidsPage, { op: 'focusSlider' });
+        }
+      }
+      // Tier 2: fine-tune with ArrowRight / ArrowLeft (break early if stuck twice so we fall through to Tier 3).
+      for (let i = 0, stuck = 0; slider && !slider.disabled && slider.value !== seconds && i < 15; i++) {
+        const prevVal = slider.value;
+        const right = prevVal < seconds;
         await huellasVidsKey(tabId, right ? 'ArrowRight' : 'ArrowLeft', right ? 'ArrowRight' : 'ArrowLeft', right ? 39 : 37);
         await sleep(120);
         slider = await huellasVidsEval(tabId, huellasVidsPage, { op: 'focusSlider' });
+        if (slider && slider.value === prevVal) {
+          stuck += 1;
+          if (stuck >= 2) break;
+        } else {
+          stuck = 0;
+        }
+      }
+      // Tier 3: native HTMLInputElement.value setter + input/change events fallback.
+      if (slider && !slider.disabled && slider.value !== seconds) {
+        slider = (await huellasVidsEval(tabId, huellasVidsPage, { op: 'setSliderValue', value: seconds }).catch(() => null)) || slider;
+        await sleep(250);
+        slider = (await huellasVidsEval(tabId, huellasVidsPage, { op: 'focusSlider' }).catch(() => null)) || slider;
       }
       await huellasVidsKey(tabId, 'Escape', 'Escape', 27);
       await sleep(500);
       st = await huellasVidsEval(tabId, huellasVidsPage, { op: 'state' });
       if (!st || !want(st.settings)) {
+        step('settings-failed', {
+          wantSeconds: seconds,
+          settings: (st && st.settings) || '',
+          sliderBefore,
+          sliderFinal: slider ? { value: slider.value, min: slider.min, max: slider.max, focused: slider.focused, disabled: slider.disabled } : null,
+        });
         return { ok: false, error: `Vids no quedó en 1080p, ${orient.esLabel} y ${seconds} s (${(st && st.settings) || 'sin ajustes'}).`, docUrl };
       }
     }
@@ -1541,6 +1650,10 @@ async function huellasVidsMakeClip(cmd, ctx = {}, opts = {}) {
       }
     }
     if (!st) return { ok: false, error: 'El prompt no quedó escrito en Vids.', docUrl };
+    if (!want(st.settings)) {
+      step('settings-drifted-before-generate', { wantSeconds: seconds, settings: st.settings || '' });
+      return { ok: false, error: `Vids cambió los ajustes antes de generar (${st.settings || 'sin ajustes'}).`, docUrl };
+    }
     if (!st.genEnabled) return { ok: false, error: 'El botón «Generate» de Vids no se activó.', docUrl };
 
     const before = new Set(((await huellasVidsEval(tabId, huellasVidsPage, { op: 'videos' })) || []).map((v) => v.src));
@@ -1557,6 +1670,19 @@ async function huellasVidsMakeClip(cmd, ctx = {}, opts = {}) {
     await huellasVidsHush(tabId, 'generate', false, step);
     const watchMeta = await huellasVidsEval(tabId, huellasVidsPage, { op: 'watchStart' }).catch(() => null);
     const watchStartedAt = Number(watchMeta && watchMeta.startedAt) || 0;
+    const stFinal = await huellasVidsEval(tabId, huellasVidsPage, { op: 'state' }).catch(() => null);
+    if (!stFinal || !want(stFinal.settings) || !stFinal.genEnabled) {
+      step('settings-drifted-final-check', {
+        wantSeconds: seconds,
+        settings: (stFinal && stFinal.settings) || '',
+        genEnabled: Boolean(stFinal && stFinal.genEnabled),
+      });
+      return {
+        ok: false,
+        error: `Vids no mantuvo 1080p, ${orient.esLabel} y ${seconds} s justo antes de generar (${(stFinal && stFinal.settings) || 'sin ajustes'}).`,
+        docUrl,
+      };
+    }
     ctx.generated = true;
     await huellasVidsClickAt(tabId, gen.x, gen.y);
     step('generate', { seconds, aspectRatio: orient.aspectRatio, promptLen: prompt.length });
