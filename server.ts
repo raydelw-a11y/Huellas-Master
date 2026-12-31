@@ -47275,15 +47275,23 @@ const shortLaneQueue = new ShortLaneQueue({
   discoverRefillCandidates: async (ctx) => {
     try {
       const colaPath = path.join(resolveColaVideosDir(), 'cola.json');
-      const colaData = readJsonSafe(colaPath);
-      if (!colaData || typeof colaData !== 'object') {
-        return {
-          candidates: [],
-          blockedReason: 'No se pudo leer cola.json (despacho suspendido por seguridad hasta recuperar la lectura).',
-          blockedOrder: 1,
-          haltDispatch: true,
-        };
-      }
+      for (let attempt = 0; attempt < 2; attempt += 1) {
+        let colaRawBefore = '';
+        let colaData: any = null;
+        try {
+          colaRawBefore = fs.readFileSync(colaPath, 'utf8');
+          colaData = JSON.parse(colaRawBefore);
+        } catch {
+          colaData = null;
+        }
+        if (!colaData || typeof colaData !== 'object') {
+          return {
+            candidates: [],
+            blockedReason: 'No se pudo leer cola.json (despacho suspendido por seguridad hasta recuperar la lectura).',
+            blockedOrder: 1,
+            haltDispatch: true,
+          };
+        }
       const rawColaItems = Array.isArray(colaData)
         ? colaData
         : Array.isArray(colaData?.items)
@@ -47445,6 +47453,28 @@ const shortLaneQueue = new ShortLaneQueue({
         }
       }
 
+      // Skeptic R5 #1: verify cola.json did NOT change during async POV clip probes before selecting candidates.
+      let colaRawAfter = '';
+      try {
+        colaRawAfter = fs.readFileSync(colaPath, 'utf8');
+      } catch {
+        return {
+          candidates: [],
+          blockedReason: 'No se pudo re-verificar cola.json tras la inspección (despacho suspendido por seguridad).',
+          blockedOrder: 1,
+          haltDispatch: true,
+        };
+      }
+      if (colaRawAfter !== colaRawBefore) {
+        if (attempt === 0) continue;
+        return {
+          candidates: [],
+          blockedReason: 'cola.json cambió durante la inspección; se descarta la selección obsoleta.',
+          blockedOrder: 1,
+          haltDispatch: true,
+        };
+      }
+
       const sel = selectNextFromColaOrder({
         colaPending,
         diskRecipes,
@@ -47469,6 +47499,13 @@ const shortLaneQueue = new ShortLaneQueue({
         queuedBindings: sel.queuedBindings,
         liveColaExpectedTargetBaseById: sel.liveColaExpectedTargetBaseById,
         firstUnqueuedPendingOrder: sel.firstUnqueuedPendingOrder,
+      };
+      }
+      return {
+        candidates: [],
+        blockedReason: 'cola.json cambió durante la inspección; se descarta la selección obsoleta.',
+        blockedOrder: 1,
+        haltDispatch: true,
       };
     } catch (err: any) {
       return {
