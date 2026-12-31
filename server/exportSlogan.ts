@@ -16,6 +16,12 @@ export interface ExportSloganCheckResult {
   lang: SloganLang;
   warning: string;
   issues: SloganCheckIssue[];
+  checked: {
+    voice: boolean;
+    plaque: boolean;
+    subtitles: boolean;
+    description: boolean;
+  };
 }
 
 /** Extracts all human-readable strings from documentary graphic plaques (closing cards, quotes, date cards, stamps). */
@@ -50,38 +56,52 @@ export function verifyExportOfficialSlogan(o: {
   savedTrack?: (lang: SloganLang) => string;
 }): ExportSloganCheckResult {
   if (isCustomSlogan(o.docSlogan)) {
-    return { ok: true, lang: o.docLang, warning: '', issues: [] };
+    return {
+      ok: true,
+      lang: o.docLang,
+      warning: '',
+      issues: [],
+      checked: { voice: false, plaque: false, subtitles: false, description: false },
+    };
   }
   const issues: SloganCheckIssue[] = [];
   const text = parseSrtCues(String(o.srt || '')).map((c) => c.text).join(' ');
   const fallbackLang: SloganLang = o.otherVoice ? (o.docLang === 'en' ? 'es' : 'en') : o.docLang;
   const lang: SloganLang = text.trim() ? (guessLang(text.split(/\s+/)) || fallbackLang) : fallbackLang;
   const official = `«${CHANNEL_SLOGAN[lang]}»`;
+  const checked = { voice: false, plaque: false, subtitles: false, description: false };
 
-  // 1. Subtitles + voice (and saved track when exporting another language)
-  if (!text.trim()) {
-    if (o.otherVoice) {
-      const track = o.savedTrack?.(lang) || '';
-      const detail = track
-        ? `Esta exportación lleva otra pista de voz y llegó sin subtítulos. En la pista guardada del documental: ${track}`
-        : 'Esta exportación lleva otra pista de voz y llegó sin sus subtítulos: no se pudo comprobar que diga el eslogan oficial palabra por palabra.';
-      issues.push({ where: 'voice', detail });
-    } else if (o.docScript?.trim()) {
-      const inScript = sloganWarning({ lang, voice: o.docScript, expected: false });
-      if (inScript) issues.push({ where: 'voice', detail: inScript });
-    }
-  } else {
+  // 1a. Subtitles (when present)
+  if (text.trim()) {
+    checked.subtitles = true;
     const inSubtitles = sloganWarning({ lang, subtitles: text, expected: hasSlogan(String(o.docScript || '')) });
     if (inSubtitles) issues.push({ where: 'subtitles', detail: inSubtitles });
-    if (lang !== o.docLang) {
-      const track = o.savedTrack?.(lang) || '';
-      if (track) issues.push({ where: 'voice', detail: track });
-    }
   }
 
-  // 2. Plaques / closing cards (docGraphics)
+  // 1b. Voice — ALWAYS checked independently of subtitles (Skeptic R1 #2: good subtitles MUST NOT mask bad voice!)
+  if (o.otherVoice || lang !== o.docLang) {
+    const track = o.savedTrack?.(lang) || '';
+    if (track) {
+      checked.voice = true;
+      issues.push({ where: 'voice', detail: track });
+    } else if (!text.trim() && o.otherVoice) {
+      issues.push({
+        where: 'voice',
+        detail: 'Esta exportación lleva otra pista de voz y llegó sin sus subtítulos: no se pudo comprobar que diga el eslogan oficial palabra por palabra.',
+      });
+    } else if (o.savedTrack) {
+      checked.voice = true;
+    }
+  } else if (o.docScript?.trim()) {
+    checked.voice = true;
+    const inScript = sloganWarning({ lang, voice: o.docScript, expected: false });
+    if (inScript) issues.push({ where: 'voice', detail: inScript });
+  }
+
+  // 2. Plaques / closing cards (docGraphics) — check against target lang (and docLang if different)
   const plaques = [...extractPlaqueTexts(o.docGraphics), ...(Array.isArray(o.plaqueTexts) ? o.plaqueTexts : [])];
   if (plaques.length > 0) {
+    checked.plaque = true;
     const badSays: string[] = [];
     for (const p of plaques) {
       const chk = checkSloganText(p, lang);
@@ -97,12 +117,13 @@ export function verifyExportOfficialSlogan(o: {
 
   // 3. Primary description (when exporting primary language)
   if (lang === o.docLang && o.docDescription?.trim()) {
+    checked.description = true;
     const inDesc = sloganWarning({ lang, description: o.docDescription, expected: false });
     if (inDesc) issues.push({ where: 'description', detail: inDesc });
   }
 
   const warning = issues.map((i) => i.detail).join(' ');
-  return { ok: issues.length === 0, lang, warning, issues };
+  return { ok: issues.length === 0, lang, warning, issues, checked };
 }
 
 export function exportSloganNote(o: Parameters<typeof verifyExportOfficialSlogan>[0]): string {

@@ -8731,8 +8731,15 @@ type RenderJobState = {
   /** A "solo audio" run (other languages) finished: it leaves no video file */
   langStemOnly?: boolean;
   langStemNote?: string;
-  /** The voice or subtitles of this export do not carry the channel's official slogan (server/exportSlogan.ts) */
+  /** The voice, plaques, subtitles or description of this export do not carry the channel's official slogan (server/exportSlogan.ts) */
   sloganNote?: string;
+  sloganCheck?: {
+    ok: boolean;
+    lang: 'es' | 'en';
+    warning: string;
+    issues: Array<{ where: string; detail: string }>;
+    checked: { voice: boolean; plaque: boolean; subtitles: boolean; description: boolean };
+  };
 };
 const idleRenderJobState = (): RenderJobState => ({
   running: false,
@@ -9864,10 +9871,11 @@ app.post('/api/editor/render-ffmpeg', exportChildPriority, async (req, res) => {
     } = req.body;
     // The channel's official slogan, checked in what this export carries (voice, plaques, subtitles, description)
     let sloganNote = '';
+    let sloganCheckResult: ReturnType<typeof verifyExportOfficialSlogan> | null = null;
     if (!isBackgroundMaster && !langStemOnly) {
       try {
         const sloganDoc = (readDocumentaries() || []).find((d: any) => d && d.id === docId) || null;
-        const sloganCheck = verifyExportOfficialSlogan({
+        sloganCheckResult = verifyExportOfficialSlogan({
           srt: String(srtContent || ''),
           docLang: docPrimaryLanguage(sloganDoc),
           docSlogan: sloganDoc?.slogan,
@@ -9877,10 +9885,16 @@ app.post('/api/editor/render-ffmpeg', exportChildPriority, async (req, res) => {
           otherVoice: Boolean(voiceoverFilePath),
           savedTrack: (code) => langVersionHandlers.savedTrackSloganWarning(sloganDoc, code),
         });
-        sloganNote = sloganCheck.warning;
+        sloganNote = sloganCheckResult.warning;
       } catch {}
+      if (sloganCheckResult) {
+        lane.state = {
+          ...lane.state,
+          sloganCheck: sloganCheckResult,
+          ...(sloganNote ? { sloganNote } : {}),
+        };
+      }
       if (sloganNote) {
-        lane.state = { ...lane.state, sloganNote };
         console.warn(`[render-ffmpeg] ⚠️ ${docId}: ${sloganNote}`);
       }
       try {
@@ -48292,24 +48306,43 @@ app.get('/api/documentaries/:id/slogan-check', (req, res) => {
     }
     const primaryLang = docPrimaryLanguage(doc);
     const otherLang: 'es' | 'en' = primaryLang === 'en' ? 'es' : 'en';
+    const docSrt = String(doc?.voiceoverSrt || doc?.srtContent || '');
+    const docPlaques = Array.isArray(doc?.docGraphics) ? doc.docGraphics : [];
     const primary = verifyExportOfficialSlogan({
-      srt: '',
+      srt: docSrt,
       docLang: primaryLang,
       docSlogan: doc?.slogan,
       docScript: doc?.voiceoverScript,
       docDescription: doc?.description,
-      docGraphics: Array.isArray(doc?.docGraphics) ? doc.docGraphics : [],
+      docGraphics: docPlaques,
+    });
+    const other = verifyExportOfficialSlogan({
+      srt: '',
+      docLang: otherLang,
+      docSlogan: doc?.slogan,
+      docGraphics: docPlaques,
+      otherVoice: false,
     });
     const otherTrackWarning = langVersionHandlers.savedTrackSloganWarning(doc, otherLang);
+    const otherPlaqueIssues = other.issues.filter((i) => i.where === 'plaque');
+    const otherIssues = [
+      ...(otherTrackWarning ? [{ where: 'voice' as const, detail: otherTrackWarning }] : []),
+      ...otherPlaqueIssues,
+    ];
     return res.json({
-      ok: primary.ok && !otherTrackWarning,
+      ok: primary.ok && otherIssues.length === 0,
       docId,
       primaryLanguage: primaryLang,
       primary,
       otherLanguage: {
         lang: otherLang,
-        ok: !otherTrackWarning,
-        warning: otherTrackWarning || '',
+        ok: otherIssues.length === 0,
+        warning: otherIssues.map((i) => i.detail).join(' '),
+        issues: otherIssues,
+        checked: {
+          savedTrack: true,
+          plaque: docPlaques.length > 0,
+        },
       },
     });
   } catch (err: any) {

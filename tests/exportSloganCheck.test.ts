@@ -48,7 +48,21 @@ test('verifyExportOfficialSlogan checks voice, plaques, subtitles, and descripti
   });
   assert.equal(badDesc.ok, false);
   assert.ok(badDesc.issues.some((i) => i.where === 'description'));
+  assert.equal(badDesc.checked.subtitles, false, 'empty srt must report subtitles as unchecked');
+  assert.equal(badDesc.checked.voice, true);
+  assert.equal(badDesc.checked.description, true);
 
-  // 5. extractPlaqueTexts collects text fields safely
+  // 5. Skeptic R1 #2: Good subtitles MUST NOT mask a bad primary voice script!
+  const goodSrtBadVoice = verifyExportOfficialSlogan({
+    srt: '1\n00:00:01,000 --> 00:00:05,000\nEvery story leaves a trace. Here, we follow its trail.\n',
+    docLang: 'en',
+    docScript: 'Every story leaves a mark. Here, we follow its trail.',
+  });
+  assert.equal(goodSrtBadVoice.ok, false, 'bad voice narration must fail even when subtitles are official');
+  assert.ok(goodSrtBadVoice.issues.some((i) => i.where === 'voice'));
+  assert.equal(goodSrtBadVoice.checked.voice, true);
+  assert.equal(goodSrtBadVoice.checked.subtitles, true);
+
+  // 6. extractPlaqueTexts collects text fields safely
   assert.deepEqual(extractPlaqueTexts([{ line1: 'Hello', line2: 'World', ignored: 123 }, null]), ['Hello', 'World']);
 });
