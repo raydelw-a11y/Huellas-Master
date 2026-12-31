@@ -6,7 +6,7 @@
     "productionType": "DOCUMENTAL_16X9",
     "status": "planificacion",
     "createdAt": "2026-12-19T17:06:14.933Z",
-    "updatedAt": "2026-12-31T14:48:48.564Z",
+    "updatedAt": "2026-12-31T14:53:20.469Z",
     "primaryLanguage": "en",
     "primaryLanguageLocked": true,
     "promptConfig": {
@@ -83,7 +83,7 @@
       "SHOT_PLAN_TAGS_JSON": "{\"support\":[{\"num\":20,\"type\":\"DOCUMENT\",\"era\":1717},{\"num\":87,\"type\":\"MAP\",\"era\":1717},{\"num\":117,\"type\":\"SCALE_MODEL\",\"era\":1718},{\"num\":172,\"type\":\"ROUTE_MAP\",\"era\":1720},{\"num\":233,\"type\":\"INK_DRAWING\",\"era\":1720}],\"archive\":[{\"num\":91,\"key\":\"COPPER_ENGRAVING\",\"era\":1717}],\"hasSelectiveColour\":true}",
       "ROUTE_MAP_PLAN": "[{\"clipNumber\":172,\"places\":[\"Nassau\",\"Berry Islands\",\"Hispaniola\",\"Jamaica\"]}]",
       "SCREEN_GRAPHICS_PLAN": "[{\"kind\":\"name\",\"spoken\":\"in late October, merchant captain Jonathan Barnet\",\"a\":\"Jonathan Barnet\",\"b\":\"Merchant captain, Jamaica\"},{\"kind\":\"name\",\"spoken\":\"Anne Bonny, Mary Read, and\",\"a\":\"Anne Bonny\",\"b\":\"Pirate defendant, New Providence\"},{\"kind\":\"name\",\"spoken\":\"Mary Read, and the enduring mystery\",\"a\":\"Mary Read\",\"b\":\"Pirate defendant, New Providence\"},{\"kind\":\"name\",\"spoken\":\"printer Robert Baldwin, his wife Mary\",\"a\":\"Robert Baldwin\",\"b\":\"Commercial printer, Kingston\"},{\"kind\":\"name\",\"spoken\":\"Jamaican canoe trader Dorothy Thomas\",\"a\":\"Dorothy Thomas\",\"b\":\"Canoe trader, Jamaica\"},{\"kind\":\"name\",\"spoken\":\"Jamaican schooner master Thomas Spenlow\",\"a\":\"Thomas Spenlow\",\"b\":\"Schooner master, Jamaica\"},{\"kind\":\"name\",\"spoken\":\"world that produced John Rackham\",\"a\":\"John Rackham\",\"b\":\"Sloop captain, New Providence\"},{\"kind\":\"name\",\"spoken\":\"Wills, and Charles Vane—struck Spain's salvage\",\"a\":\"Charles Vane\",\"b\":\"Pirate captain, Bahamas\"},{\"kind\":\"name\",\"spoken\":\"Jamaican Governor Lord Archibald Hamilton\",\"a\":\"Lord Archibald Hamilton\",\"b\":\"Royal governor, Jamaica\"},{\"kind\":\"name\",\"spoken\":\"Virginia Lieutenant Governor Alexander Spotswood\",\"a\":\"Alexander Spotswood\",\"b\":\"Lieutenant governor, Virginia\"},{\"kind\":\"name\",\"spoken\":\"Bristol former privateer captain Woodes Rogers\",\"a\":\"Woodes Rogers\",\"b\":\"Royal governor, Bahamas\"},{\"kind\":\"name\",\"spoken\":\"pardoned ex-pirate Benjamin Hornigold captured ten\",\"a\":\"Benjamin Hornigold\",\"b\":\"Pirate hunter, New Providence\"},{\"kind\":\"name\",\"spoken\":\"Dennis McCarthy epitomizes that brutal edge\",\"a\":\"Dennis McCarthy\",\"b\":\"Militia mutineer, Nassau, age 28\"},{\"kind\":\"name\",\"spoken\":\"Spanish flotilla under Don Francisco Cornejo\",\"a\":\"Don Francisco Cornejo\",\"b\":\"Naval commander, Havana\"},{\"kind\":\"name\",\"spoken\":\"it stood Governor Sir Nicholas Lawes\",\"a\":\"Sir Nicholas Lawes\",\"b\":\"Planter governor, Jamaica\"},{\"kind\":\"name\",\"spoken\":\"negotiated a 1720 treaty with Jeremy\",\"a\":\"King Jeremy\",\"b\":\"Miskito king, Eastern Nicaragua\"},{\"kind\":\"name\",\"spoken\":\"mariner James Spatchears swore in\",\"a\":\"James Spatchears\",\"b\":\"Port Royal mariner, Jamaica\"},{\"kind\":\"thesis\",\"spoken\":\"no 1720 witness reported a black pirate flag\",\"a\":\"Rackham sailed under skull-and-cutlasses black flag\",\"b\":\"Only a plain white deception flag recorded\"},{\"kind\":\"thesis\",\"spoken\":\"turn up zero uses of \\\"Calico Jack.\\\"\",\"a\":\"Contemporaries nicknamed John Rackham \\\"Calico Jack\\\"\",\"b\":\"First printed in 1924, 204 years later\"},{\"kind\":\"stamp\",\"spoken\":\"a majority convicted all nine\",\"a\":\"CONVICTED\"},{\"kind\":\"stamp\",\"spoken\":\"Execution was stayed at once\",\"a\":\"STAYED\"}]",
-      "PROMPTS_RESTORED_AT": "1798728528564",
+      "PROMPTS_RESTORED_AT": "1798728800469",
       "REMOTE_RENAME_ACK_STATUS": "all_completed",
       "REMOTE_RENAME_MAIN_OK": "true",
       "REMOTE_RENAME_DEEP_OK": "false",
@@ -12462,7 +12462,7 @@
         "pauseNotes": "",
         "imageReady": true,
         "videoReady": true,
-        "reviewedForEditor": false,
+        "reviewedForEditor": true,
         "recreated": true,
         "auditStatus": "ok",
         "auditReason": "v3 Flow Lower Priority 0 cr (1080p): barra del escáner 100 % fija y rígida de 0 a 8 s, haz de luz suave sobre libro impreso denso (0 páginas en blanco, 0 hardware desapareciendo), audio -33.2 dB.",
@@ -12489,7 +12489,8 @@
             "note": "v3 Flow 0 cr (1080p): escáner cenital moderno rígido 0-8 s sobre libro impreso denso, sin barra fantasma, audio -33.2 dB.",
             "versionKey": "file:292_Clip_Flow_1080p_sunlit_oak_research_table_4K.mp4|saved:1798693995308"
           }
-        ]
+        ],
+        "reviewedUpdatedAt": 1798728800187
       },
       {
         "id": "clip-293-1797829971211-293",
@@ -15379,7 +15380,7 @@
         "cameraSelection": "",
         "visualExplanation": "",
         "imagePrompt": "Image 376: Create an image in 16-9 horizontal aspect ratio structured as a completely still archival documentary B-roll plate showing a wide bright daytime maritime harbor view from a weathered wooden Caribbean wharf stacked neatly on the left with aged oak rum casks bound in iron hoops and coiled tarred hemp rope, looking out across shimmering sunlit turquoise bay water to a classic 1720s wooden merchant sloop gently anchored offshore beneath bright cumulus clouds and distant green hills, zero tabletop tankards, zero indoor desk, zero modern boats, cinematic 35mm documentary film realism, sharp focus, no CGI look, with zero people present, cinematic documentary realism, safe framing composition, 8k resolution, sharp focus, no modern objects, no CGI look, no text, no spoken voice, no human speech, no music. [IMAGE ONLY — DO NOT GENERATE VIDEO CLIP] fix the name to Broll_376_create_an_image_in_16_9",
-        "videoPrompt": "Clip 376: Generate a video in 16-9 horizontal aspect ratio across 8 seconds showing a single continuous wide bright daytime maritime harbor shot from a weathered wooden Caribbean wharf lined on the left with aged oak rum casks and coiled tarred hemp rope. Slow smooth forward drift along the sunlit timber pier looking out across shimmering turquoise bay water as the anchored 1720s wooden merchant sloop rocks gently beneath drifting white cumulus clouds. Zero tabletop tankards, zero indoor desk, zero modern boats, zero people. Ambient audio only: sunlit harbor water lapping wooden pilings, gentle trade wind, soft distant rope creak. No spoken voice, no human speech, no music.",
+        "videoPrompt": "",
         "narrationSegment": "cargoes and supplied powder and rum; why nine visitors climbed aboard off Jamaica; and who truly",
         "pauseNotes": "",
         "imageReady": true,
@@ -15388,7 +15389,7 @@
         "recreated": false,
         "auditStatus": "ok",
         "auditReason": "🖼️ Escena B-Roll Solo Imagen (Zoom In) lista — movimiento 4K 60fps local en Editor.",
-        "isStaticBroll": false,
+        "isStaticBroll": true,
         "brollCameraMotion": "zoom_in",
         "videoSavedFileName": "376_Create_an_image_in_16_Broll_4K.mp4",
         "videoSavedAt": 1798058172411,
@@ -19994,7 +19995,7 @@
         "at": 1798243626771
       }
     },
-    "rev": 1798726243952
+    "rev": 1798726243953
   },
   {
     "id": "doc-1797317860301-2lxy",
