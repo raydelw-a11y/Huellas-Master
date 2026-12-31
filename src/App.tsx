@@ -1,7 +1,7 @@
 import React, { useState, useEffect, useMemo, useRef, useCallback } from 'react';
 import { buildQuoteSourcesBlock } from './utils/quoteSources';
 import { getClipReviewBadgeState } from './utils/clipReviewStatus';
-import { isClipEffectivelyReviewed, matchesPorRevisarFilter } from './utils/clipReviewFilter';
+import { hasClipReviewProblem, isClipEffectivelyReviewed, matchesPorRevisarFilter } from './utils/clipReviewFilter';
 import { pickFolderVoiceFile } from './utils/folderVoiceFile';
 import { flushSync, createPortal } from 'react-dom';
 import {
@@ -11865,7 +11865,7 @@ Explora cómo el idioma, la comida, el fútbol y la identidad argentina fueron m
             <div className="font-black text-yellow-200">
               🏛️ Imagen real de archivo · Clip {paddedNum}{' '}
               {(() => {
-                const reviewState = getClipReviewBadgeState(clip);
+                const reviewState = getClipReviewBadgeState(clip, 'America/New_York', hasClipReviewProblem(clip));
                 return (
                   <span
                     className={`font-bold ${
@@ -11906,7 +11906,7 @@ Explora cómo el idioma, la comida, el fútbol y la identidad argentina fueron m
             ) : null}
           </div>
           <div className="flex items-center gap-1 flex-wrap">
-            {inUse && !isClipEffectivelyReviewed(clip) && (
+            {inUse && !isClipEffectivelyReviewed(clip, hasClipReviewProblem(clip)) && (
               <button
                 type="button"
                 disabled={Boolean(busy)}
