@@ -380,6 +380,41 @@ export function selectNextFromColaOrder(input: {
   const liveColaOrdersById: Record<string, number> = {};
   for (const e of input.colaPending) liveColaOrdersById[e.id] = e.order;
 
+  // Skeptic R7 #1: Reconcile publication status, expected targetBaseKey, and legacy bindings across ALL `colaPending`
+  // entries BEFORE limiting candidate selection by `remainingLanes.size` (so a substituted/published #18 is retired
+  // immediately even if only 1 lane is free for #17 and a second lane frees up mid-tick!).
+  for (const entry of input.colaPending) {
+    if (!entry.docId || entry.invalidSlotReason) continue;
+    const exactPubKey =
+      entry.pieceKind === 'trailer' && entry.trailerSlot !== null
+        ? `${entry.docId}~${entry.trailerSlot}`
+        : entry.clipIdHint
+          ? `${entry.docId}#${entry.clipIdHint}`
+          : '';
+    if (exactPubKey && publishedSet.has(exactPubKey)) {
+      delete liveColaOrdersById[entry.id];
+      continue;
+    }
+    const preMatch = resolveAndCheckDiskRecipe(entry, input.diskRecipes, queuedSet, blockedSet, publishedSet);
+    if (preMatch.status === 'already_published') {
+      delete liveColaOrdersById[entry.id];
+      continue;
+    }
+    if (preMatch.status === 'matched' || preMatch.status === 'already_queued') {
+      const tbKey = `${recipeTargetKey(preMatch.recipe)}|${Number(preMatch.recipe.baseAt)}`;
+      liveColaExpectedTargetBaseById[entry.id] = tbKey;
+      if (preMatch.status === 'already_queued') {
+        const allowedLanes: ShortLane[] = preMatch.recipe.hasPeoplePending ? ['VIDS'] : ['FLOW', 'VIDS', 'GEMINI'];
+        queuedBindings.push({
+          targetBaseKey: tbKey,
+          colaId: entry.id,
+          colaOrder: entry.order,
+          allowedLanes,
+        });
+      }
+    }
+  }
+
   let blockedReason = '';
   let blockedEntry: NormalizedColaPendingEntry | null = null;
 

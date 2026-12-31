@@ -815,4 +815,64 @@ test('Skeptic R1 #4 & #5: Cola order precedes legacy queued items, and Mac load 
   fakeNow += 65_000; // backoff expires -> #17 launches first, then #18!
   await qBackoff.tick();
   assert.deepEqual(launchedBackoff, ['bo-17', 'bo-18'], 'After backoff expires, #17 MUST launch before #18');
+
+  // (i) Skeptic R7 #1: Start with ONLY FLOW free (taken by #17), free GEMINI mid-tick while #17 dispatches ->
+  // #18's stale VC#3 (replaced by published VC#4) MUST already be cancelled by full-Cola reconciliation and NEVER launch!
+  let geminiBusyR7: string | null = 'ocupado';
+  const launchedR7: string[] = [];
+  const qR7 = new ShortLaneQueue({
+    queueFile: path.join(dir, 'qr7.json'),
+    enableSwitchPath: onFile,
+    killSwitchPath: killFile,
+    getLaneBusy: (lane) => (lane === 'FLOW' ? null : lane === 'GEMINI' ? geminiBusyR7 : 'ocupado'),
+    checkMacLoad: () => ({ ok: true, pressure: 1 }),
+    discoverRefillCandidates: (ctx) => {
+      const sel = selectNextFromColaOrder({
+        colaPending: parseColaPendingItems([
+          { order: 17, id: 'v35-pov-17', docId: 'doc-1797317860301-2lxy', pieceType: 'viral', slotLabel: 'POV Contemplativo EN', title: 'Flota 1715 POV', status: 'en_cola' },
+          { order: 18, id: 'v31-vc-slot', docId: 'doc-1795401867074-v32r', pieceType: 'viral', slotLabel: 'Viral Clip', title: 'VC#4 publicado', clipId: 'vc-4', status: 'en_cola' },
+        ]),
+        diskRecipes: [
+          { docId: 'doc-1797317860301-2lxy', clipId: 'pov-17', pieceKind: 'pov_contemplative', baseAt: 500, label: 'POV 17', pendingCount: 5, hasPeoplePending: false },
+          { docId: 'doc-1795401867074-v32r', clipId: 'vc-3', pieceKind: 'viral_clip', baseAt: 300, label: 'VC 3', pendingCount: 5, hasPeoplePending: false },
+          { docId: 'doc-1795401867074-v32r', clipId: 'vc-4', pieceKind: 'viral_clip', baseAt: 400, label: 'VC 4', pendingCount: 5, hasPeoplePending: false },
+        ],
+        freeLanes: ctx.freeLanes,
+        runningDocIds: new Set(ctx.runningDocIds),
+        queuedTargetBaseKeys: new Set(ctx.queuedTargetBaseKeys),
+        existingTargetBaseKeys: new Set(ctx.existingTargetBaseKeys),
+        publishedTargetKeys: new Set(['doc-1795401867074-v32r#vc-4']),
+      });
+      return {
+        candidates: sel.candidates,
+        blockedReason: sel.blockedReason,
+        blockedOrder: sel.blockedEntry ? sel.blockedEntry.order : null,
+        liveColaOrdersById: sel.liveColaOrdersById,
+        publishedTargetKeys: sel.publishedTargetKeys,
+        queuedBindings: sel.queuedBindings,
+        liveColaExpectedTargetBaseById: sel.liveColaExpectedTargetBaseById,
+      };
+    },
+    dispatchToLane: async (item) => {
+      launchedR7.push(`${item.clipId}`);
+      // Free GEMINI mid-tick during #17's dispatch!
+      if (item.clipId === 'pov-17') geminiBusyR7 = null;
+      return { ok: true, waitCompletion: new Promise(() => {}) };
+    },
+  });
+  qR7.enqueue({
+    id: 'stale-18-vc3',
+    docId: 'doc-1795401867074-v32r',
+    clipId: 'vc-3',
+    pieceKind: 'viral_clip',
+    baseAt: 300,
+    allowedLanes: ['GEMINI'],
+    authorized: true,
+    authorizedBy: 'Autorrelleno Cola #18',
+    colaOrder: 18,
+    colaId: 'v31-vc-slot',
+  });
+  await qR7.tick();
+  assert.deepEqual(launchedR7, ['pov-17'], 'Only #17 must launch; stale #18 VC#3 must NEVER launch even when GEMINI frees mid-tick');
+  assert.equal(qR7.status().items.find((i) => i.id === 'stale-18-vc3')?.status, 'cancelled');
 });
