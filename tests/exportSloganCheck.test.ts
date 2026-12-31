@@ -75,6 +75,35 @@ test('verifyExportOfficialSlogan checks voice, plaques, subtitles, and descripti
   assert.equal(crossLangBadVoice.checked.voice, true);
   assert.equal(crossLangBadVoice.checked.subtitles, true);
 
-  // 7. extractPlaqueTexts collects text fields safely
+  // 7. Skeptic R3 #3: Good Spanish primary narration + good English subtitles (otherVoice:false) MUST NOT be blocked by an unused bad EN voice track!
+  const crossLangCleanPrimary = verifyExportOfficialSlogan({
+    srt: '1\n00:00:01,000 --> 00:00:05,000\nThis is the full documentary. Every story leaves a trace. Here, we follow its trail.\n',
+    docLang: 'es',
+    docScript: 'Cada historia deja una huella. Aquí seguimos sus rastros.',
+    otherVoice: false,
+    savedTrackStatus: () => ({
+      state: 'warning',
+      warning: 'OLD UNUSED EN VOICE TRACK WARNING',
+      checked: { voice: true, subtitles: true, description: false },
+    }),
+  });
+  assert.equal(crossLangCleanPrimary.ok, true, 'unused EN voice track must NEVER block an export carrying clean ES primary voice');
+
+  // 8. Skeptic R3 #4: Missing saved track on otherVoice:true MUST NOT report checked.voice=true even when subtitles are present!
+  const missingOtherTrack = verifyExportOfficialSlogan({
+    srt: '1\n00:00:01,000 --> 00:00:05,000\nThis is the full documentary. Every story leaves a trace. Here, we follow its trail.\n',
+    docLang: 'es',
+    docScript: 'Cada historia deja una huella. Aquí seguimos sus rastros.',
+    otherVoice: true,
+    savedTrackStatus: () => ({
+      state: 'missing',
+      warning: '',
+      checked: { voice: false, subtitles: false, description: false },
+    }),
+  });
+  assert.equal(missingOtherTrack.checked.voice, false, 'missing saved track must report checked.voice=false');
+  assert.equal(missingOtherTrack.checked.subtitles, true);
+
+  // 9. extractPlaqueTexts collects text fields safely
   assert.deepEqual(extractPlaqueTexts([{ line1: 'Hello', line2: 'World', ignored: 123 }, null]), ['Hello', 'World']);
 });

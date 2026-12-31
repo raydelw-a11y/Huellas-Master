@@ -9869,12 +9869,24 @@ app.post('/api/editor/render-ffmpeg', exportChildPriority, async (req, res) => {
       overlays = {},
       skipRanges916 = [],
     } = req.body;
-    // The channel's official slogan, checked in what this export carries (voice, plaques, subtitles, description)
+    // The channel's official slogan, checked in what this export carries (voice, plaques, subtitles, description).
+    // Final documentary exports enforce the official slogan automatically unless `allowSloganWarning: true` is passed
+    // explicitly (e.g. test/preview renders); internal errors fail closed when enforcement is active (Skeptic R3 #1/#2).
+    const isFinalDocExport = !isBackgroundMaster && !langStemOnly && !(Array.isArray(req.body?.renderWindows) && req.body.renderWindows.length > 0);
+    const enforceOfficialSlogan =
+      req.body?.requireOfficialSlogan === true || (isFinalDocExport && req.body?.allowSloganWarning !== true);
     let sloganNote = '';
     let sloganCheckResult: ReturnType<typeof verifyExportOfficialSlogan> | null = null;
     if (!isBackgroundMaster && !langStemOnly) {
       try {
         const sloganDoc = (readDocumentaries() || []).find((d: any) => d && d.id === docId) || null;
+        if (!sloganDoc && enforceOfficialSlogan) {
+          res.status(500).json({
+            ok: false,
+            error: `No se pudo cargar el documental "${docId}" para comprobar el eslogan oficial antes de exportar.`,
+          });
+          return;
+        }
         sloganCheckResult = verifyExportOfficialSlogan({
           srt: String(srtContent || ''),
           docLang: docPrimaryLanguage(sloganDoc),
@@ -9883,10 +9895,18 @@ app.post('/api/editor/render-ffmpeg', exportChildPriority, async (req, res) => {
           docDescription: sloganDoc?.description,
           docGraphics: overlays?.docGraphics,
           otherVoice: Boolean(voiceoverFilePath),
-          savedTrack: (code) => langVersionHandlers.savedTrackSloganWarning(sloganDoc, code),
+          savedTrackStatus: (code) => langVersionHandlers.savedTrackSloganStatus(sloganDoc, code),
         });
         sloganNote = sloganCheckResult.warning;
-      } catch {}
+      } catch (err: any) {
+        if (enforceOfficialSlogan) {
+          res.status(500).json({
+            ok: false,
+            error: `Error interno al comprobar el eslogan oficial antes de exportar: ${err?.message || 'desconocido'}`,
+          });
+          return;
+        }
+      }
       if (sloganCheckResult) {
         lane.state = {
           ...lane.state,
@@ -9896,7 +9916,7 @@ app.post('/api/editor/render-ffmpeg', exportChildPriority, async (req, res) => {
       }
       if (sloganNote) {
         console.warn(`[render-ffmpeg] ⚠️ ${docId}: ${sloganNote}`);
-        if (req.body?.requireOfficialSlogan === true) {
+        if (enforceOfficialSlogan) {
           res.status(422).json({ ok: false, error: sloganNote, sloganNote, sloganCheck: sloganCheckResult });
           return;
         }

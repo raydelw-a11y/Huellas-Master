@@ -39,6 +39,12 @@ export function extractPlaqueTexts(docGraphics: unknown): string[] {
   return out;
 }
 
+export interface SavedTrackSloganStatus {
+  state: 'ok' | 'warning' | 'missing';
+  warning: string;
+  checked: { voice: boolean; subtitles: boolean; description: boolean };
+}
+
 export function verifyExportOfficialSlogan(o: {
   /** the subtitles the export received ('' = none) */
   srt: string;
@@ -52,7 +58,9 @@ export function verifyExportOfficialSlogan(o: {
   plaqueTexts?: string[];
   /** the voice is a file named in the request, not the documentary's own */
   otherVoice?: boolean;
-  /** what the saved track of a language says of itself (langVersions.ts, savedTrackSloganWarning) */
+  /** structured status of the saved track of a language (langVersions.ts, savedTrackSloganStatus) */
+  savedTrackStatus?: (lang: SloganLang) => SavedTrackSloganStatus;
+  /** legacy string warning fallback (langVersions.ts, savedTrackSloganWarning) */
   savedTrack?: (lang: SloganLang) => string;
 }): ExportSloganCheckResult {
   if (isCustomSlogan(o.docSlogan)) {
@@ -66,10 +74,21 @@ export function verifyExportOfficialSlogan(o: {
   }
   const issues: SloganCheckIssue[] = [];
   const text = parseSrtCues(String(o.srt || '')).map((c) => c.text).join(' ');
-  // Skeptic R2 #2: determine voice language independently from subtitle language so cross-language subtitles
-  // (e.g. EN subtitles on an ES doc with primary ES voice) NEVER mask an altered primary script or description!
+  // Skeptic R2 #2 & R3 #3: determine voice language independently from subtitle language, and ONLY check the voice
+  // actually carried by this export (never an unused saved track!).
   const voiceLang: SloganLang = o.otherVoice ? (o.docLang === 'en' ? 'es' : 'en') : o.docLang;
-  const subLang: SloganLang = text.trim() ? (guessLang(text.split(/\s+/)) || voiceLang) : voiceLang;
+  const detectSloganLang = (s: string): SloganLang | null => {
+    const enChk = checkSloganText(s, 'en');
+    const esChk = checkSloganText(s, 'es');
+    const hasEn = !enChk.missing || enChk.says.length > 0;
+    const hasEs = !esChk.missing || esChk.says.length > 0;
+    if (hasEn && !hasEs) return 'en';
+    if (hasEs && !hasEn) return 'es';
+    return null;
+  };
+  const subLang: SloganLang = text.trim()
+    ? (guessLang(text.split(/\s+/)) || detectSloganLang(text) || voiceLang)
+    : voiceLang;
   const checked = { voice: false, plaque: false, subtitles: false, description: false };
 
   // 1a. Subtitles (when present)
@@ -79,30 +98,35 @@ export function verifyExportOfficialSlogan(o: {
     if (inSubtitles) issues.push({ where: 'subtitles', detail: inSubtitles });
   }
 
-  // 1b. Voice — ALWAYS checked in `voiceLang` independently of `subLang`
+  // 1b. Voice — ALWAYS checked ONLY for the voice actually used (`voiceLang`)
   if (o.otherVoice) {
-    const track = o.savedTrack?.(voiceLang) || '';
-    if (track) {
-      checked.voice = true;
-      issues.push({ where: 'voice', detail: track });
-    } else if (!text.trim()) {
-      issues.push({
-        where: 'voice',
-        detail: 'Esta exportación lleva otra pista de voz y llegó sin sus subtítulos: no se pudo comprobar que diga el eslogan oficial palabra por palabra.',
-      });
-    } else if (o.savedTrack) {
-      checked.voice = true;
+    if (o.savedTrackStatus) {
+      const st = o.savedTrackStatus(voiceLang);
+      checked.voice = Boolean(st.checked?.voice);
+      if (st.warning) {
+        issues.push({ where: 'voice', detail: st.warning });
+      } else if (!text.trim() && !st.checked?.voice) {
+        issues.push({
+          where: 'voice',
+          detail: 'Esta exportación lleva otra pista de voz y llegó sin pista guardada ni subtítulos: no se pudo comprobar que diga el eslogan oficial palabra por palabra.',
+        });
+      }
+    } else {
+      const track = o.savedTrack?.(voiceLang) || '';
+      if (track) {
+        checked.voice = true;
+        issues.push({ where: 'voice', detail: track });
+      } else if (!text.trim()) {
+        issues.push({
+          where: 'voice',
+          detail: 'Esta exportación lleva otra pista de voz y llegó sin sus subtítulos: no se pudo comprobar que diga el eslogan oficial palabra por palabra.',
+        });
+      }
     }
-  } else {
-    if (o.docScript?.trim()) {
-      checked.voice = true;
-      const inScript = sloganWarning({ lang: o.docLang, voice: o.docScript, expected: false });
-      if (inScript) issues.push({ where: 'voice', detail: inScript });
-    }
-    if (subLang !== o.docLang && o.savedTrack) {
-      const track = o.savedTrack(subLang) || '';
-      if (track) issues.push({ where: 'voice', detail: track });
-    }
+  } else if (o.docScript?.trim()) {
+    checked.voice = true;
+    const inScript = sloganWarning({ lang: o.docLang, voice: o.docScript, expected: false });
+    if (inScript) issues.push({ where: 'voice', detail: inScript });
   }
 
   // 2. Plaques / closing cards (docGraphics) — check in voiceLang (and subLang if different)
