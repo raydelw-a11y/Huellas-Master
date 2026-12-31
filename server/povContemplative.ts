@@ -1126,7 +1126,33 @@ export function buildContemplativeColaSummary(
 // Express Routes
 // ---------------------------------------------------------------------------
 
-export function registerPovContemplativeRoutes(app: any, deps: PovContemplativeRouteDeps): void {
+export const POV_CONTEMPLATIVE_QUEUE_CLIP_ID = '__pov_contemplative__';
+
+export interface PovContemplativeQueueCandidate {
+  docId: string;
+  baseAt: number;
+  recipeVersion: number;
+  label: string;
+  pendingCount: number;
+  hasPeoplePending: boolean;
+  isRunning: boolean;
+  alreadyMountedForBaseAt: boolean;
+  notReadyReason?: string;
+}
+
+export interface PovContemplativeQueueController {
+  inspectForQueue: (docId: string) => PovContemplativeQueueCandidate | null;
+  launchScenesForQueue: (
+    docId: string,
+    engine: PovContemplativeEngine,
+    baseAt: number
+  ) =>
+    | { ok: true; waitCompletion: Promise<{ ok: boolean; error?: string; nonRetryable?: boolean }> }
+    | { ok: false; error: string; retryable?: boolean };
+  stopForQueue: (docId: string) => void;
+}
+
+export function registerPovContemplativeRoutes(app: any, deps: PovContemplativeRouteDeps): PovContemplativeQueueController {
   const nowFn = deps.now || Date.now;
   const jobs = new Map<string, PovContemplativeJob>();
   const activeGroupReviews = new Map<string, number>();
@@ -1928,4 +1954,145 @@ export function registerPovContemplativeRoutes(app: any, deps: PovContemplativeR
     });
     fs.createReadStream(target).pipe(res);
   });
+
+  const isQueueGroupApproved = (state: PovContemplativeState, currentMarks: Record<string, string>): boolean => {
+    if (!state.recipe || !state.groupReview) return false;
+    if (isGroupReviewValidFor(state.groupReview, state.recipe, currentMarks)) return true;
+    return Boolean(
+      isGroupReviewWarnEligibleFor(state.groupReview, state.recipe, currentMarks) &&
+        state.groupWarnOverride &&
+        state.groupWarnOverride.reviewAt === state.groupReview.at &&
+        state.groupWarnOverride.recipeVersion === state.recipe.version
+    );
+  };
+
+  const inspectForQueue = (docId: string): PovContemplativeQueueCandidate | null => {
+    if (!isSafeDocId(docId)) return null;
+    const state = loadState(docId);
+    if (!state.recipe || !Array.isArray(state.recipe.scenes) || state.recipe.scenes.length === 0) return null;
+    const baseAt = Number(state.recipe.updatedAt) || Number(state.updatedAt) || 0;
+    if (!(baseAt > 0)) return null;
+    const dirs = getContemplativeDir(docId, false);
+    const dir = 'error' in dirs ? '' : dirs.dir;
+    const currentMarks = dir ? readImageMarks(dir) : {};
+    const missingImages: number[] = [];
+    const missingVideos: PovContemplativeScene[] = [];
+    for (const s of state.recipe.scenes) {
+      if (!currentMarks[String(s.n)]) missingImages.push(s.n);
+      const vidPath = dir ? path.join(dir, sceneVideoFileName(s.n)) : '';
+      if (!vidPath || !fs.existsSync(vidPath)) missingVideos.push(s);
+    }
+    const isRunning = jobs.get(docId)?.status === 'running' || renderingDocId === docId;
+    const alreadyMountedForBaseAt = Boolean(
+      Array.isArray(state.renders) && state.renders.some((r) => r.recipeVersion === state.recipe!.version)
+    );
+    let notReadyReason: string | undefined;
+    if (missingImages.length > 0) {
+      notReadyReason = `Faltan imágenes iniciales (${missingImages.join(', ')}) en POV Contemplativo.`;
+    } else if (!isQueueGroupApproved(state, currentMarks)) {
+      notReadyReason = 'Falta aprobar «Revisar las 7 imágenes juntas» en la pestaña POV Contemplativo.';
+    }
+    return {
+      docId,
+      baseAt,
+      recipeVersion: state.recipe.version,
+      label: `POV Contemplativo · ${String(state.recipe.place || docId).slice(0, 80)}`,
+      pendingCount: missingVideos.length,
+      hasPeoplePending: missingVideos.some((s) => Boolean(s.hasPeople)),
+      isRunning,
+      alreadyMountedForBaseAt,
+      ...(notReadyReason ? { notReadyReason } : {}),
+    };
+  };
+
+  const launchScenesForQueue: PovContemplativeQueueController['launchScenesForQueue'] = (docId, engine, baseAt) => {
+    if (!isSafeDocId(docId)) return { ok: false, error: 'docId inválido.', retryable: false };
+    const state = loadState(docId);
+    if (!state.recipe) return { ok: false, error: 'No hay receta en POV Contemplativo.', retryable: false };
+    const liveBaseAt = Number(state.recipe.updatedAt) || Number(state.updatedAt) || 0;
+    if (Number(baseAt) !== liveBaseAt) {
+      return { ok: false, error: 'La receta de POV Contemplativo cambió en disco.', retryable: false };
+    }
+    if (renderingDocId === docId || jobs.get(docId)?.status === 'running') {
+      return { ok: false, error: 'POV Contemplativo ya está corriendo para este documental.', retryable: true };
+    }
+    const dirs = getContemplativeDir(docId, true);
+    if ('error' in dirs) return { ok: false, error: dirs.error, retryable: false };
+    const currentMarks = readImageMarks(dirs.dir);
+    for (let n = 1; n <= POV_CONTEMPLATIVE_SCENE_COUNT; n++) {
+      if (!currentMarks[String(n)]) {
+        return { ok: false, error: `Falta imagen inicial ${n} en POV Contemplativo.`, retryable: false };
+      }
+    }
+    if (!isQueueGroupApproved(state, currentMarks)) {
+      return { ok: false, error: 'La revisión conjunta de POV Contemplativo no está aprobada para las imágenes actuales.', retryable: false };
+    }
+    const pendingScenes = state.recipe.scenes.filter((s) => !fs.existsSync(path.join(dirs.dir, sceneVideoFileName(s.n))));
+    if (!pendingScenes.length) {
+      return { ok: false, error: 'Todas las escenas de POV Contemplativo ya están animadas.', retryable: false };
+    }
+    const ordered = orderScenesRiskyFirst(pendingScenes, state.recipe.riskyFirst);
+    const tid = `povc-${docId}`;
+    const stateFile = path.join(dirs.dir, 'escenas_estado.json');
+    const job: PovContemplativeJob = {
+      docId,
+      kind: 'scenes',
+      status: 'running',
+      step: ordered[0] ? `Animando escena ${ordered[0].n} primero (${engine})…` : 'Animando escenas…',
+      pct: 0,
+      startedAt: nowFn(),
+    };
+    jobs.set(docId, job);
+    const waitCompletion = deps
+      .runPovShots({
+        tid,
+        docId,
+        engine,
+        own: { label: 'POV Contemplativo', about: `${state.recipe.place}`.slice(0, 120) },
+        outDir: dirs.dir,
+        stateFile,
+        refPrompt: '',
+        person: '',
+        shots: ordered.map((s) => ({
+          n: s.n,
+          imagePrompt: s.image,
+          videoPrompt: buildContemplativeMotionPrompt(s),
+          seconds: POV_CONTEMPLATIVE_SCENE_SEC,
+          hasPeople: s.hasPeople,
+          imageOnly: false,
+          approvedImageMark: state.groupReview!.imageMarks[String(s.n)],
+        })),
+        progress: (step, pct) => {
+          if (!job.cancelRequested) job.step = step;
+          if (pct >= 0) job.pct = pct;
+        },
+        cancelled: () => Boolean(job.cancelRequested),
+      })
+      .then(
+        (r) => ('error' in r ? { ok: false, error: r.error } : { ok: true, warnings: r.warnings || [] }),
+        (e: any) => ({ ok: false, error: String(e?.message || 'No se pudieron animar las escenas.') })
+      )
+      .then((r: { ok: boolean; error?: string; warnings?: string[] }) => {
+        job.finishedAt = nowFn();
+        job.status = r.ok ? 'done' : 'error';
+        if (r.error) job.error = r.error;
+        else {
+          job.pct = 100;
+          job.step = r.warnings?.length ? `Escenas listas con avisos: ${r.warnings.join(' ')}`.slice(0, 400) : '7 escenas animadas';
+        }
+        return { ok: r.ok, ...(r.error ? { error: r.error } : {}) };
+      });
+    return { ok: true, waitCompletion };
+  };
+
+  const stopForQueue = (docId: string): void => {
+    const job = jobs.get(docId);
+    if (job?.status === 'running') {
+      job.cancelRequested = true;
+      job.step = 'Parando…';
+    }
+    deps.stopPovShots(`povc-${docId}`);
+  };
+
+  return { inspectForQueue, launchScenesForQueue, stopForQueue };
 }

@@ -387,7 +387,7 @@ import {
 } from './server/viralOriginalRecipe';
 import { createViewerReview } from './server/viewerReview';
 import { registerViewerReviewRoutes } from './server/viewerReviewRoutes';
-import { registerPovContemplativeRoutes } from './server/povContemplative';
+import { POV_CONTEMPLATIVE_QUEUE_CLIP_ID, registerPovContemplativeRoutes } from './server/povContemplative';
 import { CHANNEL_NAME as SHORT_CHANNEL_NAME, questionFieldsFor } from './server/shortReviewFields';
 import { createSessionWorkWindowQueue, registerSessionWorkWindowRoutes } from './server/sessionWorkWindow';
 import { createLongAsks, registerLongAskRoutes } from './server/geminiLongAsks';
@@ -15344,7 +15344,7 @@ async function tryServePreviewProxyOrWarm(
     const versionMatchesDisk = reqV > 0 && reqV === Math.floor(sourceMtimeMs);
     const proxyCacheControl =
       isMutableClipAsset || !versionMatchesDisk
-        ? 'private, no-cache, must-revalidate'
+        ? 'no-store, no-cache, must-revalidate'
         : 'private, max-age=3600';
     serveLocalFileWithRange(req, res, ready.proxyPath, ready.size, proxyCacheControl);
     return true;
@@ -17943,12 +17943,10 @@ app.get('/api/flow/serve-folder-file', async (req, res) => {
       !/[_\-]4k\.(?:mp4|webm|mov)$/i.test(resolvedFilePath) &&
       !/(?:_WebPreview|_foley_v\d+|Intro|Outro)\.mp4$/i.test(resolvedFilePath);
     const isMutableClipFolderAsset =
-      /(?:^|\/|\\)05_Clips_Video(?:\/|\\)/i.test(resolvedFilePath);
-    return isTransientRawVideo
+      /(?:^|\/|\\)(?:05_Clips_Video|Clips_Aprobados|_Descartados_Auditoria)(?:\/|\\)/i.test(resolvedFilePath);
+    return isTransientRawVideo || isMutableClipFolderAsset
       ? 'no-store, no-cache, must-revalidate'
-      : isMutableClipFolderAsset
-        ? 'private, no-cache, must-revalidate'
-        : 'private, max-age=3600';
+      : 'private, max-age=3600';
   };
 
   try {
@@ -46894,7 +46892,7 @@ registerViewerReviewRoutes(app, {
 });
 
 // POV Contemplativo — vertical 9:16 (7 escenas x 10 s = 70 s, sin voz ni música, único texto inicial; 12/30/2026)
-registerPovContemplativeRoutes(app, {
+const povContemplativeCtrl = registerPovContemplativeRoutes(app, {
   storeDir: HUELLAS_STORE_ROOT,
   authorize: authorizeFormatExplorer,
   getDoc: (docId: string) => liveDocs.getDoc(docId)?.doc || (readDocumentaries() || []).find((d: any) => d && d.id === docId) || null,
@@ -47373,6 +47371,22 @@ const shortLaneQueue = new ShortLaneQueue({
           });
         }
 
+        // 1b. Official POV Contemplativo tab (`~/Library/Application Support/HuellasMaster/pov-contemplative/<docId>/state.json`)
+        const povc = povContemplativeCtrl.inspectForQueue(docId);
+        if (povc) {
+          diskRecipes.push({
+            docId,
+            clipId: POV_CONTEMPLATIVE_QUEUE_CLIP_ID,
+            pieceKind: 'pov_contemplative',
+            baseAt: povc.baseAt,
+            label: povc.label,
+            pendingCount: povc.notReadyReason ? 0 : povc.pendingCount,
+            hasPeoplePending: povc.hasPeoplePending,
+            alreadyMountedForBaseAt: povc.alreadyMountedForBaseAt,
+            isRunning: povc.isRunning,
+          });
+        }
+
         // 2. Viral clips / POV / Did You Know originals on disk — read official published status from `viralSavedFileFor(docId)`
         const savedClipsDoc = readJsonSafe(viralSavedFileFor(docId));
         for (const c of Array.isArray(savedClipsDoc?.clips) ? savedClipsDoc.clips : []) {
@@ -47396,6 +47410,10 @@ const shortLaneQueue = new ShortLaneQueue({
               (saved.recipe as any)?.pieceKind
             );
             const recordedKind = kindRes.ok ? kindRes.pieceKind : 'viral_clip';
+            // If this doc already has an official POV Contemplativo tab recipe, ignore legacy unlabelled POV files in originals/
+            if (povc && recordedKind === 'pov_contemplative' && !(saved as any).pieceKind && !(saved.recipe as any)?.pieceKind) {
+              continue;
+            }
             const kindConflictError = kindRes.ok ? undefined : ('error' in kindRes ? kindRes.error : 'Tipo de receta contradictorio en disco.');
             const shots = normalizeOwnShots(saved.recipe.shots);
             // Skeptic R2 #1 + R3 #1: preserve ALL saved recipes (including 0-shot or conflicting ones, with pendingCount: 0)
@@ -47515,6 +47533,15 @@ const shortLaneQueue = new ShortLaneQueue({
       }
       return { ok: true };
     }
+    if (item.clipId === POV_CONTEMPLATIVE_QUEUE_CLIP_ID) {
+      const povc = povContemplativeCtrl.inspectForQueue(item.docId);
+      if (!povc) return { ok: false, reason: `No existe receta de POV Contemplativo para ${item.docId}.` };
+      if (povc.notReadyReason) return { ok: false, reason: povc.notReadyReason };
+      if (Number(item.baseAt) !== povc.baseAt) {
+        return { ok: false, reason: 'La receta de POV Contemplativo cambió en disco.' };
+      }
+      return { ok: true };
+    }
     const orig = item.clipId ? readViralOriginal(item.docId, item.clipId) : null;
     if (!orig?.recipe) {
       return { ok: false, reason: `No existe receta original guardada para ${item.docId}#${item.clipId || ''}.` };
@@ -47551,6 +47578,10 @@ const shortLaneQueue = new ShortLaneQueue({
     return { ok: true };
   },
   cancelRunningItem: (item) => {
+    if (item.clipId === POV_CONTEMPLATIVE_QUEUE_CLIP_ID) {
+      povContemplativeCtrl.stopForQueue(item.docId);
+      return;
+    }
     const tid = item.clipId
       ? viralOriginalJobId(item.docId, item.clipId)
       : viralTrailerId(item.docId, viralTrailerSlotParam(item.slot));
@@ -47563,6 +47594,13 @@ const shortLaneQueue = new ShortLaneQueue({
   },
   dispatchToLane: async (item, lane, ctx) => {
     try {
+      if (item.clipId === POV_CONTEMPLATIVE_QUEUE_CLIP_ID) {
+        const res = povContemplativeCtrl.launchScenesForQueue(item.docId, lane, item.baseAt);
+        if (!res.ok) {
+          return { ok: false, error: 'error' in res ? res.error : 'Error arrancando POV Contemplativo.', retryable: Boolean('retryable' in res && res.retryable) };
+        }
+        return { ok: true, waitCompletion: res.waitCompletion };
+      }
       const out = launchOwnScenesJob(
         {
           docId: item.docId,
