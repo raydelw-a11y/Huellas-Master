@@ -1,6 +1,6 @@
 {
   "docId": "doc-1797014275797-0d88",
-  "savedAt": 1798731129897,
+  "savedAt": 1798731394236,
   "selectedClipId": "vc-1797017770709-1",
   "selectedClipAt": 1797017771207,
   "youtubeUrl": "https://youtu.be/7lgpnoQpDXc",
@@ -257,9 +257,10 @@
       "publishedAt": "12/31/2026 10:21 AM",
       "publishedNetworks": [
         "facebook",
+        "instagram",
         "rumble"
       ],
-      "publishedChangedAt": 1798731129897,
+      "publishedChangedAt": 1798731394236,
       "originalVideo": {
         "title": "Belfast, 1909–1911: 3,000 Workers Built the Titanic Unharnessed",
         "durationSec": 108.767,
