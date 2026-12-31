@@ -501,7 +501,8 @@ export function buildTimelineAssemblySpecs(params: {
       splitSpec,
       audioSpec,
       existingMasterAudioPath,
-      alignedWords: usedAlignedWords,
+      // Skeptic R6 #1: when explicit opts.subtitleCues skipped deriveSubtitleCuesFromBeats, still persist verified runAlignedWords!
+      alignedWords: usedAlignedWords.length > 0 ? usedAlignedWords : runAlignedWords,
       subtitleCues,
       dividerKeyframes,
       allowedInputRoots: assetRoots,
