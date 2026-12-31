@@ -90,6 +90,10 @@ export interface ShortLaneQueueItem {
   allowedLanes: ShortLane[];
   /** True when the item's lane(s) were explicitly rerouted (manually or via VIDS daily quota free-first fallback). */
   laneOverride?: boolean;
+  /** Distinguishes manual reroutes from temporary automatic VIDS-quota reroutes so auto-reroutes restore when VIDS unpauses. */
+  laneOverrideSource?: 'manual' | 'vids_quota';
+  preQuotaAllowedLanes?: ShortLane[];
+  preQuotaPreferredLane?: 'auto' | ShortLane;
   authorized: true;
   authorizedBy: string;
   priority: number;
@@ -674,6 +678,10 @@ export class ShortLaneQueue {
             paused: Boolean(p.paused),
             reason: String(p.reason || ''),
             updatedAt: Number(p.updatedAt) || 0,
+            ...(p.quotaExhausted === true ? { quotaExhausted: true } : {}),
+            ...(Number.isFinite(Number(p.autoResumeAtMs)) && Number(p.autoResumeAtMs) > 0
+              ? { autoResumeAtMs: Number(p.autoResumeAtMs) }
+              : {}),
           };
         }
       }
@@ -1340,6 +1348,9 @@ export class ShortLaneQueue {
     item.allowedLanes = allowedLanes;
     item.preferredLane = preferredLane;
     item.laneOverride = true;
+    item.laneOverrideSource = 'manual';
+    item.preQuotaAllowedLanes = undefined;
+    item.preQuotaPreferredLane = undefined;
     // Skeptic R1 #4: honor `resetRetry: false` (never clear retryAfterMs prematurely when caller asked not to reset retry)
     if (input.resetRetry !== false) {
       item.retryAfterMs = undefined;
@@ -1355,6 +1366,18 @@ export class ShortLaneQueue {
     return { ok: true, item };
   }
 
+  private restoreAutoVidsQuotaReroutes(): void {
+    for (const it of this.state.items) {
+      if (it.status !== 'queued' || it.laneOverrideSource !== 'vids_quota') continue;
+      it.allowedLanes = Array.isArray(it.preQuotaAllowedLanes) && it.preQuotaAllowedLanes.length > 0 ? [...it.preQuotaAllowedLanes] : ['VIDS'];
+      it.preferredLane = it.preQuotaPreferredLane ?? (it.allowedLanes.length === 1 ? it.allowedLanes[0] : 'auto');
+      it.laneOverride = undefined;
+      it.laneOverrideSource = undefined;
+      it.preQuotaAllowedLanes = undefined;
+      it.preQuotaPreferredLane = undefined;
+    }
+  }
+
   setLanePaused(laneRaw: string, paused: boolean, reason = ''): { ok: true; lane: ShortLane; paused: boolean } | { ok: false; error: string } {
     const lane = normalizeLane(laneRaw);
     if (!lane) return { ok: false, error: 'Vía inválida: usa FLOW, VIDS o GEMINI.' };
@@ -1365,6 +1388,8 @@ export class ShortLaneQueue {
     };
     if (paused) {
       this.idleSinceMs[lane] = null;
+    } else if (lane === 'VIDS') {
+      this.restoreAutoVidsQuotaReroutes();
     }
     this.persist();
     if (!paused) void this.tick();
@@ -1793,6 +1818,7 @@ export class ShortLaneQueue {
       const p = this.state.pausedLanes[lane];
       if (p?.paused && typeof p.autoResumeAtMs === 'number' && p.autoResumeAtMs > 0 && nowMs >= p.autoResumeAtMs) {
         this.state.pausedLanes[lane] = { paused: false, reason: '', updatedAt: nowMs };
+        if (lane === 'VIDS') this.restoreAutoVidsQuotaReroutes();
         unpausedAny = true;
         this.deps.log?.(`[Cola3Vías] Vía ${lane} reactivada automáticamente tras expirar su pausa por cuota.`);
       }
@@ -2033,9 +2059,14 @@ export class ShortLaneQueue {
         updatedAt: nowMs,
       };
       const hadFlowFree = item.allowedLanes.includes('FLOW');
+      if (item.laneOverrideSource !== 'vids_quota') {
+        item.preQuotaAllowedLanes = [...item.allowedLanes];
+        item.preQuotaPreferredLane = item.preferredLane;
+      }
       item.allowedLanes = hadFlowFree ? ['GEMINI', 'FLOW'] : ['GEMINI'];
       item.preferredLane = hadFlowFree ? 'auto' : 'GEMINI';
       item.laneOverride = true;
+      item.laneOverrideSource = 'vids_quota';
       item.status = 'queued';
       item.attempts = 0;
       item.finishedAt = undefined;

@@ -38117,6 +38117,7 @@ function launchOwnScenesJob(
       tid: t.id,
       docId: t.docId,
       engine,
+      ...(opts?.vidsQuotaExhausted ? { vidsQuotaExhausted: true } : {}),
       own: { label: t.label, about: String(t.doc.publishTitle || t.doc.title || t.recipe.title || '').slice(0, 200) },
       outDir: own.dir,
       stateFile,

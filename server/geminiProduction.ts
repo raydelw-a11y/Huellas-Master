@@ -365,6 +365,8 @@ export interface PovRunSpec {
   tid: string;
   docId: string;
   engine: 'FLOW' | 'GEMINI' | 'VIDS';
+  /** True ONLY when VIDS is auto-paused due to daily quota exhaustion, allowing free GEMINI (0 cr) to run people scenes. */
+  vidsQuotaExhausted?: boolean;
   /** Folder of the shots (the documentary's 07_Viral_Clips/Trailer3_POV) */
   outDir: string;
   /** JSON file where the shots' state is kept between montages */
@@ -7803,6 +7805,8 @@ export function registerGeminiProductionRoutes(app: any, deps: GeminiProdDeps) {
         const resolveShotEngine = (attemptsDone: number): 'FLOW' | 'GEMINI' | 'VIDS' => {
           if (!own) return spec.engine === 'VIDS' ? 'VIDS' : 'GEMINI';
           if (shot.hasPeople) {
+            // Skeptic R2 #1: when VIDS daily quota is exhausted and the queue selected free GEMINI (0 cr), keep GEMINI!
+            if (spec.engine === 'GEMINI' && spec.vidsQuotaExhausted === true) return 'GEMINI';
             // Raydel's people rule: attempts 1 and 2 ALWAYS go to Vids (0 cr); attempt 3 only tries Flow Lower Priority (0 cr).
             if (attemptsDone < 2) return 'VIDS';
             return spec.engine === 'FLOW' ? 'FLOW' : 'VIDS';

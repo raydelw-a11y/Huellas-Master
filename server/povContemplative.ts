@@ -2149,6 +2149,7 @@ export function registerPovContemplativeRoutes(app: any, deps: PovContemplativeR
         tid,
         docId,
         engine,
+        ...(opts?.vidsQuotaExhausted ? { vidsQuotaExhausted: true } : {}),
         own: { label: 'POV Contemplativo', about: `${freshState.recipe.place}`.slice(0, 120) },
         outDir: dirs.dir,
         stateFile,
