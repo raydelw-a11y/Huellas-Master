@@ -136,6 +136,8 @@ export interface ShortPiece {
   fileSha256?: string;
   /** question fields (e.g. EXPECTED_TRANSCRIPT, LAST_WORDS) frozen at enqueue time so a newer render never swaps them */
   questionFields?: Record<string, string>;
+  /** Optional standalone music stem / song file path used to verify music covers the full video duration before OK. */
+  musicStemFile?: string;
 }
 
 export interface ShortFailure {
@@ -1233,7 +1235,9 @@ export function createShortReview(deps: ShortReviewDeps) {
             ]
           : []),
       ];
-      const musicTailCheck = await runMusicTailCheck(piece.file).catch((err: any) => ({
+      const musicTailCheck = await runMusicTailCheck(piece.file, {
+        ...(piece.musicStemFile ? { musicStemPath: piece.musicStemFile } : {}),
+      }).catch((err: any) => ({
         ok: true,
         skipped: true,
         musicEndsEarly: false,

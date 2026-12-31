@@ -1723,7 +1723,27 @@ function probeMediaDurationSec(filePath: string, timeoutMs = 8000): Promise<numb
   });
 }
 
-function decodeStereoPcm8k(filePath: string, timeoutMs = 15000): Promise<{ left: Float32Array; right: Float32Array } | null> {
+function probeHasAudioStream(filePath: string, timeoutMs = 8000): Promise<boolean | null> {
+  return new Promise((resolve) => {
+    execFile(
+      'ffprobe',
+      ['-v', 'error', '-select_streams', 'a', '-show_entries', 'stream=codec_type', '-of', 'default=nw=1:nk=1', path.resolve(filePath)],
+      { encoding: 'utf8', timeout: timeoutMs },
+      (err, stdout) => {
+        if (err) {
+          resolve(null);
+          return;
+        }
+        resolve(String(stdout || '').trim().length > 0);
+      }
+    );
+  });
+}
+
+function decodeStereoPcm8k(
+  filePath: string,
+  timeoutMs = 15000
+): Promise<{ status: 'ok'; left: Float32Array; right: Float32Array } | { status: 'error'; error: string }> {
   const sr = 8000;
   return new Promise((resolve) => {
     const args = ['-v', 'error', '-i', path.resolve(filePath), '-vn', '-ac', '2', '-ar', String(sr), '-f', 'f32le', 'pipe:1'];
@@ -1736,8 +1756,12 @@ function decodeStereoPcm8k(filePath: string, timeoutMs = 15000): Promise<{ left:
         maxBuffer: 96 * 1024 * 1024,
       },
       (err, stdout) => {
-        if (err || !stdout || !(stdout instanceof Buffer) || stdout.byteLength < sr * 8) {
-          resolve(null);
+        if (err) {
+          resolve({ status: 'error', error: String(err.message || err).slice(0, 180) });
+          return;
+        }
+        if (!stdout || !(stdout instanceof Buffer) || stdout.byteLength < sr * 8) {
+          resolve({ status: 'error', error: 'salida PCM demasiado corta o vacía' });
           return;
         }
         const frameCount = Math.floor(stdout.byteLength / 8);
@@ -1748,7 +1772,7 @@ function decodeStereoPcm8k(filePath: string, timeoutMs = 15000): Promise<{ left:
           left[i] = interleaved[i * 2];
           right[i] = interleaved[i * 2 + 1];
         }
-        resolve({ left, right });
+        resolve({ status: 'ok', left, right });
       }
     );
   });
@@ -1783,9 +1807,12 @@ export async function runMusicTailCheck(
   }
   const sr = 8000;
   const timeoutMs = Number(opts.timeoutMs) || 15_000;
-  const videoDurationSec = await probeMediaDurationSec(videoPath, Math.min(8_000, timeoutMs));
-  const decodedVideo = await decodeStereoPcm8k(videoPath, timeoutMs);
-  if (!decodedVideo) {
+  const [videoDurationSec, hasAudioStream] = await Promise.all([
+    probeMediaDurationSec(videoPath, Math.min(8_000, timeoutMs)),
+    probeHasAudioStream(videoPath, Math.min(8_000, timeoutMs)),
+  ]);
+  // Skeptic R2 doubt: distinguish genuine missing audio stream (grave failure!) from ffmpeg timeout/error (skip)!
+  if (hasAudioStream === false) {
     if (videoDurationSec && videoDurationSec > maxAllowedSec) {
       return {
         ok: false,
@@ -1796,23 +1823,17 @@ export async function runMusicTailCheck(
         trailingSilenceSec: Number(videoDurationSec.toFixed(2)),
         maxAllowedSec,
         warnings: [
-          `FALLO (sin audio en el video): el video dura ${videoDurationSec.toFixed(1)} s pero no tiene pista de audio decodificable.`,
+          `FALLO (sin pista de audio en el video): el video dura ${videoDurationSec.toFixed(1)} s pero no tiene pista de audio.`,
         ],
       };
     }
-    return emptySkip('sin pista de audio decodificable');
+    return emptySkip('video sin pista de audio');
   }
-  const videoRes = analyzeStereoAudioTail(decodedVideo.left, decodedVideo.right, sr, {
-    videoDurationSec,
-    maxTrailingSilenceSec: maxAllowedSec,
-    silenceThresholdDb: opts.silenceThresholdDb,
-  });
-  if (videoRes.musicEndsEarly) return videoRes;
 
-  // Skeptic R1 #1: when a standalone music stem is also provided, verify it directly against the real video duration!
+  // Skeptic R1 #1 + R2 #1: when the standalone music stem is available, verify it directly against videoDurationSec FIRST!
   if (opts.musicStemPath && fs.existsSync(opts.musicStemPath)) {
     const decodedStem = await decodeStereoPcm8k(opts.musicStemPath, timeoutMs);
-    if (decodedStem) {
+    if (decodedStem.status === 'ok') {
       const stemMix = new Float32Array(Math.min(decodedStem.left.length, decodedStem.right.length));
       for (let i = 0; i < stemMix.length; i++) stemMix[i] = 0.5 * (decodedStem.left[i] + decodedStem.right[i]);
       const stemRes = analyzeAudioTailFromMonoPcm(stemMix, sr, {
@@ -1823,5 +1844,14 @@ export async function runMusicTailCheck(
       if (stemRes.musicEndsEarly) return stemRes;
     }
   }
-  return videoRes;
+
+  const decodedVideo = await decodeStereoPcm8k(videoPath, timeoutMs);
+  if (decodedVideo.status !== 'ok') {
+    return emptySkip(`no se pudo decodificar el audio (${decodedVideo.error})`);
+  }
+  return analyzeStereoAudioTail(decodedVideo.left, decodedVideo.right, sr, {
+    videoDurationSec,
+    maxTrailingSilenceSec: maxAllowedSec,
+    silenceThresholdDb: opts.silenceThresholdDb,
+  });
 }

@@ -1,4 +1,5 @@
 import type { TrailerMusicDrop, TrailerScoreSection, TrailerSfxEvent } from './trailerSound';
+import { VERTICAL_SAFE_ZONES } from './verticalSafeZones';
 import {
   buildArchiveCreditAss,
   buildArchivePhotoMotionFilter,
@@ -1242,7 +1243,7 @@ export function trailerYearAss(opts: {
   // Corner size target in League Gothic units (~7.8% of frame height ≈ 150 px on 1920p, ~102 px cap height):
   // clearly legible on phones while staying balanced with the top-left logo and inside top/right safe zones.
   const cornerTarget = Math.round(outH * 0.078);
-  const safeLeftMargin = Math.round(outW * 0.04);
+  const safeLeftMargin = Math.round(outW * (VERTICAL_SAFE_ZONES.safeContentBoxPct.left / 100));
   const safeRightX = Math.max(Math.round(outW * 0.5), Math.min(outW - safeLeftMargin, Math.round(opts.corner.rightX)));
   const requestedMinLeftX = opts.corner.minLeftX !== undefined ? Math.round(opts.corner.minLeftX) : Math.round(outW * 0.30);
   const minUsableCornerW = Math.round(outW * 0.22);

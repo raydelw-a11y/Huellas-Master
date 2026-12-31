@@ -38205,14 +38205,18 @@ function shortVideoPiece(id: string): ShortPiece | null {
       questionFields: frozenFields,
     };
   }
-  const v = readViralOriginal(docId, clipId)?.video;
+  const origSaved = readViralOriginal(docId, clipId);
+  const v = origSaved?.video;
   const file = v?.fileName ? path.join(VIRAL_EXPORTS_DIR, path.basename(v.fileName)) : '';
   if (!v || !file || !fs.existsSync(file)) return null;
+  const docForMusic = (readDocumentaries() || []).find((d: any) => d && d.id === docId);
+  const origMusicFile = docForMusic && origSaved?.recipe ? viralOriginalSongFor(docForMusic, origSaved.recipe) : '';
   // (a clip's id is its own only inside its documentary)
   const piece: ShortPiece = {
     kind: 'viral',
     id: `nuevo-${docId}-${clipId}`,
     docId,
+    ...(origMusicFile && fs.existsSync(origMusicFile) ? { musicStemFile: origMusicFile } : {}),
     lang: v.lang === 'en' ? 'en' : 'es',
     title: v.title,
     file,

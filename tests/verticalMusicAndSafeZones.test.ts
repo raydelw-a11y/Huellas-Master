@@ -64,6 +64,17 @@ test('extendMusicToDuration: extends 20s song with 2s trailing silence to 35s se
     assert.ok(windowRms(extIntroL, s * sr, (s + 1) * sr) > 0.08, `Silent intro leaked into extended second ${s}`);
     assert.ok(windowRms(extIntroR, s * sr, (s + 1) * sr) > 0.08, `Silent intro leaked into extended second ${s}`);
   }
+
+  // Skeptic R2 #2: 20s track with a MID-SONG silent gap [3..8s] extended to 25s MUST loop from continuous active segment [8..20s], NEVER the pause!
+  const gapL = makeSine(20, sr, 0.25, 220);
+  const gapR = makeSine(20, sr, 0.25, 330);
+  gapL.fill(0, 3 * sr, 8 * sr);
+  gapR.fill(0, 3 * sr, 8 * sr);
+  const [extGapL, extGapR] = extendMusicToDuration(gapL, gapR, 25 * sr, sr);
+  for (let s = 20; s < 25; s++) {
+    assert.ok(windowRms(extGapL, s * sr, (s + 1) * sr) > 0.08, `Mid-song pause leaked into extended second ${s}`);
+    assert.ok(windowRms(extGapR, s * sr, (s + 1) * sr) > 0.08, `Mid-song pause leaked into extended second ${s}`);
+  }
 });
 
 test('writeTrailerMusicStem: short song covers full durationSec with smooth 1.0s fade-out ONLY at the real end', () => {

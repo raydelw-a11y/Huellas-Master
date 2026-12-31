@@ -14,6 +14,7 @@ import os from 'node:os';
 import path from 'node:path';
 import ffmpegStatic from 'ffmpeg-static';
 import { execFileText } from './childPriority';
+import { computeVerticalSafeZonesPx } from './verticalSafeZones';
 import { findForbiddenEditorialWords, suggestBrandSafeReplacement } from '../src/utils/brandSafeWords';
 import {
   buildArchivePhotoMotionFilter,
@@ -904,9 +905,10 @@ export function buildSplitScreenPlan(
       cursor += c.durationSec;
     }
   }
+  const safePx = computeVerticalSafeZonesPx(v.width, v.height);
   const creditFontSize = Math.max(22, Math.round(v.height * 0.0155));
   const creditFont = defaultSubtitleFont('VOICE_A');
-  const creditX = Math.round(v.width * 0.05);
+  const creditX = safePx.safeLeftPx;
   const topCreditY = Math.round(v.height * 0.065);
   const bottomCreditY = Math.round(v.height * 0.895);
   for (let i = 0; i < archiveCreditCues.length; i += 1) {

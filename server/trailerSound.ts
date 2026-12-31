@@ -1299,13 +1299,35 @@ export function extendMusicToDuration(
   outR.set(right.subarray(0, firstCopy));
   let written = firstCopy;
 
-  // Choose musical body anchor strictly >= activeStart (never inside a silent intro!) & equal-power crossfade length
-  const activeSpan = Math.max(1, usableEnd - activeStart);
-  const loopStart =
-    activeSpan >= Math.round(16 * sr)
-      ? Math.min(activeStart + Math.floor(activeSpan * 0.15), Math.max(activeStart, usableEnd - Math.round(8 * sr)))
-      : activeStart;
-  const bodyLen = Math.max(1, usableEnd - loopStart);
+  // Skeptic R2 #2: pick the longest CONTINUOUS active musical segment (every 0.25s window >= -45 dBFS)
+  // inside [activeStart .. usableEnd) so a mid-song pause (e.g. silent gap at 3..8s) is NEVER repeated into the tail!
+  let bestRunStart = activeStart;
+  let bestRunEnd = usableEnd;
+  let bestRunLen = 0;
+  let curRunStart = -1;
+  for (let s = activeStart; s < usableEnd; s += win) {
+    const e = Math.min(usableEnd, s + win);
+    let sumSq = 0;
+    for (let j = s; j < e; j++) {
+      const m = 0.5 * (left[j] + right[j]);
+      sumSq += m * m;
+    }
+    const rms = Math.sqrt(sumSq / Math.max(1, e - s));
+    if (rms >= activeThresh) {
+      if (curRunStart < 0) curRunStart = s;
+      const runLen = e - curRunStart;
+      if (runLen > bestRunLen) {
+        bestRunLen = runLen;
+        bestRunStart = curRunStart;
+        bestRunEnd = e;
+      }
+    } else {
+      curRunStart = -1;
+    }
+  }
+  const loopStart = bestRunLen >= win ? bestRunStart : activeStart;
+  const loopEnd = bestRunLen >= win ? bestRunEnd : usableEnd;
+  const bodyLen = Math.max(1, loopEnd - loopStart);
   const xfade = Math.min(Math.round(3.0 * sr), Math.floor(bodyLen * 0.25), Math.floor(written * 0.5));
   const stepAdvance = Math.max(1, bodyLen - xfade);
 
