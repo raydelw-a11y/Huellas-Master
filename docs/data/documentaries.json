@@ -6,7 +6,7 @@
     "productionType": "DOCUMENTAL_16X9",
     "status": "planificacion",
     "createdAt": "2026-12-19T17:06:14.933Z",
-    "updatedAt": "2026-12-31T22:59:17.584Z",
+    "updatedAt": "2026-12-31T23:01:43.473Z",
     "primaryLanguage": "en",
     "primaryLanguageLocked": true,
     "promptConfig": {
@@ -3406,12 +3406,12 @@
         "reviewedForEditor": false,
         "recreated": true,
         "auditStatus": "ok",
-        "auditReason": "v2 0 cr (Flow Veo 3.1 Lite LP + Inicial_21_v2 Nano Banana 3): 0.0 s charco de lacre liso y brillante sin grabar; baja el cuño (0.5-4.0 s) y al levantar (4.5-7.5 s) revela el sello redondo. Audio suavizado -10 dB (-54.3 dB media / -12.1 dB pico), miniatura actualizada.",
+        "auditReason": "v3 0 cr (Flow Veo 3.1 Lite LP + Inicial_21_v2): 0.0 s lacre liso sin grabar; el cuño baja, presiona y sube 100 % vertical sin mostrar jamás la cara inferior plana, y se apoya derecho. Audio limpio (-43.9 dB), miniatura actualizada, reviewedForEditor=false.",
         "videoAuditStatus": "ok",
         "videoAuditReason": "",
         "videoAuditIssues": [],
         "videoSavedFileName": "21_Clip_Flow_1080p_viewed_over_dark_robed_4K.mp4",
-        "videoSavedAt": 1798752705000,
+        "videoSavedAt": 1798758099000,
         "videoDiscardOverriddenAt": 1797875430403,
         "reframe9x16Mode": "auto_focus",
         "reframeFocusXStart": 86,
@@ -3423,9 +3423,9 @@
         "agentReviews": [
           {
             "by": "Video 36",
-            "atMs": 1798752710490,
-            "note": "v2 Flow Veo 3.1 Lite LP (0 cr) desde Inicial_21_v2 Nano Banana 3 (0 cr). 16 fotogramas verificados: 0.0 s lacre rojo liso sin grabar, presiona 0.5-4.0 s, levanta 4.5-7.5 s y revela el sello redondo. Audio limpio atenuado -10 dB (-54.3 dB me",
-            "versionKey": "file:21_Clip_Flow_1080p_viewed_over_dark_robed_4K.mp4|saved:1798752705000"
+            "atMs": 1798758103473,
+            "note": "v3 0 cr: 16 fotogramas verificados; cuño 100 % vertical al bajar, presionar, levantar y apoyar derecho (base inferior jamás visible a cámara), revela sello redondo, audio limpio (-43.9 dB / -10.5 dB pico). Miniatura refrescada.",
+            "versionKey": "file:21_Clip_Flow_1080p_viewed_over_dark_robed_4K.mp4|saved:1798758099000"
           }
         ]
       },
@@ -20315,7 +20315,7 @@
         "at": 1798243626771
       }
     },
-    "rev": 1798757572160
+    "rev": 1798757572163
   },
   {
     "id": "doc-1797317860301-2lxy",
