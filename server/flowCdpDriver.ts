@@ -4163,7 +4163,19 @@ export class FlowCdpDriver {
               for (const [cx, cy] of candidates) {
                 if (cx <= 0 || cy <= 0) continue;
                 const el = document.elementFromPoint(cx, cy);
-                if (el && el.matches?.('.cdk-overlay-backdrop')) return { ok: true, x: cx, y: cy };
+                if (!el || !el.matches?.('.cdk-overlay-backdrop')) continue;
+                if (typeof document.elementsFromPoint === 'function') {
+                  const stack = document.elementsFromPoint(cx, cy) || [];
+                  const hasInteractiveUnder = stack.some(
+                    (node) =>
+                      node &&
+                      node !== el &&
+                      !node.matches?.('.cdk-overlay-backdrop') &&
+                      Boolean(node.closest?.('button, a, input, select, textarea, [role="button"], [role="menuitem"], [contenteditable="true"]'))
+                  );
+                  if (hasInteractiveUnder) continue;
+                }
+                return { ok: true, x: cx, y: cy };
               }
               return { ok: false };
             })()`).catch(() => ({ ok: false }) as { ok: boolean; x?: number; y?: number });
