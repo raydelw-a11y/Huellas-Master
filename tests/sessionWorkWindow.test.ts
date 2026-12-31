@@ -19,6 +19,8 @@ function loadExtensionManager(
     beforeFocused?: boolean;
     getWorkBounds?: (ctx?: any) => any;
     rejectFocusedWithMinimized?: boolean;
+    failMute?: boolean;
+    withNavigateTab?: boolean;
   } = {}
 ) {
   const src = fs.readFileSync(path.join(process.cwd(), 'chrome-extension/session-work-window.js'), 'utf8');
@@ -51,6 +53,7 @@ function loadExtensionManager(
   const removedTabs: number[] = [];
   const removedWindows: number[] = [];
   const mutedTabs: number[] = [];
+  const navigatedTabs: Array<{ tabId: number; url: string }> = [];
   const logs: Array<{ ev: string; data: any }> = [];
 
   // Raydel's own browser window (must never be touched or focused away)
@@ -123,6 +126,7 @@ function loadExtensionManager(
       return { ...tab };
     },
     muteTab: async (tabId: number) => {
+      if (opts.failMute) return { id: tabId, mutedInfo: { muted: false } };
       mutedTabs.push(tabId);
       for (const w of windows.values()) {
         const t = w.tabs.find((x: any) => x.id === tabId);
@@ -133,6 +137,21 @@ function loadExtensionManager(
       }
       return null;
     },
+    ...(opts.withNavigateTab
+      ? {
+          navigateTab: async (tabId: number, url: string) => {
+            navigatedTabs.push({ tabId, url });
+            for (const w of windows.values()) {
+              const t = w.tabs.find((x: any) => x.id === tabId);
+              if (t) {
+                t.url = url;
+                return { ...t };
+              }
+            }
+            return null;
+          },
+        }
+      : {}),
     removeTab: async (tabId: number) => {
       removedTabs.push(tabId);
       for (const [wid, w] of windows.entries()) {
@@ -159,7 +178,7 @@ function loadExtensionManager(
     geminiWorkWindowId: () => opts.geminiWorkWindowId ?? null,
   });
 
-  return { ctx, mgr, windows, storage, createWindowCalls, createTabCalls, focusRestores, removedTabs, removedWindows, mutedTabs, logs };
+  return { ctx, mgr, windows, storage, createWindowCalls, createTabCalls, focusRestores, removedTabs, removedWindows, mutedTabs, navigatedTabs, logs };
 }
 
 test('sessionWorkWindow: validación de owner y URL (permite https/localhost y bloquea Flow y esquemas peligrosos)', () => {
@@ -633,26 +652,39 @@ test('work-tabs.js bloquea focused: true y drawAttention: true en ventanas de se
   assert.deepEqual(rawUpdates[2], { id: 200, props: { focused: true } });
 });
 
-test('session-work-window.js: auto-mutes tabs on open/reuse and supports explicit MUTE action without touching app tabs', async () => {
-  const env = loadExtensionManager();
-  const r1 = await env.mgr.openTab({ owner: 'smm', url: 'https://rumble.com/upload.php' });
-  const r2 = await env.mgr.openTab({ owner: 'smm', url: 'https://www.tiktok.com/tiktokstudio/upload' });
-  assert.equal(r1.ok, true);
-  assert.equal(r2.ok, true);
-  assert.equal(env.mutedTabs.includes(r1.tabId), true, 'first window tab must be muted automatically on open');
-  assert.equal(env.mutedTabs.includes(r2.tabId), true, 'subsequent tab must be muted automatically on open');
-  assert.equal(r2.tabs.every((t: any) => t.muted === true), true);
+test('session-work-window.js: auto-mutes via about:blank->mute->navigate, isolates owners on MUTE, and fails explicitly if mute fails', async () => {
+  // 1. Two owners on the same domain (Skeptic #3) + about:blank -> mute -> navigate (Skeptic #4)
+  const env = loadExtensionManager({ withNavigateTab: true });
+  const smm1 = await env.mgr.openTab({ owner: 'smm', url: 'https://rumble.com/upload.php' });
+  const aud1 = await env.mgr.openTab({ owner: 'video-auditor', url: 'https://rumble.com/v999' });
+  assert.equal(smm1.ok, true);
+  assert.equal(aud1.ok, true);
+  assert.equal(env.createWindowCalls[0].url, 'about:blank', 'must create about:blank first to prevent initial sound burst');
+  assert.deepEqual(env.navigatedTabs[0], { tabId: smm1.tabId, url: 'https://rumble.com/upload.php' });
+  assert.equal(smm1.tabs.every((t: any) => t.muted === true), true);
 
-  // Unmute tab 1 manually and verify MUTE action re-mutes it cleanly
-  const win = env.windows.get(r1.windowId);
-  win.tabs[0].mutedInfo = { muted: false };
-  const muteRes = await env.mgr.runTask({ action: 'MUTE', owner: 'smm' });
-  assert.equal(muteRes.ok, true);
-  assert.equal(muteRes.mutedCount, 2);
-  assert.equal(win.tabs[0].mutedInfo.muted, true);
+  // Unmute BOTH owners' Rumble tabs; MUTE for 'smm' with urlPrefix MUST mute ONLY smm's tab, NEVER video-auditor's!
+  env.windows.get(smm1.windowId).tabs[0].mutedInfo = { muted: false };
+  env.windows.get(aud1.windowId).tabs[0].mutedInfo = { muted: false };
+  const muteSmm = await env.mgr.runTask({ action: 'MUTE', owner: 'smm', urlPrefix: 'https://rumble.com' });
+  assert.equal(muteSmm.ok, true);
+  assert.deepEqual(muteSmm.mutedTabIds, [smm1.tabId]);
+  assert.equal(env.windows.get(smm1.windowId).tabs[0].mutedInfo.muted, true);
+  assert.equal(env.windows.get(aud1.windowId).tabs[0].mutedInfo.muted, false, 'MUTE for smm must NEVER affect video-auditor');
+
+  // Owner with no open window -> ok: false (never scans other owners' windows)
+  const muteNone = await env.mgr.runTask({ action: 'MUTE', owner: 'other-agent', urlPrefix: 'https://rumble.com' });
+  assert.equal(muteNone.ok, false);
 
   // Rejects muting foreign tabId (Raydel's app tab 10)
   const foreignMute = await env.mgr.runTask({ action: 'MUTE', owner: 'smm', tabId: 10 });
   assert.equal(foreignMute.ok, false);
   assert.equal(env.mutedTabs.includes(10), false);
+
+  // 2. Mute failure (Skeptic #4): openTab returns ok: false, cleans up about:blank window, and NEVER navigates to target URL!
+  const envFail = loadExtensionManager({ withNavigateTab: true, failMute: true });
+  const failOpen = await envFail.mgr.openTab({ owner: 'smm', url: 'https://www.tiktok.com/tiktokstudio/upload' });
+  assert.equal(failOpen.ok, false);
+  assert.equal(envFail.navigatedTabs.length, 0, 'must NEVER navigate to noisy URL when mute fails');
+  assert.equal(envFail.removedWindows.length, 1, 'must close unmuted window on failure');
 });

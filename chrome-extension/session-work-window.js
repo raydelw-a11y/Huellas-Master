@@ -133,11 +133,12 @@ function huellasCreateSessionWorkWindowManager(world) {
   };
 
   const muteSafeTab = async (t) => {
-    if (typeof world.muteTab !== 'function') return false;
-    if (isTabProtectedFromMute(t)) return false;
-    if (t.mutedInfo && t.mutedInfo.muted === true) return true;
+    if (isTabProtectedFromMute(t)) return { ok: false, skippedProtected: true };
+    if (t.mutedInfo && t.mutedInfo.muted === true) return { ok: true, skippedProtected: false };
+    if (typeof world.muteTab !== 'function') return { ok: true, skippedProtected: false };
     const updated = await Promise.resolve(world.muteTab(t.id)).catch(() => null);
-    return updated !== null;
+    const confirmed = Boolean(updated && updated.mutedInfo && updated.mutedInfo.muted === true);
+    return { ok: confirmed, skippedProtected: false };
   };
 
   const save = async () => {
@@ -264,7 +265,16 @@ function huellasCreateSessionWorkWindowManager(world) {
         if (task && task.reuseUrl === true) {
           const match = tabsNow.find((t) => String(t && (t.pendingUrl || t.url || '')) === url);
           if (match && typeof match.id === 'number') {
-            await muteSafeTab(match);
+            const muteRes = await muteSafeTab(match);
+            if (!muteRes.ok && !muteRes.skippedProtected) {
+              return {
+                ok: false,
+                owner,
+                windowId: existing.id,
+                tabId: match.id,
+                error: 'No se pudo silenciar la pestaña de trabajo antes de reutilizarla.',
+              };
+            }
             windowsByOwner.set(owner, { windowId: existing.id, updatedAt: world.now() });
             await save();
             const refreshedReuse = await world.getWindow(existing.id).catch(() => existing);
@@ -280,15 +290,29 @@ function huellasCreateSessionWorkWindowManager(world) {
             };
           }
         }
+        const muteBeforeNavigate = typeof world.navigateTab === 'function' && !world.isAppTabUrl(url) && !/^about:blank$/i.test(url);
         const tab = await world.createTab({
           windowId: existing.id,
-          url,
+          url: muteBeforeNavigate ? 'about:blank' : url,
           active: task && task.active === true,
         });
         if (!tab || typeof tab.id !== 'number') {
           return { ok: false, owner, windowId: existing.id, error: 'No se pudo crear la pestaña en la ventana de trabajo.' };
         }
-        await muteSafeTab(tab);
+        const muteRes = await muteSafeTab(tab);
+        if (!muteRes.ok && !muteRes.skippedProtected) {
+          if (muteBeforeNavigate) await world.removeTab(tab.id).catch(() => {});
+          return {
+            ok: false,
+            owner,
+            windowId: existing.id,
+            tabId: tab.id,
+            error: 'No se pudo silenciar la pestaña de trabajo.',
+          };
+        }
+        if (muteBeforeNavigate) {
+          await Promise.resolve(world.navigateTab(tab.id, url)).catch(() => null);
+        }
         windowsByOwner.set(owner, { windowId: existing.id, updatedAt: world.now() });
         await save();
         const refreshed = await world.getWindow(existing.id).catch(() => existing);
@@ -313,16 +337,18 @@ function huellasCreateSessionWorkWindowManager(world) {
           : null;
       const rect = extractWindowRect(bounds);
       const place = bounds && typeof bounds.place === 'string' ? bounds.place : 'default';
+      const muteBeforeNavigate = typeof world.navigateTab === 'function' && !world.isAppTabUrl(url) && !/^about:blank$/i.test(url);
+      const initialUrl = muteBeforeNavigate ? 'about:blank' : url;
       const attempts = [];
       if (bounds && bounds.state === 'minimized') {
-        attempts.push({ url, type: 'normal', focused: false, state: 'minimized' });
-        attempts.push({ url, type: 'normal', state: 'minimized' });
-        attempts.push({ url, type: 'normal', focused: false });
+        attempts.push({ url: initialUrl, type: 'normal', focused: false, state: 'minimized' });
+        attempts.push({ url: initialUrl, type: 'normal', state: 'minimized' });
+        attempts.push({ url: initialUrl, type: 'normal', focused: false });
       } else if (Object.keys(rect).length > 0) {
-        attempts.push({ url, type: 'normal', focused: false, ...rect });
-        attempts.push({ url, type: 'normal', focused: false });
+        attempts.push({ url: initialUrl, type: 'normal', focused: false, ...rect });
+        attempts.push({ url: initialUrl, type: 'normal', focused: false });
       } else {
-        attempts.push({ url, type: 'normal', focused: false });
+        attempts.push({ url: initialUrl, type: 'normal', focused: false });
       }
 
       let created = null;
@@ -332,6 +358,23 @@ function huellasCreateSessionWorkWindowManager(world) {
       }
       if (!created || typeof created.id !== 'number') {
         return { ok: false, owner, error: 'No se pudo abrir la ventana de trabajo en segundo plano.' };
+      }
+      const tabs = Array.isArray(created.tabs) ? created.tabs : [];
+      for (const t of tabs) {
+        const muteRes = await muteSafeTab(t);
+        if (!muteRes.ok && !muteRes.skippedProtected) {
+          await world.removeWindow(created.id).catch(() => {});
+          return {
+            ok: false,
+            owner,
+            windowId: null,
+            error: 'No se pudo silenciar la ventana de trabajo al abrirla.',
+          };
+        }
+      }
+      const firstTab = tabs[0] || null;
+      if (muteBeforeNavigate && firstTab && typeof firstTab.id === 'number') {
+        await Promise.resolve(world.navigateTab(firstTab.id, url)).catch(() => null);
       }
       windowsByOwner.set(owner, { windowId: created.id, updatedAt: world.now() });
       await save();
@@ -346,9 +389,6 @@ function huellasCreateSessionWorkWindowManager(world) {
       ) {
         await world.restoreWindowFocus(before.id).catch(() => {});
       }
-      const tabs = Array.isArray(created.tabs) ? created.tabs : [];
-      for (const t of tabs) await muteSafeTab(t);
-      const firstTab = tabs[0] || null;
       const refreshedCreated = await world.getWindow(created.id).catch(() => created);
       const tabsAfterMute = Array.isArray(refreshedCreated && refreshedCreated.tabs) ? refreshedCreated.tabs : tabs;
       world.log('window-opened', {
@@ -481,50 +521,66 @@ function huellasCreateSessionWorkWindowManager(world) {
     return serializeOwner(owner, async () => {
       const reqTabId = task && typeof task.tabId === 'number' ? task.tabId : null;
       const urlPrefix = task && typeof task.urlPrefix === 'string' ? task.urlPrefix.trim() : '';
-      const mutedIds = new Set();
       const w = await getAliveWindow(owner);
-      if (w) {
-        const tabs = Array.isArray(w.tabs) ? w.tabs : [];
-        if (reqTabId !== null) {
-          const target = tabs.find((t) => t && t.id === reqTabId);
-          if (!target) {
-            return {
-              ok: false,
-              owner,
-              windowId: w.id,
-              tabId: reqTabId,
-              error: 'Esa pestaña no pertenece a la ventana de trabajo de esta sesión.',
-            };
-          }
-          if (await muteSafeTab(target)) mutedIds.add(target.id);
-        } else {
-          for (const t of tabs) {
-            if (!t || typeof t.id !== 'number') continue;
-            if (urlPrefix && !matchesUrlPrefix(t.pendingUrl || t.url || '', urlPrefix)) continue;
-            if (await muteSafeTab(t)) mutedIds.add(t.id);
-          }
-        }
-      } else if (reqTabId !== null) {
+      if (!w) {
         return {
           ok: false,
           owner,
           windowId: null,
-          tabId: reqTabId,
+          ...(reqTabId !== null ? { tabId: reqTabId } : {}),
+          mutedCount: 0,
+          mutedTabIds: [],
           error: 'No hay ventana de trabajo abierta para esta sesión.',
         };
       }
-      if (reqTabId === null && urlPrefix && typeof world.muteMatchingTabs === 'function') {
-        const extraIds = await Promise.resolve(world.muteMatchingTabs({ urlPrefix })).catch(() => []);
-        if (Array.isArray(extraIds)) {
-          for (const id of extraIds) if (typeof id === 'number') mutedIds.add(id);
+      const tabs = Array.isArray(w.tabs) ? w.tabs : [];
+      const mutedIds = new Set();
+      let failedCount = 0;
+      if (reqTabId !== null) {
+        const target = tabs.find((t) => t && t.id === reqTabId);
+        if (!target) {
+          return {
+            ok: false,
+            owner,
+            windowId: w.id,
+            tabId: reqTabId,
+            error: 'Esa pestaña no pertenece a la ventana de trabajo de esta sesión.',
+          };
+        }
+        const muteRes = await muteSafeTab(target);
+        if (!muteRes.ok && !muteRes.skippedProtected) failedCount += 1;
+        else if (muteRes.ok) mutedIds.add(target.id);
+      } else {
+        for (const t of tabs) {
+          if (!t || typeof t.id !== 'number') continue;
+          if (urlPrefix && !matchesUrlPrefix(t.pendingUrl || t.url || '', urlPrefix)) continue;
+          const muteRes = await muteSafeTab(t);
+          if (!muteRes.ok && !muteRes.skippedProtected) failedCount += 1;
+          else if (muteRes.ok) mutedIds.add(t.id);
         }
       }
       const mutedTabIds = Array.from(mutedIds);
-      world.log('tabs-muted', { owner, windowId: w ? w.id : null, mutedCount: mutedTabIds.length, urlPrefix: urlPrefix.slice(0, 80) });
+      world.log('tabs-muted', {
+        owner,
+        windowId: w.id,
+        mutedCount: mutedTabIds.length,
+        failedCount,
+        urlPrefix: urlPrefix.slice(0, 80),
+      });
+      if (failedCount > 0) {
+        return {
+          ok: false,
+          owner,
+          windowId: w.id,
+          mutedCount: mutedTabIds.length,
+          mutedTabIds,
+          error: 'No se pudo silenciar una o más pestañas de trabajo.',
+        };
+      }
       return {
         ok: true,
         owner,
-        windowId: w ? w.id : null,
+        windowId: w.id,
         mutedCount: mutedTabIds.length,
         mutedTabIds,
       };
@@ -626,8 +682,7 @@ if (typeof chrome !== 'undefined' && chrome.windows && chrome.tabs && chrome.sto
     createWindow: (props) => rawCreateWindow(props),
     createTab: (props) => rawCreateTab(props),
     muteTab: (tabId) => rawUpdateTab(tabId, { muted: true }),
-    muteMatchingTabs: (opts) =>
-      typeof huellasMuteMatchingAgentTabs === 'function' ? huellasMuteMatchingAgentTabs(opts) : [],
+    navigateTab: (tabId, url) => rawUpdateTab(tabId, { url }),
     removeTab: (tabId) => chrome.tabs.remove(tabId),
     removeWindow: (windowId) => chrome.windows.remove(windowId),
     restoreWindowFocus: (windowId) => rawUpdateWindow(windowId, { focused: true }),

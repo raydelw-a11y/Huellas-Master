@@ -256,72 +256,71 @@ test('work-tabs: Skeptic R2 — adopted /sorry/ tab recovered to normal Gemini c
   assert.deepEqual(removed, [402]);
 });
 
-test('work-tabs auto-mute: mutes work-window, session-window, and DevTools bg-no-opener social tabs; NEVER mutes app or Raydel tabs', async () => {
+test('work-tabs auto-mute: mutes ONLY verified work/session windows and tracked tabs outside app windows; NEVER touches Raydel window or unowned tabs', async () => {
   const { sandbox, tabs, mutedCalls } = loadWorkTabsSandbox(
     [
+      // Window 10: Raydel's window containing Huellas Master app tab (id 1)
       { id: 1, windowId: 10, url: 'http://localhost:4200/', active: true },
-      // Raydel's own active Instagram tab (active:true -> MUST NOT be muted)
       { id: 2, windowId: 10, url: 'https://www.instagram.com/reel/abc', active: true },
-      // Raydel's own middle-clicked Rumble tab (has openerTabId -> MUST NOT be muted)
       { id: 3, windowId: 10, url: 'https://rumble.com/v123', active: false, openerTabId: 2 },
-      // SMM DevTools new_page({ background: true }) -> active:false, no openerTabId, starts on about:blank
+      // Blank background tab in Raydel's window that becomes active and navigates to Instagram (Skeptic #2)
       { id: 501, windowId: 10, url: 'about:blank', active: false },
-      // SMM tab in dedicated session window (windowId 30)
+      // Even a tracked work tab sitting inside Raydel's app window MUST NOT be muted (Skeptic #1)
+      { id: 502, windowId: 10, url: 'https://gemini.google.com/app', active: false },
+      // Unowned background tab in a non-app user window (windowId 40) -> MUST NOT be muted (no heuristic guessing!)
+      { id: 503, windowId: 40, url: 'about:blank', active: false },
+      // SMM tab in dedicated session window (windowId 30, app-free)
       { id: 601, windowId: 30, url: 'https://www.tiktok.com/tiktokstudio/upload', active: true },
-      // Pinned and grouped tabs in work window (20) -> MUST NOT be muted
+      // Pinned and grouped tabs in dedicated work window (20) -> MUST NOT be muted
       { id: 701, windowId: 20, url: 'https://gemini.google.com/app', active: false, pinned: true },
       { id: 702, windowId: 20, url: 'https://gemini.google.com/app', active: false, groupId: 7 },
-      // Normal tab in dedicated work window (20) -> MUST be muted
+      // Normal tab in dedicated work window (20, app-free) -> MUST be muted
       { id: 703, windowId: 20, url: 'https://docs.google.com/videos/d/xyz/edit', active: false },
     ],
     20
   );
   sandbox.huellasIsSessionWorkWindowId = (wid: number) => wid === 30;
 
-  const t0 = 1_700_000_000_000;
-  // 1. onCreated: Raydel's active tab 2 and middle-clicked tab 3 are ignored
-  await sandbox.huellasHandleTabCreatedForAutoMute(tabs.get(2), t0);
-  await sandbox.huellasHandleTabCreatedForAutoMute(tabs.get(3), t0);
-  assert.equal(mutedCalls.length, 0);
+  // Register 502 as a tracked work tab in window 10 (which hosts the app tab): MUST still be protected!
+  sandbox.huellasWorkTabOpened(502, 'gemini', 'tab');
 
-  // 2. onCreated: SMM's about:blank background no-opener tab 501 is recorded as pending; onUpdated to Rumble -> muted!
-  await sandbox.huellasHandleTabCreatedForAutoMute(tabs.get(501), t0);
-  assert.equal(mutedCalls.length, 0);
-  tabs.get(501)!.url = 'https://rumble.com/upload.php';
-  await sandbox.huellasHandleTabUpdatedForAutoMute(501, { url: 'https://rumble.com/upload.php' }, tabs.get(501), t0 + 1000);
-  assert.deepEqual(mutedCalls, [{ id: 501, muted: true }]);
+  // 1. Blank background tabs 501 & 503 become active and navigate to Instagram -> NEVER muted!
+  await sandbox.huellasHandleTabCreatedForAutoMute(tabs.get(501));
+  await sandbox.huellasHandleTabCreatedForAutoMute(tabs.get(503));
+  tabs.get(501)!.active = true;
+  tabs.get(501)!.url = 'https://www.instagram.com/reel/xyz';
+  tabs.get(503)!.active = true;
+  tabs.get(503)!.url = 'https://www.instagram.com/reel/zzz';
+  await sandbox.huellasHandleTabUpdatedForAutoMute(501, { url: tabs.get(501)!.url, audible: true }, tabs.get(501));
+  await sandbox.huellasHandleTabUpdatedForAutoMute(503, { url: tabs.get(503)!.url, audible: true }, tabs.get(503));
+  await sandbox.huellasHandleTabUpdatedForAutoMute(502, { audible: true }, tabs.get(502));
+  assert.equal(mutedCalls.length, 0, 'Raydel window tabs (even tracked 502) and unowned tabs 501/503 must NEVER be muted');
 
-  // 3. If site/user unmutes 501 and it becomes audible -> immediately re-muted!
-  tabs.get(501)!.mutedInfo = { muted: false };
-  await sandbox.huellasHandleTabUpdatedForAutoMute(501, { audible: true }, tabs.get(501), t0 + 2000);
-  assert.equal(mutedCalls.length, 2);
-  assert.equal(tabs.get(501)!.mutedInfo.muted, true);
-
-  // 4. Session work window tab 601 and dedicated work window tab 703 are muted on sweep; pinned 701, grouped 702, app 1, Raydel 2 & 3 untouched!
-  await sandbox.huellasSweepAutoMuteWorkTabs(t0 + 5000);
+  // 2. Session work window tab 601 and dedicated work window tab 703 are muted on sweep; pinned 701, grouped 702, app 1, Raydel 2/3/501/502/503 untouched!
+  await sandbox.huellasSweepAutoMuteWorkTabs();
   const mutedIds = new Set(mutedCalls.map((c) => c.id));
-  assert.equal(mutedIds.has(501), true);
-  assert.equal(mutedIds.has(601), true);
-  assert.equal(mutedIds.has(703), true);
-  assert.equal(mutedIds.has(1), false, 'App tab must NEVER be muted');
-  assert.equal(mutedIds.has(2), false, 'Raydel active tab must NEVER be muted');
-  assert.equal(mutedIds.has(3), false, 'Raydel middle-clicked tab must NEVER be muted');
-  assert.equal(mutedIds.has(701), false, 'Pinned tab must NEVER be muted');
-  assert.equal(mutedIds.has(702), false, 'Grouped tab must NEVER be muted');
+  assert.deepEqual(Array.from(mutedIds).sort((a, b) => a - b), [601, 703]);
 
-  // 5. Explicit API helper huellasMuteMatchingAgentTabs: matches exact domain prefix, rejects prefix spoof & Raydel tabs
-  tabs.set(801, { id: 801, windowId: 10, url: 'https://rumble.com.evil.example/v1', active: false, groupId: -1, pinned: false, incognito: false });
-  tabs.set(802, { id: 802, windowId: 10, url: 'https://rumble.com/upload.php', active: false, groupId: -1, pinned: false, incognito: false });
-  const matched = await sandbox.huellasMuteMatchingAgentTabs({ urlPrefix: 'https://rumble.com' });
-  assert.equal(matched.includes(802), true);
-  assert.equal(matched.includes(501), true);
-  assert.equal(matched.includes(801), false, 'Domain prefix spoof must NOT match');
-  assert.equal(matched.includes(3), false, 'Raydel openerTabId tab must NOT be muted');
+  // 3. If 601 unmutes and becomes audible inside session window 30 -> immediately re-muted!
+  tabs.get(601)!.mutedInfo = { muted: false };
+  await sandbox.huellasHandleTabUpdatedForAutoMute(601, { audible: true }, tabs.get(601));
+  assert.equal(tabs.get(601)!.mutedInfo.muted, true);
 
-  // 6. Fail-CLOSED if window 30 gets an app tab (even in pendingUrl): session window 30 stops auto-muting
+  // 4. Fail-CLOSED if window 30 gets an app tab (even in pendingUrl) OR if chrome.tabs.query fails!
   tabs.get(601)!.mutedInfo = { muted: false };
   tabs.set(699, { id: 699, windowId: 30, url: 'https://example.com/', pendingUrl: 'http://localhost:4200/', groupId: -1, pinned: false, incognito: false, active: false });
   const beforeLen = mutedCalls.length;
-  await sandbox.huellasSweepAutoMuteWorkTabs(t0 + 10000);
+  await sandbox.huellasHandleTabUpdatedForAutoMute(601, { audible: true }, tabs.get(601));
+  await sandbox.huellasSweepAutoMuteWorkTabs();
   assert.equal(mutedCalls.length, beforeLen, 'Window containing Huellas Master app tab must NEVER be auto-muted');
+
+  // Remove app tab 699, simulate chrome.tabs.query failure -> fail-CLOSED!
+  tabs.delete(699);
+  const origQuery = sandbox.chrome.tabs.query;
+  sandbox.chrome.tabs.query = async () => {
+    throw new Error('tabs.query failed');
+  };
+  await sandbox.huellasHandleTabUpdatedForAutoMute(601, { audible: true }, tabs.get(601));
+  assert.equal(mutedCalls.length, beforeLen, 'tabs.query failure must fail CLOSED and never mute');
+  sandbox.chrome.tabs.query = origQuery;
 });

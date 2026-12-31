@@ -47,11 +47,6 @@ const HUELLAS_APP_EXTRA_WAIT_MS = 90 * 1000;
 const HUELLAS_APP_RECENT_ORDER_MS = 10 * 60 * 1000;
 
 const huellasWorkTabs = new Map(); // tabId -> { svc, openedAt, usedAt, endedAt, endedWithError, touchedAt, busyAt, lookedAt, seeded }
-// Background tabs opened by agents via DevTools (`new_page({ background: true })` -> active:false & no openerTabId)
-// on work or social-publishing sites stay automatically muted (Raydel 12/31/2026: «SILENCIO AUTOMÁTICO»).
-const HUELLAS_PENDING_BG_TAB_TTL_MS = 60 * 1000;
-const huellasAutoMutedAgentTabs = new Set(); // tabId
-const huellasPendingBgNoOpenerTabs = new Map(); // tabId -> createdAt (for about:blank -> social/work navigation)
 const huellasAppExtraSince = new Map(); // Huellas tabId -> first seen as an extra tab
 const huellasAppOrderAt = new Map(); // Huellas tabId -> last order sent from it
 // The Huellas tabs already open the first time this rule ran (2.9.98) are left for the user to close: one of them
@@ -115,17 +110,8 @@ function huellasTabInGroup(t) {
   return Boolean(t && typeof t.groupId === 'number' && t.groupId !== -1);
 }
 
-// Sites where agent-opened work or social-upload tabs must always stay muted (Raydel 12/28 & 12/31/2026).
-const HUELLAS_AUTO_MUTE_EXTRA_RE =
-  /^https:\/\/(?:[a-z0-9-]+\.)?(?:flow\.google\.com|labs\.google|rumble\.com|facebook\.com|instagram\.com|tiktok\.com|studio\.youtube\.com)(?:\/|$)/i;
-
-function huellasAutoMuteUrl(url) {
-  const u = String(url || '').trim();
-  if (!u || huellasIsAppTabUrl(u)) return false;
-  if (huellasWorkSvcOf(u) || huellasWorkSorrySvcOf(u)) return true;
-  return HUELLAS_AUTO_MUTE_EXTRA_RE.test(u);
-}
-
+// Strict auto-mute for verified agent work tabs & managed work windows ONLY (Raydel 12/28 & 12/31/2026).
+// Never guesses from generic background tabs and NEVER mutes any tab in a window hosting the Huellas Master app tab.
 function huellasIsTabProtectedFromMute(t) {
   if (!t || typeof t.id !== 'number') return true;
   if (t.incognito || t.pinned || huellasTabInGroup(t)) return true;
@@ -140,17 +126,20 @@ function huellasIsManagedWorkWindowId(windowId) {
   return false;
 }
 
-// Fail-CLOSED window check: returns true ONLY when chrome.tabs.query succeeds AND no tab in the window is the app tab.
-async function huellasWindowIsSafeForAutoMute(windowId) {
-  if (!huellasIsManagedWorkWindowId(windowId)) return false;
+// Fail-CLOSED window check: returns true ONLY when chrome.tabs.query succeeds AND no tab in `windowId` is the app tab.
+async function huellasWindowHasNoAppTab(windowId, knownAppWindowIds) {
+  if (typeof windowId !== 'number') return false;
+  if (knownAppWindowIds instanceof Set) return !knownAppWindowIds.has(windowId);
   const tabs = await chrome.tabs.query({ windowId }).catch(() => null);
   if (!Array.isArray(tabs)) return false;
   if (tabs.some((x) => x && (huellasIsAppTabUrl(x.url || '') || huellasIsAppTabUrl(x.pendingUrl || '')))) return false;
   return true;
 }
 
-async function huellasEnsureTabMuted(t, reason) {
+// Centralized guard: NEVER mutes a protected tab or ANY tab inside a window that hosts the Huellas Master app tab.
+async function huellasEnsureTabMuted(t, reason, knownAppWindowIds) {
   if (huellasIsTabProtectedFromMute(t)) return false;
+  if (!(await huellasWindowHasNoAppTab(t.windowId, knownAppWindowIds))) return false;
   if (t.mutedInfo && t.mutedInfo.muted === true) return false;
   const updateTab =
     typeof huellasOrigTabsUpdate === 'function'
@@ -160,7 +149,7 @@ async function huellasEnsureTabMuted(t, reason) {
         : null;
   if (!updateTab) return false;
   const updated = await updateTab(t.id, { muted: true }).catch(() => null);
-  if (updated) {
+  if (updated && updated.mutedInfo && updated.mutedInfo.muted === true) {
     try {
       huellasDebugLog('bg:work-tab-auto-muted', {
         tabId: t.id,
@@ -174,60 +163,14 @@ async function huellasEnsureTabMuted(t, reason) {
   return false;
 }
 
-async function huellasHandleTabCreatedForAutoMute(tab, now = Date.now()) {
+async function huellasHandleTabCreatedForAutoMute(tab) {
   if (!tab || typeof tab.id !== 'number' || huellasIsTabProtectedFromMute(tab)) return false;
-  const url = String(tab.pendingUrl || tab.url || '').trim();
-  const inManagedWin = huellasIsManagedWorkWindowId(tab.windowId);
-  if (inManagedWin) {
-    if (await huellasWindowIsSafeForAutoMute(tab.windowId)) {
-      return huellasEnsureTabMuted(tab, 'created-in-work-window');
-    }
-    return false;
-  }
-  // Background tab with NO openerTabId (DevTools new_page({ background: true }) — human middle-clicks carry openerTabId)
-  const isBgNoOpener = tab.active === false && typeof tab.openerTabId !== 'number';
-  if (!isBgNoOpener) return false;
-  if (huellasAutoMuteUrl(url)) {
-    huellasAutoMutedAgentTabs.add(tab.id);
-    huellasPendingBgNoOpenerTabs.delete(tab.id);
-    return huellasEnsureTabMuted(tab, 'created-bg-agent-tab');
-  }
-  if (!url || /^(?:about:blank|chrome:\/\/newtab\/?)$/i.test(url)) {
-    huellasPendingBgNoOpenerTabs.set(tab.id, now);
-  }
-  return false;
+  if (!huellasIsManagedWorkWindowId(tab.windowId) && !huellasWorkTabs.has(tab.id)) return false;
+  return huellasEnsureTabMuted(tab, 'created-in-work-window');
 }
 
-async function huellasHandleTabUpdatedForAutoMute(tabId, changeInfo, tab, now = Date.now()) {
+async function huellasHandleTabUpdatedForAutoMute(tabId, changeInfo, tab) {
   if (typeof tabId !== 'number') return false;
-  const t = tab || (await chrome.tabs.get(tabId).catch(() => null));
-  if (!t) return false;
-  if (huellasIsTabProtectedFromMute(t)) {
-    huellasAutoMutedAgentTabs.delete(tabId);
-    huellasPendingBgNoOpenerTabs.delete(tabId);
-    return false;
-  }
-  const url = String(t.pendingUrl || t.url || '').trim();
-  const isTransient = !url || /^(?:about:blank|chrome:\/\/newtab\/?)$/i.test(url) || t.status === 'loading';
-
-  // Promote pending about:blank background no-opener tab once it navigates to a work/social URL
-  const pendingAt = huellasPendingBgNoOpenerTabs.get(tabId);
-  if (pendingAt) {
-    if (now - pendingAt > HUELLAS_PENDING_BG_TAB_TTL_MS) {
-      huellasPendingBgNoOpenerTabs.delete(tabId);
-    } else if (huellasAutoMuteUrl(url)) {
-      huellasAutoMutedAgentTabs.add(tabId);
-      huellasPendingBgNoOpenerTabs.delete(tabId);
-    } else if (!isTransient) {
-      huellasPendingBgNoOpenerTabs.delete(tabId);
-    }
-  }
-
-  // Release tracked background agent tab if it left work/social domains (e.g. user took over and browsed elsewhere)
-  if (huellasAutoMutedAgentTabs.has(tabId) && !isTransient && !huellasAutoMuteUrl(url)) {
-    huellasAutoMutedAgentTabs.delete(tabId);
-  }
-
   const relevantChange =
     !changeInfo ||
     'url' in changeInfo ||
@@ -235,21 +178,24 @@ async function huellasHandleTabUpdatedForAutoMute(tabId, changeInfo, tab, now = 
     changeInfo.audible === true ||
     Boolean(changeInfo.mutedInfo && changeInfo.mutedInfo.muted === false);
   if (!relevantChange) return false;
-
-  const isTracked = huellasWorkTabs.has(tabId) || huellasAutoMutedAgentTabs.has(tabId);
-  if (isTracked) {
-    return huellasEnsureTabMuted(t, changeInfo && changeInfo.audible ? 'audible-tracked' : 'updated-tracked');
-  }
-  if (huellasIsManagedWorkWindowId(t.windowId) && (await huellasWindowIsSafeForAutoMute(t.windowId))) {
-    return huellasEnsureTabMuted(t, changeInfo && changeInfo.audible ? 'audible-work-window' : 'updated-work-window');
-  }
-  return false;
+  const t = tab || (await chrome.tabs.get(tabId).catch(() => null));
+  if (!t || huellasIsTabProtectedFromMute(t)) return false;
+  const isTracked = huellasWorkTabs.has(tabId);
+  const inManagedWin = huellasIsManagedWorkWindowId(t.windowId);
+  if (!isTracked && !inManagedWin) return false;
+  return huellasEnsureTabMuted(
+    t,
+    changeInfo && changeInfo.audible
+      ? isTracked
+        ? 'audible-tracked'
+        : 'audible-work-window'
+      : isTracked
+        ? 'updated-tracked'
+        : 'updated-work-window'
+  );
 }
 
-async function huellasSweepAutoMuteWorkTabs(now = Date.now()) {
-  for (const [id, at] of Array.from(huellasPendingBgNoOpenerTabs.entries())) {
-    if (now - at > HUELLAS_PENDING_BG_TAB_TTL_MS) huellasPendingBgNoOpenerTabs.delete(id);
-  }
+async function huellasSweepAutoMuteWorkTabs() {
   const all = await chrome.tabs.query({}).catch(() => null);
   if (!Array.isArray(all)) return 0;
   const appWindowIds = new Set();
@@ -260,60 +206,13 @@ async function huellasSweepAutoMuteWorkTabs(now = Date.now()) {
   }
   let count = 0;
   for (const t of all) {
-    if (!t || typeof t.id !== 'number') continue;
-    if (huellasIsTabProtectedFromMute(t)) {
-      huellasAutoMutedAgentTabs.delete(t.id);
-      huellasPendingBgNoOpenerTabs.delete(t.id);
-      continue;
-    }
-    const inSafeManagedWin = huellasIsManagedWorkWindowId(t.windowId) && !appWindowIds.has(t.windowId);
-    const isTracked = huellasWorkTabs.has(t.id) || huellasAutoMutedAgentTabs.has(t.id);
-    if (!inSafeManagedWin && !isTracked) continue;
-    if (await huellasEnsureTabMuted(t, 'sweep')) count += 1;
+    if (!t || typeof t.id !== 'number' || huellasIsTabProtectedFromMute(t)) continue;
+    const isTracked = huellasWorkTabs.has(t.id);
+    const inManagedWin = huellasIsManagedWorkWindowId(t.windowId);
+    if (!isTracked && !inManagedWin) continue;
+    if (await huellasEnsureTabMuted(t, 'sweep', appWindowIds)) count += 1;
   }
   return count;
-}
-
-function huellasMatchesUrlPrefix(url, prefix) {
-  const u = String(url || '').trim();
-  const p = String(prefix || '').trim();
-  if (!u || !p) return false;
-  if (!u.startsWith(p)) return false;
-  if (u.length === p.length || p.endsWith('/')) return true;
-  const next = u.charAt(p.length);
-  return next === '/' || next === '?' || next === '#';
-}
-
-// Explicit mute helper callable from /api/extension/work-window/mute when SMM passes urlPrefix.
-// Strictly mutes ONLY tracked work/agent tabs, safe managed work-window tabs, or unowned background no-opener social/work tabs.
-async function huellasMuteMatchingAgentTabs(opts) {
-  const urlPrefix = String((opts && opts.urlPrefix) || '').trim();
-  if (!urlPrefix || huellasIsAppTabUrl(urlPrefix)) return [];
-  const all = await chrome.tabs.query({}).catch(() => null);
-  if (!Array.isArray(all)) return [];
-  const appWindowIds = new Set();
-  for (const t of all) {
-    if (t && (huellasIsAppTabUrl(t.url || '') || huellasIsAppTabUrl(t.pendingUrl || ''))) {
-      appWindowIds.add(t.windowId);
-    }
-  }
-  const mutedIds = [];
-  for (const t of all) {
-    if (!t || typeof t.id !== 'number' || huellasIsTabProtectedFromMute(t)) continue;
-    const url = String(t.pendingUrl || t.url || '').trim();
-    if (!huellasMatchesUrlPrefix(url, urlPrefix)) continue;
-    const inSafeManagedWin = huellasIsManagedWorkWindowId(t.windowId) && !appWindowIds.has(t.windowId);
-    const isTracked = huellasWorkTabs.has(t.id) || huellasAutoMutedAgentTabs.has(t.id);
-    const isBgNoOpenerWork = t.active === false && typeof t.openerTabId !== 'number' && huellasAutoMuteUrl(url);
-    if (!inSafeManagedWin && !isTracked && !isBgNoOpenerWork) continue;
-    if (isBgNoOpenerWork) huellasAutoMutedAgentTabs.add(t.id);
-    if (t.mutedInfo && t.mutedInfo.muted === true) {
-      mutedIds.push(t.id);
-    } else if (await huellasEnsureTabMuted(t, 'api-mute-prefix')) {
-      mutedIds.push(t.id);
-    }
-  }
-  return mutedIds;
 }
 
 let huellasWorkTabsSaveTimer = null;
@@ -342,8 +241,6 @@ const huellasWorkTabsLoaded = chrome.storage.local
 chrome.runtime.onStartup.addListener(() => {
   huellasWorkTabsChromeStarted = true;
   huellasWorkTabs.clear();
-  huellasAutoMutedAgentTabs.clear();
-  huellasPendingBgNoOpenerTabs.clear();
   huellasAppPreexisting = new Set();
   chrome.storage.local.remove([HUELLAS_WORK_TABS_KEY, HUELLAS_APP_PREEXISTING_KEY]).catch(() => {});
 });
@@ -395,18 +292,10 @@ chrome.windows.create = async (props, ...rest) => {
 
 chrome.tabs.onRemoved.addListener((tabId) => {
   if (huellasWorkTabs.delete(tabId)) huellasWorkTabsSave();
-  huellasAutoMutedAgentTabs.delete(tabId);
-  huellasPendingBgNoOpenerTabs.delete(tabId);
   huellasAppExtraSince.delete(tabId);
   huellasAppOrderAt.delete(tabId);
 });
 chrome.tabs.onReplaced.addListener((addedTabId, removedTabId) => {
-  if (huellasAutoMutedAgentTabs.delete(removedTabId)) huellasAutoMutedAgentTabs.add(addedTabId);
-  const pendingAt = huellasPendingBgNoOpenerTabs.get(removedTabId);
-  if (pendingAt) {
-    huellasPendingBgNoOpenerTabs.delete(removedTabId);
-    huellasPendingBgNoOpenerTabs.set(addedTabId, pendingAt);
-  }
   const rec = huellasWorkTabs.get(removedTabId);
   if (!rec) return;
   huellasWorkTabs.delete(removedTabId);
@@ -1254,7 +1143,7 @@ async function huellasWorkTabsSweep() {
     const now = Date.now();
     const focusedWin = await chrome.windows.getLastFocused({ windowTypes: ['normal'] }).catch(() => null);
     await huellasCloseFinishedWorkTabs(now, focusedWin).catch(() => {});
-    await huellasSweepAutoMuteWorkTabs(now).catch(() => {});
+    await huellasSweepAutoMuteWorkTabs().catch(() => {});
     await huellasKeepOneAppTab(now, focusedWin).catch(() => {});
     await huellasRememberWorkWindow().catch(() => {});
     // a job going on in the work window: it comes back above covering windows now and then
