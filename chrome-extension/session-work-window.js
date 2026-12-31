@@ -300,8 +300,9 @@ function huellasCreateSessionWorkWindowManager(world) {
           return { ok: false, owner, windowId: existing.id, error: 'No se pudo crear la pestaña en la ventana de trabajo.' };
         }
         const muteRes = await muteSafeTab(tab);
-        if (!muteRes.ok && !muteRes.skippedProtected) {
-          if (muteBeforeNavigate) await world.removeTab(tab.id).catch(() => {});
+        const allowProtectedApp = world.isAppTabUrl(url) && muteRes.skippedProtected;
+        if (!muteRes.ok && !allowProtectedApp) {
+          if (muteBeforeNavigate) await cleanupCreatedBlankTab(existing.id, tab.id);
           return {
             ok: false,
             owner,
@@ -313,7 +314,7 @@ function huellasCreateSessionWorkWindowManager(world) {
         if (muteBeforeNavigate) {
           const navRes = await Promise.resolve(world.navigateTab(tab.id, url)).catch(() => null);
           if (!navRes) {
-            await world.removeTab(tab.id).catch(() => {});
+            await cleanupCreatedBlankTab(existing.id, tab.id);
             return {
               ok: false,
               owner,
@@ -370,10 +371,13 @@ function huellasCreateSessionWorkWindowManager(world) {
         return { ok: false, owner, error: 'No se pudo abrir la ventana de trabajo en segundo plano.' };
       }
       const tabs = Array.isArray(created.tabs) ? created.tabs : [];
+      const allowProtectedAppWin = world.isAppTabUrl(url);
       for (const t of tabs) {
         const muteRes = await muteSafeTab(t);
-        if (!muteRes.ok && !muteRes.skippedProtected) {
-          await world.removeWindow(created.id).catch(() => {});
+        if (!muteRes.ok && !(allowProtectedAppWin && muteRes.skippedProtected)) {
+          for (const bt of tabs) {
+            if (bt && typeof bt.id === 'number') await cleanupCreatedBlankTab(created.id, bt.id);
+          }
           return {
             ok: false,
             owner,
@@ -389,7 +393,7 @@ function huellasCreateSessionWorkWindowManager(world) {
             ? await Promise.resolve(world.navigateTab(firstTab.id, url)).catch(() => null)
             : null;
         if (!navRes) {
-          await world.removeWindow(created.id).catch(() => {});
+          if (firstTab && typeof firstTab.id === 'number') await cleanupCreatedBlankTab(created.id, firstTab.id);
           return {
             ok: false,
             owner,
@@ -530,6 +534,16 @@ function huellasCreateSessionWorkWindowManager(world) {
     };
   };
 
+  const cleanupCreatedBlankTab = async (windowId, tabId) => {
+    if (typeof windowId !== 'number' || typeof tabId !== 'number') return;
+    const w = await world.getWindow(windowId).catch(() => null);
+    const tabs = w && Array.isArray(w.tabs) ? w.tabs : [];
+    const target = tabs.find((t) => t && t.id === tabId && (t.windowId === undefined || t.windowId === windowId));
+    if (!target || isTabProtectedFromMute(target)) return;
+    const currentUrl = String(target.pendingUrl || target.url || '').trim();
+    if (currentUrl && !/^(?:about:blank|chrome:\/\/newtab\/?)$/i.test(currentUrl)) return;
+    await world.removeTab(tabId).catch(() => {});
+  };
   const matchesUrlPrefix = (url, prefix) => {
     const u = String(url || '').trim();
     const p = String(prefix || '').trim();

@@ -337,4 +337,24 @@ test('work-tabs auto-mute: mutes ONLY verified work/session windows and tracked 
     false,
     'Tracked tab dragged to a personal non-app window must NEVER be re-muted'
   );
+
+  // 6. Skeptic R3 #2: tab 601 is dragged from session window 30 to personal window 40 WHILE tabs.query is in-flight -> MUST NOT mute!
+  tabs.get(601)!.windowId = 30;
+  tabs.get(601)!.mutedInfo = { muted: false };
+  const origQueryRace = sandbox.chrome.tabs.query;
+  let raceTriggered = false;
+  sandbox.chrome.tabs.query = async (q: any) => {
+    const res = await origQueryRace(q);
+    if (!raceTriggered && q && q.windowId === 30) {
+      raceTriggered = true;
+      tabs.get(601)!.windowId = 40; // Raydel moves tab 601 while tabs.query is pending
+    }
+    return res;
+  };
+  const beforeRaceLen = mutedCalls.length;
+  await sandbox.huellasEnsureTabMuted({ ...tabs.get(601) }, 'race-test');
+  sandbox.chrome.tabs.query = origQueryRace;
+  assert.equal(raceTriggered, true);
+  assert.equal(mutedCalls.length, beforeRaceLen, 'Tab moved out of managed window during async query must NEVER be muted');
+  assert.equal(tabs.get(601)!.mutedInfo.muted, false);
 });

@@ -683,12 +683,13 @@ test('session-work-window.js: auto-mutes via about:blank->mute->navigate, isolat
   assert.equal(foreignMute.ok, false);
   assert.equal(env.mutedTabs.includes(10), false);
 
-  // 2. Mute failure (Skeptic #4): openTab returns ok: false, cleans up about:blank window, and NEVER navigates to target URL!
+  // 2. Mute failure (Skeptic #4 & R3 #1): openTab returns ok: false, removes ONLY the blank tab (never personal tabs), and NEVER navigates!
   const envFail = loadExtensionManager({ withNavigateTab: true, failMute: true });
   const failOpen = await envFail.mgr.openTab({ owner: 'smm', url: 'https://www.tiktok.com/tiktokstudio/upload' });
   assert.equal(failOpen.ok, false);
   assert.equal(envFail.navigatedTabs.length, 0, 'must NEVER navigate to noisy URL when mute fails');
-  assert.equal(envFail.removedWindows.length, 1, 'must close unmuted window on failure');
+  assert.equal(envFail.removedTabs.length, 1, 'must remove only the unmuted blank tab on failure');
+  assert.equal(envFail.removedWindows.length, 0, 'must NOT blindly call removeWindow');
 
   // 3. Skeptic R2 #1: reuseUrl skips pinned/grouped tabs and creates a fresh muted tab; explicit MUTE on pinned tabId returns ok: false
   env.windows.get(smm1.windowId).tabs[0].pinned = true;
@@ -700,9 +701,10 @@ test('session-work-window.js: auto-mutes via about:blank->mute->navigate, isolat
   const mutePinnedExplicit = await env.mgr.runTask({ action: 'MUTE', owner: 'smm', tabId: smm1.tabId });
   assert.equal(mutePinnedExplicit.ok, false, 'explicit MUTE on protected tabId must return ok: false');
 
-  // 4. Skeptic R2 #3: navigateTab failure returns ok: false and cleans up the empty about:blank window/tab
+  // 4. Skeptic R2 #3 & R3 #1: navigateTab failure returns ok: false and removes ONLY the blank tab (preserves any personal tab dragged in!)
   const envNavFail = loadExtensionManager({ withNavigateTab: true, failNavigate: true });
   const navFailOpen = await envNavFail.mgr.openTab({ owner: 'smm', url: 'https://rumble.com/upload.php' });
   assert.equal(navFailOpen.ok, false);
-  assert.equal(envNavFail.removedWindows.length, 1, 'must clean up empty about:blank window when navigation fails');
+  assert.equal(envNavFail.removedTabs.length, 1, 'must remove only the empty about:blank tab when navigation fails');
+  assert.equal(envNavFail.removedWindows.length, 0, 'must NOT blindly remove the entire window on navigation failure');
 });

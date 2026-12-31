@@ -137,12 +137,16 @@ async function huellasWindowHasNoAppTab(windowId, knownAppWindowIds) {
 }
 
 // Centralized guard: NEVER mutes a protected tab, ANY tab outside managed work windows, or ANY tab inside a window
-// that hosts the Huellas Master app tab (fail-CLOSED).
-async function huellasEnsureTabMuted(t, reason, knownAppWindowIds) {
+// that hosts the Huellas Master app tab (fail-CLOSED). Re-fetches the tab right before muting to prevent drag races.
+async function huellasEnsureTabMuted(t, reason) {
   if (huellasIsTabProtectedFromMute(t)) return false;
   if (!huellasIsManagedWorkWindowId(t.windowId)) return false;
-  if (!(await huellasWindowHasNoAppTab(t.windowId, knownAppWindowIds))) return false;
   if (t.mutedInfo && t.mutedInfo.muted === true) return false;
+  if (!(await huellasWindowHasNoAppTab(t.windowId))) return false;
+  const fresh = await chrome.tabs.get(t.id).catch(() => null);
+  if (!fresh || huellasIsTabProtectedFromMute(fresh)) return false;
+  if (fresh.windowId !== t.windowId || !huellasIsManagedWorkWindowId(fresh.windowId)) return false;
+  if (fresh.mutedInfo && fresh.mutedInfo.muted === true) return false;
   const updateTab =
     typeof huellasOrigTabsUpdate === 'function'
       ? huellasOrigTabsUpdate
@@ -150,14 +154,14 @@ async function huellasEnsureTabMuted(t, reason, knownAppWindowIds) {
         ? chrome.tabs.update.bind(chrome.tabs)
         : null;
   if (!updateTab) return false;
-  const updated = await updateTab(t.id, { muted: true }).catch(() => null);
+  const updated = await updateTab(fresh.id, { muted: true }).catch(() => null);
   if (updated && updated.mutedInfo && updated.mutedInfo.muted === true) {
     try {
       huellasDebugLog('bg:work-tab-auto-muted', {
-        tabId: t.id,
-        windowId: t.windowId,
+        tabId: fresh.id,
+        windowId: fresh.windowId,
         reason: String(reason || ''),
-        url: String(t.pendingUrl || t.url || '').slice(0, 80),
+        url: String(fresh.pendingUrl || fresh.url || '').slice(0, 80),
       });
     } catch {}
     return true;
@@ -200,19 +204,13 @@ async function huellasHandleTabUpdatedForAutoMute(tabId, changeInfo, tab) {
 async function huellasSweepAutoMuteWorkTabs() {
   const all = await chrome.tabs.query({}).catch(() => null);
   if (!Array.isArray(all)) return 0;
-  const appWindowIds = new Set();
-  for (const t of all) {
-    if (t && (huellasIsAppTabUrl(t.url || '') || huellasIsAppTabUrl(t.pendingUrl || ''))) {
-      appWindowIds.add(t.windowId);
-    }
-  }
   let count = 0;
   for (const t of all) {
     if (!t || typeof t.id !== 'number' || huellasIsTabProtectedFromMute(t)) continue;
     const isTracked = huellasWorkTabs.has(t.id);
     const inManagedWin = huellasIsManagedWorkWindowId(t.windowId);
     if (!isTracked && !inManagedWin) continue;
-    if (await huellasEnsureTabMuted(t, 'sweep', appWindowIds)) count += 1;
+    if (await huellasEnsureTabMuted(t, 'sweep')) count += 1;
   }
   return count;
 }
