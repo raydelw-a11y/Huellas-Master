@@ -1701,6 +1701,11 @@ export function registerPovContemplativeRoutes(app: any, deps: PovContemplativeR
     };
     jobs.set(ctx.docId, job);
 
+    const videoMarksBefore = new Map<number, string>();
+    for (const s of ordered) {
+      videoMarksBefore.set(s.n, sceneFileMark(path.join(dirs.dir, sceneVideoFileName(s.n))));
+    }
+
     void deps
       .runPovShots({
         tid,
@@ -1732,13 +1737,16 @@ export function registerPovContemplativeRoutes(app: any, deps: PovContemplativeR
         (e: any) => ({ error: String(e?.message || 'No se pudieron animar las escenas.') })
       )
       .then(async (r: { error?: string; warnings?: string[] }) => {
-        // Skeptic R5 #2: record animatedImageMarks for every scene that validated cleanly in manual POST /scenes/generate
-        // so the queue never re-animates scenes Raydel already generated manually!
-        if (!job.cancelRequested) {
+        // Skeptic R5 #2 + R6 #1: record animatedImageMarks ONLY when generation succeeded without error AND
+        // the scene MP4 actually changed/appeared on disk (so a failed run can NEVER certify an untouched old MP4!).
+        if (!r.error && !job.cancelRequested) {
           const savedMarks = state.groupReview!.imageMarks;
           const verifiedNums: number[] = [];
           for (const s of ordered) {
-            if (await hasValidSceneVideoOnDiskAsync(dirs.dir, s.n)) {
+            const vidPath = path.join(dirs.dir, sceneVideoFileName(s.n));
+            const markBefore = videoMarksBefore.get(s.n) || '';
+            const markAfter = sceneFileMark(vidPath);
+            if (markAfter && markAfter !== markBefore && (await hasValidSceneVideoOnDiskAsync(dirs.dir, s.n))) {
               verifiedNums.push(s.n);
             }
           }
@@ -2449,6 +2457,18 @@ export function registerPovContemplativeRoutes(app: any, deps: PovContemplativeR
           }
         }
 
+        // Skeptic R3 #3 + R6 #2: synchronously re-verify cancellation, recipe/baseAt, and approved image marks
+        // IMMEDIATELY after the async video probes and BEFORE BOTH the early review-only exit and Phase C launch!
+        if (job.cancelRequested) return failJob('Producción cancelada justo antes de finalizar/animar las escenas.');
+        const preLaunchState = loadState(docId);
+        if (!preLaunchState.recipe) return failJob('La receta de POV Contemplativo desapareció antes de finalizar la preparación.');
+        const preLaunchBaseAt = Number(preLaunchState.recipe.updatedAt) || Number(preLaunchState.updatedAt) || 0;
+        if (Number(baseAt) !== preLaunchBaseAt) return failJob('La receta de POV Contemplativo cambió durante la inspección.');
+        const preLaunchMarks = readImageMarks(dirs.dir);
+        if (!isQueueGroupApproved(preLaunchState, preLaunchMarks)) {
+          return failJob('Las imágenes aprobadas de POV Contemplativo cambiaron durante la inspección.');
+        }
+
         // Skeptic R1 #2 + R2 #2: if all requested videos already match their verified opening images
         // and we only needed group review, finish cleanly WITHOUT stamping un-animated scenes.
         if (scenesToAnimate.length === 0) {
@@ -2469,18 +2489,6 @@ export function registerPovContemplativeRoutes(app: any, deps: PovContemplativeR
           return failJob(
             `Hay escenas con personas pendientes de animar en POV Contemplativo y la vía elegida es ${engine} (se requiere VIDS).`
           );
-        }
-
-        // Skeptic R3 #3: synchronously re-verify cancellation, recipe/baseAt, and approved image marks
-        // IMMEDIATELY after the async video probes and right before launching Phase C!
-        if (job.cancelRequested) return failJob('Producción cancelada justo antes de animar las escenas.');
-        const preLaunchState = loadState(docId);
-        if (!preLaunchState.recipe) return failJob('La receta de POV Contemplativo desapareció antes de lanzar la animación.');
-        const preLaunchBaseAt = Number(preLaunchState.recipe.updatedAt) || Number(preLaunchState.updatedAt) || 0;
-        if (Number(baseAt) !== preLaunchBaseAt) return failJob('La receta de POV Contemplativo cambió antes de lanzar la animación.');
-        const preLaunchMarks = readImageMarks(dirs.dir);
-        if (!isQueueGroupApproved(preLaunchState, preLaunchMarks)) {
-          return failJob('Las imágenes aprobadas de POV Contemplativo cambiaron antes de lanzar la animación.');
         }
 
         // Skeptic R3 #1: persist an explicit `pending-reanimation` marker for every stale scene BEFORE
