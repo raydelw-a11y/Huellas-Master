@@ -1205,6 +1205,18 @@ const ALLOWED_DIRECT_VIDEO_MODE_LABELS = new Set([
 ]);
 
 /**
+ * Returns true if the Settings trigger text explicitly shows the OPPOSITE aspect ratio from what was requested
+ * (e.g. `crop_16_9` / `16:9` / `landscape` when `'9:16'` was requested, or vice versa).
+ */
+export function hasFlowTriggerContradictoryAspectRatio(text: string, aspectRatio?: '16:9' | '9:16'): boolean {
+  const s = String(text || '').replace(/\s+/g, ' ').trim();
+  if (!s || !aspectRatio) return false;
+  if (aspectRatio === '9:16') return /(?:crop_16_9|\b16\s*:\s*9\b|\blandscape\b)/i.test(s);
+  if (aspectRatio === '16:9') return /(?:crop_9_16|\b9\s*:\s*16\b|\bportrait\b)/i.test(s);
+  return false;
+}
+
+/**
  * Positive fail-closed check for an already-configured Image Settings trigger (e.g. "🍌 Nano Banana 3 crop_9_16 x1").
  * Used ONLY for `mode === 'image'` (never relaxes `video` or `Frames` confirmation): requires explicit image model,
  * explicit `x1` without `x2..x9`, and exact aspect ratio match when requested.
@@ -1214,22 +1226,21 @@ export function isFlowTriggerAlreadyExactForImage(text: string, aspectRatio?: '1
   if (!s) return false;
   if (!doesFlowSettingsTriggerMatchMode(s, 'image')) return false;
   if (!/\bx\s*1\b/i.test(s) || /\bx\s*[2-9]\b/i.test(s)) return false;
+  if (hasFlowTriggerContradictoryAspectRatio(s, aspectRatio)) return false;
   if (aspectRatio === '9:16') {
     if (!/(?:crop_9_16|\b9\s*:\s*16\b|\bportrait\b)/i.test(s)) return false;
-    if (/(?:crop_16_9|\b16\s*:\s*9\b|\blandscape\b)/i.test(s)) return false;
   } else if (aspectRatio === '16:9') {
     if (!/(?:crop_16_9|\b16\s*:\s*9\b|\blandscape\b)/i.test(s)) return false;
-    if (/(?:crop_9_16|\b9\s*:\s*16\b|\bportrait\b)/i.test(s)) return false;
   }
   return true;
 }
 
-/** Strips leading Material/Google-Symbols icon ligatures (e.g. "image Image" -> "Image", "photo_library Image" -> "Image"). */
+/** Strips known leading Material/Google-Symbols icon ligatures (e.g. "image Image" -> "Image", "photo_library Image" -> "Image"). */
 function stripMaterialIconPrefix(raw: string): string {
   return String(raw || '')
     .replace(/\s+/g, ' ')
     .trim()
-    .replace(/^(?:[a-z]+(?:_[a-z0-9]+)+|image|videocam|photo|movie)\s+(?=\S)/i, '')
+    .replace(/^(?:image|videocam|photo|photo_library|add_photo_alternate|image_search|collections|movie|movie_creation|smart_display|crop_free|crop_16_9|crop_9_16|crop_portrait|crop_landscape|aspect_ratio|chrome_extension)\s+(?=\S)/i, '')
     .trim();
 }
 
@@ -2504,7 +2515,7 @@ export class FlowCdpDriver {
             ? [...ALLOWED_DIRECT_IMAGE_MODE_LABELS]
             : [...ALLOWED_DIRECT_VIDEO_MODE_LABELS]
         )});
-        const stripIcon = (t) => clean(t).replace(/^(?:[a-z]+(?:_[a-z0-9]+)+|image|videocam|photo|movie)\\s+(?=\\S)/i, '').trim();
+        const stripIcon = (t) => clean(t).replace(/^(?:image|videocam|photo|photo_library|add_photo_alternate|image_search|collections|movie|movie_creation|smart_display|crop_free|crop_16_9|crop_9_16|crop_portrait|crop_landscape|aspect_ratio|chrome_extension)\\s+(?=\\S)/i, '').trim();
         const isTargetMode = (txt) => {
           const full = clean(txt).toLowerCase();
           const stripped = stripIcon(txt).toLowerCase();
@@ -2605,20 +2616,25 @@ export class FlowCdpDriver {
         Boolean(c?.finalStTxt) && doesFlowSettingsTriggerMatchMode(c.finalStTxt, opts.mode);
       const triggerAlreadyExactImage = (c: typeof cfg) =>
         opts.mode === 'image' && isFlowTriggerAlreadyExactForImage(c?.finalStTxt || '', opts.aspectRatio);
+      const hasAspectContradiction = (c: typeof cfg) =>
+        hasFlowTriggerContradictoryAspectRatio(c?.finalStTxt || '', opts.aspectRatio);
       if (
         cfg?.hasSettings &&
-        !triggerAlreadyExactImage(cfg) &&
-        (!cfg.modeConfirmed || !triggerMatchesMode(cfg) || cfg.x1Confirmed !== true || (opts.mode === 'video' && !cfg.framesConfirmed))
+        (hasAspectContradiction(cfg) ||
+          (!triggerAlreadyExactImage(cfg) &&
+            (!cfg.modeConfirmed || !triggerMatchesMode(cfg) || cfg.x1Confirmed !== true || (opts.mode === 'video' && !cfg.framesConfirmed))))
       ) {
         await this.sleep(400);
         cfg = await runConfigureAttempt();
       }
-      const exactImageOk = triggerAlreadyExactImage(cfg);
+      const aspectContradicts = hasAspectContradiction(cfg);
+      const exactImageOk = !aspectContradicts && triggerAlreadyExactImage(cfg);
       const modeMatchesTrigger = Boolean((cfg?.modeConfirmed && triggerMatchesMode(cfg)) || exactImageOk);
       const x1Ok = Boolean(cfg?.x1Confirmed === true || exactImageOk);
       await this.ensureDeepThinkingOn();
       const allConfirmed = Boolean(
         cfg?.hasSettings &&
+          !aspectContradicts &&
           modeMatchesTrigger &&
           x1Ok &&
           (opts.mode !== 'video' || cfg?.framesConfirmed)
@@ -2631,11 +2647,13 @@ export class FlowCdpDriver {
           ? {}
           : !cfg?.hasSettings
             ? { reason: 'No se encontró el panel de modo directo (Settings trigger) en Flow.' }
-            : !modeMatchesTrigger
-              ? { reason: `No se pudo confirmar la selección de modo ${opts.mode} en el panel de Flow${cfg?.finalStTxt ? ` (Settings trigger muestra «${cfg.finalStTxt.slice(0, 80)}»)` : ''}.` }
-              : !x1Ok
-                ? { reason: 'No se pudo confirmar positivamente la salida única (x1) en el panel de Flow: se detiene para no generar 4 tarjetas.' }
-                : { reason: 'No se pudo confirmar el modo Frames (fotograma inicial) en el panel de Flow: se detiene sin generar.' }),
+            : aspectContradicts
+              ? { reason: `La orientación en Flow no coincide con ${opts.aspectRatio} (Settings trigger muestra «${String(cfg?.finalStTxt || '').slice(0, 80)}»): se detiene sin generar.` }
+              : !modeMatchesTrigger
+                ? { reason: `No se pudo confirmar la selección de modo ${opts.mode} en el panel de Flow${cfg?.finalStTxt ? ` (Settings trigger muestra «${cfg.finalStTxt.slice(0, 80)}»)` : ''}.` }
+                : !x1Ok
+                  ? { reason: 'No se pudo confirmar positivamente la salida única (x1) en el panel de Flow: se detiene para no generar 4 tarjetas.' }
+                  : { reason: 'No se pudo confirmar el modo Frames (fotograma inicial) en el panel de Flow: se detiene sin generar.' }),
       };
     } catch (e: any) {
       return { ok: false, directMode: false, lowerPrioritySelected: false, reason: String(e?.message || e).slice(0, 160) };

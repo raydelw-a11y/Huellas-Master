@@ -246,4 +246,28 @@ test('Flow image mode guard: recognizes exact Nano Banana 9:16 x1 trigger and sn
     aspectRatio: '9:16',
   });
   assert.equal(videoUnconfirmed.ok, false, 'video mode must NEVER bypass modeConfirmed / framesConfirmed');
+
+  // Skeptic R1 #1 & #2: EVEN when modeConfirmed=true & x1Confirmed=true, contradictory aspect ratio MUST fail closed!
+  const mkConfirmedDrv = (finalStTxt: string) => {
+    const d: any = Object.create(FlowCdpDriver.prototype);
+    d.sessionId = 'sess-ar';
+    d.sleep = async () => {};
+    d.ensureDeepThinkingOn = async () => {};
+    d.evalJson = async (expr: string) => {
+      if (expr.includes('location.href')) return 'https://flow.google.com/project/abc';
+      if (expr.includes('Settings trigger') && !expr.includes('runConfigureAttempt') && expr.includes('return visible(')) return true;
+      return { hasSettings: true, modeConfirmed: true, framesConfirmed: true, x1Confirmed: true, lowerSelected: false, finalStTxt };
+    };
+    return d;
+  };
+  const confirmedWrongAr = await mkConfirmedDrv('🍌 Nano Banana 3 crop_16_9 x1').ensureDirectPromptMode({
+    projectUrl: 'https://flow.google.com/project/abc',
+    mode: 'image',
+    aspectRatio: '9:16',
+  });
+  assert.equal(confirmedWrongAr.ok, false, 'contradictory crop_16_9 when 9:16 requested MUST fail closed even with modeConfirmed=true & x1Confirmed=true');
+  assert.match(String(confirmedWrongAr.reason), /9:16/);
+
+  const unknownPrefix = isSafeDirectModeOption('unrelated_foo Image', '', 'image', { tagName: 'button', type: 'button', hasSelectionAttr: true });
+  assert.equal(unknownPrefix, false, 'unknown snake_case prefix must NOT be stripped as a Material icon');
 });
