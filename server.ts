@@ -48424,10 +48424,19 @@ app.get('/api/cola-videos/published-sync-audit', (req, res) => {
   }
 });
 
-// Catálogo local AVISO de Video Auditor (631ae4c5, 0 cr, blocking: false)
+// Catálogo local AVISO de Video Auditor (631ae4c5, 0 cr, blocking: false) + aviso de escenas vecinas parecidas (±5 clips)
 registerClipAvisoRoutes(app, {
   isDirectLocalRequest: (req) => isDirectLocalRequest(req),
   ffmpegPath: () => getFfmpegPath(),
+  peekDoc: (docId) => (readDocumentaries() || []).find((d: any) => d && String(d.id) === String(docId)) || null,
+  resolveDocClipsDir: (doc) => {
+    try {
+      const root = viralTrailerDocRoot(doc);
+      return root ? path.join(root, '05_Clips_Video') : null;
+    } catch {
+      return null;
+    }
+  },
   auditAttachRoots: [
     path.join(process.cwd(), 'Videos'),
     VIRAL_CLIPS_DIR,

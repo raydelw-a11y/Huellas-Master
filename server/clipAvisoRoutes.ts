@@ -2,15 +2,26 @@
  * Direct-local Express routes exposing Video Auditor's strictly AVISO-only catalog (`blocking: false`, 0 credits).
  */
 import type express from 'express';
+import fs from 'node:fs';
+import path from 'node:path';
 import { evaluatePromptHygieneAvisos } from './clipAvisoCatalog';
 import { ALL_LOCAL_AVISO_CHECKS, runLocalAvisoChecks, type LocalAvisoCheckName } from './clipAvisoRunner';
 import { defaultAuditAttachRoots, validateAuditAttachPaths } from './geminiProduction';
+import {
+  checkSimilarNeighborScenes,
+  compareGeneratedNeighborImages,
+  SIMILAR_SCENES_DEFAULT_WINDOW,
+  type SimilarImageInput,
+  type SimilarSceneClipInput,
+} from './similarScenesCheck';
 
 export interface ClipAvisoRoutesDeps {
   isDirectLocalRequest: (req: express.Request) => boolean;
   ffmpegPath: () => string;
   auditAttachRoots?: string[];
   runLocalChecks?: typeof runLocalAvisoChecks;
+  peekDoc?: (docId: string) => any | null;
+  resolveDocClipsDir?: (doc: any) => string | null;
 }
 
 const VALID_CHECKS = new Set<string>(ALL_LOCAL_AVISO_CHECKS);
@@ -33,7 +44,139 @@ export function registerClipAvisoRoutes(app: express.Application, deps: ClipAvis
       isStaticBroll: body.isStaticBroll === true,
       sceneType: typeof body.sceneType === 'string' ? body.sceneType : undefined,
     });
-    return res.status(200).json({ ok: true, blocking: false, severity: 'aviso', avisos });
+    // Momento 1 (Raydel 12/31 09:54 AM): advisory ±5 neighbor similarity check when writing/editing a clip prompt
+    let similarScenes: ReturnType<typeof checkSimilarNeighborScenes> | null = null;
+    const clipNumber = Number(body.clipNumber);
+    if (Number.isFinite(clipNumber) && clipNumber > 0) {
+      const docId = typeof body.docId === 'string' ? body.docId.trim() : '';
+      const doc = docId && deps.peekDoc ? deps.peekDoc(docId) : null;
+      const baseClips: SimilarSceneClipInput[] = Array.isArray(body.neighborClips)
+        ? body.neighborClips
+            .filter((c: any) => c && Number.isFinite(Number(c.clipNumber)))
+            .map((c: any) => ({
+              clipNumber: Number(c.clipNumber),
+              imagePrompt: String(c.imagePrompt || ''),
+              videoPrompt: String(c.videoPrompt || ''),
+            }))
+        : Array.isArray(doc?.clips)
+          ? doc.clips
+              .filter((c: any) => c && Number.isFinite(Number(c.clipNumber)))
+              .map((c: any) => ({
+                clipNumber: Number(c.clipNumber),
+                imagePrompt: String(c.imagePrompt || ''),
+                videoPrompt: String(c.videoPrompt || ''),
+              }))
+          : [];
+      const merged = [
+        ...baseClips.filter((c) => c.clipNumber !== clipNumber),
+        {
+          clipNumber,
+          imagePrompt: typeof body.imagePrompt === 'string' ? body.imagePrompt : '',
+          videoPrompt: typeof body.videoPrompt === 'string' ? body.videoPrompt : '',
+        },
+      ];
+      similarScenes = checkSimilarNeighborScenes(merged, {
+        targetClipNumber: clipNumber,
+        windowSize: Number.isFinite(Number(body.windowSize)) ? Number(body.windowSize) : SIMILAR_SCENES_DEFAULT_WINDOW,
+      });
+    }
+    return res.status(200).json({
+      ok: true,
+      blocking: false,
+      severity: 'aviso',
+      avisos,
+      ...(similarScenes ? { similarScenes } : {}),
+    });
+  });
+
+  // Momentos 1, 2 y 3 (Raydel 12/31 09:54 AM): advisory ±5 similar neighbor scenes check (prompts + optional generated images).
+  const collectDocInitialImages = (doc: any): SimilarImageInput[] => {
+    const dir = deps.resolveDocClipsDir ? deps.resolveDocClipsDir(doc) : null;
+    if (!dir || !fs.existsSync(dir)) return [];
+    const byClip = new Map<number, string>();
+    try {
+      for (const f of fs.readdirSync(dir)) {
+        const m = /^(?:Inicial|Broll|Imagen_Inicial)_0*(\d+)_.*\.(?:jpg|jpeg|png|webp)$/i.exec(f);
+        if (!m) continue;
+        const n = Number(m[1]);
+        if (!Number.isFinite(n)) continue;
+        if (!byClip.has(n) || /^(?:Inicial|Broll)_/i.test(f)) {
+          byClip.set(n, path.join(dir, f));
+        }
+      }
+    } catch {}
+    return [...byClip.entries()].map(([clipNumber, filePath]) => ({ clipNumber, filePath }));
+  };
+
+  app.get('/api/documentaries/:id/similar-scenes-check', async (req, res) => {
+    const docId = String(req.params.id || '').trim();
+    const doc = docId && deps.peekDoc ? deps.peekDoc(docId) : null;
+    if (!doc) return res.status(404).json({ ok: false, error: 'Documental no encontrado.' });
+    const clips: SimilarSceneClipInput[] = Array.isArray(doc.clips)
+      ? doc.clips
+          .filter((c: any) => c && Number.isFinite(Number(c.clipNumber)))
+          .map((c: any) => ({
+            clipNumber: Number(c.clipNumber),
+            imagePrompt: String(c.imagePrompt || ''),
+            videoPrompt: String(c.videoPrompt || ''),
+          }))
+      : [];
+    const targetClipNumber = req.query.clipNumber !== undefined ? Number(req.query.clipNumber) : undefined;
+    const windowSize = req.query.window !== undefined ? Number(req.query.window) : SIMILAR_SCENES_DEFAULT_WINDOW;
+    const promptResult = checkSimilarNeighborScenes(clips, {
+      ...(targetClipNumber !== undefined && Number.isFinite(targetClipNumber) ? { targetClipNumber } : {}),
+      windowSize: Number.isFinite(windowSize) ? windowSize : SIMILAR_SCENES_DEFAULT_WINDOW,
+    });
+    const includeImages = String(req.query.includeImages || '') === '1';
+    const imageResult = includeImages
+      ? await compareGeneratedNeighborImages(collectDocInitialImages(doc), {
+          ffmpegBin: deps.ffmpegPath(),
+          windowSize: Number.isFinite(windowSize) ? windowSize : SIMILAR_SCENES_DEFAULT_WINDOW,
+          ...(targetClipNumber !== undefined && Number.isFinite(targetClipNumber) ? { targetClipNumber } : {}),
+        })
+      : null;
+    return res.status(200).json({
+      ok: true,
+      blocking: false,
+      severity: 'aviso',
+      enabled: promptResult.enabled,
+      windowSize: promptResult.windowSize,
+      warnings: promptResult.warnings,
+      ...(imageResult ? { imageWarnings: imageResult.warnings } : {}),
+    });
+  });
+
+  app.post('/api/documentaries/:id/similar-scenes-check', (req, res) => {
+    const docId = String(req.params.id || '').trim();
+    const doc = docId && deps.peekDoc ? deps.peekDoc(docId) : null;
+    if (!doc) return res.status(404).json({ ok: false, error: 'Documental no encontrado.' });
+    const body = (req.body || {}) as Record<string, any>;
+    const clipNumber = Number(body.clipNumber);
+    if (!Number.isFinite(clipNumber) || clipNumber <= 0) {
+      return res.status(400).json({ ok: false, error: 'Falta clipNumber válido.' });
+    }
+    const baseClips: SimilarSceneClipInput[] = Array.isArray(doc.clips)
+      ? doc.clips
+          .filter((c: any) => c && Number.isFinite(Number(c.clipNumber)) && Number(c.clipNumber) !== clipNumber)
+          .map((c: any) => ({
+            clipNumber: Number(c.clipNumber),
+            imagePrompt: String(c.imagePrompt || ''),
+            videoPrompt: String(c.videoPrompt || ''),
+          }))
+      : [];
+    baseClips.push({
+      clipNumber,
+      imagePrompt: typeof body.imagePrompt === 'string' ? body.imagePrompt : '',
+      videoPrompt: typeof body.videoPrompt === 'string' ? body.videoPrompt : '',
+    });
+    const windowSize = Number.isFinite(Number(body.windowSize)) ? Number(body.windowSize) : SIMILAR_SCENES_DEFAULT_WINDOW;
+    const result = checkSimilarNeighborScenes(baseClips, { targetClipNumber: clipNumber, windowSize });
+    return res.status(200).json({
+      ok: true,
+      blocking: false,
+      severity: 'aviso',
+      ...result,
+    });
   });
 
   // Post-generation local checks (0 credits, taskpolicy -c utility, ffmpeg -nostdin -threads 1, strictly AVISO).
