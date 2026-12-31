@@ -2419,7 +2419,7 @@ export function registerPovContemplativeRoutes(app: any, deps: PovContemplativeR
           return { ok: true };
         }
 
-        // Skeptic R2 #4: check people-on-VIDS guard BEFORE touching any existing MP4 files on disk!
+        // Skeptic R2 #4: check people-on-VIDS guard BEFORE touching disk or launching Phase C!
         if (
           engine !== 'VIDS' &&
           !allowFreeGeminiPeople &&
@@ -2431,83 +2431,126 @@ export function registerPovContemplativeRoutes(app: any, deps: PovContemplativeR
           );
         }
 
-        // Skeptic R2 #4: move stale MP4s aside into a recoverable backup BEFORE generating replacements,
-        // and restore any failed scene's original MP4 if its replacement does not validate!
-        const staleBackups = new Map<number, { origPath: string; bakPath: string }>();
-        for (const s of scenesToAnimate) {
-          if (!staleSceneNums.has(s.n)) continue;
-          const staleVid = path.join(dirs.dir, sceneVideoFileName(s.n));
-          if (fs.existsSync(staleVid)) {
-            const bakDir = path.join(dirs.dir, '_reemplazados');
-            fs.mkdirSync(bakDir, { recursive: true });
-            const bakPath = path.join(bakDir, `${path.basename(staleVid, '.mp4')}_${nowFn()}.mp4`);
-            fs.renameSync(staleVid, bakPath);
-            clipProbeCache.delete(staleVid);
-            staleBackups.set(s.n, { origPath: staleVid, bakPath });
-          }
+        // Skeptic R3 #3: synchronously re-verify cancellation, recipe/baseAt, and approved image marks
+        // IMMEDIATELY after the async video probes and right before launching Phase C!
+        if (job.cancelRequested) return failJob('Producción cancelada justo antes de animar las escenas.');
+        const preLaunchState = loadState(docId);
+        if (!preLaunchState.recipe) return failJob('La receta de POV Contemplativo desapareció antes de lanzar la animación.');
+        const preLaunchBaseAt = Number(preLaunchState.recipe.updatedAt) || Number(preLaunchState.updatedAt) || 0;
+        if (Number(baseAt) !== preLaunchBaseAt) return failJob('La receta de POV Contemplativo cambió antes de lanzar la animación.');
+        const preLaunchMarks = readImageMarks(dirs.dir);
+        if (!isQueueGroupApproved(preLaunchState, preLaunchMarks)) {
+          return failJob('Las imágenes aprobadas de POV Contemplativo cambiaron antes de lanzar la animación.');
         }
 
-        const orderedToAnimate = orderScenesRiskyFirst(scenesToAnimate, animState.recipe.riskyFirst);
-        job.kind = 'scenes';
-        job.step = orderedToAnimate[0] ? `Animando escena ${orderedToAnimate[0].n} primero (${engine})…` : 'Animando escenas…';
-        const r: { ok: boolean; error?: string; warnings?: string[] } = await deps
-          .runPovShots({
-            tid,
-            docId,
-            engine,
-            ...(opts?.vidsQuotaExhausted ? { vidsQuotaExhausted: true } : {}),
-            ...(allowManualFlowPeopleOnVidsQuota ? { manualFlowPeopleOverride: true } : {}),
-            own: { label: 'POV Contemplativo', about: `${animState.recipe.place}`.slice(0, 120) },
-            outDir: dirs.dir,
-            stateFile,
-            refPrompt: '',
-            person: '',
-            shots: orderedToAnimate.map((s) => ({
-              n: s.n,
-              imagePrompt: s.image,
-              videoPrompt: buildContemplativeMotionPrompt(s),
-              seconds: POV_CONTEMPLATIVE_SCENE_SEC,
-              hasPeople: s.hasPeople,
-              imageOnly: false,
-              approvedImageMark: animState.groupReview!.imageMarks[String(s.n)],
-            })),
-            progress: (step, pct) => {
-              if (!job.cancelRequested) job.step = step;
-              if (pct >= 0) job.pct = pct;
-            },
-            cancelled: () => Boolean(job.cancelRequested),
-          })
-          .then(
-            (res) => ('error' in res ? { ok: false, error: res.error } : { ok: true, warnings: res.warnings || [] }),
-            (e: any) => ({ ok: false, error: String(e?.message || 'No se pudieron animar las escenas.') })
-          );
+        // Skeptic R3 #1: persist an explicit `pending-reanimation` marker for every stale scene BEFORE
+        // starting Phase C so that even if Phase C fails or the server restarts after groupReview became `ok`,
+        // subsequent inspections NEVER mistake the old MP4 for a video animated from the new opening image!
+        if (staleSceneNums.size > 0) {
+          preLaunchState.animatedImageMarks = { ...(preLaunchState.animatedImageMarks || {}) };
+          let dirty = false;
+          for (const n of staleSceneNums) {
+            if (preLaunchState.animatedImageMarks[String(n)] !== preLaunchMarks[String(n)]) {
+              if (!preLaunchState.animatedImageMarks[String(n)]) {
+                preLaunchState.animatedImageMarks[String(n)] = 'pending-reanimation';
+                dirty = true;
+              }
+            } else {
+              preLaunchState.animatedImageMarks[String(n)] = 'pending-reanimation';
+              dirty = true;
+            }
+          }
+          if (dirty) saveState(preLaunchState);
+        }
 
-        job.finishedAt = nowFn();
-        // Skeptic R1 #3 + R2 #1 + R2 #3: probe EVERY requested scene; record animatedImageMarks for EVERY scene
-        // that validated cleanly (even on partial batch failure so retries never repeat succeeded scenes),
-        // and restore backed-up MP4s for any scene that failed to produce a valid replacement!
-        const succeededNums: number[] = [];
-        const stillMissing: number[] = [];
-        for (const s of orderedToAnimate) {
-          if (await hasValidSceneVideoOnDiskAsync(dirs.dir, s.n)) {
-            succeededNums.push(s.n);
-          } else {
-            stillMissing.push(s.n);
-            const bak = staleBackups.get(s.n);
-            if (bak && fs.existsSync(bak.bakPath)) {
-              try {
-                if (fs.existsSync(bak.origPath)) fs.unlinkSync(bak.origPath);
-                fs.renameSync(bak.bakPath, bak.origPath);
-                clipProbeCache.delete(bak.origPath);
-              } catch {}
+        // Skeptic R3 #2: when re-animating stale scenes that already have an MP4 on disk, generate replacements
+        // into an isolated temporary staging directory so the original MP4s remain untouched until each
+        // replacement is validated cleanly (safe against partial failures, errors, and server restarts)!
+        const useStagingDir = [...staleSceneNums].some((n) => fs.existsSync(path.join(dirs.dir, sceneVideoFileName(n))));
+        const animOutDir = useStagingDir ? path.join(dirs.dir, `_reanim_tmp_${nowFn()}`) : dirs.dir;
+        const orderedToAnimate = orderScenesRiskyFirst(scenesToAnimate, preLaunchState.recipe.riskyFirst);
+        if (useStagingDir) {
+          fs.mkdirSync(animOutDir, { recursive: true });
+          for (const s of orderedToAnimate) {
+            const srcImg = path.join(dirs.dir, sceneImageFileName(s.n));
+            if (fs.existsSync(srcImg)) {
+              fs.copyFileSync(srcImg, path.join(animOutDir, sceneImageFileName(s.n)));
             }
           }
         }
+
+        job.kind = 'scenes';
+        job.step = orderedToAnimate[0] ? `Animando escena ${orderedToAnimate[0].n} primero (${engine})…` : 'Animando escenas…';
+        let r: { ok: boolean; error?: string; warnings?: string[] } = { ok: false, error: 'No se pudieron animar las escenas.' };
+        const succeededNums: number[] = [];
+        const stillMissing: number[] = [];
+        try {
+          r = await deps
+            .runPovShots({
+              tid,
+              docId,
+              engine,
+              ...(opts?.vidsQuotaExhausted ? { vidsQuotaExhausted: true } : {}),
+              ...(allowManualFlowPeopleOnVidsQuota ? { manualFlowPeopleOverride: true } : {}),
+              own: { label: 'POV Contemplativo', about: `${preLaunchState.recipe.place}`.slice(0, 120) },
+              outDir: animOutDir,
+              stateFile,
+              refPrompt: '',
+              person: '',
+              shots: orderedToAnimate.map((s) => ({
+                n: s.n,
+                imagePrompt: s.image,
+                videoPrompt: buildContemplativeMotionPrompt(s),
+                seconds: POV_CONTEMPLATIVE_SCENE_SEC,
+                hasPeople: s.hasPeople,
+                imageOnly: false,
+                approvedImageMark: preLaunchState.groupReview!.imageMarks[String(s.n)],
+              })),
+              progress: (step, pct) => {
+                if (!job.cancelRequested) job.step = step;
+                if (pct >= 0) job.pct = pct;
+              },
+              cancelled: () => Boolean(job.cancelRequested),
+            })
+            .then(
+              (res) => ('error' in res ? { ok: false, error: res.error } : { ok: true, warnings: res.warnings || [] }),
+              (e: any) => ({ ok: false, error: String(e?.message || 'No se pudieron animar las escenas.') })
+            );
+
+          // Skeptic R1 #3 + R2 #1 + R2 #3 + R3 #2: validate each candidate MP4 in `animOutDir` BEFORE replacing
+          // any original MP4 in `dirs.dir`, and persist `animatedImageMarks` for every validated scene even on partial failure!
+          for (const s of orderedToAnimate) {
+            if (await hasValidSceneVideoOnDiskAsync(animOutDir, s.n)) {
+              if (useStagingDir) {
+                const candidateVid = path.join(animOutDir, sceneVideoFileName(s.n));
+                const finalVid = path.join(dirs.dir, sceneVideoFileName(s.n));
+                if (fs.existsSync(finalVid)) {
+                  const bakDir = path.join(dirs.dir, '_reemplazados');
+                  fs.mkdirSync(bakDir, { recursive: true });
+                  fs.renameSync(finalVid, path.join(bakDir, `${path.basename(finalVid, '.mp4')}_${nowFn()}.mp4`));
+                }
+                fs.renameSync(candidateVid, finalVid);
+                clipProbeCache.delete(finalVid);
+              }
+              succeededNums.push(s.n);
+            } else {
+              stillMissing.push(s.n);
+            }
+          }
+        } finally {
+          if (useStagingDir) {
+            try {
+              fs.rmSync(animOutDir, { recursive: true, force: true });
+            } catch {}
+          }
+        }
+
+        job.finishedAt = nowFn();
         if (succeededNums.length > 0) {
           const afterAnimState = loadState(docId);
           afterAnimState.animatedImageMarks = { ...(afterAnimState.animatedImageMarks || {}) };
           for (const n of succeededNums) {
-            if (animMarks[String(n)]) afterAnimState.animatedImageMarks[String(n)] = animMarks[String(n)];
+            if (preLaunchMarks[String(n)]) afterAnimState.animatedImageMarks[String(n)] = preLaunchMarks[String(n)];
           }
           saveState(afterAnimState);
         }

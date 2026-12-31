@@ -577,6 +577,86 @@ test('Skeptic R2 #3 & #4: partial failure persists succeeded animatedImageMarks 
   assert.deepEqual(animatedPerAttempt[1], [3], 'retry MUST NOT re-animate already-succeeded scenes 1 & 2');
 });
 
+test('Skeptic R3 #1 & #2: legacy MP4 without animatedImageMarks stays pending after failed re-animation and original stays untouched in place', async (t) => {
+  const storeDir = fs.mkdtempSync(path.join(os.tmpdir(), 'hm-pov-r3-12-'));
+  const docRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'hm-pov-r3-12-doc-'));
+  t.after(() => {
+    fs.rmSync(storeDir, { recursive: true, force: true });
+    fs.rmSync(docRoot, { recursive: true, force: true });
+  });
+  const docId = 'doc-pov-r3-12';
+  const povStateDir = path.join(storeDir, 'pov-contemplative', docId);
+  fs.mkdirSync(povStateDir, { recursive: true });
+  const povMediaDir = path.join(docRoot, '07_Viral_Clips', 'POV_Contemplativo');
+  fs.mkdirSync(povMediaDir, { recursive: true });
+
+  const sampleMp4 = path.join(storeDir, 'sample_vertical_10s.mp4');
+  execFileSync(
+    resolveContemplativeFfmpegBin(),
+    ['-hide_banner', '-y', '-f', 'lavfi', '-i', 'testsrc2=size=180x320:duration=10:rate=10', '-c:v', 'libx264', '-preset', 'ultrafast', '-pix_fmt', 'yuv420p', sampleMp4],
+    { stdio: 'ignore' }
+  );
+
+  // Scenes 1..7 have old MP4s; scenes 1,2,4,5,6,7 have matching animatedImageMarks, scene 3 has NO animatedImageMarks & NO image
+  const animatedImageMarks: Record<string, string> = {};
+  for (let n = 1; n <= 7; n++) {
+    fs.copyFileSync(sampleMp4, path.join(povMediaDir, `Escena_${String(n).padStart(2, '0')}.mp4`));
+    if (n !== 3) {
+      const f = path.join(povMediaDir, `Escena_${String(n).padStart(2, '0')}_Imagen.jpg`);
+      fs.writeFileSync(f, Buffer.alloc(64, n));
+      animatedImageMarks[String(n)] = sceneFileMark(f);
+    }
+  }
+  const baseAt = 1798750060000;
+  fs.writeFileSync(
+    path.join(povStateDir, 'state.json'),
+    JSON.stringify({
+      docId,
+      updatedAt: baseAt,
+      recipe: { version: 1, updatedAt: baseAt, place: 'Kyoto 1600', scenes: makeRecipeScenes(), riskyFirst: false },
+      animatedImageMarks,
+      groupReview: null,
+    })
+  );
+
+  const fakeApp: any = { get: () => {}, post: () => {}, put: () => {}, delete: () => {} };
+  const ctrl = registerPovContemplativeRoutes(fakeApp, {
+    storeDir,
+    authorize: () => true,
+    getDoc: () => ({ id: docId, title: 'Video 35' }),
+    docFolderOf: () => docRoot,
+    docNarrationOf: () => '',
+    askGemini: async () => ({ ok: true, response: OK_GROUP_REVIEW_TEXT }),
+    runPovShots: async (spec) => {
+      const isImg = spec.shots.every((s) => s.imageOnly === true);
+      if (isImg) {
+        for (const s of spec.shots) {
+          fs.writeFileSync(path.join(spec.outDir, `Escena_${String(s.n).padStart(2, '0')}_Imagen.jpg`), Buffer.alloc(64, 77));
+        }
+        return { ok: true, files: {} };
+      }
+      // During Phase C staging, original Escena_03.mp4 MUST remain untouched in povMediaDir!
+      assert.notEqual(spec.outDir, povMediaDir, 'Phase C replacement must render into isolated staging dir');
+      assert.equal(fs.existsSync(path.join(povMediaDir, 'Escena_03.mp4')), true, 'original MP4 must stay untouched during staging');
+      return { ok: false, error: 'Fallo simulado en Flow.' };
+    },
+    stopPovShots: () => {},
+    shortReview: {} as any,
+    viewerReview: {} as any,
+    ffmpegBin: () => resolveContemplativeFfmpegBin(),
+  });
+
+  const launch = await ctrl.launchScenesForQueue(docId, 'FLOW', baseAt);
+  assert.equal(launch.ok, true);
+  const done = await (launch as any).waitCompletion;
+  assert.equal(done.ok, false);
+  // Original MP4 still intact AND next inspection MUST STILL see scene 3 as pending re-animation (NOT falsely approved!)
+  assert.equal(fs.existsSync(path.join(povMediaDir, 'Escena_03.mp4')), true);
+  const nextCand = await ctrl.inspectForQueue(docId);
+  assert.ok(nextCand);
+  assert.equal(nextCand!.pendingCount, 1, 'scene 3 MUST remain pending re-animation after failed Phase C even though groupReview is now ok');
+});
+
 test('Skeptic R1 #3: forwards vidsQuotaExhausted and manualFlowPeopleOverride to BOTH Phase A and Phase C', async (t) => {
   const storeDir = fs.mkdtempSync(path.join(os.tmpdir(), 'hm-pov-r1-3-'));
   const docRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'hm-pov-r1-3-doc-'));
