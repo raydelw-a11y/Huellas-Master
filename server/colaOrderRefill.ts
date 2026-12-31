@@ -52,6 +52,10 @@ export interface SavedDiskRecipeCandidate {
   colaIdHint?: string;
   /** Non-empty when the saved recipe on disk has contradictory/ambiguous pieceKind metadata (must fail closed, never be silently dropped!). */
   kindConflictError?: string;
+  /** Non-empty when the recipe still needs a prerequisite before generation (e.g. missing initial images or unapproved POV Contemplativo groupReview). */
+  notReadyReason?: string;
+  /** True ONLY when the recipe has >0 real shots AND every single scene is already generated on disk (ready for montage). */
+  allScenesGenerated?: boolean;
 }
 
 export interface QueuedColaBinding {
@@ -67,6 +71,8 @@ export interface ColaRefillSelectionResult {
   blockedEntry: NormalizedColaPendingEntry | null;
   skippedRunningDocs: Array<{ order: number; id: string; docId: string }>;
   skippedAlreadyPublished: Array<{ order: number; id: string; docId: string; title: string }>;
+  /** Cola slots whose scenes are all generated on disk (0 pending, ready for montage or already mounted) — never stall generation lanes. */
+  skippedReadyForMontage: Array<{ order: number; id: string; docId: string; title: string; alreadyMounted: boolean }>;
   /** Live Cola `en_cola` order by `colaId`, used to reconcile/retire stale queued items before dispatch. */
   liveColaOrdersById: Record<string, number>;
   /** Target keys (`docId~slot` or `docId#clipId`) confirmed published in `:4200`. */
@@ -305,6 +311,7 @@ function resolveAndCheckDiskRecipe(
   | { status: 'matched'; recipe: SavedDiskRecipeCandidate }
   | { status: 'already_queued'; recipe: SavedDiskRecipeCandidate }
   | { status: 'already_published' }
+  | { status: 'ready_for_montage'; recipe: SavedDiskRecipeCandidate; alreadyMounted: boolean }
   | { status: 'missing' | 'ambiguous' | 'unavailable'; detail: string } {
   // Skeptic R1 #1 + R2 #2 (disk-kind-infer): check conflicting recipes explicitly linked to THIS slot first,
   // without letting an unrelated conflict belonging to another `colaIdHint` paralyze an exact match!
@@ -326,6 +333,7 @@ function resolveAndCheckDiskRecipe(
     | { status: 'matched'; recipe: SavedDiskRecipeCandidate }
     | { status: 'already_queued'; recipe: SavedDiskRecipeCandidate }
     | { status: 'already_published' }
+    | { status: 'ready_for_montage'; recipe: SavedDiskRecipeCandidate; alreadyMounted: boolean }
     | { status: 'unavailable'; detail: string } => {
     if (recipe.colaIdHint && recipe.colaIdHint !== entry.id) {
       return {
@@ -339,11 +347,20 @@ function resolveAndCheckDiskRecipe(
     if (recipe.isRunning) {
       return { status: 'unavailable', detail: 'La receta ya está corriendo en otra vía.' };
     }
-    if (recipe.alreadyMountedForBaseAt) {
-      return { status: 'unavailable', detail: 'La receta ya está montada para esta versión (revisa si falta marcarla en la Cola).' };
+    if (recipe.notReadyReason) {
+      return { status: 'unavailable', detail: recipe.notReadyReason };
     }
-    if (!(Number(recipe.baseAt) > 0) || !(Number(recipe.pendingCount) > 0)) {
-      return { status: 'unavailable', detail: 'La receta ya no tiene escenas pendientes por generar.' };
+    if (recipe.alreadyMountedForBaseAt) {
+      return { status: 'ready_for_montage', recipe, alreadyMounted: true };
+    }
+    if (!(Number(recipe.baseAt) > 0)) {
+      return { status: 'unavailable', detail: 'La receta no tiene marca de versión válida.' };
+    }
+    if (recipe.allScenesGenerated === true && !(Number(recipe.pendingCount) > 0)) {
+      return { status: 'ready_for_montage', recipe, alreadyMounted: false };
+    }
+    if (!(Number(recipe.pendingCount) > 0)) {
+      return { status: 'unavailable', detail: 'La receta no tiene escenas válidas para generar.' };
     }
     if (recipe.pieceKind === 'format_explorer' && recipe.raydelApproved !== true) {
       return { status: 'unavailable', detail: 'format_explorer requiere aprobación explícita de Raydel.' };
@@ -428,6 +445,7 @@ export function selectNextFromColaOrder(input: {
   const candidates: EnqueueShortLaneInput[] = [];
   const skippedRunningDocs: Array<{ order: number; id: string; docId: string }> = [];
   const skippedAlreadyPublished: Array<{ order: number; id: string; docId: string; title: string }> = [];
+  const skippedReadyForMontage: Array<{ order: number; id: string; docId: string; title: string; alreadyMounted: boolean }> = [];
   const queuedBindings: QueuedColaBinding[] = [];
   const liveColaExpectedTargetBaseById: Record<string, string> = {};
   const remainingLanes = new Set<ShortLane>(input.freeLanes);
@@ -473,7 +491,7 @@ export function selectNextFromColaOrder(input: {
       continue;
     }
     const preMatch = resolveAndCheckDiskRecipe(entry, input.diskRecipes, queuedSet, blockedSet, publishedSet);
-    if (preMatch.status === 'already_published') {
+    if (preMatch.status === 'already_published' || preMatch.status === 'ready_for_montage') {
       delete liveColaOrdersById[entry.id];
       continue;
     }
@@ -545,6 +563,18 @@ export function selectNextFromColaOrder(input: {
       // Skeptic R6 #1: remove published Cola slot from liveColaOrdersById so any stale/substituted queued item for this colaId is retired!
       delete liveColaOrdersById[entry.id];
       skippedAlreadyPublished.push({ order: entry.order, id: entry.id, docId: entry.docId, title: entry.title });
+      continue;
+    }
+    if (match.status === 'ready_for_montage') {
+      // All scenes are already generated on disk (ready for montage or already mounted): never stall FLOW/VIDS/GEMINI!
+      delete liveColaOrdersById[entry.id];
+      skippedReadyForMontage.push({
+        order: entry.order,
+        id: entry.id,
+        docId: entry.docId,
+        title: entry.title,
+        alreadyMounted: match.alreadyMounted,
+      });
       continue;
     }
     if (match.status === 'already_queued') {
@@ -631,6 +661,7 @@ export function selectNextFromColaOrder(input: {
     blockedEntry,
     skippedRunningDocs,
     skippedAlreadyPublished,
+    skippedReadyForMontage,
     liveColaOrdersById,
     publishedTargetKeys: [...publishedSet],
     queuedBindings,

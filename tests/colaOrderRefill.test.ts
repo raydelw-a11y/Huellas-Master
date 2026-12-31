@@ -1289,4 +1289,37 @@ test('Skeptic R1 #4 & #5: Cola order precedes legacy queued items, and Mac load 
   });
   assert.equal(selZeroShots.candidates.length, 0, '0-shot valid-kind recipe linked to #18 MUST block #18 without substituting another POV');
   assert.equal(selZeroShots.blockedEntry?.order, 18);
+
+  // Ready-for-montage (#18 has all scenes generated on disk) MUST NOT stall FLOW/VIDS and MUST advance to #19!
+  const selReadyMontage = selectNextFromColaOrder({
+    colaPending: parseColaPendingItems([
+      { order: 18, id: 'v35-pov-contemplativo', docId: 'doc-1797317860301-2lxy', pieceType: 'viral', slotLabel: 'POV Contemplativo EN', title: 'Flota 1715 POV', status: 'en_cola' },
+      { order: 19, id: 'v31-dyk-1', docId: 'doc-1795401867074-v32r', pieceType: 'viral', slotLabel: 'Did You Know EN', title: 'Empire State DYK', status: 'en_cola' },
+    ]),
+    diskRecipes: [
+      { docId: 'doc-1797317860301-2lxy', clipId: '__pov_contemplative__', pieceKind: 'pov_contemplative', baseAt: 100, label: 'POV 18 listo', pendingCount: 0, allScenesGenerated: true, hasPeoplePending: false },
+      { docId: 'doc-1795401867074-v32r', clipId: 'v31-dyk-1', pieceKind: 'did_you_know', baseAt: 200, label: 'DYK 19', pendingCount: 8, allScenesGenerated: false, hasPeoplePending: false },
+    ],
+    freeLanes: ['FLOW'],
+    runningDocIds: new Set(),
+    existingTargetBaseKeys: new Set(),
+  });
+  assert.deepEqual(selReadyMontage.candidates.map((c) => `${c.colaOrder}:${c.clipId}`), ['19:v31-dyk-1']);
+  assert.equal(selReadyMontage.skippedReadyForMontage.length, 1);
+  assert.equal(selReadyMontage.blockedEntry, null);
+
+  // notReadyReason (e.g. POV Contemplativo groupReview='warn') MUST report exact reason instead of 'sin escenas pendientes'
+  const selNotReady = selectNextFromColaOrder({
+    colaPending: parseColaPendingItems([
+      { order: 18, id: 'v35-pov-contemplativo', docId: 'doc-1797317860301-2lxy', pieceType: 'viral', slotLabel: 'POV Contemplativo EN', title: 'Flota 1715 POV', status: 'en_cola' },
+    ]),
+    diskRecipes: [
+      { docId: 'doc-1797317860301-2lxy', clipId: '__pov_contemplative__', pieceKind: 'pov_contemplative', baseAt: 100, label: 'POV 18 warn', pendingCount: 7, allScenesGenerated: false, hasPeoplePending: false, notReadyReason: 'La revisión conjunta de POV Contemplativo dio «warn»: requiere confirmación manual.' },
+    ],
+    freeLanes: ['FLOW'],
+    runningDocIds: new Set(),
+    existingTargetBaseKeys: new Set(),
+  });
+  assert.equal(selNotReady.candidates.length, 0);
+  assert.match(selNotReady.blockedReason, /warn/i);
 });

@@ -47438,6 +47438,7 @@ const shortLaneQueue = new ShortLaneQueue({
             label: `${doc.title || docId} · Tráiler ${slot}`,
             pendingCount,
             hasPeoplePending,
+            allScenesGenerated: shots.length > 0 && pendingCount === 0,
             alreadyMountedForBaseAt: Boolean(saved?.fileName && Number(saved?.recipeAt || saved?.builtAt) === baseAt),
             isRunning:
               ownScenesJobs.get(tid)?.status === 'running' || viralTrailerJobs.get(tid)?.status === 'running',
@@ -47453,10 +47454,12 @@ const shortLaneQueue = new ShortLaneQueue({
             pieceKind: 'pov_contemplative',
             baseAt: povc.baseAt,
             label: povc.label,
-            pendingCount: povc.notReadyReason ? 0 : povc.pendingCount,
+            pendingCount: povc.pendingCount,
             hasPeoplePending: povc.hasPeoplePending,
+            allScenesGenerated: !povc.notReadyReason && povc.pendingCount === 0,
             alreadyMountedForBaseAt: povc.alreadyMountedForBaseAt,
             isRunning: povc.isRunning,
+            ...(povc.notReadyReason ? { notReadyReason: povc.notReadyReason } : {}),
           });
         }
 
@@ -47507,6 +47510,7 @@ const shortLaneQueue = new ShortLaneQueue({
               label: `${doc.title || docId} · ${clipId}`,
               pendingCount,
               hasPeoplePending,
+              allScenesGenerated: shots.length > 0 && pendingCount === 0,
               raydelApproved: (saved as any).raydelApproved === true,
               alreadyMountedForBaseAt: Boolean(saved.video?.fileName && Number(saved.video?.recipeAt) === baseAt),
               isRunning:
@@ -47552,6 +47556,11 @@ const shortLaneQueue = new ShortLaneQueue({
       if (sel.skippedAlreadyPublished.length > 0) {
         console.log(
           `[Cola3Vías] Saltados puestos de la Cola ya publicados en :4200: ${sel.skippedAlreadyPublished.map((x) => `#${x.order} ${x.id}`).join(', ')}`
+        );
+      }
+      if (sel.skippedReadyForMontage.length > 0) {
+        console.log(
+          `[Cola3Vías] Saltados puestos listos para montaje (0 escenas pendientes): ${sel.skippedReadyForMontage.map((x) => `#${x.order} ${x.id}`).join(', ')}`
         );
       }
       return {
