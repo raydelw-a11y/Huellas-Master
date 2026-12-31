@@ -725,7 +725,7 @@ test('attachApprovedOpeningImageDirect waits for slow Start picker without doubl
     return undefined;
   };
   const res = await d.attachApprovedOpeningImageDirect(img);
-  assert.equal(closedOverlays, 1, 'must dismiss lingering backdrop before clicking Start');
+  assert.equal(closedOverlays, 0, 'must NOT dismiss foreign overlays when Start is not occluded');
   assert.equal(startReads, 2, 'must recompute Start coordinates before retrying');
   assert.deepEqual(retryClicks.slice(0, 2), [{ x: 92, y: 703 }, { x: 96, y: 710 }], 'retry must click the recomputed Start coordinates');
   assert.equal(res.ok, false);
@@ -841,10 +841,11 @@ test('attachApprovedOpeningImageDirect dismisses lingering overlay + sends CDP E
   assert.equal(res2.ok, false);
   assert.match(String((res2 as any).error), /cubierto por otra capa/i);
 
-  // Case 3 (Skeptic R2 #1/#2): Start is off-viewport (elementFromPoint === null -> offViewport:true, occluded:false) ->
-  // MUST re-measure once without calling closeOverlays(), without clicking any backdrop, and without sending Escape!
+  // Case 3 (Skeptic R2/R3 #1/#2): Start is off-viewport (elementFromPoint === null -> offViewport:true, occluded:false)
+  // EVEN when a foreign visible .cdk-overlay-backdrop exists -> MUST re-measure once with 0 closeOverlays, 0 backdrop clicks, 0 Escape, 0 Start clicks!
   let startReads3 = 0;
   let closeCalls3 = 0;
+  let backdropEvalCalls3 = 0;
   const keys3: string[] = [];
   const clicks3: Array<{ x: number; y: number }> = [];
   const drv3: any = Object.create(FlowCdpDriver.prototype);
@@ -865,14 +866,61 @@ test('attachApprovedOpeningImageDirect dismisses lingering overlay + sends CDP E
       startReads3 += 1;
       return { ok: false, offViewport: true, occluded: false, error: 'El control Start en Flow quedó fuera del área visible (fuera-viewport): se detiene sin adjuntar.' };
     }
-    if (expr.includes('cdk-overlay-backdrop')) return false;
+    if (expr.includes('cdk-overlay-backdrop')) {
+      backdropEvalCalls3 += 1;
+      return true;
+    }
     return undefined;
   };
   const res3 = await drv3.attachApprovedOpeningImageDirect(img);
   assert.equal(startReads3, 2, 'off-viewport Start must re-measure once after scrollIntoView');
+  assert.equal(backdropEvalCalls3, 0, 'off-viewport Start MUST NEVER query or click any foreign backdrop');
   assert.equal(closeCalls3, 0, 'off-viewport Start MUST NEVER call closeOverlays()');
   assert.equal(keys3.length, 0, 'off-viewport Start MUST NEVER send Escape');
   assert.equal(clicks3.length, 0, 'off-viewport Start MUST NEVER be clicked');
   assert.equal(res3.ok, false);
   assert.match(String((res3 as any).error), /fuera-viewport/i);
+
+  // Case 4 (Skeptic R3 #2): Two visible .cdk-overlay-backdrop elements exist (foreign + covering Start at (95, 705)).
+  // Execute the real backdrop-click eval expression against a mock DOM and verify ONLY the covering backdrop is clicked!
+  let clickedBackdropIds: string[] = [];
+  let startReads4 = 0;
+  const drv4: any = Object.create(FlowCdpDriver.prototype);
+  drv4.sessionId = 'sess-two-bd';
+  drv4.sleep = async () => {};
+  drv4.closeOverlays = async () => {};
+  drv4.nativeClickPoint = async () => {};
+  drv4.cdp = { on: () => () => {}, send: async () => ({}) };
+  const bdForeign = {
+    id: 'bd-foreign',
+    matches: (sel: string) => sel === '.cdk-overlay-backdrop',
+    click: () => { clickedBackdropIds.push('bd-foreign'); },
+  };
+  const bdCovering = {
+    id: 'bd-covering',
+    matches: (sel: string) => sel === '.cdk-overlay-backdrop',
+    click: () => { clickedBackdropIds.push('bd-covering'); },
+  };
+  drv4.evalJson = async (expr: string) => {
+    if (expr.includes('querySelectorAll(\'img[src]\')')) return [];
+    if (expr.includes('startChips')) {
+      startReads4 += 1;
+      return startReads4 === 1
+        ? { ok: false, occluded: true, hitIsBackdrop: true, x: 95, y: 705, error: 'cubierto' }
+        : { ok: false, occluded: true, hitIsBackdrop: false, error: 'El control Start en Flow está cubierto por otra capa (div.modal): se detiene sin adjuntar.' };
+    }
+    if (expr.includes('elementFromPoint(95, 705)') && expr.includes('cdk-overlay-backdrop')) {
+      const mockDocument = {
+        querySelector: () => bdForeign,
+        querySelectorAll: () => [bdForeign, bdCovering],
+        elementFromPoint: (x: number, y: number) => (x === 95 && y === 705 ? bdCovering : bdForeign),
+      };
+      const mockGetComputedStyle = () => ({ display: 'block', visibility: 'visible', opacity: '1' });
+      const fn = new Function('document', 'getComputedStyle', `return ${expr};`);
+      return fn(mockDocument, mockGetComputedStyle);
+    }
+    return undefined;
+  };
+  await drv4.attachApprovedOpeningImageDirect(img);
+  assert.deepEqual(clickedBackdropIds, ['bd-covering'], 'ONLY the exact .cdk-overlay-backdrop returned by elementFromPoint(x, y) may be clicked, never a foreign backdrop');
 });

@@ -4054,17 +4054,6 @@ export class FlowCdpDriver {
           if (!composer) return [];
           return Array.from(composer.querySelectorAll('img[src]')).map((i) => String(i.currentSrc || i.getAttribute('src') || '').trim()).filter(Boolean);
         })()`).catch(() => []);
-        // Dismiss any lingering backdrop/overlay BEFORE computing Start coordinates (Skeptic R2 #2: closing overlays may shift layout!)
-        const hasLingeringBackdrop = await this.evalJson<boolean>(`(() => {
-          const bd = document.querySelector('.cdk-overlay-backdrop');
-          if (!bd) return false;
-          const cs = getComputedStyle(bd);
-          return cs && cs.display !== 'none' && cs.visibility !== 'hidden' && parseFloat(cs.opacity) > 0;
-        })()`).catch(() => false);
-        if (hasLingeringBackdrop) {
-          await this.closeOverlays().catch(() => {});
-          await this.sleep(200);
-        }
         const preStartTag = `hm_pre_start_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`;
         const readStartBtnPos = () => this.evalJson<{ ok: boolean; occluded?: boolean; offViewport?: boolean; hitIsBackdrop?: boolean; x?: number; y?: number; error?: string }>(`(() => {
           const clean = (s) => String(s || '').replace(/\\s+/g, ' ').trim();
