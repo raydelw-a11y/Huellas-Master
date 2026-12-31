@@ -435,6 +435,7 @@ import {
   withNewerArchiveFields,
   hasValidArchiveImage,
   findIncompleteArchiveClips,
+  shouldResetReviewOnClipPurge,
 } from './src/utils/archiveImages';
 import { CAMERA_TURNS_INTERVAL_KEY } from './src/utils/cameraTurns';
 import { CLOSE_UPS_INTERVAL_KEY } from './src/utils/objectCloseUps';
@@ -21469,11 +21470,14 @@ app.post('/api/flow/purge-discarded-clip', async (req, res) => {
           if (!hadDiscard && !fileName && purgedCount === 0) return c;
           updatedDoc = true;
           const prevSavedAt = Number(c.videoSavedAt || 0);
-          const replacedOnDisk =
-            hadDiscard ||
-            purgedCount > 0 ||
-            Boolean(fileName && c.videoSavedFileName && !isSameServerClipVideoFile(c.videoSavedFileName, fileName)) ||
-            (savedAt > 0 && (prevSavedAt <= 0 || savedAt > prevSavedAt));
+          const replacedOnDisk = shouldResetReviewOnClipPurge({
+            hadDiscard,
+            prevFileName: c.videoSavedFileName,
+            nextFileName: fileName,
+            prevSavedAt,
+            savedAt,
+            isSameFile: isSameServerClipVideoFile,
+          });
           const nextClip: any = {
             ...c,
             videoSavedAt: Math.max(prevSavedAt, savedAt),

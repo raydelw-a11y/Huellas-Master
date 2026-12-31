@@ -1,8 +1,13 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { withNewerArchiveFields, hasValidArchiveImage, findIncompleteArchiveClips } from '../src/utils/archiveImages';
+import {
+  withNewerArchiveFields,
+  hasValidArchiveImage,
+  findIncompleteArchiveClips,
+  shouldResetReviewOnClipPurge,
+} from '../src/utils/archiveImages';
 
-test('withNewerArchiveFields preserves real archive metadata on equal timestamp tie, respects rejection in BOTH directions, and rejects empty archiveImage', () => {
+test('withNewerArchiveFields preserves real archive metadata on equal timestamp tie, respects rejection in BOTH directions, and rejects invalid URLs', () => {
   const sampleImg = {
     provider: 'wikimedia_commons',
     title: 'A New Map of the Island of Jamaica',
@@ -14,6 +19,9 @@ test('withNewerArchiveFields preserves real archive metadata on equal timestamp 
   assert.equal(hasValidArchiveImage(null), false);
   assert.equal(hasValidArchiveImage({}), false);
   assert.equal(hasValidArchiveImage({ imageUrl: '   ' }), false);
+  assert.equal(hasValidArchiveImage({ imageUrl: 'error' }), false, 'non-URL string must fail');
+  assert.equal(hasValidArchiveImage({ imageUrl: {} }), false, 'non-string imageUrl must fail');
+  assert.equal(hasValidArchiveImage({ imageUrl: 'javascript:alert(1)' }), false, 'non-http(s) protocol must fail');
   assert.equal(hasValidArchiveImage(sampleImg), true);
 
   // Tie (both archiveUpdatedAt === 0): base lacks archiveImage, other has real archive -> MUST preserve other + set archiveStatus='found'
@@ -47,19 +55,21 @@ test('withNewerArchiveFields preserves real archive metadata on equal timestamp 
   const normalized = withNewerArchiveFields(halfSet, null);
   assert.equal(normalized.archiveStatus, 'found');
 
-  // Empty archiveImage `{}` MUST NOT be normalized to 'found' (Skeptic R1 #3)
+  // Empty/invalid archiveImage MUST NOT be normalized to 'found' (Skeptic R1/R2 #3)
   const emptyObj: Record<string, any> = { clipNumber: 62, brollOrigin: 'archive', archiveImage: {}, archiveUpdatedAt: 5000 };
-  const notNormalized = withNewerArchiveFields(emptyObj, null);
-  assert.equal(notNormalized.archiveStatus, undefined);
+  assert.equal(withNewerArchiveFields(emptyObj, null).archiveStatus, undefined);
+  const badUrlObj: Record<string, any> = { clipNumber: 63, brollOrigin: 'archive', archiveImage: { imageUrl: 'error' }, archiveUpdatedAt: 5000 };
+  assert.equal(withNewerArchiveFields(badUrlObj, null).archiveStatus, undefined);
 });
 
-test('findIncompleteArchiveClips catches missing/empty archiveImage, brollOrigin, or archiveStatus while ignoring valid & rejected rows', () => {
+test('findIncompleteArchiveClips catches missing/invalid archiveImage, brollOrigin, or archiveStatus including archiveStatus=found alone', () => {
   const img = { imageUrl: 'https://example.org/photo.jpg' };
   const issues = findIncompleteArchiveClips([
     { clipNumber: 11, brollOrigin: 'archive', archiveImage: img, archiveStatus: 'found' }, // OK
     { clipNumber: 16, brollOrigin: 'archive', archiveImage: img }, // missing_archive_status
     { clipNumber: 61, brollOrigin: 'archive' }, // missing_archive_image
     { clipNumber: 62, brollOrigin: 'archive', archiveImage: {} }, // missing_archive_image (empty object)
+    { clipNumber: 63, archiveStatus: 'found' }, // missing_archive_image (Skeptic R2 #2: archiveStatus='found' without image or brollOrigin)
     { clipNumber: 166, brollOrigin: 'ai', archiveImage: img, archiveStatus: 'found' }, // missing_broll_origin
     { clipNumber: 145, brollOrigin: 'ai', archiveImage: img, archiveStatus: 'rejected' }, // OK (legitimately rejected)
     { clipNumber: 200, brollOrigin: 'ai' }, // OK (regular AI clip)
@@ -68,6 +78,59 @@ test('findIncompleteArchiveClips catches missing/empty archiveImage, brollOrigin
     { clipNumber: 16, reason: 'missing_archive_status' },
     { clipNumber: 61, reason: 'missing_archive_image' },
     { clipNumber: 62, reason: 'missing_archive_image' },
+    { clipNumber: 63, reason: 'missing_archive_image' },
     { clipNumber: 166, reason: 'missing_broll_origin' },
   ]);
+});
+
+test('shouldResetReviewOnClipPurge keeps valid approval when only cleaning old discarded files, and resets on real replacement or active discard', () => {
+  const same = (a: string, b: string) => a === b;
+  // Skeptic R2 #1: cleaning an old discarded file (no active discard, no new video) MUST NOT revoke valid approval
+  assert.equal(
+    shouldResetReviewOnClipPurge({
+      hadDiscard: false,
+      prevFileName: '19_Clip.mp4',
+      nextFileName: '',
+      prevSavedAt: 5000,
+      savedAt: 5000,
+      isSameFile: same,
+    }),
+    false
+  );
+  // Same file with identical timestamp -> MUST NOT revoke
+  assert.equal(
+    shouldResetReviewOnClipPurge({
+      hadDiscard: false,
+      prevFileName: '19_Clip.mp4',
+      nextFileName: '19_Clip.mp4',
+      prevSavedAt: 5000,
+      savedAt: 5000,
+      isSameFile: same,
+    }),
+    false
+  );
+  // Same filename overwritten with newer file (even within 1ms) -> MUST reset
+  assert.equal(
+    shouldResetReviewOnClipPurge({
+      hadDiscard: false,
+      prevFileName: '19_Clip.mp4',
+      nextFileName: '19_Clip.mp4',
+      prevSavedAt: 5000,
+      savedAt: 5001,
+      isSameFile: same,
+    }),
+    true
+  );
+  // Active discard -> MUST reset
+  assert.equal(
+    shouldResetReviewOnClipPurge({
+      hadDiscard: true,
+      prevFileName: '19_Clip.mp4',
+      nextFileName: '19_Clip.mp4',
+      prevSavedAt: 5000,
+      savedAt: 5000,
+      isSameFile: same,
+    }),
+    true
+  );
 });

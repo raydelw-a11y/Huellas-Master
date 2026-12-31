@@ -317,10 +317,39 @@ export const ARCHIVE_CLIP_FIELDS = [
   'archiveUpdatedAt',
 ] as const;
 
-/** True only when `archiveImage` carries a non-empty `imageUrl` or `sourceUrl` (never accepts `{}`). */
+function isValidHttpUrl(v: unknown): boolean {
+  if (typeof v !== 'string') return false;
+  const s = v.trim();
+  if (!s) return false;
+  try {
+    const u = new URL(s);
+    return u.protocol === 'http:' || u.protocol === 'https:';
+  } catch {
+    return false;
+  }
+}
+
+/** True only when `archiveImage` carries a valid http(s) `imageUrl` or `sourceUrl` (never accepts `{}` or `'error'`). */
 export function hasValidArchiveImage(img: any): boolean {
   if (!img || typeof img !== 'object') return false;
-  return Boolean(String(img.imageUrl || '').trim() || String(img.sourceUrl || '').trim());
+  return isValidHttpUrl(img.imageUrl) || isValidHttpUrl(img.sourceUrl);
+}
+
+/** Pure helper for `purge-discarded-clip`: cleaning old discarded files alone NEVER revokes a valid approval; only an active discard or an actual video replacement does. */
+export function shouldResetReviewOnClipPurge(o: {
+  hadDiscard: boolean;
+  prevFileName?: string;
+  nextFileName?: string;
+  prevSavedAt?: number;
+  savedAt?: number;
+  isSameFile: (a: string, b: string) => boolean;
+}): boolean {
+  if (o.hadDiscard) return true;
+  if (o.nextFileName && o.prevFileName && !o.isSameFile(o.prevFileName, o.nextFileName)) return true;
+  const prevAt = Number(o.prevSavedAt || 0);
+  const nextAt = Number(o.savedAt || 0);
+  if (o.nextFileName && nextAt > 0 && (prevAt <= 0 || nextAt > prevAt)) return true;
+  return false;
 }
 
 /** Returns `base` with the archive fields of `other` when `other` changed them later (merge of two copies). */
@@ -374,9 +403,13 @@ export function findIncompleteArchiveClips(
     const hasImg = hasValidArchiveImage(c.archiveImage);
     if (c.brollOrigin === 'archive' && !hasImg) {
       issues.push({ clipNumber, reason: 'missing_archive_image' });
+    } else if (c.archiveStatus === 'found' && !hasImg) {
+      issues.push({ clipNumber, reason: 'missing_archive_image' });
     } else if (c.brollOrigin === 'archive' && hasImg && c.archiveStatus !== 'found') {
       issues.push({ clipNumber, reason: 'missing_archive_status' });
     } else if (hasImg && c.archiveStatus !== 'rejected' && c.brollOrigin !== 'archive') {
+      issues.push({ clipNumber, reason: 'missing_broll_origin' });
+    } else if (c.archiveStatus === 'found' && c.brollOrigin !== 'archive') {
       issues.push({ clipNumber, reason: 'missing_broll_origin' });
     }
   }
