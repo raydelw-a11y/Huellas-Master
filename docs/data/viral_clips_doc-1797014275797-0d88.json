@@ -1,6 +1,6 @@
 {
   "docId": "doc-1797014275797-0d88",
-  "savedAt": 1798690895570,
+  "savedAt": 1798691145990,
   "selectedClipId": "vc-1797017770709-1",
   "selectedClipAt": 1797017771207,
   "youtubeUrl": "https://youtu.be/7lgpnoQpDXc",
@@ -190,6 +190,8 @@
       "focusX": 50,
       "captionStyle": "yellow_white",
       "origin": "gemini",
+      "published": true,
+      "publishedChangedAt": 1798691145989,
       "originalVideo": {
         "title": "Titanic, 1911: The Bow Rivets That Failed in the Ice",
         "durationSec": 95.1,
