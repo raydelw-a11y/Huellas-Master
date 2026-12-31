@@ -39,6 +39,7 @@ import { viralLangFromFile, type QuestionFor, type ShortQuestion } from './short
 import {
   checkSplitCaptionBreaks,
   runMusicBedCheck,
+  runMusicTailCheck,
   runTrailingBlackCheck,
   runVerticalCaptionCheck,
   runVerticalTitleCheck,
@@ -1232,6 +1233,26 @@ export function createShortReview(deps: ShortReviewDeps) {
             ]
           : []),
       ];
+      const musicTailCheck = await runMusicTailCheck(piece.file).catch((err: any) => ({
+        ok: true,
+        skipped: true,
+        musicEndsEarly: false,
+        severity: null as 'alta' | 'media' | null,
+        durationSec: null as number | null,
+        lastActiveSec: null as number | null,
+        trailingSilenceSec: null as number | null,
+        maxAllowedSec: 1.5,
+        warnings: [] as string[],
+        error: String(err?.message || err || 'error inesperado').slice(0, 160),
+      }));
+      const musicTailWarnings = [
+        ...musicTailCheck.warnings,
+        ...(musicTailCheck.skipped
+          ? [
+              `AVISO (música hasta el final sin comprobar): no se pudo medir el final del audio (${musicTailCheck.error || 'comprobador no disponible'}).`,
+            ]
+          : []),
+      ];
       const captionSplitCheck = Array.isArray(captionCheck.raw?.captionCues)
         ? checkSplitCaptionBreaks(captionCheck.raw.captionCues)
         : { ok: true, flagged: false, cueCount: 0, affectedCueCount: 0, issueCount: 0, issues: [], warnings: [] as string[] };
@@ -1316,8 +1337,27 @@ export function createShortReview(deps: ShortReviewDeps) {
               : 'Evitar que el corto termine en negro más de 0,5 s: recortar el fundido a negro o cerrar sobre una escena iluminada (comprobación local en modo AVISO).',
           };
         }),
+        ...musicTailWarnings.map((w) => {
+          const hasStart =
+            !musicTailCheck.skipped &&
+            typeof musicTailCheck.lastActiveSec === 'number' &&
+            Number.isFinite(musicTailCheck.lastActiveSec) &&
+            musicTailCheck.lastActiveSec >= 0;
+          const tSec = hasStart ? musicTailCheck.lastActiveSec! : 0;
+          return {
+            t: tSec,
+            at: hasStart ? clock(tSec) : musicTailCheck.skipped ? '0:00' : 'final',
+            type: musicTailCheck.skipped ? 'musica_final_sin_comprobar' : 'musica_corta_al_final',
+            severity: (musicTailCheck.musicEndsEarly ? 'grave' : 'aviso') as ReviewSeverity,
+            sees: w,
+            should: musicTailCheck.skipped
+              ? 'Verificar por qué no se pudo comprobar si la música llega hasta el final del video.'
+              : 'La música debe cubrir todo el video vertical con fundido en el último segundo: remontar extendiendo la pista musical hasta el final.',
+          };
+        }),
         ...captionSplitFailures,
       ];
+      const effectiveVerdict = musicTailCheck.musicEndsEarly ? 'arreglar' : parsed.verdict;
       writeShortResult(piece.resultFile, {
         ...base(piece, t0),
         ...asking,
@@ -1325,7 +1365,7 @@ export function createShortReview(deps: ShortReviewDeps) {
         status: 'done',
         error: parsed.score === null ? 'Gemini no dio la nota en su formato: mira su respuesta.' : '',
         score: parsed.score,
-        verdict: parsed.verdict,
+        verdict: effectiveVerdict,
         summary: parsed.summary,
         failures: combinedFailures,
         ...(titleCheck.warnings.length ? { localTitleWarnings: titleCheck.warnings } : {}),

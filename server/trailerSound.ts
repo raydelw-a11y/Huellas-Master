@@ -1218,6 +1218,100 @@ const MUSIC_LEVEL_DB = [-120, -21, -19.5, -17.5, -16, -13.5];
  * 48 kHz stereo.
  * `left` and `right` are the stretch already cut and at 48 kHz. Returns the stem's peak.
  */
+/**
+ * Extends a stereo music track to cover `totalSamples` without trailing silence (Raydel 12/31/2026:
+ * "la música de todos los verticales debe llegar hasta el final, con fundido en el último segundo").
+ *
+ * When the usable active music (above -45 dBFS) is shorter than `totalSamples`, trims any trailing
+ * silence/natural fade-out and loops a body segment with an equal-power cosine/sine crossfade (up to 3.0 s)
+ * until `totalSamples` is completely covered.
+ */
+export function extendMusicToDuration(
+  left: Float32Array,
+  right: Float32Array,
+  totalSamples: number,
+  sr = TRAILER_SR
+): Stereo {
+  const total = Math.max(0, Math.ceil(totalSamples));
+  const outL = new Float32Array(total);
+  const outR = new Float32Array(total);
+  const srcLen = Math.min(left.length, right.length);
+  if (total === 0 || srcLen === 0) return [outL, outR];
+
+  // Detect last active musical sample (0.25 s windows with stereo RMS >= -45 dBFS ~= 0.00562)
+  const win = Math.max(1, Math.round(0.25 * sr));
+  const activeThresh = Math.pow(10, -45 / 20);
+  let activeEnd = 0;
+  for (let end = srcLen; end > 0; end -= win) {
+    const start = Math.max(0, end - win);
+    let sumSq = 0;
+    for (let j = start; j < end; j++) {
+      const m = 0.5 * (left[j] + right[j]);
+      sumSq += m * m;
+    }
+    const rms = Math.sqrt(sumSq / Math.max(1, end - start));
+    if (rms >= activeThresh) {
+      activeEnd = end;
+      break;
+    }
+  }
+
+  // Completely silent input: return zeros safely without looping
+  if (activeEnd === 0) return [outL, outR];
+
+  // If active music already reaches or exceeds `total`, copy directly without looping
+  if (activeEnd >= total) {
+    outL.set(left.subarray(0, total));
+    outR.set(right.subarray(0, total));
+    return [outL, outR];
+  }
+
+  // If the song faded out before `srcLen`, back off slightly (up to 0.6 s) to trim the fade tail before looping
+  let usableEnd = activeEnd;
+  const hadNaturalFade = srcLen - activeEnd >= Math.round(0.5 * sr);
+  if (hadNaturalFade) {
+    const trimBack = Math.round(0.6 * sr);
+    const minKeep = Math.min(activeEnd, Math.max(Math.round(4 * sr), Math.floor(activeEnd * 0.6)));
+    usableEnd = Math.max(minKeep, activeEnd - trimBack);
+  }
+
+  // Copy initial full pass [0 .. usableEnd)
+  const firstCopy = Math.min(total, usableEnd);
+  outL.set(left.subarray(0, firstCopy));
+  outR.set(right.subarray(0, firstCopy));
+  let written = firstCopy;
+
+  // Choose musical body anchor (skip quiet intro when track is long enough) & equal-power crossfade length
+  const loopStart = usableEnd >= Math.round(16 * sr) ? Math.min(Math.floor(usableEnd * 0.15), usableEnd - Math.round(8 * sr)) : 0;
+  const bodyLen = Math.max(1, usableEnd - loopStart);
+  const xfade = Math.min(Math.round(3.0 * sr), Math.floor(bodyLen * 0.25), Math.floor(written * 0.5));
+  const stepAdvance = Math.max(1, bodyLen - xfade);
+
+  while (written < total) {
+    // Equal-power crossfade at the splice boundary [written - xfade .. written)
+    if (xfade > 0) {
+      const spliceStart = written - xfade;
+      for (let i = 0; i < xfade; i++) {
+        const t = (i + 0.5) / xfade;
+        const fadeOutG = Math.cos(0.5 * Math.PI * t);
+        const fadeInG = Math.sin(0.5 * Math.PI * t);
+        const dst = spliceStart + i;
+        const src = loopStart + i;
+        outL[dst] = outL[dst] * fadeOutG + left[src] * fadeInG;
+        outR[dst] = outR[dst] * fadeOutG + right[src] * fadeInG;
+      }
+    }
+    // Copy remaining body samples [loopStart + xfade .. usableEnd)
+    const copyLen = Math.min(stepAdvance, total - written);
+    const srcOffset = loopStart + xfade;
+    outL.set(left.subarray(srcOffset, srcOffset + copyLen), written);
+    outR.set(right.subarray(srcOffset, srcOffset + copyLen), written);
+    written += copyLen;
+  }
+
+  return [outL, outR];
+}
+
 export function writeTrailerMusicStem(opts: {
   left: Float32Array;
   right: Float32Array;
@@ -1225,20 +1319,19 @@ export function writeTrailerMusicStem(opts: {
   sections: TrailerScoreSection[];
   file: string;
   targetRmsDb?: number;
+  /** Final fade-out duration in seconds (default 1.0 s per Raydel's vertical music rule). */
+  fadeOutSec?: number;
 }): number {
   const total = Math.ceil(opts.durationSec * TRAILER_SR);
-  const buf: Stereo = [new Float32Array(total), new Float32Array(total)];
-  const have = Math.min(total, opts.left.length, opts.right.length);
-  buf[0].set(opts.left.subarray(0, have));
-  buf[1].set(opts.right.subarray(0, have));
+  const buf: Stereo = extendMusicToDuration(opts.left, opts.right, total, TRAILER_SR);
   // Level: the loudest eight seconds decide
   const win = 8 * TRAILER_SR;
   const step = TRAILER_SR / 2;
   let loud = 0;
-  for (let i = 0; i + step <= have; i += step) {
+  for (let i = 0; i + step <= total; i += step) {
     let s = 0;
     let c = 0;
-    for (let j = i; j < Math.min(have, i + win); j++) {
+    for (let j = i; j < Math.min(total, i + win); j++) {
       const m = 0.5 * (buf[0][j] + buf[1][j]);
       s += m * m;
       c++;
@@ -1254,7 +1347,7 @@ export function writeTrailerMusicStem(opts: {
     const level = Math.max(0, Math.min(5, sec.level));
     if (level === 0) return 0;
     const a = Math.max(0, Math.floor(sec.startSec * TRAILER_SR));
-    const b = Math.min(have, Math.ceil(sec.endSec * TRAILER_SR));
+    const b = Math.min(total, Math.ceil(sec.endSec * TRAILER_SR));
     let sum = 0;
     for (let j = a; j < b; j++) {
       const m = 0.5 * (buf[0][j] + buf[1][j]) * k;
@@ -1271,7 +1364,8 @@ export function writeTrailerMusicStem(opts: {
   let target = gainOf[0] ?? 1;
   let g = target;
   const fadeIn = Math.round(0.03 * TRAILER_SR);
-  const fadeOut = Math.round(0.06 * TRAILER_SR);
+  const fadeOutSec = typeof opts.fadeOutSec === 'number' && Number.isFinite(opts.fadeOutSec) && opts.fadeOutSec >= 0 ? opts.fadeOutSec : 1.0;
+  const fadeOut = Math.min(total, Math.round(fadeOutSec * TRAILER_SR));
   for (let i = 0; i < total; i++) {
     if (i % 128 === 0) {
       const t = i / TRAILER_SR;
@@ -1280,7 +1374,7 @@ export function writeTrailerMusicStem(opts: {
     }
     // Only the cut to silence is abrupt; between two playing sections the gain glides
     g += (target - g) * (target === 0 ? down : up);
-    const edge = (i < fadeIn ? i / fadeIn : 1) * (i > total - fadeOut ? (total - i) / fadeOut : 1);
+    const edge = (i < fadeIn ? i / fadeIn : 1) * (fadeOut > 0 && i > total - fadeOut ? (total - i) / fadeOut : 1);
     buf[0][i] *= k * g * edge;
     buf[1][i] *= k * g * edge;
   }

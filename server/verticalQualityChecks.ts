@@ -1538,3 +1538,152 @@ export function checkSplitCaptionBreaks(
     warnings,
   };
 }
+
+export interface MusicTailCheckResult {
+  ok: boolean;
+  skipped?: boolean;
+  musicEndsEarly: boolean;
+  severity: 'alta' | 'media' | null;
+  durationSec: number | null;
+  lastActiveSec: number | null;
+  trailingSilenceSec: number | null;
+  maxAllowedSec: number;
+  warnings: string[];
+  error?: string;
+}
+
+/**
+ * Pure PCM analyzer verifying that audio/music reaches the end of a vertical video (allowing a 1.0 s final fade-out
+ * plus 0.5 s tolerance = 1.5 s max trailing silence below -50 dBFS).
+ * Raydel (12/31/2026 09:38 AM): "la música de todos los verticales debe llegar hasta el final (fundido en el último segundo)".
+ */
+export function analyzeAudioTailFromMonoPcm(
+  samples: Float32Array,
+  sampleRate: number,
+  opts: { maxTrailingSilenceSec?: number; silenceThresholdDb?: number; windowSec?: number } = {}
+): MusicTailCheckResult {
+  const sr = Math.max(1, Math.round(Number(sampleRate) || 8000));
+  const maxAllowedSec =
+    typeof opts.maxTrailingSilenceSec === 'number' && Number.isFinite(opts.maxTrailingSilenceSec) && opts.maxTrailingSilenceSec > 0
+      ? opts.maxTrailingSilenceSec
+      : 1.5;
+  const silenceDb =
+    typeof opts.silenceThresholdDb === 'number' && Number.isFinite(opts.silenceThresholdDb)
+      ? opts.silenceThresholdDb
+      : -50;
+  const windowSec =
+    typeof opts.windowSec === 'number' && Number.isFinite(opts.windowSec) && opts.windowSec > 0
+      ? opts.windowSec
+      : 0.25;
+  if (!samples || samples.length < sr) {
+    return {
+      ok: true,
+      skipped: true,
+      musicEndsEarly: false,
+      severity: null,
+      durationSec: samples ? Number((samples.length / sr).toFixed(2)) : null,
+      lastActiveSec: null,
+      trailingSilenceSec: null,
+      maxAllowedSec,
+      warnings: [],
+      error: 'audio demasiado corto o vacío para analizar el final',
+    };
+  }
+  const durationSec = samples.length / sr;
+  const win = Math.max(1, Math.round(windowSec * sr));
+  const thresh = Math.pow(10, silenceDb / 20);
+  let lastActiveSample = 0;
+  for (let end = samples.length; end > 0; end -= win) {
+    const start = Math.max(0, end - win);
+    let sumSq = 0;
+    for (let j = start; j < end; j++) {
+      const v = samples[j];
+      sumSq += v * v;
+    }
+    const rms = Math.sqrt(sumSq / Math.max(1, end - start));
+    if (rms >= thresh) {
+      lastActiveSample = end;
+      break;
+    }
+  }
+  const lastActiveSec = Number((lastActiveSample / sr).toFixed(2));
+  const trailingSilenceSec = Number(Math.max(0, durationSec - lastActiveSample / sr).toFixed(2));
+  const musicEndsEarly = trailingSilenceSec > maxAllowedSec;
+  const severity: 'alta' | 'media' | null = musicEndsEarly
+    ? trailingSilenceSec >= 3.0
+      ? 'alta'
+      : 'media'
+    : null;
+  const warnings: string[] = [];
+  if (musicEndsEarly) {
+    warnings.push(
+      `FALLO (música termina antes del final): el audio cae en silencio desde ~${lastActiveSec.toFixed(1)} s (${trailingSilenceSec.toFixed(2)} s finales sin música; máximo permitido ${maxAllowedSec.toFixed(1)} s incluyendo el fundido del último segundo).`
+    );
+  }
+  return {
+    ok: !musicEndsEarly,
+    musicEndsEarly,
+    severity,
+    durationSec: Number(durationSec.toFixed(2)),
+    lastActiveSec,
+    trailingSilenceSec,
+    maxAllowedSec,
+    warnings,
+  };
+}
+
+/**
+ * Local fast (< 0.4 s, 0 cr) pre-OK check verifying that a vertical MP4 has audio/music all the way to the end
+ * (with only the final ~1.0 s fade-out allowed to drop below -50 dBFS).
+ */
+export function runMusicTailCheck(
+  videoPath: string,
+  opts: { maxTrailingSilenceSec?: number; silenceThresholdDb?: number; timeoutMs?: number } = {}
+): Promise<MusicTailCheckResult> {
+  const maxAllowedSec =
+    typeof opts.maxTrailingSilenceSec === 'number' && Number.isFinite(opts.maxTrailingSilenceSec) && opts.maxTrailingSilenceSec > 0
+      ? opts.maxTrailingSilenceSec
+      : 1.5;
+  const emptySkip = (error: string): MusicTailCheckResult => ({
+    ok: true,
+    skipped: true,
+    musicEndsEarly: false,
+    severity: null,
+    durationSec: null,
+    lastActiveSec: null,
+    trailingSilenceSec: null,
+    maxAllowedSec,
+    warnings: [],
+    error,
+  });
+  if (!videoPath || !fs.existsSync(videoPath)) {
+    return Promise.resolve(emptySkip('video no encontrado en disco'));
+  }
+  const sr = 8000;
+  return new Promise<MusicTailCheckResult>((resolve) => {
+    const args = ['-v', 'error', '-i', path.resolve(videoPath), '-vn', '-ac', '1', '-ar', String(sr), '-f', 'f32le', 'pipe:1'];
+    execFile(
+      'ffmpeg',
+      args,
+      {
+        encoding: 'buffer',
+        timeout: Math.max(5_000, Math.min(30_000, Number(opts.timeoutMs) || 15_000)),
+        maxBuffer: 64 * 1024 * 1024,
+      },
+      (err, stdout) => {
+        if (err || !stdout || !(stdout instanceof Buffer) || stdout.byteLength < sr * 4) {
+          resolve(emptySkip(err ? String(err.message || err).slice(0, 180) : 'sin pista de audio decodificable'));
+          return;
+        }
+        const alignedBytes = stdout.byteLength - (stdout.byteLength % 4);
+        const samples = new Float32Array(stdout.buffer, stdout.byteOffset, alignedBytes / 4);
+        resolve(
+          analyzeAudioTailFromMonoPcm(samples, sr, {
+            maxTrailingSilenceSec: maxAllowedSec,
+            silenceThresholdDb: opts.silenceThresholdDb,
+          })
+        );
+      }
+    );
+  });
+}

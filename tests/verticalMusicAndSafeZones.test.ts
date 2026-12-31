@@ -1,0 +1,125 @@
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { extendMusicToDuration, writeTrailerMusicStem } from '../server/trailerSound';
+import { analyzeAudioTailFromMonoPcm } from '../server/verticalQualityChecks';
+import {
+  VERTICAL_SAFE_ZONES,
+  computeVerticalSafeZonesPx,
+  computeHookBannerTopPct,
+  computeViralSmallTitleTopY,
+} from '../server/verticalSafeZones';
+import * as legacyGuard from '../server/viralTitleLogoGuard';
+
+function makeSine(sec: number, sr: number, amp = 0.25, freq = 220): Float32Array {
+  const n = Math.round(sec * sr);
+  const out = new Float32Array(n);
+  for (let i = 0; i < n; i++) out[i] = amp * Math.sin((2 * Math.PI * freq * i) / sr);
+  return out;
+}
+
+function windowRms(arr: Float32Array, start: number, end: number): number {
+  let s = 0;
+  const a = Math.max(0, start);
+  const b = Math.min(arr.length, end);
+  for (let i = a; i < b; i++) s += arr[i] * arr[i];
+  return b > a ? Math.sqrt(s / (b - a)) : 0;
+}
+
+test('extendMusicToDuration: extends 20s song with 2s trailing silence to 35s seamlessly without silence gaps', () => {
+  const sr = 8000;
+  const rawL = makeSine(20, sr, 0.25, 220);
+  const rawR = makeSine(20, sr, 0.25, 330);
+  // Zero out last 2 seconds to simulate Suno trailing silence/fade
+  rawL.fill(0, 18 * sr);
+  rawR.fill(0, 18 * sr);
+
+  const [outL, outR] = extendMusicToDuration(rawL, rawR, 35 * sr, sr);
+  assert.equal(outL.length, 35 * sr);
+  assert.equal(outR.length, 35 * sr);
+
+  // Every 1-second slice from 0..35s MUST have strong active audio (no silent gap or dead tail!)
+  for (let s = 0; s < 35; s++) {
+    const rL = windowRms(outL, s * sr, (s + 1) * sr);
+    const rR = windowRms(outR, s * sr, (s + 1) * sr);
+    assert.ok(rL > 0.08, `Left channel silent/too quiet at second ${s}: rms=${rL}`);
+    assert.ok(rR > 0.08, `Right channel silent/too quiet at second ${s}: rms=${rR}`);
+  }
+
+  // Silent input must return zeros safely without NaN or infinite loop
+  const [zL, zR] = extendMusicToDuration(new Float32Array(sr * 5), new Float32Array(sr * 5), sr * 12, sr);
+  assert.equal(zL.length, sr * 12);
+  assert.equal(windowRms(zL, 0, zL.length), 0);
+  assert.equal(windowRms(zR, 0, zR.length), 0);
+});
+
+test('writeTrailerMusicStem: short song covers full durationSec with smooth 1.0s fade-out ONLY at the real end', () => {
+  const sr = 48000;
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'hm-music-tail-'));
+  try {
+    const songL = makeSine(10, sr, 0.22, 220);
+    const songR = makeSine(10, sr, 0.22, 260);
+    songL.fill(0, 9 * sr); // 1s silent tail in source song
+    songR.fill(0, 9 * sr);
+    const wavPath = path.join(tmp, 'stem.wav');
+    const peak = writeTrailerMusicStem({
+      left: songL,
+      right: songR,
+      durationSec: 16,
+      sections: [{ startSec: 0, endSec: 16, level: 3 }],
+      file: wavPath,
+    });
+    assert.ok(peak > 0.05 && peak <= 0.99, `valid peak expected, got ${peak}`);
+    const wav = fs.readFileSync(wavPath);
+    // 44-byte WAV header + 16s * 48000 * 2 channels * 2 bytes (16-bit PCM)
+    assert.equal(wav.byteLength, 44 + 16 * sr * 4);
+    // Decode mono samples from 16-bit stereo WAV
+    const mono = new Float32Array(16 * sr);
+    for (let i = 0; i < mono.length; i++) {
+      const l = wav.readInt16LE(44 + i * 4) / 32768;
+      const r = wav.readInt16LE(44 + i * 4 + 2) / 32768;
+      mono[i] = 0.5 * (l + r);
+    }
+    // Check audio at 14.0..14.9s (just before final 1.0s fade-out) is active!
+    assert.ok(windowRms(mono, 14 * sr, Math.floor(14.9 * sr)) > 0.03, 'music must stay active right up to the final 1.0s fade');
+    // Check last 50ms fades smoothly down near silence
+    assert.ok(windowRms(mono, Math.floor(15.95 * sr), 16 * sr) < 0.015, 'final 50ms must fade out smoothly');
+    // Pre-OK check MUST pass!
+    const check = analyzeAudioTailFromMonoPcm(mono, sr);
+    assert.equal(check.musicEndsEarly, false, 'extended stem with 1.0s fade-out MUST pass pre-OK music tail check');
+  } finally {
+    fs.rmSync(tmp, { recursive: true, force: true });
+  }
+});
+
+test('analyzeAudioTailFromMonoPcm: flags Belfast-like early music cutoff and passes full-length vertical with 1.0s fade-out', () => {
+  const sr = 8000;
+  // Good vertical: 30s with active audio + 1.0s linear fade-out at [29..30s]
+  const good = makeSine(30, sr, 0.2, 220);
+  for (let i = 29 * sr; i < 30 * sr; i++) good[i] *= (30 * sr - i) / sr;
+  const goodRes = analyzeAudioTailFromMonoPcm(good, sr);
+  assert.equal(goodRes.ok, true);
+  assert.equal(goodRes.musicEndsEarly, false);
+
+  // Bad vertical (Belfast case): 30s total, audio stops at 11.4s -> 18.6s silent tail!
+  const belfast = makeSine(30, sr, 0.2, 220);
+  belfast.fill(0, Math.round(11.4 * sr));
+  const badRes = analyzeAudioTailFromMonoPcm(belfast, sr);
+  assert.equal(badRes.ok, false);
+  assert.equal(badRes.musicEndsEarly, true);
+  assert.equal(badRes.severity, 'alta');
+  assert.ok((badRes.trailingSilenceSec || 0) >= 18.0);
+  assert.ok(badRes.warnings.length === 1);
+});
+
+test('verticalSafeZones: single canonical source shared with viralTitleLogoGuard and Format Explorer', () => {
+  assert.equal(legacyGuard.VERTICAL_SAFE_ZONES, VERTICAL_SAFE_ZONES);
+  assert.equal(legacyGuard.computeHookBannerTopPct, computeHookBannerTopPct);
+  assert.equal(legacyGuard.computeViralSmallTitleTopY, computeViralSmallTitleTopY);
+  const px1080 = computeVerticalSafeZonesPx(1080, 1920);
+  assert.ok(px1080.subtitleBottomPx <= Math.round(1920 * (1 - VERTICAL_SAFE_ZONES.platformUiMarginsPct.bottom / 100) + 2));
+  assert.ok(px1080.subtitleRightPx <= Math.round(1080 * (1 - VERTICAL_SAFE_ZONES.platformUiMarginsPct.right / 100) + 2));
+  assert.ok(px1080.titleMinTopPx >= Math.round(1920 * 0.15));
+});
