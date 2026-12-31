@@ -1308,6 +1308,37 @@ function stripMaterialIconPrefix(raw: string): string {
 }
 
 /**
+ * Pure guard for Flow Settings controls: rejects submit/reset buttons (including untyped `<button>` whose
+ * effective `.type` defaults to `'submit'` inside a `<form>`), action buttons, and non-selector controls.
+ */
+export function isSafeFlowSettingsControl(meta: {
+  text?: string;
+  ariaLabel?: string;
+  tagName?: string;
+  effectiveType?: string;
+  attrType?: string;
+  role?: string;
+  hasSelectionAttr?: boolean;
+}): boolean {
+  const combined = `${String(meta.text || '')} ${String(meta.ariaLabel || '')}`.replace(/\s+/g, ' ').trim();
+  if (/\b(?:generate|crear|start\s+generation|arrow_forward|send|submit|download|delete|settings\s+trigger)\b/i.test(combined)) {
+    return false;
+  }
+  const tag = String(meta.tagName || '').toLowerCase();
+  const effType = String(meta.effectiveType || meta.attrType || '').toLowerCase();
+  const attrType = String(meta.attrType || '').toLowerCase();
+  if (effType === 'submit' || effType === 'reset' || attrType === 'submit' || attrType === 'reset') {
+    return false;
+  }
+  const role = String(meta.role || '').toLowerCase();
+  const isRoleSel = role === 'tab' || role === 'radio' || role === 'option' || role === 'menuitemradio' || role === 'menuitem';
+  if (!isRoleSel && !(tag === 'button' && effType === 'button' && Boolean(meta.hasSelectionAttr))) {
+    return false;
+  }
+  return true;
+}
+
+/**
  * Skeptic R2 #2: pure guard ensuring direct-mode option selection inside the opened Settings popup
  * ONLY accepts explicit selector controls (NEVER submit buttons) with EXACT match against allowed mode labels.
  */
@@ -2534,8 +2565,9 @@ export class FlowCdpDriver {
           const combined = clean((el.innerText || el.textContent || '') + ' ' + (el.getAttribute?.('aria-label') || ''));
           if (/\\b(?:generate|crear|start\\s+generation|arrow_forward|send|submit|download|delete|settings\\s+trigger)\\b/i.test(combined)) return true;
           const tag = String(el.tagName || '').toLowerCase();
-          const type = String(el.getAttribute?.('type') || '').toLowerCase();
-          if (type === 'submit') return true;
+          const attrType = String(el.getAttribute?.('type') || '').toLowerCase();
+          const effType = String(el.type || attrType || '').toLowerCase();
+          if (effType === 'submit' || effType === 'reset' || attrType === 'submit' || attrType === 'reset') return true;
           const role = String(el.getAttribute?.('role') || '').toLowerCase();
           const isRoleSel = role === 'tab' || role === 'radio' || role === 'option' || role === 'menuitemradio' || role === 'menuitem';
           const hasSelAttr =
@@ -2543,7 +2575,7 @@ export class FlowCdpDriver {
             el.hasAttribute?.('aria-checked') ||
             el.hasAttribute?.('aria-pressed') ||
             el.hasAttribute?.('data-state');
-          if (!isRoleSel && !(tag === 'button' && type !== 'submit' && hasSelAttr)) return true;
+          if (!isRoleSel && !(tag === 'button' && effType === 'button' && hasSelAttr)) return true;
           return false;
         };
         const isSelected = (el) =>
@@ -2771,15 +2803,23 @@ export class FlowCdpDriver {
             return Boolean(r && r.width >= 4 && r.height >= 4);
           };
           const centerOf = (el) => {
+            if (!el || !visible(el)) return null;
             const r = el.getBoundingClientRect();
-            return { x: Math.round(r.left + r.width / 2), y: Math.round(r.top + r.height / 2) };
+            const x = Math.round(r.left + r.width / 2);
+            const y = Math.round(r.top + r.height / 2);
+            if (typeof document.elementFromPoint === 'function') {
+              const hit = document.elementFromPoint(x, y);
+              if (!hit || (hit !== el && !el.contains(hit))) return null;
+            }
+            return { x, y };
           };
           const isForbiddenBtn = (el) => {
             const combined = clean((el.innerText || el.textContent || '') + ' ' + (el.getAttribute?.('aria-label') || ''));
             if (/\\b(?:generate|crear|start\\s+generation|arrow_forward|send|submit|download|delete|settings\\s+trigger)\\b/i.test(combined)) return true;
             const tag = String(el.tagName || '').toLowerCase();
-            const type = String(el.getAttribute?.('type') || '').toLowerCase();
-            if (type === 'submit') return true;
+            const attrType = String(el.getAttribute?.('type') || '').toLowerCase();
+            const effType = String(el.type || attrType || '').toLowerCase();
+            if (effType === 'submit' || effType === 'reset' || attrType === 'submit' || attrType === 'reset') return true;
             const role = String(el.getAttribute?.('role') || '').toLowerCase();
             const isRoleSel = role === 'tab' || role === 'radio' || role === 'option' || role === 'menuitemradio' || role === 'menuitem';
             const hasSelAttr =
@@ -2787,7 +2827,7 @@ export class FlowCdpDriver {
               el.hasAttribute?.('aria-checked') ||
               el.hasAttribute?.('aria-pressed') ||
               el.hasAttribute?.('data-state');
-            if (!isRoleSel && !(tag === 'button' && type !== 'submit' && hasSelAttr)) return true;
+            if (!isRoleSel && !(tag === 'button' && effType === 'button' && hasSelAttr)) return true;
             return false;
           };
           const isSelected = (el) =>
@@ -4005,7 +4045,8 @@ export class FlowCdpDriver {
           await this.closeOverlays().catch(() => {});
           await this.sleep(200);
         }
-        const findUploadBtn = () => this.evalJson<{ x: number; y: number } | null>(`(() => {
+        const preStartTag = `hm_pre_start_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`;
+        const readStartBtnPos = () => this.evalJson<{ ok: boolean; x?: number; y?: number; error?: string }>(`(() => {
           const clean = (s) => String(s || '').replace(/\\s+/g, ' ').trim();
           const visible = (el) => {
             if (!el || !el.isConnected) return false;
@@ -4014,42 +4055,101 @@ export class FlowCdpDriver {
             const r = el.getBoundingClientRect?.();
             return Boolean(r && r.width >= 4 && r.height >= 4);
           };
-          const scopes = '.cdk-overlay-pane, .cdk-overlay-container, [data-radix-popper-content-wrapper], [role="dialog"]';
-          const exact = document.querySelector('.cdk-overlay-pane button[aria-label="Upload media"], .cdk-overlay-container button[aria-label="Upload media"], [data-radix-popper-content-wrapper] button[aria-label="Upload media"], [role="dialog"] button[aria-label="Upload media"]');
-          let b = exact && visible(exact) ? exact : null;
-          if (!b) {
-            for (const pane of document.querySelectorAll(scopes)) {
-              if (!visible(pane)) continue;
-              const cand = Array.from(pane.querySelectorAll('button')).find((el) => {
-                if (!visible(el) || el.disabled) return false;
-                const aria = clean(el.getAttribute('aria-label') || '');
-                const txt = clean(el.innerText || el.textContent || '').replace(/^(?:upload|upload_file|cloud_upload|add_photo_alternate)\\s+/i, '');
-                return /^(?:upload(?:\\s+media)?|subir(?:\\s+(?:medios?|archivo|imagen))?)$/i.test(aria) ||
-                  /^(?:upload(?:\\s+media)?|subir(?:\\s+(?:medios?|archivo|imagen))?)$/i.test(txt);
-              });
-              if (cand) { b = cand; break; }
+          const box = document.querySelector('[role="textbox"][contenteditable="true"]');
+          const composer = box?.closest?.('flow-base-prompt-box, form, [data-composer]') || document.querySelector('flow-base-prompt-box');
+          if (!composer) return { ok: false, error: 'No se encontró el compositor activo de Flow para adjuntar el fotograma inicial.' };
+          const startChips = Array.from(composer.querySelectorAll('button[type="button"].empty-chip'))
+            .filter((b) => visible(b) && !b.disabled && clean(b.innerText || '') === 'Start');
+          if (startChips.length !== 1) {
+            return {
+              ok: false,
+              error: 'Se esperaba exactamente 1 control Start (empty-chip) visible en el compositor activo y aparecieron ' + startChips.length + ': se detiene sin adjuntar.',
+            };
+          }
+          const r = startChips[0].getBoundingClientRect();
+          const x = Math.round(r.x + r.width / 2);
+          const y = Math.round(r.y + r.height / 2);
+          if (typeof document.elementFromPoint === 'function') {
+            const hit = document.elementFromPoint(x, y);
+            if (!hit || (hit !== startChips[0] && !startChips[0].contains(hit))) {
+              return { ok: false, error: 'El control Start en Flow está cubierto por otra capa: se detiene sin adjuntar.' };
             }
           }
-          if (!b) return null;
-          const r = b.getBoundingClientRect();
-          return { x: Math.round(r.x + r.width / 2), y: Math.round(r.y + r.height / 2) };
-        })()`).catch(() => null);
-        await this.nativeClickPoint(startBtnPos.x, startBtnPos.y);
-        pickerAttempted = true;
-        let uploadBtnPt: { x: number; y: number } | null = null;
-        for (let i = 0; i < 6; i += 1) {
-          await this.sleep(200);
-          uploadBtnPt = await findUploadBtn();
-          if (uploadBtnPt) break;
-        }
-        if (!uploadBtnPt) {
-          // Retry clicking Start once in case a lingering tooltip/overlay absorbed the first click
-          await this.nativeClickPoint(startBtnPos.x, startBtnPos.y);
-          for (let i = 0; i < 6; i += 1) {
-            await this.sleep(200);
-            uploadBtnPt = await findUploadBtn();
-            if (uploadBtnPt) break;
+          return { ok: true, x, y };
+        })()`);
+        const tagPreStartOverlays = () => this.evalJson(`(() => {
+          const pre = ${JSON.stringify(preStartTag)};
+          for (const el of document.querySelectorAll('.cdk-overlay-pane, [data-radix-popper-content-wrapper], [role="dialog"]')) {
+            el.setAttribute('data-hm-pre-start', pre);
           }
+          return true;
+        })()`).catch(() => false);
+        const clearPreStartOverlays = () => this.evalJson(`(() => {
+          for (const el of document.querySelectorAll('[data-hm-pre-start]')) el.removeAttribute('data-hm-pre-start');
+          return true;
+        })()`).catch(() => false);
+        const findStartPickerState = () => this.evalJson<{ pickerOpen: boolean; uploadPt: { x: number; y: number } | null } | { x: number; y: number } | null>(`(() => {
+          const clean = (s) => String(s || '').replace(/\\s+/g, ' ').trim();
+          const visible = (el) => {
+            if (!el || !el.isConnected) return false;
+            const cs = getComputedStyle(el);
+            if (!cs || cs.display === 'none' || cs.visibility === 'hidden' || parseFloat(cs.opacity) <= 0) return false;
+            const r = el.getBoundingClientRect?.();
+            return Boolean(r && r.width >= 4 && r.height >= 4);
+          };
+          const pre = ${JSON.stringify(preStartTag)};
+          const newPanes = Array.from(document.querySelectorAll('.cdk-overlay-pane, [data-radix-popper-content-wrapper], [role="dialog"]'))
+            .filter((p) => visible(p) && p.getAttribute('data-hm-pre-start') !== pre);
+          if (newPanes.length === 0) return { pickerOpen: false, uploadPt: null };
+          let b = null;
+          for (const pane of newPanes) {
+            const exact = pane.querySelector('button[aria-label="Upload media"]');
+            if (exact && visible(exact) && !exact.disabled) { b = exact; break; }
+            const cand = Array.from(pane.querySelectorAll('button')).find((el) => {
+              if (!visible(el) || el.disabled) return false;
+              const aria = clean(el.getAttribute('aria-label') || '');
+              const txt = clean(el.innerText || el.textContent || '').replace(/^(?:upload|upload_file|cloud_upload|add_photo_alternate)\\s+/i, '');
+              return /^(?:upload(?:\\s+media)?|subir(?:\\s+(?:medios?|archivo|imagen))?)$/i.test(aria) ||
+                /^(?:upload(?:\\s+media)?|subir(?:\\s+(?:medios?|archivo|imagen))?)$/i.test(txt);
+            });
+            if (cand) { b = cand; break; }
+          }
+          if (!b) return { pickerOpen: true, uploadPt: null };
+          const r = b.getBoundingClientRect();
+          const x = Math.round(r.x + r.width / 2);
+          const y = Math.round(r.y + r.height / 2);
+          if (typeof document.elementFromPoint === 'function') {
+            const hit = document.elementFromPoint(x, y);
+            if (!hit || (hit !== b && !b.contains(hit))) return { pickerOpen: true, uploadPt: null };
+          }
+          return { pickerOpen: true, uploadPt: { x, y } };
+        })()`).catch(() => null);
+        await tagPreStartOverlays();
+        let uploadBtnPt: { x: number; y: number } | null = null;
+        try {
+          await this.nativeClickPoint(startBtnPos.x, startBtnPos.y);
+          pickerAttempted = true;
+          let pickerEverOpened = false;
+          for (let i = 0; i < 15; i += 1) {
+            await this.sleep(200);
+            const rawSt: any = await findStartPickerState();
+            const st = rawSt && typeof rawSt.x === 'number' && typeof rawSt.y === 'number'
+              ? { pickerOpen: true, uploadPt: rawSt }
+              : (rawSt || { pickerOpen: false, uploadPt: null });
+            if (st.pickerOpen) pickerEverOpened = true;
+            if (st.uploadPt) { uploadBtnPt = st.uploadPt; break; }
+            // ONLY retry clicking Start once if after 5 polls (1s) NO picker opened at all — never click Start while picker is already open/loading!
+            if (i === 4 && !pickerEverOpened) {
+              const refreshedStart = await readStartBtnPos();
+              if (!refreshedStart?.ok || typeof refreshedStart.x !== 'number' || typeof refreshedStart.y !== 'number') {
+                return { ok: false, error: refreshedStart?.error || 'No se encontró el control Start en Flow al reintentar.' };
+              }
+              await tagPreStartOverlays();
+              await this.nativeClickPoint(refreshedStart.x, refreshedStart.y);
+            }
+          }
+        } finally {
+          await clearPreStartOverlays();
         }
         if (!uploadBtnPt) {
           return { ok: false, error: 'No apareció el botón «Upload media» dentro del selector Start de Flow: se detiene sin pagar.' };

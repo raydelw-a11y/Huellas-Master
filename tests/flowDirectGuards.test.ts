@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { FlowCdpDriver, findFlowComposerRootForSettingsTrigger, isFlowTriggerAlreadyExactForImage, isFlowTriggerAlreadyExactForVideo, isSafeDirectModeOption } from '../server/flowCdpDriver';
+import { FlowCdpDriver, findFlowComposerRootForSettingsTrigger, isFlowTriggerAlreadyExactForImage, isFlowTriggerAlreadyExactForVideo, isSafeDirectModeOption, isSafeFlowSettingsControl } from '../server/flowCdpDriver';
 
 test('Skeptic R2 #1: ensureDirectPromptMode from Agent /chat/ URL navigates cleanly in Node without ReferenceError', async () => {
   const navCalls: string[] = [];
@@ -540,41 +540,128 @@ test('Flow Image->Video switch: native CDP fallback opens Settings, switches Vid
   });
   assert.equal(fastRes.ok, false);
   assert.match(String(fastRes.reason), /Lower Priority/i);
+
+  // Skeptic R1 #1: untyped <button> inside a <form> (effectiveType='submit') and type='reset' MUST be rejected
+  assert.equal(
+    isSafeFlowSettingsControl({ text: 'Video', tagName: 'button', effectiveType: 'submit', attrType: '', hasSelectionAttr: true }),
+    false,
+    'untyped <button> inside a form (effectiveType=submit) MUST be rejected'
+  );
+  assert.equal(
+    isSafeFlowSettingsControl({ text: 'Video', tagName: 'button', effectiveType: 'reset', attrType: 'reset', hasSelectionAttr: true }),
+    false,
+    'type=reset button MUST be rejected'
+  );
+  assert.equal(
+    isSafeFlowSettingsControl({ text: 'Video', tagName: 'button', effectiveType: 'button', attrType: 'button', hasSelectionAttr: true }),
+    true,
+    'explicit type=button selector with selection attr is allowed'
+  );
+
+  // Skeptic R1 #2: occluded control (centerOf returns null because elementFromPoint hits another overlay) MUST NOT be clicked and MUST fail closed
+  const occClicks: Array<{ x: number; y: number }> = [];
+  const occDrv: any = Object.create(FlowCdpDriver.prototype);
+  occDrv.sessionId = 'sess-occ';
+  occDrv.sleep = async () => {};
+  occDrv.ensureDeepThinkingOn = async () => {};
+  occDrv.nativeClickPoint = async (x: number, y: number) => { occClicks.push({ x, y }); };
+  occDrv.cdp = { send: async () => ({}) };
+  occDrv.evalJson = async (expr: string) => {
+    if (expr.includes('location.href')) return 'https://flow.google.com/project/abc';
+    if (expr.includes('hasAgent')) return false;
+    if (expr.includes('Direct generation') || expr.includes('return visible(document.querySelector(\'button[aria-label="Settings trigger"]\'))')) return true;
+    if (expr.includes('hm_pre_direct_')) {
+      return { hasSettings: true, modeConfirmed: false, framesConfirmed: false, x1Confirmed: true, lowerSelected: false, finalStTxt: '🍌 Nano Banana 3 crop_9_16 x1', composerHasStartFrameChip: false };
+    }
+    if (expr.includes('return { hasSettings: true, open: activePanes().length > 0, pt: centerOf(stBtn) }')) {
+      // Simulate Settings panel open, then Video control occluded (pt: null from elementFromPoint!)
+      return { hasSettings: true, open: true, pt: null };
+    }
+    if (expr.includes('allowed.has(raw.toLowerCase())')) return { found: true, selected: false, pt: null };
+    if (expr.includes("=== 'frames'")) return { found: false, selected: false };
+    if (expr.includes('Aspect ratio:')) return {};
+    if (expr.includes('countControls: countControls.length')) return { found: false, countControls: 0, selected: false, stTxt: '' };
+    if (expr.includes('return { already: false, modelBtnPt: centerOf(modelBtn) }')) return { already: false };
+    if (expr.includes('return activePanes().length > 0;')) return false;
+    if (expr.includes('composerHasStartFrameChip: Boolean')) return { finalStTxt: '🍌 Nano Banana 3 crop_9_16 x1', composerHasStartFrameChip: false };
+    return {};
+  };
+  const occRes = await occDrv.ensureDirectPromptMode({
+    projectUrl: 'https://flow.google.com/project/abc',
+    mode: 'video',
+    preferLowerPriority: true,
+    aspectRatio: '9:16',
+  });
+  assert.equal(occRes.ok, false, 'occluded control must fail closed');
+  assert.equal(occClicks.length, 0, 'occluded control (elementFromPoint mismatch -> pt:null) MUST NEVER be clicked');
 });
 
-test('attachApprovedOpeningImageDirect retries Start click once if lingering overlay absorbed first click', async (t) => {
+test('attachApprovedOpeningImageDirect waits for slow Start picker without double-clicking Start, and retries with recomputed coords ONLY when picker stays closed', async (t) => {
   const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'hm-fd-retry-start-'));
   t.after(() => fs.rmSync(tmp, { recursive: true, force: true }));
   const img = path.join(tmp, 'Escena_01.jpg');
   fs.writeFileSync(img, Buffer.alloc(128, 0xbb));
 
-  let startClicks = 0;
+  // Case A (Skeptic R1 #3): Picker opens immediately (pickerOpen:true) but Upload media takes 2s (10 polls) -> MUST NOT click Start twice!
+  let startClicksSlow = 0;
+  let pickerPollsSlow = 0;
+  const slowDrv: any = Object.create(FlowCdpDriver.prototype);
+  slowDrv.sessionId = 'sess-start-slow';
+  slowDrv.sleep = async () => {};
+  slowDrv.closeOverlays = async () => {};
+  slowDrv.nativeClickPoint = async (x: number, y: number) => {
+    if (x === 92 && y === 703) startClicksSlow += 1;
+  };
+  slowDrv.cdp = { on: () => () => {}, send: async () => ({}) };
+  slowDrv.evalJson = async (expr: string) => {
+    if (expr.includes('querySelectorAll(\'img[src]\')')) return [];
+    if (expr.includes('startChips')) return { ok: true, x: 92, y: 703 };
+    if (expr.includes('cdk-overlay-backdrop')) return false;
+    if (expr.includes('data-hm-pre-start')) {
+      if (expr.includes('setAttribute') || expr.includes('removeAttribute')) return true;
+      pickerPollsSlow += 1;
+      // Picker is open from poll 1, but Upload media only renders on poll 10 (~2s)!
+      return pickerPollsSlow >= 10
+        ? { pickerOpen: true, uploadPt: { x: 700, y: 90 } }
+        : { pickerOpen: true, uploadPt: null };
+    }
+    return undefined;
+  };
+  const slowRes = await slowDrv.attachApprovedOpeningImageDirect(img);
+  assert.equal(startClicksSlow, 1, 'when Start picker is already open & loading for 2s, MUST NOT click Start a second time');
+  assert.equal(pickerPollsSlow, 10, 'must wait until poll 10 (~2s) when Upload media finishes rendering');
+  assert.equal(slowRes.ok, false);
+  assert.match(String((slowRes as any).error), /selector de archivo/i);
+
+  // Case B: Picker stayed completely closed (pickerOpen:false) -> recomputes Start coords and retries Start ONCE
+  const retryClicks: Array<{ x: number; y: number }> = [];
+  let startReads = 0;
   let closedOverlays = 0;
   const d: any = Object.create(FlowCdpDriver.prototype);
   d.sessionId = 'sess-start-retry';
   d.sleep = async () => {};
   d.closeOverlays = async () => { closedOverlays += 1; };
-  d.nativeClickPoint = async (x: number, y: number) => {
-    if (x === 92 && y === 703) startClicks += 1;
-  };
-  d.cdp = {
-    on: () => () => {},
-    send: async () => ({}),
-  };
+  d.nativeClickPoint = async (x: number, y: number) => { retryClicks.push({ x, y }); };
+  d.cdp = { on: () => () => {}, send: async () => ({}) };
   d.evalJson = async (expr: string) => {
     if (expr.includes('querySelectorAll(\'img[src]\')')) return [];
-    if (expr.includes('startChips')) return { ok: true, x: 92, y: 703 };
+    if (expr.includes('startChips')) {
+      startReads += 1;
+      // Second read returns updated coordinates after layout shift!
+      return startReads === 1 ? { ok: true, x: 92, y: 703 } : { ok: true, x: 96, y: 710 };
+    }
     if (expr.includes('cdk-overlay-backdrop')) return true;
-    if (expr.includes('Upload media')) {
-      // Only appears after the 2nd click on Start!
-      return startClicks >= 2 ? { x: 700, y: 90 } : null;
+    if (expr.includes('data-hm-pre-start')) {
+      if (expr.includes('setAttribute') || expr.includes('removeAttribute')) return true;
+      const clickedUpdated = retryClicks.some((c) => c.x === 96 && c.y === 710);
+      return clickedUpdated ? { pickerOpen: true, uploadPt: { x: 700, y: 90 } } : { pickerOpen: false, uploadPt: null };
     }
     return undefined;
   };
   const res = await d.attachApprovedOpeningImageDirect(img);
   assert.equal(closedOverlays, 1, 'must dismiss lingering backdrop before clicking Start');
-  assert.equal(startClicks, 2, 'must retry clicking Start once when first click did not open Upload media');
-  // Chooser wasn't triggered in this stub, so it stops cleanly at chooser timeout rather than Upload media missing
+  assert.equal(startReads, 2, 'must recompute Start coordinates before retrying');
+  assert.deepEqual(retryClicks.slice(0, 2), [{ x: 92, y: 703 }, { x: 96, y: 710 }], 'retry must click the recomputed Start coordinates');
   assert.equal(res.ok, false);
   assert.match(String((res as any).error), /selector de archivo/i);
 });
