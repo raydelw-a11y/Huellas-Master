@@ -47272,7 +47272,7 @@ function getActiveGenerationDocIds(excludeTid?: string): Set<string> {
 const shortLaneQueue = new ShortLaneQueue({
   defaultDocOrder: DEFAULT_FIXED_SHORT_DOC_ORDER,
   getActiveDocIds: () => [...getActiveGenerationDocIds()],
-  discoverRefillCandidates: (ctx) => {
+  discoverRefillCandidates: async (ctx) => {
     try {
       const colaPath = path.join(resolveColaVideosDir(), 'cola.json');
       const colaData = readJsonSafe(colaPath);
@@ -47372,7 +47372,7 @@ const shortLaneQueue = new ShortLaneQueue({
         }
 
         // 1b. Official POV Contemplativo tab (`~/Library/Application Support/HuellasMaster/pov-contemplative/<docId>/state.json`)
-        const povc = povContemplativeCtrl.inspectForQueueSync(docId);
+        const povc = await povContemplativeCtrl.inspectForQueue(docId);
         if (povc) {
           diskRecipes.push({
             docId,

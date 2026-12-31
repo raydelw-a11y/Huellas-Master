@@ -2108,7 +2108,29 @@ export function registerPovContemplativeRoutes(app: any, deps: PovContemplativeR
         error: `Hay escenas pendientes con personas en POV Contemplativo y la vía elegida es ${engine} (se requiere VIDS).`,
       };
     }
-    const ordered = orderScenesRiskyFirst(pendingScenes, state.recipe.riskyFirst);
+    // Skeptic R4 #2: synchronously re-verify recipe version, running state, and approved image marks AFTER all async probes
+    // and immediately before registering `jobs.set(docId, job)` so a recipe edit or manual launch during probing can never race!
+    const freshState = loadState(docId);
+    if (!freshState.recipe) {
+      return { ok: false, error: 'La receta de POV Contemplativo desapareció durante la inspección.', retryable: false };
+    }
+    const freshBaseAt = Number(freshState.recipe.updatedAt) || Number(freshState.updatedAt) || 0;
+    if (Number(baseAt) !== freshBaseAt) {
+      return { ok: false, error: 'La receta de POV Contemplativo cambió mientras se comprobaban los clips.', retryable: false };
+    }
+    if (renderingDocId === docId || jobs.get(docId)?.status === 'running') {
+      return { ok: false, error: 'POV Contemplativo ya está corriendo para este documental.', retryable: true };
+    }
+    const freshMarks = readImageMarks(dirs.dir);
+    for (let n = 1; n <= POV_CONTEMPLATIVE_SCENE_COUNT; n++) {
+      if (!freshMarks[String(n)]) {
+        return { ok: false, error: `Falta imagen inicial ${n} en POV Contemplativo.`, retryable: false };
+      }
+    }
+    if (!isQueueGroupApproved(freshState, freshMarks)) {
+      return { ok: false, error: 'Las imágenes aprobadas de POV Contemplativo cambiaron durante la inspección.', retryable: false };
+    }
+    const ordered = orderScenesRiskyFirst(pendingScenes, freshState.recipe.riskyFirst);
     const tid = `povc-${docId}`;
     const stateFile = path.join(dirs.dir, 'escenas_estado.json');
     const job: PovContemplativeJob = {
@@ -2125,7 +2147,7 @@ export function registerPovContemplativeRoutes(app: any, deps: PovContemplativeR
         tid,
         docId,
         engine,
-        own: { label: 'POV Contemplativo', about: `${state.recipe.place}`.slice(0, 120) },
+        own: { label: 'POV Contemplativo', about: `${freshState.recipe.place}`.slice(0, 120) },
         outDir: dirs.dir,
         stateFile,
         refPrompt: '',
@@ -2137,7 +2159,7 @@ export function registerPovContemplativeRoutes(app: any, deps: PovContemplativeR
           seconds: POV_CONTEMPLATIVE_SCENE_SEC,
           hasPeople: s.hasPeople,
           imageOnly: false,
-          approvedImageMark: state.groupReview!.imageMarks[String(s.n)],
+          approvedImageMark: freshState.groupReview!.imageMarks[String(s.n)],
         })),
         progress: (step, pct) => {
           if (!job.cancelRequested) job.step = step;
