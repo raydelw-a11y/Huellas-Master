@@ -176,22 +176,25 @@ test('verticalSafeZones: single canonical source shared with viralTitleLogoGuard
   assert.ok(px1080.titleMinTopPx >= Math.round(1920 * 0.15));
 });
 
-test('Skeptic R3 #1 & #2: runMusicTailCheck passes extended rendered stem + mono-ending MP4 without false-failing on stereo side', async () => {
+test('Skeptic R3 #1/#2 & R4 #2: runMusicTailCheck passes stereo-body + mono-ending MP4 with verified rendered stem (where stereo-only check would false-fail)', async () => {
   const sr = 48000;
   const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'hm-music-tail-e2e-'));
   try {
-    // 10s mono source song extended by writeTrailerMusicStem to 16s with final 1.0s fade-out
-    const songMono = makeSine(10, sr, 0.25, 220);
-    const stemPath = path.join(tmp, 'musica_montada.wav');
+    // 16s song: first 12s are STEREO (L=220Hz, R=330Hz), last 4s are MONO (L=R=220Hz) with final 1.0s fade-out.
+    const songL = makeSine(16, sr, 0.25, 220);
+    const songR = makeSine(16, sr, 0.25, 330);
+    for (let i = 12 * sr; i < 16 * sr; i++) {
+      songR[i] = songL[i];
+    }
+    const stemPath = path.join(tmp, 'musica_montada_12345.wav');
     writeTrailerMusicStem({
-      left: songMono,
-      right: new Float32Array(songMono),
+      left: songL,
+      right: songR,
       durationSec: 16,
       sections: [{ startSec: 0, endSec: 16, level: 3 }],
       file: stemPath,
     });
-    // Mux into a 16s MP4 (mono-centered audio, zero stereo side difference!)
-    const mp4Path = path.join(tmp, 'short_mono_ending.mp4');
+    const mp4Path = path.join(tmp, 'short_stereo_then_mono_ending.mp4');
     execFileSync(
       'ffmpeg',
       [
@@ -217,10 +220,15 @@ test('Skeptic R3 #1 & #2: runMusicTailCheck passes extended rendered stem + mono
       ],
       { stdio: 'ignore', timeout: 15_000 }
     );
-    const res = await runMusicTailCheck(mp4Path, { musicStemPath: stemPath });
-    assert.equal(res.skipped, undefined);
-    assert.equal(res.ok, true, `Expected extended rendered stem + mono MP4 to pass, got: ${JSON.stringify(res)}`);
-    assert.equal(res.musicEndsEarly, false);
+    // Without the verified stem, stereo-side analysis would see side drop at 12s (4s before 16s end) and flag it!
+    const withoutStem = await runMusicTailCheck(mp4Path);
+    assert.equal(withoutStem.musicEndsEarly, true, 'Without stem, stereo-side drop at 12s should be detected');
+    assert.equal(withoutStem.detectedViaStereoSide, true);
+    // With the verified rendered stem, mono fallback passes cleanly!
+    const withStem = await runMusicTailCheck(mp4Path, { musicStemPath: stemPath });
+    assert.equal(withStem.skipped, undefined);
+    assert.equal(withStem.ok, true, `Expected verified rendered stem + stereo-then-mono MP4 to pass, got: ${JSON.stringify(withStem)}`);
+    assert.equal(withStem.musicEndsEarly, false);
   } finally {
     fs.rmSync(tmp, { recursive: true, force: true });
   }

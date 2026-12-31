@@ -38199,10 +38199,11 @@ function shortVideoPiece(id: string): ShortPiece | null {
     const frozenFields: Record<string, string> = saidTrailer
       ? { EXPECTED_TRANSCRIPT: saidTrailer, LAST_WORDS: saidTrailer.split(/\s+/).slice(-5).join(' ') }
       : { EXPECTED_TRANSCRIPT: '', LAST_WORDS: '' };
-    const trailerRenderedStem = path.join(viralTrailerDirFor(id), 'musica_montada.wav');
+    const trailerStemName = typeof savedTrailer?.musicStemFileName === 'string' ? path.basename(savedTrailer.musicStemFileName) : '';
+    const trailerRenderedStem = trailerStemName ? path.join(viralTrailerDirFor(id), trailerStemName) : '';
     return {
       ...r.piece,
-      ...(fs.existsSync(trailerRenderedStem) ? { musicStemFile: trailerRenderedStem } : {}),
+      ...(trailerRenderedStem && fs.existsSync(trailerRenderedStem) ? { musicStemFile: trailerRenderedStem } : {}),
       fileSha256: fileContentSha256(r.piece.file),
       questionFields: frozenFields,
     };
@@ -38211,14 +38212,15 @@ function shortVideoPiece(id: string): ShortPiece | null {
   const v = origSaved?.video;
   const file = v?.fileName ? path.join(VIRAL_EXPORTS_DIR, path.basename(v.fileName)) : '';
   if (!v || !file || !fs.existsSync(file)) return null;
-  // Skeptic R3 #1: check the rendered extended stem (`musica_montada.wav`), NEVER the raw ~90s source song!
-  const origRenderedStem = path.join(path.dirname(ownScenesStateFile(id)), 'musica_montada.wav');
+  // Skeptic R3 #1 + R4 #1: check the version-matched rendered extended stem (`musicStemFileName`), NEVER an unversioned file or raw ~90s song!
+  const origStemName = typeof (v as any)?.musicStemFileName === 'string' ? path.basename((v as any).musicStemFileName) : '';
+  const origRenderedStem = origStemName ? path.join(path.dirname(ownScenesStateFile(id)), origStemName) : '';
   // (a clip's id is its own only inside its documentary)
   const piece: ShortPiece = {
     kind: 'viral',
     id: `nuevo-${docId}-${clipId}`,
     docId,
-    ...(fs.existsSync(origRenderedStem) ? { musicStemFile: origRenderedStem } : {}),
+    ...(origRenderedStem && fs.existsSync(origRenderedStem) ? { musicStemFile: origRenderedStem } : {}),
     lang: v.lang === 'en' ? 'en' : 'es',
     title: v.title,
     file,
@@ -38958,11 +38960,6 @@ async function renderViralTrailer(tid: string, rawRecipe: any, job: ViralTrailer
     silences: timeline.silences,
     accentFile,
   });
-  try {
-    if (fs.existsSync(scoreFile)) {
-      fs.copyFileSync(scoreFile, path.join(dir, 'musica_montada.wav'));
-    }
-  } catch {}
   const voiceTrack = Buffer.alloc(Math.ceil(timeline.totalSec * 24000) * 2);
   for (const v of timeline.voice) {
     const pcm = fs.readFileSync(voice[v.line].file).subarray(44);
@@ -39281,6 +39278,24 @@ async function renderViralTrailer(tid: string, rawRecipe: any, job: ViralTrailer
     }
   }
   fs.renameSync(tmpOut, path.join(dir, fileName));
+  // Skeptic R4 #1: persist versioned rendered stem ONLY after the MP4 export succeeds, bound to this stamp!
+  let trailerMusicStemFileName = '';
+  if (fs.existsSync(scoreFile)) {
+    const stemName = `musica_montada_${stamp}.wav`;
+    try {
+      fs.copyFileSync(scoreFile, path.join(dir, stemName));
+      trailerMusicStemFileName = stemName;
+      for (const f of fs.readdirSync(dir)) {
+        if (/^musica_montada_\d+\.wav$/.test(f) && f !== stemName) {
+          try {
+            fs.unlinkSync(path.join(dir, f));
+          } catch {}
+        }
+      }
+    } catch (err: any) {
+      console.warn(`[Tráiler] No se pudo guardar ${stemName}:`, err?.message || err);
+    }
+  }
   // The copy in the documentary's 07_Viral_Clips (and the voice in its 02_Audio) is made only when it is saved
   // (saveViralTrailerToFolder, at the end); until then the one there, if any, is the last trailer saved
   const savedInDocFolder = String(readJsonSafe(path.join(dir, 'trailer.json'))?.savedInDocFolder || '');
@@ -39288,6 +39303,7 @@ async function renderViralTrailer(tid: string, rawRecipe: any, job: ViralTrailer
     docId,
     slot,
     fileName,
+    ...(trailerMusicStemFileName ? { musicStemFileName: trailerMusicStemFileName } : {}),
     savedInDocFolder,
     // The copy in 07_Viral_Clips is this very montage (false: only a preview, not saved yet)
     saved: false,
@@ -39910,13 +39926,6 @@ async function renderViralOriginal(docId: string, clipId: string, lang: ViralLan
     }
     const scoreFile = path.join(workDir, 'musica.wav');
     writeTrailerMusicStem({ left, right, durationSec: timeline.totalSec, sections: timeline.sections, file: scoreFile });
-    try {
-      const persistedStemDir = path.dirname(ownScenesStateFile(`${docId}#${clipId}`));
-      fs.mkdirSync(persistedStemDir, { recursive: true });
-      if (fs.existsSync(scoreFile)) {
-        fs.copyFileSync(scoreFile, path.join(persistedStemDir, 'musica_montada.wav'));
-      }
-    } catch {}
     const track = Buffer.alloc(Math.ceil(timeline.totalSec * 24000) * 2);
     const sfxFile = path.join(workDir, 'sin_efectos.wav');
     fs.writeFileSync(sfxFile, pcmToWav(track, 24000));
@@ -40055,6 +40064,27 @@ async function renderViralOriginal(docId: string, clipId: string, lang: ViralLan
         builtAt: stamp,
         recipeAt: Number(saved?.at) || 0,
         song: path.basename(song),
+        ...(() => {
+          // Skeptic R4 #1: persist versioned rendered stem ONLY after the final MP4 is complete, bound to `stamp`.
+          if (!fs.existsSync(scoreFile)) return {};
+          const persistedStemDir = path.dirname(ownScenesStateFile(`${docId}#${clipId}`));
+          const stemName = `musica_montada_${stamp}.wav`;
+          try {
+            fs.mkdirSync(persistedStemDir, { recursive: true });
+            fs.copyFileSync(scoreFile, path.join(persistedStemDir, stemName));
+            for (const f of fs.readdirSync(persistedStemDir)) {
+              if (/^musica_montada_\d+\.wav$/.test(f) && f !== stemName) {
+                try {
+                  fs.unlinkSync(path.join(persistedStemDir, f));
+                } catch {}
+              }
+            }
+            return { musicStemFileName: stemName };
+          } catch (err: any) {
+            console.warn(`[Viral] No se pudo guardar ${stemName}:`, err?.message || err);
+            return {};
+          }
+        })(),
         savedInDocFolder: result.savedInDocFolderPath || '',
         ...(forcedOverride ? { forcedOverride } : {}),
       },
