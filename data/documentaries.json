@@ -6,7 +6,7 @@
     "productionType": "DOCUMENTAL_16X9",
     "status": "planificacion",
     "createdAt": "2026-12-19T17:06:14.933Z",
-    "updatedAt": "2026-12-31T15:00:50.400Z",
+    "updatedAt": "2026-12-31T15:02:17.788Z",
     "primaryLanguage": "en",
     "primaryLanguageLocked": true,
     "promptConfig": {
@@ -14320,7 +14320,7 @@
         "auditStatus": "ok",
         "auditReason": "v2 Flow Lower Priority 0 cr (1080p): orden judicial de 1720 ya escrita y llena de texto, sello intacto, tintero y pluma 100 % quietos (0 objetos deslizándose, 0 velas de día), audio -30.2 dB.",
         "videoSavedFileName": "345_Clip_Flow_1080p_inside_1720_Georgian_brick_4K.mp4",
-        "videoSavedAt": 1798729234387,
+        "videoSavedAt": 1798729336590,
         "videoDiscardOverriddenAt": 1798052954555,
         "reframe9x16Mode": "auto_pan",
         "reframeFocusXStart": 19,
@@ -20008,7 +20008,7 @@
         "at": 1798243626771
       }
     },
-    "rev": 1798726243977
+    "rev": 1798726243978
   },
   {
     "id": "doc-1797317860301-2lxy",
