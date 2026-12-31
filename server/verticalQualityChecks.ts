@@ -2051,6 +2051,8 @@ export function loadAlignedVoiceWordsFromDir(
   const audioStem = audioBase ? path.basename(audioBase, path.extname(audioBase)) : '';
   const expectedAudioSha = String(opts?.expectedAudioSha256 || '').trim().toLowerCase();
   const expectedVideoSha = String(opts?.expectedVideoSha256 || '').trim().toLowerCase();
+  // Skeptic R4 #1: fail closed unless a concrete audio or video SHA-256 hash is supplied — never accept unversioned alignments by filename alone!
+  if (!expectedAudioSha && !expectedVideoSha) return [];
 
   const candidates: string[] = [];
   if (mediaStem) {
@@ -2073,10 +2075,11 @@ export function loadAlignedVoiceWordsFromDir(
       if (!fs.existsSync(p)) continue;
       const raw = JSON.parse(fs.readFileSync(p, 'utf8'));
       const isObj = Boolean(raw && typeof raw === 'object' && !Array.isArray(raw));
-      const declaredVideo = isObj && typeof raw.videoFile === 'string' ? path.basename(raw.videoFile) : '';
-      const declaredAudio = isObj && typeof raw.audioFile === 'string' ? path.basename(raw.audioFile) : '';
-      const declaredAudioSha = isObj && typeof raw.audioSha256 === 'string' ? raw.audioSha256.trim().toLowerCase() : '';
-      const declaredVideoSha = isObj && typeof raw.videoSha256 === 'string' ? raw.videoSha256.trim().toLowerCase() : '';
+      if (!isObj) continue;
+      const declaredVideo = typeof raw.videoFile === 'string' ? path.basename(raw.videoFile) : '';
+      const declaredAudio = typeof raw.audioFile === 'string' ? path.basename(raw.audioFile) : '';
+      const declaredAudioSha = typeof raw.audioSha256 === 'string' ? raw.audioSha256.trim().toLowerCase() : '';
+      const declaredVideoSha = typeof raw.videoSha256 === 'string' ? raw.videoSha256.trim().toLowerCase() : '';
 
       // Reject explicit mismatches immediately
       if (mediaBase && declaredVideo && declaredVideo !== mediaBase) continue;
@@ -2084,18 +2087,12 @@ export function loadAlignedVoiceWordsFromDir(
       if (expectedAudioSha && declaredAudioSha && declaredAudioSha !== expectedAudioSha) continue;
       if (expectedVideoSha && declaredVideoSha && declaredVideoSha !== expectedVideoSha) continue;
 
-      // Skeptic R3 #1: when caller supplies a version hash, require EITHER a matching hash OR an exact `<stem>.align.json` match!
-      const isExactStemFile =
-        (mediaStem && path.basename(p) === `${mediaStem}.align.json`) ||
-        (audioStem && path.basename(p) === `${audioStem}.align.json`);
       const hasMatchingHash =
-        (expectedAudioSha && declaredAudioSha === expectedAudioSha) ||
-        (expectedVideoSha && declaredVideoSha === expectedVideoSha);
-      if ((expectedAudioSha || expectedVideoSha) && !hasMatchingHash && !isExactStemFile) {
-        continue;
-      }
+        (Boolean(expectedAudioSha) && declaredAudioSha === expectedAudioSha) ||
+        (Boolean(expectedVideoSha) && declaredVideoSha === expectedVideoSha);
+      if (!hasMatchingHash) continue;
 
-      const arr = Array.isArray(raw) ? raw : Array.isArray(raw?.words) ? raw.words : [];
+      const arr = Array.isArray(raw.words) ? raw.words : [];
       if (arr.length > 0) return arr;
     } catch {}
   }

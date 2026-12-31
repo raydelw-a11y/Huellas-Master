@@ -15,7 +15,7 @@ import crypto from 'node:crypto';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { loadAlignedVoiceWordsFromDir } from './verticalQualityChecks';
+import { loadAlignedVoiceWordsFromDir, type AlignedVoiceWordRecord } from './verticalQualityChecks';
 import {
   ALLOWED_AUDIO_EXTENSIONS,
   ALLOWED_IMAGE_EXTENSIONS,
@@ -120,15 +120,18 @@ function listDirSafe(dirPath: string, allowedExts?: Set<string>): string[] {
 }
 
 const loadRunAlignedWords = (runDir: string, audioFilePath?: string | null) => {
+  // Skeptic R4 #2: only load run-level aligned words when we have the exact existing master audio file + its SHA-256!
+  if (!audioFilePath || !fs.existsSync(audioFilePath)) return [];
   let expectedAudioSha256 = '';
-  if (audioFilePath && fs.existsSync(audioFilePath)) {
-    try {
-      expectedAudioSha256 = crypto.createHash('sha256').update(fs.readFileSync(audioFilePath)).digest('hex');
-    } catch {}
+  try {
+    expectedAudioSha256 = crypto.createHash('sha256').update(fs.readFileSync(audioFilePath)).digest('hex');
+  } catch {
+    return [];
   }
+  if (!expectedAudioSha256) return [];
   return loadAlignedVoiceWordsFromDir(runDir, {
-    ...(audioFilePath ? { expectedAudioFile: path.basename(audioFilePath) } : {}),
-    ...(expectedAudioSha256 ? { expectedAudioSha256 } : {}),
+    expectedAudioFile: path.basename(audioFilePath),
+    expectedAudioSha256,
   });
 };
 
@@ -273,6 +276,7 @@ export interface TimelineAssemblyBuildResult {
   splitSpec: SplitScreenSpec;
   audioSpec: MultiAudioSpec | null;
   existingMasterAudioPath: string | null;
+  alignedWords?: AlignedVoiceWordRecord[];
   subtitleCues: SubtitleCue[];
   dividerKeyframes: DividerKeyframe[];
   allowedInputRoots: string[];
@@ -493,6 +497,7 @@ export function buildTimelineAssemblySpecs(params: {
       splitSpec,
       audioSpec,
       existingMasterAudioPath,
+      alignedWords: runAlignedWords,
       subtitleCues,
       dividerKeyframes,
       allowedInputRoots: assetRoots,
@@ -766,6 +771,18 @@ export function registerFormatFe001Routes(app: any, deps: FormatFe001RouteDeps) 
           if (muxRes.ok === false) throw new Error(muxRes.error);
           const pub = publishExclusiveOutputVersion(tmpMuxInOut, runRes.dir);
           if (pub.ok === false) throw new Error(pub.error);
+          // Skeptic R4 #2: bind the exact aligned words used during montage to the finished MP4's SHA-256 for shortReview!
+          if (Array.isArray(cfg.alignedWords) && cfg.alignedWords.length > 0 && fs.existsSync(pub.fullPath)) {
+            try {
+              const videoSha256 = crypto.createHash('sha256').update(fs.readFileSync(pub.fullPath)).digest('hex');
+              const alignOutPath = path.join(path.dirname(pub.fullPath), `${path.basename(pub.fileName, path.extname(pub.fileName))}.align.json`);
+              fs.writeFileSync(
+                alignOutPath,
+                JSON.stringify({ videoFile: pub.fileName, videoSha256, words: cfg.alignedWords }, null, 2),
+                'utf8'
+              );
+            } catch {}
+          }
           job.outputFileName = pub.fileName;
           job.outputPath = pub.fullPath;
         } finally {

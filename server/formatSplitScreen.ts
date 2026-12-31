@@ -259,6 +259,7 @@ export function deriveSubtitleCuesFromBeats(
     layout?: string;
     splitRatio?: string;
     words?: AlignedWordTimingInput[];
+    wordsTimebase?: 'relative' | 'absolute';
   }>,
   opts: { maxWordsPerCue?: number; maxCharsPerLine?: number; alignedWords?: AlignedWordTimingInput[] } = {}
 ): SubtitleCue[] {
@@ -301,20 +302,24 @@ export function deriveSubtitleCuesFromBeats(
     const withinBeatBounds = (cand: Array<{ word: string; startSec: number; endSec: number }>): boolean =>
       cand.length > 0 && cand[0].startSec >= t0 - 0.35 && cand[cand.length - 1].endSec <= t1 + 0.35;
 
-    // Skeptic R3 #2: distinguish relative beat.words (0..beatSpan when t0 >= 1.5) from absolute timestamps and validate both bounds!
+    // Skeptic R3 #2 + R4 #3: support explicit `wordsTimebase` ('relative'|'absolute') and handle leading silence > 1.0 s!
     const rawBeatWords = normalizeAlignedWords(b.words);
-    const beatWords =
+    const isRelativeBeatWords =
       rawBeatWords.length > 0 &&
-      t0 >= 1.5 &&
-      rawBeatWords[0].startSec >= 0 &&
-      rawBeatWords[0].startSec < 1.0 &&
-      rawBeatWords[rawBeatWords.length - 1].endSec <= beatSpan + 0.5
-        ? rawBeatWords.map((w) => ({
-            word: w.word,
-            startSec: Number((w.startSec + t0).toFixed(3)),
-            endSec: Number((w.endSec + t0).toFixed(3)),
-          }))
-        : rawBeatWords;
+      (b.wordsTimebase === 'relative' ||
+        (b.wordsTimebase !== 'absolute' &&
+          t0 >= 1.5 &&
+          rawBeatWords[0].startSec >= 0 &&
+          rawBeatWords[0].startSec < beatSpan &&
+          rawBeatWords[0].startSec < t0 - 0.5 &&
+          rawBeatWords[rawBeatWords.length - 1].endSec <= beatSpan + 0.5));
+    const beatWords = isRelativeBeatWords
+      ? rawBeatWords.map((w) => ({
+          word: w.word,
+          startSec: Number((w.startSec + t0).toFixed(3)),
+          endSec: Number((w.endSec + t0).toFixed(3)),
+        }))
+      : rawBeatWords;
 
     let aligned: Array<{ word: string; startSec: number; endSec: number }> = [];
     if (wordsMatchApproved(beatWords) && withinBeatBounds(beatWords)) {
