@@ -187,6 +187,44 @@ export function inferColaPieceKindAndSlot(entry: Pick<ColaRawEntry, 'id' | 'piec
   return { pieceKind: 'viral_clip', trailerSlot: null };
 }
 
+/**
+ * Deterministically resolves the `ShortPieceKind` of a saved viral original JSON on disk.
+ * - Fails closed if `rootKind` and `recipeKind` disagree.
+ * - Uses explicit `rootKind || recipeKind` when recorded.
+ * - Otherwise infers `pov_contemplative` or `did_you_know` from unambiguous `clipId` tokens
+ *   (e.g. `vc-pov-havana-1715`, `v31-dyk-1`), failing closed if both tokens appear.
+ */
+export function inferDiskOriginalPieceKind(
+  clipId: string,
+  rootKindRaw?: string | null,
+  recipeKindRaw?: string | null
+): { ok: true; pieceKind: ShortPieceKind } | { ok: false; error: string } {
+  const rootKind = String(rootKindRaw || '').trim();
+  const recipeKind = String(recipeKindRaw || '').trim();
+  if (rootKind && recipeKind && rootKind !== recipeKind) {
+    return {
+      ok: false,
+      error: `La receta en disco tiene tipos contradictorios (${rootKind} vs ${recipeKind}): se detiene.`,
+    };
+  }
+  const explicit = rootKind || recipeKind;
+  if (explicit) {
+    return { ok: true, pieceKind: explicit as ShortPieceKind };
+  }
+  const cid = String(clipId || '').trim();
+  const isPov = /(?:^|[-_])pov(?:[-_]|$)/i.test(cid);
+  const isDyk = /(?:^|[-_])dyk(?:[-_]|$)|did[_-]?you[_-]?know/i.test(cid);
+  if (isPov && isDyk) {
+    return {
+      ok: false,
+      error: `clipId «${cid}» contiene tokens contradictorios de POV y Did You Know: se detiene.`,
+    };
+  }
+  if (isPov) return { ok: true, pieceKind: 'pov_contemplative' };
+  if (isDyk) return { ok: true, pieceKind: 'did_you_know' };
+  return { ok: true, pieceKind: 'viral_clip' };
+}
+
 export function parseColaPendingItemsDetailed(
   rawItems: readonly ColaRawEntry[],
   knownDocIds?: ReadonlySet<string>

@@ -4,6 +4,7 @@ import path from 'node:path';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
+  inferDiskOriginalPieceKind,
   parseColaPendingItems,
   parseColaPendingItemsDetailed,
   selectNextFromColaOrder,
@@ -1203,4 +1204,12 @@ test('Skeptic R1 #4 & #5: Cola order precedes legacy queued items, and Mac load 
   busyDoc17 = false; // #17's doc finishes -> #17 MUST recover priority and launch next (NOT #18)!
   await qN.tick();
   assert.deepEqual(launchedN, ['vc-4', 'pov-17'], 'When busy doc finishes, #17 MUST launch before #18');
+
+  // (o) Disk original pieceKind inference for POV/DYK saved without explicit pieceKind field
+  assert.deepEqual(inferDiskOriginalPieceKind('vc-pov-havana-1715'), { ok: true, pieceKind: 'pov_contemplative' });
+  assert.deepEqual(inferDiskOriginalPieceKind('v31-dyk-1'), { ok: true, pieceKind: 'did_you_know' });
+  assert.deepEqual(inferDiskOriginalPieceKind('vc-1796261037955-4'), { ok: true, pieceKind: 'viral_clip' });
+  assert.deepEqual(inferDiskOriginalPieceKind('vc-pov-havana-1715', 'viral_clip'), { ok: true, pieceKind: 'viral_clip' });
+  assert.equal(inferDiskOriginalPieceKind('vc-pov-havana-1715', 'pov_contemplative', 'viral_clip').ok, false);
+  assert.equal(inferDiskOriginalPieceKind('vc-pov-dyk-1').ok, false);
 });

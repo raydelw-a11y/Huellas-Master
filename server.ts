@@ -35,6 +35,7 @@ import { createVidsLaneController, DEFAULT_VIDS_POOL_SWITCH_NAME } from './serve
 import { createFlowLaneController } from './server/flowLaneLock';
 import { ShortLaneQueue, extractBusyTargets, readMacLoadGateFromTelemetry, type ShortLane } from './server/shortLaneQueue';
 import {
+  inferDiskOriginalPieceKind,
   parseColaPendingItemsDetailed,
   selectNextFromColaOrder,
   type SavedDiskRecipeCandidate,
@@ -47389,10 +47390,13 @@ const shortLaneQueue = new ShortLaneQueue({
             const clipId = String(saved.clipId).trim();
             const baseAt = Number(saved.at) || 0;
             if (!clipId || !(baseAt > 0)) continue;
-            const rootKind = String((saved as any).pieceKind || '').trim();
-            const recipeKind = String((saved.recipe as any)?.pieceKind || '').trim();
-            if (rootKind && recipeKind && rootKind !== recipeKind) continue;
-            const recordedKind = (rootKind || recipeKind || 'viral_clip') as any;
+            const kindRes = inferDiskOriginalPieceKind(
+              clipId,
+              (saved as any).pieceKind,
+              (saved.recipe as any)?.pieceKind
+            );
+            if (!kindRes.ok) continue;
+            const recordedKind = kindRes.pieceKind;
             const shots = normalizeOwnShots(saved.recipe.shots);
             if (!shots.length) continue;
             const own = viralTrailerOwnFiles(doc, saved.recipe);
@@ -47510,17 +47514,18 @@ const shortLaneQueue = new ShortLaneQueue({
     if (!orig?.recipe) {
       return { ok: false, reason: `No existe receta original guardada para ${item.docId}#${item.clipId || ''}.` };
     }
-    // Skeptic R3 #1/#2 + R4 #1 + R5 #2: derive real kind from disk FIRST, fail closed if root & recipe disagree,
-    // enforce exact match for ALL kinds (including viral_clip), and check Raydel's approval against the real kind.
-    const rootKind = String((orig as any).pieceKind || '').trim();
-    const recipeKind = String((orig.recipe as any)?.pieceKind || '').trim();
-    if (rootKind && recipeKind && rootKind !== recipeKind) {
-      return {
-        ok: false,
-        reason: `La receta en disco tiene tipos contradictorios (${rootKind} vs ${recipeKind}): se detiene.`,
-      };
+    // Skeptic R3 #1/#2 + R4 #1 + R5 #2: derive real kind from disk FIRST (shared with discoverRefillCandidates),
+    // fail closed if root & recipe disagree or clipId is ambiguous, enforce exact match for ALL kinds,
+    // and check Raydel's approval against the real kind.
+    const kindRes = inferDiskOriginalPieceKind(
+      String(item.clipId || orig.clipId || ''),
+      (orig as any).pieceKind,
+      (orig.recipe as any)?.pieceKind
+    );
+    if (!kindRes.ok) {
+      return { ok: false, reason: 'error' in kindRes ? kindRes.error : 'Tipo de receta inválido en disco.' };
     }
-    const recordedKind = rootKind || recipeKind || 'viral_clip';
+    const recordedKind = kindRes.pieceKind;
     if (recordedKind !== kind) {
       return {
         ok: false,
