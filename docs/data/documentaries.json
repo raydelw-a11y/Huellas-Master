@@ -6,7 +6,7 @@
     "productionType": "DOCUMENTAL_16X9",
     "status": "planificacion",
     "createdAt": "2026-12-19T17:06:14.933Z",
-    "updatedAt": "2026-12-31T20:56:35.114Z",
+    "updatedAt": "2026-12-31T21:27:30.393Z",
     "primaryLanguage": "en",
     "primaryLanguageLocked": true,
     "promptConfig": {
@@ -3313,11 +3313,11 @@
         "reviewedForEditor": true,
         "recreated": false,
         "auditStatus": "ok",
-        "auditReason": "Sincronizado con el tramo de voz narrativa.",
+        "auditReason": "v2 24 cr (Flow Omni 1.2 Flash + Inicial_19_v2 Nano Banana 3 0 cr, Deep Thinking ON): 3 hombres claramente distintos en cara y edad, cero halos ni sobreenfoque, libros con texto visible, sin velas de día, dolly suave con leve asentimiento, audio limpio de sala (-54.0 dB), miniatura actualizada.",
         "videoSavedFileName": "19_Clip_Flow_1080p_adult_historical_figure_52_4K.mp4",
-        "videoSavedAt": 1797874453395,
+        "videoSavedAt": 1798752445000,
         "videoDiscardOverriddenAt": 1797874453395,
-        "videoAuditStatus": "idle",
+        "videoAuditStatus": "ok",
         "videoAuditReason": "",
         "videoAuditIssues": [],
         "reframe9x16Mode": "auto_pan",
@@ -3326,7 +3326,15 @@
         "reframeFocusY": 50,
         "reframeConfidence": 0.82,
         "reframeReason": "Paneo dinámico IA (22% → 76%) desde sujeto izquierdo hacia escena derecha (Izq → Der)",
-        "reviewedUpdatedAt": 1798348506186
+        "reviewedUpdatedAt": 1798348506186,
+        "agentReviews": [
+          {
+            "by": "Video 36",
+            "atMs": 1798752450393,
+            "note": "v2 Flow Omni 1.2 Flash (24 cr) desde Inicial_19_v2 Nano Banana 3 (0 cr), Deep Thinking ON. Revisados 8 fotogramas + zoom de caras + audio: 3 hombres muy distintos, piel/pelucas/ropa naturales sin halos, libros fijos con texto, sin velas, au",
+            "versionKey": "file:19_Clip_Flow_1080p_adult_historical_figure_52_4K.mp4|saved:1798752445000"
+          }
+        ]
       },
       {
         "id": "clip-20-1797829971183-20",
@@ -20136,7 +20144,7 @@
         "at": 1798243626771
       }
     },
-    "rev": 1798733693326
+    "rev": 1798733693330
   },
   {
     "id": "doc-1797317860301-2lxy",
