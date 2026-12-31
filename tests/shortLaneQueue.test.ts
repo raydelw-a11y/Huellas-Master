@@ -879,7 +879,9 @@ test('head-flow-reroute: sets manualFlowPeopleOverride ONLY for head Cola slot m
   assert.notEqual(d19Fb?.manualFlowPeopleOverride, true, 'preferredLane=GEMINI with FLOW as fallback MUST NOT grant manualFlowPeopleOverride');
   q.cancel('slot-19');
 
-  // 1c) Skeptic R1 #3: Head slot #19 RUNNING on GEMINI while #20 is rerouted to FLOW -> #20 MUST NOT receive manualFlowPeopleOverride!
+  // 1c) Skeptic R1 #3 & R2 #1/#2: Head slot #19 RUNNING on GEMINI while #20 (with people) is rerouted to FLOW ->
+  // #20 gets manualFlowPeopleWaitingForHead:true, defers cleanly without losing slot/attempts, and auto-launches
+  // with manualFlowPeopleOverride:true the instant #19 finishes!
   const dirRun = makeTmpDir('hm-slq-runhead-');
   const qFileRun = path.join(dirRun, 'queue.json');
   const onFileRun = path.join(dirRun, 'on');
@@ -898,7 +900,8 @@ test('head-flow-reroute: sets manualFlowPeopleOverride ONLY for head Cola slot m
       alerts: [],
     })
   );
-  const dispatchesRun: Array<{ id: string; lane: string; manualFlowPeopleOverride?: boolean }> = [];
+  const dispatchesRun: Array<{ id: string; lane: string; manualFlowPeopleOverride?: boolean; manualFlowPeopleWaitingForHead?: boolean; deferred?: boolean }> = [];
+  let finishSlot19: (() => void) | null = null;
   const qRun = new ShortLaneQueue({
     queueFile: qFileRun,
     enableSwitchPath: onFileRun,
@@ -907,7 +910,21 @@ test('head-flow-reroute: sets manualFlowPeopleOverride ONLY for head Cola slot m
     getLaneBusy: (l) => (l === 'VIDS' ? 'paused' : null),
     checkMacLoad: () => ({ ok: true }),
     dispatchToLane: async (item, lane, ctx) => {
-      dispatchesRun.push({ id: item.id, lane, manualFlowPeopleOverride: ctx.manualFlowPeopleOverride });
+      if (item.id === 'slot-19-run') {
+        dispatchesRun.push({ id: item.id, lane, manualFlowPeopleOverride: ctx.manualFlowPeopleOverride });
+        return {
+          ok: true,
+          waitCompletion: new Promise<{ ok: boolean }>((resolve) => {
+            finishSlot19 = () => resolve({ ok: true });
+          }),
+        };
+      }
+      // Simulate real server.ts launchOwnScenesJob deferral when waiting for head!
+      if (ctx.manualFlowPeopleWaitingForHead) {
+        dispatchesRun.push({ id: item.id, lane, manualFlowPeopleOverride: ctx.manualFlowPeopleOverride, manualFlowPeopleWaitingForHead: true, deferred: true });
+        return { ok: false, deferred: true, error: 'Esperando cabecera de La Cola.' };
+      }
+      dispatchesRun.push({ id: item.id, lane, manualFlowPeopleOverride: ctx.manualFlowPeopleOverride, manualFlowPeopleWaitingForHead: ctx.manualFlowPeopleWaitingForHead });
       return { ok: true, waitCompletion: new Promise(() => {}) };
     },
   });
@@ -917,11 +934,22 @@ test('head-flow-reroute: sets manualFlowPeopleOverride ONLY for head Cola slot m
   fs.writeFileSync(onFileRun, '1');
   await qRun.tick();
   const d19Run = dispatchesRun.find((d) => d.id === 'slot-19-run');
-  const d20Run = dispatchesRun.find((d) => d.id === 'slot-20-run');
+  const d20Deferred = dispatchesRun.find((d) => d.id === 'slot-20-run' && d.deferred);
   assert.equal(d19Run?.lane, 'GEMINI', '#19 should be running on GEMINI');
-  if (d20Run) {
-    assert.notEqual(d20Run.manualFlowPeopleOverride, true, '#20 MUST NOT receive manualFlowPeopleOverride while #19 is running ahead');
-  }
+  assert.ok(d20Deferred, '#20 should be cleanly deferred while #19 is running ahead');
+  assert.notEqual(d20Deferred?.manualFlowPeopleOverride, true);
+  const slot20WhileWaiting = qRun.status().items.find((i) => i.id === 'slot-20-run');
+  assert.equal(slot20WhileWaiting?.status, 'queued', '#20 MUST remain queued (never needs_attention) while waiting for #19');
+  assert.equal(slot20WhileWaiting?.attempts, 0, '#20 MUST preserve 0 attempts while deferred');
+
+  // Now #19 finishes -> #20 becomes head Cola slot and launches automatically on FLOW with manualFlowPeopleOverride:true!
+  finishSlot19?.();
+  await new Promise((r) => setTimeout(r, 30));
+  await qRun.tick();
+  const d20Launched = dispatchesRun.find((d) => d.id === 'slot-20-run' && !d.deferred);
+  assert.ok(d20Launched, '#20 MUST auto-launch on FLOW once #19 finishes');
+  assert.equal(d20Launched?.lane, 'FLOW');
+  assert.equal(d20Launched?.manualFlowPeopleOverride, true, '#20 MUST receive manualFlowPeopleOverride:true once it becomes head');
   fs.rmSync(dirRun, { recursive: true, force: true });
 
   // 2) Reroute HEAD slot #19 explicitly to FLOW (`preferredLane: 'FLOW'`) while VIDS quota is exhausted -> MUST receive manualFlowPeopleOverride: true!

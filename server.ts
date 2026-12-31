@@ -38023,7 +38023,13 @@ let onShortScenesLaneFinished: ((engine: ShortLane) => void) | null = null;
 
 function launchOwnScenesJob(
   body: any,
-  opts?: { pausedLanes?: Record<ShortLane, boolean>; allowedLanes?: ShortLane[]; vidsQuotaExhausted?: boolean; manualFlowPeopleOverride?: boolean }
+  opts?: {
+    pausedLanes?: Record<ShortLane, boolean>;
+    allowedLanes?: ShortLane[];
+    vidsQuotaExhausted?: boolean;
+    manualFlowPeopleOverride?: boolean;
+    manualFlowPeopleWaitingForHead?: boolean;
+  }
 ):
   | { ok: true; alreadyRunning?: boolean; job: ViralTrailerJob; scenes?: number; waitCompletion?: Promise<{ ok: boolean; error?: string }> }
   | { ok: false; statusCode: number; conflict?: boolean; deferred?: boolean; error: string } {
@@ -38084,6 +38090,16 @@ function launchOwnScenesJob(
   const allowManualFlowPeopleOnVidsQuota =
     engine === 'FLOW' && opts?.vidsQuotaExhausted === true && opts?.manualFlowPeopleOverride === true;
   if (!review && engine !== 'VIDS' && !allowFreeGeminiPeople && !allowManualFlowPeopleOnVidsQuota && todo.some((n) => Boolean(shots.get(n)?.hasPeople))) {
+    // Skeptic R2 #1: if a manual FLOW reroute is otherwise eligible under VIDS quota exhaustion and is ONLY waiting
+    // to become the head Cola slot, defer cleanly (preserving status & attempts) instead of sending to needs_attention!
+    if (engine === 'FLOW' && opts?.manualFlowPeopleWaitingForHead === true) {
+      return {
+        ok: false,
+        statusCode: 423,
+        deferred: true,
+        error: 'El puesto aún espera alcanzar la cabecera de La Cola antes de usar FLOW con personas (VIDS agotado).',
+      };
+    }
     if (opts?.allowedLanes && !opts.allowedLanes.includes('VIDS')) {
       return {
         ok: false,
@@ -47754,6 +47770,7 @@ const shortLaneQueue = new ShortLaneQueue({
           allowedLanes: item.allowedLanes,
           vidsQuotaExhausted: ctx.vidsQuotaExhausted === true,
           ...(ctx.manualFlowPeopleOverride ? { manualFlowPeopleOverride: true } : {}),
+          ...(ctx.manualFlowPeopleWaitingForHead ? { manualFlowPeopleWaitingForHead: true } : {}),
         }
       );
       if (out.ok === false) {

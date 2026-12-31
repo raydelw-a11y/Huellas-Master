@@ -246,7 +246,12 @@ export interface ShortLaneQueueDeps {
   dispatchToLane: (
     item: ShortLaneQueueItem,
     lane: ShortLane,
-    ctx: { pausedLanes: Record<ShortLane, boolean>; vidsQuotaExhausted?: boolean; manualFlowPeopleOverride?: boolean }
+    ctx: {
+      pausedLanes: Record<ShortLane, boolean>;
+      vidsQuotaExhausted?: boolean;
+      manualFlowPeopleOverride?: boolean;
+      manualFlowPeopleWaitingForHead?: boolean;
+    }
   ) => Promise<
     | { ok: true; waitCompletion: Promise<{ ok: boolean; error?: string; nonRetryable?: boolean }> }
     | { ok: false; error: string; retryable?: boolean; deferred?: boolean }
@@ -2041,7 +2046,7 @@ export class ShortLaneQueue {
         const blockedByEarlierCola =
           hasValidColaOrder && tickBlockedColaOrder !== null && itemOrder > tickBlockedColaOrder;
         const isHeadColaSlot = hasValidColaOrder && !hasEarlierActiveColaItem && !blockedByEarlierCola;
-        const manualFlowPeopleOverride = Boolean(
+        const manualFlowEligibleBase = Boolean(
           lane === 'FLOW' &&
             vidsQuotaExhausted &&
             vidsQuotaUpdatedAt > 0 &&
@@ -2050,15 +2055,17 @@ export class ShortLaneQueue {
             item.laneOverrideSource === 'manual' &&
             item.preferredLane === 'FLOW' &&
             item.allowedLanes.includes('FLOW') &&
-            Number(item.manualOverrideVidsQuotaUpdatedAt || 0) === vidsQuotaUpdatedAt &&
-            isHeadColaSlot
+            Number(item.manualOverrideVidsQuotaUpdatedAt || 0) === vidsQuotaUpdatedAt
         );
+        const manualFlowPeopleOverride = Boolean(manualFlowEligibleBase && isHeadColaSlot);
+        const manualFlowPeopleWaitingForHead = Boolean(manualFlowEligibleBase && !isHeadColaSlot);
         let launchRes: Awaited<ReturnType<ShortLaneQueueDeps['dispatchToLane']>>;
         try {
           launchRes = await this.deps.dispatchToLane(item, lane, {
             pausedLanes,
             vidsQuotaExhausted,
             ...(manualFlowPeopleOverride ? { manualFlowPeopleOverride: true } : {}),
+            ...(manualFlowPeopleWaitingForHead ? { manualFlowPeopleWaitingForHead: true } : {}),
           });
         } catch (err: any) {
           launchRes = { ok: false, error: String(err?.message || err || 'Error al arrancar pedido.'), retryable: lane !== 'FLOW' };
