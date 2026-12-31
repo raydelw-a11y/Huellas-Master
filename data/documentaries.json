@@ -6,7 +6,7 @@
     "productionType": "DOCUMENTAL_16X9",
     "status": "planificacion",
     "createdAt": "2026-12-19T17:06:14.933Z",
-    "updatedAt": "2026-12-31T22:08:00.219Z",
+    "updatedAt": "2026-12-31T22:17:26.463Z",
     "primaryLanguage": "en",
     "primaryLanguageLocked": true,
     "promptConfig": {
@@ -4214,11 +4214,11 @@
         "reviewedForEditor": false,
         "recreated": false,
         "auditStatus": "ok",
-        "auditReason": "Sincronizado con el tramo de voz narrativa.",
+        "auditReason": "v2 0 cr (Flow Veo 3.1 Lite LP + Inicial_43_v2 Nano Banana 3): continuidad exacta con #42 Toma 2 (pañuelo blanco mate cubriendo todo el cabello, blusa/falda crema holgada, canoa oscura con 2 cestas de plátanos y ñames), física real de remo, audio limpio de agua/remo (-37.7 dB), miniatura actualizada, reviewedForEditor=false.",
         "videoSavedFileName": "43_Clip_Flow_1080p_viewing_35_year_old_4K.mp4",
-        "videoSavedAt": 1798399753985,
+        "videoSavedAt": 1798755441000,
         "videoDiscardOverriddenAt": 1798399753985,
-        "videoAuditStatus": "idle",
+        "videoAuditStatus": "ok",
         "videoAuditReason": "",
         "videoAuditIssues": [],
         "reframe9x16Mode": "auto_focus",
@@ -4228,7 +4228,15 @@
         "reframeConfidence": 0.92,
         "reframeReason": "Persona detectada (Vision): ventana sobre ella (31%)",
         "promptUpdatedAt": 1798399689810,
-        "reviewedUpdatedAt": 1798414609070
+        "reviewedUpdatedAt": 1798414609070,
+        "agentReviews": [
+          {
+            "by": "Video 36",
+            "atMs": 1798755446462,
+            "note": "v2 0 cr (Flow Veo 3.1 Lite LP + Inicial_43_v2): pañuelo blanco exacto a #42 T2, 0 morphing, física real de remo y agua, audio limpio (-37.7 dB / -16.8 dB pico). Miniatura refrescada.",
+            "versionKey": "file:43_Clip_Flow_1080p_viewing_35_year_old_4K.mp4|saved:1798755441000"
+          }
+        ]
       },
       {
         "id": "clip-44-1797829971186-44",
@@ -20280,7 +20288,7 @@
         "at": 1798243626771
       }
     },
-    "rev": 1798754751119
+    "rev": 1798754751123
   },
   {
     "id": "doc-1797317860301-2lxy",
