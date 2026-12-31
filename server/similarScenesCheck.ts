@@ -356,7 +356,7 @@ export function compareScenePair(
   clipB: SimilarSceneClipInput,
   opts?: { maxDistance?: number }
 ): SimilarScenePairWarning | null {
-  const maxDist = Math.max(1, Number(opts?.maxDistance ?? SIMILAR_SCENES_DEFAULT_WINDOW));
+  const maxDist = Math.min(SIMILAR_SCENES_DEFAULT_WINDOW, Math.max(1, Number(opts?.maxDistance ?? SIMILAR_SCENES_DEFAULT_WINDOW)));
   const dist = Math.abs(Number(clipA.clipNumber) - Number(clipB.clipNumber));
   if (dist === 0 || dist > maxDist) return null;
 
@@ -447,17 +447,17 @@ export function compareScenePair(
     (sharedSettings.length > 0 || tokenSim >= 0.32) &&
     sameOrEquivFraming;
 
-  const isDominantThemeOnly =
-    !bothLibraryDeskBooks &&
-    !bothEmptySameSubject &&
-    sharedSubjects.every((s) => s === 'ship_vessel' || s === 'sea_water' || s === 'street_alley' || s === 'courtyard_campus' || s === 'person_worker_clerk');
-
-  const passesThemeNoiseGuard = !isDominantThemeOnly || (dist <= 2 && tokenSim >= 0.22) || tokenSim >= 0.36;
+  // Autonomy Engineer full-doc noise guard:
+  // - At distance 3..5: warn ONLY on empty archive/library/desk still-life repetition OR strong lexical overlap (>= 0.36).
+  // - At distance 1..2: require lexical overlap >= 0.25 unless both are empty library/desk still-lifes.
+  const passesDistanceLexicalGuard =
+    bothLibraryDeskBooks ||
+    (dist <= 2 ? tokenSim >= 0.25 : tokenSim >= 0.36);
 
   const shouldWarn =
     bothLibraryDeskBooks ||
-    bothEmptySameSubject ||
-    (sharedSubjects.length > 0 && sharedSettings.length > 0 && sameOrEquivFraming && passesThemeNoiseGuard) ||
+    (bothEmptySameSubject && passesDistanceLexicalGuard) ||
+    (sharedSubjects.length > 0 && sharedSettings.length > 0 && sameOrEquivFraming && passesDistanceLexicalGuard) ||
     (tokenSim >= 0.52 && sharedSettings.length > 0 && sameOrEquivFraming);
 
   if (!shouldWarn) return null;
@@ -496,7 +496,7 @@ export function checkSimilarNeighborScenes(
   clips: SimilarSceneClipInput[],
   opts?: { targetClipNumber?: number; windowSize?: number; killSwitchPath?: string }
 ): SimilarScenesCheckResult {
-  const windowSize = Math.max(1, Number(opts?.windowSize ?? SIMILAR_SCENES_DEFAULT_WINDOW));
+  const windowSize = Math.min(SIMILAR_SCENES_DEFAULT_WINDOW, Math.max(1, Number(opts?.windowSize ?? SIMILAR_SCENES_DEFAULT_WINDOW)));
   if (!isSimilarScenesCheckEnabled(opts?.killSwitchPath)) {
     return { enabled: false, windowSize, warnings: [] };
   }
@@ -588,11 +588,27 @@ export function rgbNormalizedSimilarity(a: Uint8Array, b: Uint8Array): number {
 export async function compareGeneratedNeighborImages(
   images: SimilarImageInput[],
   opts?: { ffmpegBin?: string; windowSize?: number; similarityThreshold?: number; targetClipNumber?: number; killSwitchPath?: string }
-): Promise<{ enabled: boolean; analyzedCount: number; failedCount: number; failedClips: number[]; warnings: SimilarImagePairWarning[] }> {
-  const windowSize = Math.max(1, Number(opts?.windowSize ?? SIMILAR_SCENES_DEFAULT_WINDOW));
+): Promise<{
+  enabled: boolean;
+  analyzedCount: number;
+  failedCount: number;
+  failedClips: number[];
+  comparedPairs: number;
+  targetImageMissing: boolean;
+  warnings: SimilarImagePairWarning[];
+}> {
+  const windowSize = Math.min(SIMILAR_SCENES_DEFAULT_WINDOW, Math.max(1, Number(opts?.windowSize ?? SIMILAR_SCENES_DEFAULT_WINDOW)));
   const threshold = Number(opts?.similarityThreshold ?? 0.90);
   if (!isSimilarScenesCheckEnabled(opts?.killSwitchPath)) {
-    return { enabled: false, analyzedCount: 0, failedCount: 0, failedClips: [], warnings: [] };
+    return {
+      enabled: false,
+      analyzedCount: 0,
+      failedCount: 0,
+      failedClips: [],
+      comparedPairs: 0,
+      targetImageMissing: false,
+      warnings: [],
+    };
   }
   const ffmpegBin = opts?.ffmpegBin || 'ffmpeg';
   const sorted = [...images]
@@ -613,6 +629,7 @@ export async function compareGeneratedNeighborImages(
     else failedClips.push(Number(item.clipNumber));
   }
 
+  let comparedPairs = 0;
   const warnings: SimilarImagePairWarning[] = [];
   const checkPair = (a: SimilarImageInput, b: SimilarImageInput) => {
     const dist = Math.abs(Number(a.clipNumber) - Number(b.clipNumber));
@@ -620,6 +637,7 @@ export async function compareGeneratedNeighborImages(
     const ra = sigs.get(Number(a.clipNumber));
     const rb = sigs.get(Number(b.clipNumber));
     if (!ra || !rb) return;
+    comparedPairs += 1;
     const sim = rgbNormalizedSimilarity(ra, rb);
     if (sim >= threshold) {
       warnings.push({
@@ -634,12 +652,21 @@ export async function compareGeneratedNeighborImages(
 
   if (target !== null && Number.isFinite(target)) {
     const cur = relevant.find((x) => Number(x.clipNumber) === target);
-    if (cur) {
+    const targetImageMissing = !cur || !sigs.has(target);
+    if (cur && !targetImageMissing) {
       for (const other of relevant) {
         if (Number(other.clipNumber) !== target) checkPair(cur, other);
       }
     }
-    return { enabled: true, analyzedCount: sigs.size, failedCount: failedClips.length, failedClips, warnings };
+    return {
+      enabled: true,
+      analyzedCount: sigs.size,
+      failedCount: failedClips.length,
+      failedClips,
+      comparedPairs,
+      targetImageMissing,
+      warnings,
+    };
   }
 
   for (let i = 0; i < relevant.length; i += 1) {
@@ -648,5 +675,13 @@ export async function compareGeneratedNeighborImages(
       checkPair(relevant[i], relevant[j]);
     }
   }
-  return { enabled: true, analyzedCount: sigs.size, failedCount: failedClips.length, failedClips, warnings };
+  return {
+    enabled: true,
+    analyzedCount: sigs.size,
+    failedCount: failedClips.length,
+    failedClips,
+    comparedPairs,
+    targetImageMissing: false,
+    warnings,
+  };
 }

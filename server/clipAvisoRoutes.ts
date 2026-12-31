@@ -97,9 +97,9 @@ export function registerClipAvisoRoutes(app: express.Application, deps: ClipAvis
     const byClip = new Map<number, string>();
     try {
       for (const f of fs.readdirSync(dir)) {
-        // Skeptic R1 #1: support BOTH `Inicial_292_...jpg` / `Imagen_Inicial_292_...jpg` AND `292_Imagen_Inicial_...jpg` / `292_Broll_...jpg`!
-        const mPrefix = /^(?:Inicial|Broll|Imagen_Inicial)_0*(\d+)(?:_|\.).*\.(?:jpg|jpeg|png|webp)$/i.exec(f);
-        const mNumFirst = /^0*(\d+)_(?:Inicial|Broll|Imagen_Inicial)(?:_|\.).*\.(?:jpg|jpeg|png|webp)$/i.exec(f);
+        // Skeptic R1 #1 + R2 #1: support BOTH `Inicial_292[_desc].jpg` / `Imagen_Inicial_292[_desc].jpg` AND `292_Imagen_Inicial[_desc].jpg`!
+        const mPrefix = /^(?:Inicial|Broll|Imagen_Inicial)_0*(\d+)(?:_[^.]*)?\.(?:jpg|jpeg|png|webp)$/i.exec(f);
+        const mNumFirst = /^0*(\d+)_(?:Inicial|Broll|Imagen_Inicial)(?:_[^.]*)?\.(?:jpg|jpeg|png|webp)$/i.exec(f);
         const m = mPrefix || mNumFirst;
         if (!m) continue;
         const n = Number(m[1]);
@@ -167,6 +167,8 @@ export function registerClipAvisoRoutes(app: express.Application, deps: ClipAvis
               analyzedCount: imageResult.analyzedCount,
               failedCount: imageResult.failedCount,
               failedClips: imageResult.failedClips,
+              comparedPairs: imageResult.comparedPairs,
+              targetImageMissing: imageResult.targetImageMissing,
             },
           }
         : {}),
