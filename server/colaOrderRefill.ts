@@ -71,6 +71,8 @@ export interface ColaRefillSelectionResult {
   publishedTargetKeys: string[];
   /** Existing queued items matched to a live Cola slot (binds legacy queued items to colaId/colaOrder/allowedLanes). */
   queuedBindings: QueuedColaBinding[];
+  /** Live expected `targetKey|baseAt` by `colaId` for resolved Cola slots, so substituted recipes/targets retire stale queued items. */
+  liveColaExpectedTargetBaseById: Record<string, string>;
 }
 
 const KNOWN_DOC_PREFIX_MAP: ReadonlyArray<{ codeRe: RegExp; nameRe: RegExp; docId: string }> = [
@@ -368,6 +370,7 @@ export function selectNextFromColaOrder(input: {
   const skippedRunningDocs: Array<{ order: number; id: string; docId: string }> = [];
   const skippedAlreadyPublished: Array<{ order: number; id: string; docId: string; title: string }> = [];
   const queuedBindings: QueuedColaBinding[] = [];
+  const liveColaExpectedTargetBaseById: Record<string, string> = {};
   const remainingLanes = new Set<ShortLane>(input.freeLanes);
   const busyDocs = new Set<string>(input.runningDocIds);
   const queuedSet = new Set<string>(input.queuedTargetBaseKeys || []);
@@ -415,10 +418,12 @@ export function selectNextFromColaOrder(input: {
     }
     if (match.status === 'already_queued') {
       const recipe = match.recipe;
+      const tbKey = `${recipeTargetKey(recipe)}|${Number(recipe.baseAt)}`;
+      liveColaExpectedTargetBaseById[entry.id] = tbKey;
       const allowedLanes: ShortLane[] = recipe.hasPeoplePending ? ['VIDS'] : ['FLOW', 'VIDS', 'GEMINI'];
       // Skeptic R4 #2: bind existing queued item (including legacy items without colaId/colaOrder) to this Cola slot & lanes
       queuedBindings.push({
-        targetBaseKey: `${recipeTargetKey(recipe)}|${Number(recipe.baseAt)}`,
+        targetBaseKey: tbKey,
         colaId: entry.id,
         colaOrder: entry.order,
         allowedLanes,
@@ -449,6 +454,7 @@ export function selectNextFromColaOrder(input: {
     }
 
     const tbKey = `${recipeTargetKey(recipe)}|${Number(recipe.baseAt)}`;
+    liveColaExpectedTargetBaseById[entry.id] = tbKey;
     queuedSet.add(tbKey);
     busyDocs.add(entry.docId);
     remainingLanes.delete(matchingFreeLane);
@@ -488,5 +494,6 @@ export function selectNextFromColaOrder(input: {
     liveColaOrdersById,
     publishedTargetKeys: [...publishedSet],
     queuedBindings,
+    liveColaExpectedTargetBaseById,
   };
 }

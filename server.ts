@@ -47329,6 +47329,7 @@ const shortLaneQueue = new ShortLaneQueue({
           liveColaOrdersById: {},
           publishedTargetKeys: [],
           queuedBindings: [],
+          liveColaExpectedTargetBaseById: {},
         };
       }
 
@@ -47439,6 +47440,7 @@ const shortLaneQueue = new ShortLaneQueue({
         liveColaOrdersById: sel.liveColaOrdersById,
         publishedTargetKeys: sel.publishedTargetKeys,
         queuedBindings: sel.queuedBindings,
+        liveColaExpectedTargetBaseById: sel.liveColaExpectedTargetBaseById,
       };
     } catch (err: any) {
       return {

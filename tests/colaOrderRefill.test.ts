@@ -604,4 +604,109 @@ test('Skeptic R1 #4 & #5: Cola order precedes legacy queued items, and Mac load 
   qErr.enqueue({ id: 'leg-err', docId: 'doc-leg', clipId: 'vc-1', baseAt: 100, allowedLanes: ['FLOW'], authorized: true, authorizedBy: 'Legacy' });
   await qErr.tick();
   assert.equal(launchedErr.length, 0, 'Read error on La Cola MUST halt dispatch so legacy items cannot bypass');
+
+  // (e) Skeptic R5 #1: Same colaId substituted from VC#3 to VC#4 -> old VC#3 queued item is retired and VC#4 launches!
+  const launchedSub: string[] = [];
+  const qSub = new ShortLaneQueue({
+    queueFile: path.join(dir, 'qsub.json'),
+    enableSwitchPath: onFile,
+    killSwitchPath: killFile,
+    getLaneBusy: () => null,
+    checkMacLoad: () => ({ ok: true, pressure: 1 }),
+    discoverRefillCandidates: (ctx) => {
+      const sel = selectNextFromColaOrder({
+        colaPending: parseColaPendingItems([
+          { order: 17, id: 'v35-vc-slot', docId: 'doc-1797317860301-2lxy', pieceType: 'viral', slotLabel: 'Viral Clip', title: 'VC#4 nuevo', clipId: 'vc-4', status: 'en_cola' },
+        ]),
+        diskRecipes: [
+          { docId: 'doc-1797317860301-2lxy', clipId: 'vc-3', pieceKind: 'viral_clip', baseAt: 300, label: 'VC 3', pendingCount: 5, hasPeoplePending: false },
+          { docId: 'doc-1797317860301-2lxy', clipId: 'vc-4', pieceKind: 'viral_clip', baseAt: 400, label: 'VC 4', pendingCount: 5, hasPeoplePending: false },
+        ],
+        freeLanes: ctx.freeLanes,
+        runningDocIds: new Set(ctx.runningDocIds),
+        queuedTargetBaseKeys: new Set(ctx.queuedTargetBaseKeys),
+        existingTargetBaseKeys: new Set(ctx.existingTargetBaseKeys),
+      });
+      return {
+        candidates: sel.candidates,
+        blockedReason: sel.blockedReason,
+        blockedOrder: sel.blockedEntry ? sel.blockedEntry.order : null,
+        liveColaOrdersById: sel.liveColaOrdersById,
+        publishedTargetKeys: sel.publishedTargetKeys,
+        queuedBindings: sel.queuedBindings,
+        liveColaExpectedTargetBaseById: sel.liveColaExpectedTargetBaseById,
+      };
+    },
+    dispatchToLane: async (item) => {
+      launchedSub.push(`${item.clipId}`);
+      return { ok: true, waitCompletion: new Promise(() => {}) };
+    },
+  });
+  qSub.enqueue({
+    id: 'old-vc3',
+    docId: 'doc-1797317860301-2lxy',
+    clipId: 'vc-3',
+    pieceKind: 'viral_clip',
+    baseAt: 300,
+    allowedLanes: ['FLOW'],
+    authorized: true,
+    authorizedBy: 'Autorrelleno Cola #17',
+    colaOrder: 17,
+    colaId: 'v35-vc-slot',
+  });
+  await qSub.tick();
+  assert.deepEqual(launchedSub, ['vc-4'], 'Substituted VC#4 must launch while stale VC#3 for same colaId is retired');
+  assert.equal(qSub.status().items.find((i) => i.id === 'old-vc3')?.status, 'cancelled');
+
+  // (f) Skeptic R5 #2: Queued `what: 'review'` for #17 must NOT be mistaken for a queued generation job!
+  const launchedRev: string[] = [];
+  const qRev = new ShortLaneQueue({
+    queueFile: path.join(dir, 'qrev.json'),
+    enableSwitchPath: onFile,
+    killSwitchPath: killFile,
+    getLaneBusy: () => null,
+    // Yellow memory defers `what: 'review'` while allowing cloud generation
+    checkMacLoad: () => ({ ok: true, pressure: 2, yellowCloudOnly: true }),
+    discoverRefillCandidates: (ctx) => {
+      const sel = selectNextFromColaOrder({
+        colaPending: parseColaPendingItems([
+          { order: 17, id: 'v35-pov', docId: 'doc-1797317860301-2lxy', pieceType: 'viral', slotLabel: 'POV Contemplativo EN', title: 'Flota 1715 POV', status: 'en_cola' },
+        ]),
+        diskRecipes: [
+          { docId: 'doc-1797317860301-2lxy', clipId: 'pov-17', pieceKind: 'pov_contemplative', baseAt: 500, label: 'POV 17', pendingCount: 5, hasPeoplePending: false },
+        ],
+        freeLanes: ctx.freeLanes,
+        runningDocIds: new Set(ctx.runningDocIds),
+        queuedTargetBaseKeys: new Set(ctx.queuedTargetBaseKeys),
+        existingTargetBaseKeys: new Set(ctx.existingTargetBaseKeys),
+      });
+      return {
+        candidates: sel.candidates,
+        blockedReason: sel.blockedReason,
+        blockedOrder: sel.blockedEntry ? sel.blockedEntry.order : null,
+        liveColaOrdersById: sel.liveColaOrdersById,
+        publishedTargetKeys: sel.publishedTargetKeys,
+        queuedBindings: sel.queuedBindings,
+        liveColaExpectedTargetBaseById: sel.liveColaExpectedTargetBaseById,
+      };
+    },
+    dispatchToLane: async (item) => {
+      launchedRev.push(`${item.what || 'gen'}:${item.clipId}`);
+      return { ok: true, waitCompletion: new Promise(() => {}) };
+    },
+  });
+  qRev.enqueue({
+    id: 'rev-17',
+    docId: 'doc-1797317860301-2lxy',
+    clipId: 'pov-17',
+    pieceKind: 'pov_contemplative',
+    baseAt: 500,
+    what: 'review',
+    allowedLanes: ['GEMINI'],
+    authorized: true,
+    authorizedBy: 'Review',
+  });
+  await qRev.tick();
+  assert.deepEqual(launchedRev, ['gen:pov-17'], 'Pending review must NOT prevent generation of #17 from being enqueued & launched in yellow');
+  assert.equal(qRev.status().items.find((i) => i.id === 'rev-17')?.colaId, undefined, 'Review item must NOT be bound to generation colaId');
 });

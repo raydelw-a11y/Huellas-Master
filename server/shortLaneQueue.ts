@@ -205,6 +205,7 @@ export interface ShortLaneQueueDeps {
           colaOrder: number;
           allowedLanes: ShortLane[];
         }>;
+        liveColaExpectedTargetBaseById?: Record<string, string>;
       }
     | Promise<
         | EnqueueShortLaneInput[]
@@ -221,6 +222,7 @@ export interface ShortLaneQueueDeps {
               colaOrder: number;
               allowedLanes: ShortLane[];
             }>;
+            liveColaExpectedTargetBaseById?: Record<string, string>;
           }
       >;
   /** Optional callback notified (throttled) whenever free lanes remain unfilled even after auto-refill. */
@@ -790,7 +792,8 @@ export class ShortLaneQueue {
   private queuedTargetBaseKeys(): Set<string> {
     const out = new Set<string>();
     for (const it of this.state.items) {
-      if (it.status === 'queued') {
+      // Skeptic R5 #2: NEVER treat `what === 'review'` jobs as queued generation jobs!
+      if (it.status === 'queued' && it.what !== 'review') {
         out.add(`${targetKeyOfItem(it)}|${Number(it.baseAt) || 0}`);
       }
     }
@@ -800,6 +803,7 @@ export class ShortLaneQueue {
   private existingTargetBaseKeys(): Set<string> {
     const out = new Set<string>();
     for (const it of this.state.items) {
+      if (it.what === 'review') continue;
       if (it.status === 'queued' || it.status === 'running' || it.status === 'needs_attention' || it.status === 'cancelled') {
         out.add(`${targetKeyOfItem(it)}|${Number(it.baseAt) || 0}`);
       }
@@ -815,10 +819,12 @@ export class ShortLaneQueue {
       colaId: string;
       colaOrder: number;
       allowedLanes: ShortLane[];
-    }>
+    }>,
+    liveColaExpectedTargetBaseById?: Record<string, string>
   ): void {
     const pubSet = new Set<string>(Array.isArray(publishedTargetKeys) ? publishedTargetKeys : []);
     const hasLiveOrders = Boolean(liveColaOrdersById && typeof liveColaOrdersById === 'object');
+    const hasExpectedTargets = Boolean(liveColaExpectedTargetBaseById && typeof liveColaExpectedTargetBaseById === 'object');
     const bindingByTbKey = new Map<string, { colaId: string; colaOrder: number; allowedLanes: ShortLane[] }>();
     if (Array.isArray(queuedBindings)) {
       for (const b of queuedBindings) {
@@ -840,7 +846,8 @@ export class ShortLaneQueue {
         continue;
       }
       const tbKey = `${tKey}|${Number(it.baseAt) || 0}`;
-      const bind = bindingByTbKey.get(tbKey);
+      // Skeptic R5 #2: bind ONLY generation jobs (never `what === 'review'`)
+      const bind = it.what !== 'review' ? bindingByTbKey.get(tbKey) : undefined;
       if (bind) {
         if (it.colaId !== bind.colaId) {
           it.colaId = bind.colaId;
@@ -873,6 +880,17 @@ export class ShortLaneQueue {
           it.lastError = 'Retirado automáticamente: la pieza ya no está en_cola en La Cola.';
           changed = true;
           continue;
+        }
+        // Skeptic R5 #1: if the same colaId now resolves to a DIFFERENT target or recipe version, retire the stale queued item!
+        if (hasExpectedTargets && it.what !== 'review') {
+          const expectedTb = liveColaExpectedTargetBaseById![it.colaId];
+          if (expectedTb && expectedTb !== tbKey) {
+            it.status = 'cancelled';
+            it.finishedAt = nowMs;
+            it.lastError = 'Retirado automáticamente: el destino o la versión de receta de este puesto cambió en La Cola.';
+            changed = true;
+            continue;
+          }
         }
         if (it.colaOrder !== liveOrder) {
           it.colaOrder = liveOrder;
@@ -908,6 +926,7 @@ export class ShortLaneQueue {
     let queuedBindings:
       | Array<{ targetBaseKey: string; colaId: string; colaOrder: number; allowedLanes: ShortLane[] }>
       | undefined;
+    let liveColaExpectedTargetBaseById: Record<string, string> | undefined;
     try {
       const rawOut = await this.deps.discoverRefillCandidates({
         freeLanes: [...freeLanes],
@@ -934,6 +953,9 @@ export class ShortLaneQueue {
         if (Array.isArray(rawOut.queuedBindings)) {
           queuedBindings = rawOut.queuedBindings;
         }
+        if (rawOut.liveColaExpectedTargetBaseById && typeof rawOut.liveColaExpectedTargetBaseById === 'object') {
+          liveColaExpectedTargetBaseById = rawOut.liveColaExpectedTargetBaseById;
+        }
       }
     } catch (err: any) {
       const msg = `Error leyendo la Cola (despacho suspendido por seguridad): ${String(err?.message || err)}`;
@@ -949,8 +971,8 @@ export class ShortLaneQueue {
         haltDispatch: true,
       };
     }
-    // Skeptic R3 #2 + R4 #2: reconcile/retire already-queued Cola items and bind matching legacy queued items!
-    this.reconcileQueuedColaItems(liveColaOrdersById, publishedTargetKeys, queuedBindings);
+    // Skeptic R3 #2 + R4 #2 + R5 #1/#2: reconcile/retire already-queued Cola items and bind matching legacy queued items!
+    this.reconcileQueuedColaItems(liveColaOrdersById, publishedTargetKeys, queuedBindings, liveColaExpectedTargetBaseById);
 
     let added = 0;
     for (const raw of candidates) {
@@ -1469,13 +1491,16 @@ export class ShortLaneQueue {
     const isContinuationOrReview = (it: ShortLaneQueueItem) => it.what === 'review' || countedSet.has(targetKeyOfItem(it));
     const isFormatExplorer = (it: ShortLaneQueueItem) => inferPieceKindOfItem(it) === 'format_explorer';
     const hasColaOrder = (it: ShortLaneQueueItem) => Number.isInteger(it.colaOrder) && (it.colaOrder as number) > 0;
-    // Skeptic R3 doubt: if a lower-order Cola item (whose doc is NOT running) is waiting because its required lane
-    // (e.g. VIDS for people) became busy, cap dispatch at that order so #18 never jumps ahead of #17!
+    // Skeptic R3 doubt + R5 doubt: if a lower-order Cola item (whose doc is NOT running) is waiting because its required
+    // lane (e.g. VIDS for people) became busy OR it is waiting on retryAfterMs backoff, cap dispatch at that order so #18
+    // never jumps ahead of #17!
     let effectiveBlockedOrder = blockedColaOrder;
-    for (const it of allReadyQueued) {
+    for (const it of this.state.items) {
+      if (it.status !== 'queued' || it.what === 'review') continue;
       if (!hasColaOrder(it)) continue;
-      const hasCompat = freeLanes.some((l) => it.allowedLanes.includes(l) && !(deferredPairs && deferredPairs.has(`${l}|${it.id}`)));
-      if (!hasCompat) {
+      if (runningDocIds.has(it.docId)) continue;
+      const isEligible = eligibleItems.some((e) => e.item.id === it.id);
+      if (!isEligible) {
         const ord = it.colaOrder as number;
         effectiveBlockedOrder = effectiveBlockedOrder !== null ? Math.min(effectiveBlockedOrder, ord) : ord;
       }
