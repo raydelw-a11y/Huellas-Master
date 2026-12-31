@@ -1548,6 +1548,8 @@ export interface MusicTailCheckResult {
   lastActiveSec: number | null;
   trailingSilenceSec: number | null;
   maxAllowedSec: number;
+  /** True when early cutoff was detected via stereo side-channel (L - R) while mono voice continued. */
+  detectedViaStereoSide?: boolean;
   warnings: string[];
   error?: string;
 }
@@ -1555,12 +1557,13 @@ export interface MusicTailCheckResult {
 /**
  * Pure PCM analyzer verifying that audio/music reaches the end of a vertical video (allowing a 1.0 s final fade-out
  * plus 0.5 s tolerance = 1.5 s max trailing silence below -50 dBFS).
- * Raydel (12/31/2026 09:38 AM): "la música de todos los verticales debe llegar hasta el final (fundido en el último segundo)".
+ * Skeptic R1 #2: compares against `videoDurationSec` so a truncated audio stream (e.g. 90s audio on a 115s video)
+ * or missing audio stream is flagged as a grave failure instead of passing or skipping!
  */
 export function analyzeAudioTailFromMonoPcm(
   samples: Float32Array,
   sampleRate: number,
-  opts: { maxTrailingSilenceSec?: number; silenceThresholdDb?: number; windowSec?: number } = {}
+  opts: { videoDurationSec?: number | null; maxTrailingSilenceSec?: number; silenceThresholdDb?: number; windowSec?: number } = {}
 ): MusicTailCheckResult {
   const sr = Math.max(1, Math.round(Number(sampleRate) || 8000));
   const maxAllowedSec =
@@ -1575,7 +1578,25 @@ export function analyzeAudioTailFromMonoPcm(
     typeof opts.windowSec === 'number' && Number.isFinite(opts.windowSec) && opts.windowSec > 0
       ? opts.windowSec
       : 0.25;
+  const videoDur =
+    typeof opts.videoDurationSec === 'number' && Number.isFinite(opts.videoDurationSec) && opts.videoDurationSec > 0
+      ? opts.videoDurationSec
+      : 0;
   if (!samples || samples.length < sr) {
+    if (videoDur > maxAllowedSec) {
+      return {
+        ok: false,
+        musicEndsEarly: true,
+        severity: 'alta',
+        durationSec: Number(videoDur.toFixed(2)),
+        lastActiveSec: 0,
+        trailingSilenceSec: Number(videoDur.toFixed(2)),
+        maxAllowedSec,
+        warnings: [
+          `FALLO (sin audio en el video): el video dura ${videoDur.toFixed(1)} s pero no tiene pista de audio decodificable.`,
+        ],
+      };
+    }
     return {
       ok: true,
       skipped: true,
@@ -1589,7 +1610,8 @@ export function analyzeAudioTailFromMonoPcm(
       error: 'audio demasiado corto o vacío para analizar el final',
     };
   }
-  const durationSec = samples.length / sr;
+  const audioDurationSec = samples.length / sr;
+  const effectiveDurationSec = Math.max(audioDurationSec, videoDur);
   const win = Math.max(1, Math.round(windowSec * sr));
   const thresh = Math.pow(10, silenceDb / 20);
   let lastActiveSample = 0;
@@ -1607,7 +1629,7 @@ export function analyzeAudioTailFromMonoPcm(
     }
   }
   const lastActiveSec = Number((lastActiveSample / sr).toFixed(2));
-  const trailingSilenceSec = Number(Math.max(0, durationSec - lastActiveSample / sr).toFixed(2));
+  const trailingSilenceSec = Number(Math.max(0, effectiveDurationSec - lastActiveSample / sr).toFixed(2));
   const musicEndsEarly = trailingSilenceSec > maxAllowedSec;
   const severity: 'alta' | 'media' | null = musicEndsEarly
     ? trailingSilenceSec >= 3.0
@@ -1624,7 +1646,7 @@ export function analyzeAudioTailFromMonoPcm(
     ok: !musicEndsEarly,
     musicEndsEarly,
     severity,
-    durationSec: Number(durationSec.toFixed(2)),
+    durationSec: Number(effectiveDurationSec.toFixed(2)),
     lastActiveSec,
     trailingSilenceSec,
     maxAllowedSec,
@@ -1633,12 +1655,112 @@ export function analyzeAudioTailFromMonoPcm(
 }
 
 /**
- * Local fast (< 0.4 s, 0 cr) pre-OK check verifying that a vertical MP4 has audio/music all the way to the end
- * (with only the final ~1.0 s fade-out allowed to drop below -50 dBFS).
+ * Stereo-aware analyzer (Skeptic R1 #1): in addition to checking total mixed audio against `videoDurationSec`,
+ * when stereo music is present in the body of the video (side channel `0.5*(L-R)` active in >= 8 windows),
+ * also checks where stereo side-channel music drops below `-52 dBFS` so a centered mono narration voice continuing
+ * to the end CANNOT hide a stereo music track that ended early!
  */
-export function runMusicTailCheck(
+export function analyzeStereoAudioTail(
+  left: Float32Array,
+  right: Float32Array,
+  sampleRate: number,
+  opts: { videoDurationSec?: number | null; maxTrailingSilenceSec?: number; silenceThresholdDb?: number; sideThresholdDb?: number } = {}
+): MusicTailCheckResult {
+  const n = Math.min(left.length, right.length);
+  const mix = new Float32Array(n);
+  const side = new Float32Array(n);
+  for (let i = 0; i < n; i++) {
+    mix[i] = 0.5 * (left[i] + right[i]);
+    side[i] = 0.5 * (left[i] - right[i]);
+  }
+  const mixRes = analyzeAudioTailFromMonoPcm(mix, sampleRate, opts);
+  if (mixRes.musicEndsEarly || mixRes.skipped) return mixRes;
+
+  const sr = Math.max(1, Math.round(Number(sampleRate) || 8000));
+  const win = Math.max(1, Math.round(0.25 * sr));
+  const sideDb = typeof opts.sideThresholdDb === 'number' && Number.isFinite(opts.sideThresholdDb) ? opts.sideThresholdDb : -52;
+  const sideThresh = Math.pow(10, sideDb / 20);
+  const bodyEnd = Math.floor(n * 0.65);
+  let stereoActiveWindows = 0;
+  for (let start = 0; start + win <= bodyEnd; start += win) {
+    let sumSq = 0;
+    for (let j = start; j < start + win; j++) sumSq += side[j] * side[j];
+    if (Math.sqrt(sumSq / win) >= sideThresh) stereoActiveWindows += 1;
+  }
+  // Only apply side-channel music tail detection when the track demonstrably contains stereo music in its body
+  if (stereoActiveWindows < 8) return mixRes;
+
+  const sideRes = analyzeAudioTailFromMonoPcm(side, sr, {
+    videoDurationSec: opts.videoDurationSec,
+    maxTrailingSilenceSec: opts.maxTrailingSilenceSec,
+    silenceThresholdDb: sideDb,
+  });
+  if (!sideRes.musicEndsEarly) return mixRes;
+  return {
+    ...sideRes,
+    detectedViaStereoSide: true,
+    warnings: [
+      `FALLO (música termina antes del final aunque siga la voz): la cama musical estéreo cae desde ~${(sideRes.lastActiveSec ?? 0).toFixed(1)} s (${(sideRes.trailingSilenceSec ?? 0).toFixed(2)} s finales sin música; máximo permitido ${sideRes.maxAllowedSec.toFixed(1)} s).`,
+    ],
+  };
+}
+
+function probeMediaDurationSec(filePath: string, timeoutMs = 8000): Promise<number | null> {
+  return new Promise((resolve) => {
+    execFile(
+      'ffprobe',
+      ['-v', 'error', '-show_entries', 'format=duration', '-of', 'default=nw=1:nk=1', path.resolve(filePath)],
+      { encoding: 'utf8', timeout: timeoutMs },
+      (err, stdout) => {
+        if (err) {
+          resolve(null);
+          return;
+        }
+        const sec = parseFloat(String(stdout || '').trim());
+        resolve(Number.isFinite(sec) && sec > 0 ? sec : null);
+      }
+    );
+  });
+}
+
+function decodeStereoPcm8k(filePath: string, timeoutMs = 15000): Promise<{ left: Float32Array; right: Float32Array } | null> {
+  const sr = 8000;
+  return new Promise((resolve) => {
+    const args = ['-v', 'error', '-i', path.resolve(filePath), '-vn', '-ac', '2', '-ar', String(sr), '-f', 'f32le', 'pipe:1'];
+    execFile(
+      'ffmpeg',
+      args,
+      {
+        encoding: 'buffer',
+        timeout: Math.max(5_000, Math.min(30_000, timeoutMs)),
+        maxBuffer: 96 * 1024 * 1024,
+      },
+      (err, stdout) => {
+        if (err || !stdout || !(stdout instanceof Buffer) || stdout.byteLength < sr * 8) {
+          resolve(null);
+          return;
+        }
+        const frameCount = Math.floor(stdout.byteLength / 8);
+        const interleaved = new Float32Array(stdout.buffer, stdout.byteOffset, frameCount * 2);
+        const left = new Float32Array(frameCount);
+        const right = new Float32Array(frameCount);
+        for (let i = 0; i < frameCount; i++) {
+          left[i] = interleaved[i * 2];
+          right[i] = interleaved[i * 2 + 1];
+        }
+        resolve({ left, right });
+      }
+    );
+  });
+}
+
+/**
+ * Local fast (< 0.5 s, 0 cr) pre-OK check verifying that a vertical MP4 (and optional standalone music stem)
+ * has active music all the way to the real video duration (with only the final ~1.0 s fade-out allowed).
+ */
+export async function runMusicTailCheck(
   videoPath: string,
-  opts: { maxTrailingSilenceSec?: number; silenceThresholdDb?: number; timeoutMs?: number } = {}
+  opts: { musicStemPath?: string; maxTrailingSilenceSec?: number; silenceThresholdDb?: number; timeoutMs?: number } = {}
 ): Promise<MusicTailCheckResult> {
   const maxAllowedSec =
     typeof opts.maxTrailingSilenceSec === 'number' && Number.isFinite(opts.maxTrailingSilenceSec) && opts.maxTrailingSilenceSec > 0
@@ -1657,33 +1779,49 @@ export function runMusicTailCheck(
     error,
   });
   if (!videoPath || !fs.existsSync(videoPath)) {
-    return Promise.resolve(emptySkip('video no encontrado en disco'));
+    return emptySkip('video no encontrado en disco');
   }
   const sr = 8000;
-  return new Promise<MusicTailCheckResult>((resolve) => {
-    const args = ['-v', 'error', '-i', path.resolve(videoPath), '-vn', '-ac', '1', '-ar', String(sr), '-f', 'f32le', 'pipe:1'];
-    execFile(
-      'ffmpeg',
-      args,
-      {
-        encoding: 'buffer',
-        timeout: Math.max(5_000, Math.min(30_000, Number(opts.timeoutMs) || 15_000)),
-        maxBuffer: 64 * 1024 * 1024,
-      },
-      (err, stdout) => {
-        if (err || !stdout || !(stdout instanceof Buffer) || stdout.byteLength < sr * 4) {
-          resolve(emptySkip(err ? String(err.message || err).slice(0, 180) : 'sin pista de audio decodificable'));
-          return;
-        }
-        const alignedBytes = stdout.byteLength - (stdout.byteLength % 4);
-        const samples = new Float32Array(stdout.buffer, stdout.byteOffset, alignedBytes / 4);
-        resolve(
-          analyzeAudioTailFromMonoPcm(samples, sr, {
-            maxTrailingSilenceSec: maxAllowedSec,
-            silenceThresholdDb: opts.silenceThresholdDb,
-          })
-        );
-      }
-    );
+  const timeoutMs = Number(opts.timeoutMs) || 15_000;
+  const videoDurationSec = await probeMediaDurationSec(videoPath, Math.min(8_000, timeoutMs));
+  const decodedVideo = await decodeStereoPcm8k(videoPath, timeoutMs);
+  if (!decodedVideo) {
+    if (videoDurationSec && videoDurationSec > maxAllowedSec) {
+      return {
+        ok: false,
+        musicEndsEarly: true,
+        severity: 'alta',
+        durationSec: Number(videoDurationSec.toFixed(2)),
+        lastActiveSec: 0,
+        trailingSilenceSec: Number(videoDurationSec.toFixed(2)),
+        maxAllowedSec,
+        warnings: [
+          `FALLO (sin audio en el video): el video dura ${videoDurationSec.toFixed(1)} s pero no tiene pista de audio decodificable.`,
+        ],
+      };
+    }
+    return emptySkip('sin pista de audio decodificable');
+  }
+  const videoRes = analyzeStereoAudioTail(decodedVideo.left, decodedVideo.right, sr, {
+    videoDurationSec,
+    maxTrailingSilenceSec: maxAllowedSec,
+    silenceThresholdDb: opts.silenceThresholdDb,
   });
+  if (videoRes.musicEndsEarly) return videoRes;
+
+  // Skeptic R1 #1: when a standalone music stem is also provided, verify it directly against the real video duration!
+  if (opts.musicStemPath && fs.existsSync(opts.musicStemPath)) {
+    const decodedStem = await decodeStereoPcm8k(opts.musicStemPath, timeoutMs);
+    if (decodedStem) {
+      const stemMix = new Float32Array(Math.min(decodedStem.left.length, decodedStem.right.length));
+      for (let i = 0; i < stemMix.length; i++) stemMix[i] = 0.5 * (decodedStem.left[i] + decodedStem.right[i]);
+      const stemRes = analyzeAudioTailFromMonoPcm(stemMix, sr, {
+        videoDurationSec,
+        maxTrailingSilenceSec: maxAllowedSec,
+        silenceThresholdDb: opts.silenceThresholdDb,
+      });
+      if (stemRes.musicEndsEarly) return stemRes;
+    }
+  }
+  return videoRes;
 }

@@ -4,7 +4,7 @@ import path from 'node:path';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { extendMusicToDuration, writeTrailerMusicStem } from '../server/trailerSound';
-import { analyzeAudioTailFromMonoPcm } from '../server/verticalQualityChecks';
+import { analyzeAudioTailFromMonoPcm, analyzeStereoAudioTail } from '../server/verticalQualityChecks';
 import {
   VERTICAL_SAFE_ZONES,
   computeVerticalSafeZonesPx,
@@ -53,6 +53,17 @@ test('extendMusicToDuration: extends 20s song with 2s trailing silence to 35s se
   assert.equal(zL.length, sr * 12);
   assert.equal(windowRms(zL, 0, zL.length), 0);
   assert.equal(windowRms(zR, 0, zR.length), 0);
+
+  // Skeptic R1 #3: 20s track with an 8-second SILENT INTRO extended to 25s MUST loop from active body (>= 8s), NEVER the silent intro!
+  const introL = makeSine(20, sr, 0.25, 220);
+  const introR = makeSine(20, sr, 0.25, 330);
+  introL.fill(0, 0, 8 * sr);
+  introR.fill(0, 0, 8 * sr);
+  const [extIntroL, extIntroR] = extendMusicToDuration(introL, introR, 25 * sr, sr);
+  for (let s = 20; s < 25; s++) {
+    assert.ok(windowRms(extIntroL, s * sr, (s + 1) * sr) > 0.08, `Silent intro leaked into extended second ${s}`);
+    assert.ok(windowRms(extIntroR, s * sr, (s + 1) * sr) > 0.08, `Silent intro leaked into extended second ${s}`);
+  }
 });
 
 test('writeTrailerMusicStem: short song covers full durationSec with smooth 1.0s fade-out ONLY at the real end', () => {
@@ -112,6 +123,35 @@ test('analyzeAudioTailFromMonoPcm: flags Belfast-like early music cutoff and pas
   assert.equal(badRes.severity, 'alta');
   assert.ok((badRes.trailingSilenceSec || 0) >= 18.0);
   assert.ok(badRes.warnings.length === 1);
+
+  // Skeptic R1 #1: Stereo music stops at 15s while centered MONO voice continues until 30s -> stereo side check MUST catch it!
+  const voiceMono = makeSine(30, sr, 0.22, 180);
+  const musicL = makeSine(30, sr, 0.14, 240);
+  const musicR = makeSine(30, sr, 0.14, 360);
+  musicL.fill(0, 15 * sr);
+  musicR.fill(0, 15 * sr);
+  const mixedL = new Float32Array(30 * sr);
+  const mixedR = new Float32Array(30 * sr);
+  for (let i = 0; i < mixedL.length; i++) {
+    mixedL[i] = voiceMono[i] + musicL[i];
+    mixedR[i] = voiceMono[i] + musicR[i];
+  }
+  const stereoRes = analyzeStereoAudioTail(mixedL, mixedR, sr, { videoDurationSec: 30 });
+  assert.equal(stereoRes.ok, false, 'Early stereo music cutoff MUST be caught even when mono voice continues to the end');
+  assert.equal(stereoRes.musicEndsEarly, true);
+  assert.equal(stereoRes.detectedViaStereoSide, true);
+
+  // Skeptic R1 #2: Truncated audio stream (15s audio on a 30s video) AND missing audio on a 30s video MUST fail closed!
+  const truncAudio = makeSine(15, sr, 0.2, 220);
+  const truncRes = analyzeAudioTailFromMonoPcm(truncAudio, sr, { videoDurationSec: 30 });
+  assert.equal(truncRes.ok, false, 'Audio stream truncated at 15s on a 30s video MUST fail');
+  assert.equal(truncRes.musicEndsEarly, true);
+  assert.ok((truncRes.trailingSilenceSec || 0) >= 14.5);
+
+  const missingAudioRes = analyzeAudioTailFromMonoPcm(new Float32Array(0), sr, { videoDurationSec: 30 });
+  assert.equal(missingAudioRes.ok, false, 'Missing audio on a 30s video MUST fail as grave, never skip');
+  assert.equal(missingAudioRes.musicEndsEarly, true);
+  assert.equal(missingAudioRes.severity, 'alta');
 });
 
 test('verticalSafeZones: single canonical source shared with viralTitleLogoGuard and Format Explorer', () => {

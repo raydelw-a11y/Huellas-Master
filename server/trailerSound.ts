@@ -1238,12 +1238,29 @@ export function extendMusicToDuration(
   const srcLen = Math.min(left.length, right.length);
   if (total === 0 || srcLen === 0) return [outL, outR];
 
-  // Detect last active musical sample (0.25 s windows with stereo RMS >= -45 dBFS ~= 0.00562)
+  // Detect first AND last active musical sample (0.25 s windows with stereo RMS >= -45 dBFS ~= 0.00562)
+  // Skeptic R1 #3: finding `activeStart` prevents a silent intro from ever being chosen as `loopStart`!
   const win = Math.max(1, Math.round(0.25 * sr));
   const activeThresh = Math.pow(10, -45 / 20);
+  let activeStart = -1;
+  for (let start = 0; start < srcLen; start += win) {
+    const end = Math.min(srcLen, start + win);
+    let sumSq = 0;
+    for (let j = start; j < end; j++) {
+      const m = 0.5 * (left[j] + right[j]);
+      sumSq += m * m;
+    }
+    const rms = Math.sqrt(sumSq / Math.max(1, end - start));
+    if (rms >= activeThresh) {
+      activeStart = start;
+      break;
+    }
+  }
+  if (activeStart < 0) return [outL, outR];
+
   let activeEnd = 0;
-  for (let end = srcLen; end > 0; end -= win) {
-    const start = Math.max(0, end - win);
+  for (let end = srcLen; end > activeStart; end -= win) {
+    const start = Math.max(activeStart, end - win);
     let sumSq = 0;
     for (let j = start; j < end; j++) {
       const m = 0.5 * (left[j] + right[j]);
@@ -1257,7 +1274,7 @@ export function extendMusicToDuration(
   }
 
   // Completely silent input: return zeros safely without looping
-  if (activeEnd === 0) return [outL, outR];
+  if (activeEnd <= activeStart) return [outL, outR];
 
   // If active music already reaches or exceeds `total`, copy directly without looping
   if (activeEnd >= total) {
@@ -1271,7 +1288,8 @@ export function extendMusicToDuration(
   const hadNaturalFade = srcLen - activeEnd >= Math.round(0.5 * sr);
   if (hadNaturalFade) {
     const trimBack = Math.round(0.6 * sr);
-    const minKeep = Math.min(activeEnd, Math.max(Math.round(4 * sr), Math.floor(activeEnd * 0.6)));
+    const activeSpan0 = activeEnd - activeStart;
+    const minKeep = activeStart + Math.min(activeSpan0, Math.max(Math.round(4 * sr), Math.floor(activeSpan0 * 0.6)));
     usableEnd = Math.max(minKeep, activeEnd - trimBack);
   }
 
@@ -1281,8 +1299,12 @@ export function extendMusicToDuration(
   outR.set(right.subarray(0, firstCopy));
   let written = firstCopy;
 
-  // Choose musical body anchor (skip quiet intro when track is long enough) & equal-power crossfade length
-  const loopStart = usableEnd >= Math.round(16 * sr) ? Math.min(Math.floor(usableEnd * 0.15), usableEnd - Math.round(8 * sr)) : 0;
+  // Choose musical body anchor strictly >= activeStart (never inside a silent intro!) & equal-power crossfade length
+  const activeSpan = Math.max(1, usableEnd - activeStart);
+  const loopStart =
+    activeSpan >= Math.round(16 * sr)
+      ? Math.min(activeStart + Math.floor(activeSpan * 0.15), Math.max(activeStart, usableEnd - Math.round(8 * sr)))
+      : activeStart;
   const bodyLen = Math.max(1, usableEnd - loopStart);
   const xfade = Math.min(Math.round(3.0 * sr), Math.floor(bodyLen * 0.25), Math.floor(written * 0.5));
   const stepAdvance = Math.max(1, bodyLen - xfade);

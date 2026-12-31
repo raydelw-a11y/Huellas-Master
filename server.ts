@@ -20,7 +20,7 @@ import { createLightVideoMaker, FEW_THREADS, lightVideoName } from './server/lig
 import { VIRAL_ENCODER_THREADS, VIRAL_MASTER_FILTER_THREADS, VIRAL_MASTER_SEGMENTS_AT_ONCE, viralFewThreads } from './server/viralThreads';
 import { buildViralClipExportFileName } from './server/viralClipFileName';
 import { resolveAlignedWordTimes } from './server/viralAlignSpoken';
-import { computeHookBannerTopPct, computeViralSmallTitleTopY } from './server/viralTitleLogoGuard';
+import { VERTICAL_SAFE_ZONES, computeHookBannerTopPct, computeViralSmallTitleTopY } from './server/viralTitleLogoGuard';
 import { ffprobeVideoFieldArgs, toLinear16RawArgs, wavToMp3Args } from './server/noShell';
 import { makeTtsWavFallback } from './server/ttsFilePaths';
 import { checkCaptionFontOldstyle, verifyAssSubtitlesCoverWords } from './server/verticalQualityChecks';
@@ -30196,6 +30196,7 @@ function getViral916Look(docId?: string) {
     captionFontSize,
     // Caption em size as a fraction of the frame height (viewer: max(13, size*0.76) px on a 520-px stage)
     captionEmOfHeight: Math.max(13, captionFontSize * 0.76) / stageH,
+    safeZones: VERTICAL_SAFE_ZONES,
   };
 }
 
