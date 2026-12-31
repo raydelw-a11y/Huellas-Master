@@ -1273,4 +1273,20 @@ test('Skeptic R1 #4 & #5: Cola order precedes legacy queued items, and Mac load 
     ['18:vc-pov-havana-1715'],
     'Valid exact #18 MUST NOT be paralyzed by a conflicting recipe explicitly linked to a different Cola slot'
   );
+
+  // Skeptic R3 #1: Valid-kind POV recipe for #18 with 0 valid shots (pendingCount: 0, no conflict) MUST block #18 instead of picking another POV!
+  const selZeroShots = selectNextFromColaOrder({
+    colaPending: parseColaPendingItems([
+      { order: 18, id: 'v35-pov-contemplativo', docId: 'doc-1797317860301-2lxy', pieceType: 'viral', slotLabel: 'POV Contemplativo EN', title: 'Flota 1715 POV', status: 'en_cola' },
+    ]),
+    diskRecipes: [
+      { docId: 'doc-1797317860301-2lxy', clipId: 'vc-pov-havana-1715', pieceKind: 'pov_contemplative', baseAt: 100, label: '0 shots POV 18', pendingCount: 0, hasPeoplePending: false, colaIdHint: 'v35-pov-contemplativo' },
+      { docId: 'doc-1797317860301-2lxy', clipId: 'vc-pov-other', pieceKind: 'pov_contemplative', baseAt: 200, label: 'Other POV', pendingCount: 10, hasPeoplePending: false },
+    ],
+    freeLanes: ['FLOW'],
+    runningDocIds: new Set(),
+    existingTargetBaseKeys: new Set(),
+  });
+  assert.equal(selZeroShots.candidates.length, 0, '0-shot valid-kind recipe linked to #18 MUST block #18 without substituting another POV');
+  assert.equal(selZeroShots.blockedEntry?.order, 18);
 });

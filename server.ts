@@ -47398,26 +47398,15 @@ const shortLaneQueue = new ShortLaneQueue({
             const recordedKind = kindRes.ok ? kindRes.pieceKind : 'viral_clip';
             const kindConflictError = kindRes.ok ? undefined : ('error' in kindRes ? kindRes.error : 'Tipo de receta contradictorio en disco.');
             const shots = normalizeOwnShots(saved.recipe.shots);
-            if (kindConflictError) {
-              // Skeptic R2 #1: preserve conflicting recipes even if `shots.length === 0` so they still block their slot!
-              diskRecipes.push({
-                docId,
-                clipId,
-                pieceKind: 'viral_clip',
-                baseAt,
-                label: `${doc.title || docId} · ${clipId}`,
-                pendingCount: 0,
-                hasPeoplePending: false,
-                colaIdHint: String((saved as any).colaId || '').trim(),
-                kindConflictError,
-              });
-              continue;
-            }
-            if (!shots.length) continue;
-            const own = viralTrailerOwnFiles(doc, saved.recipe);
-            const pendingCount = own.dir ? own.missing.length : 0;
+            // Skeptic R2 #1 + R3 #1: preserve ALL saved recipes (including 0-shot or conflicting ones, with pendingCount: 0)
+            // so identity is ALWAYS resolved before availability and another singleton recipe can NEVER substitute by mistake!
+            const own = shots.length ? viralTrailerOwnFiles(doc, saved.recipe) : { dir: '', missing: [] as number[] };
+            const pendingCount = !kindConflictError && shots.length && own.dir ? own.missing.length : 0;
             const shotsMap = new Map(shots.map((sh) => [sh.n, sh]));
-            const hasPeoplePending = own.dir ? own.missing.some((n) => Boolean(shotsMap.get(n)?.hasPeople)) : false;
+            const hasPeoplePending =
+              !kindConflictError && shots.length && own.dir
+                ? own.missing.some((n) => Boolean(shotsMap.get(n)?.hasPeople))
+                : false;
             const tid = viralOriginalJobId(docId, clipId);
             diskRecipes.push({
               docId,
@@ -47432,6 +47421,7 @@ const shortLaneQueue = new ShortLaneQueue({
               isRunning:
                 ownScenesJobs.get(tid)?.status === 'running' || viralTrailerJobs.get(tid)?.status === 'running',
               colaIdHint: String((saved as any).colaId || '').trim(),
+              ...(kindConflictError ? { kindConflictError } : {}),
             });
           }
         }
