@@ -42,6 +42,7 @@ import {
   runMusicTailCheck,
   runTrailingBlackCheck,
   runVerticalCaptionCheck,
+  runVerticalSideSafeCheck,
   runVerticalTitleCheck,
   runVoiceMusicBalanceCheck,
 } from './verticalQualityChecks';
@@ -1257,6 +1258,20 @@ export function createShortReview(deps: ShortReviewDeps) {
             ]
           : []),
       ];
+      const sideSafeCheck = await runVerticalSideSafeCheck(piece.file).catch((err: any) => ({
+        ok: true,
+        skipped: true,
+        flagged: false,
+        severity: null as 'alta' | 'media' | null,
+        worstLeftPct: null as number | null,
+        worstRightPct: null as number | null,
+        worstLeftText: null as string | null,
+        worstRightText: null as string | null,
+        altaCount: 0,
+        mediaCount: 0,
+        warnings: [] as string[],
+        error: String(err?.message || err || 'error inesperado').slice(0, 160),
+      }));
       const captionSplitCheck = Array.isArray(captionCheck.raw?.captionCues)
         ? checkSplitCaptionBreaks(captionCheck.raw.captionCues)
         : { ok: true, flagged: false, cueCount: 0, affectedCueCount: 0, issueCount: 0, issues: [], warnings: [] as string[] };
@@ -1292,6 +1307,14 @@ export function createShortReview(deps: ShortReviewDeps) {
           severity: 'aviso' as ReviewSeverity,
           sees: w,
           should: 'Usar una fuente con cifras alineadas si los números de subtítulos se ven demasiado pequeños (comprobación local en modo AVISO).',
+        })),
+        ...sideSafeCheck.warnings.map((w) => ({
+          t: 0,
+          at: '0:00',
+          type: 'margenes_laterales',
+          severity: 'aviso' as ReviewSeverity,
+          sees: w,
+          should: 'Respetar los márgenes laterales seguros (≥6 % izquierda, ≥10 % derecha para botones de TikTok/Reels/Shorts; comprobación local en modo AVISO).',
         })),
         ...musicBedWarnings.map((w) => ({
           t: 0,

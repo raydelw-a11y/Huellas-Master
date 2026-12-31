@@ -1868,3 +1868,127 @@ export async function runMusicTailCheck(
     silenceThresholdDb: opts.silenceThresholdDb,
   });
 }
+
+export interface VerticalSideSafeCheckResult {
+  ok: boolean;
+  skipped?: boolean;
+  flagged: boolean;
+  severity: 'alta' | 'media' | null;
+  worstLeftPct: number | null;
+  worstRightPct: number | null;
+  worstLeftText: string | null;
+  worstRightText: string | null;
+  altaCount: number;
+  mediaCount: number;
+  warnings: string[];
+  error?: string;
+}
+
+export const DEFAULT_VERTICAL_SIDE_SAFE_CHECK_BIN = path.join(
+  os.homedir(),
+  'claude',
+  'fallos-clips',
+  'prototipos',
+  'vertical_side_safe_check'
+);
+
+export function parseVerticalSideSafeCheckJson(stdout: string): VerticalSideSafeCheckResult | null {
+  try {
+    const text = String(stdout || '').trim();
+    const jsonStart = text.indexOf('{');
+    const parsed = jsonStart >= 0 ? JSON.parse(text.slice(jsonStart)) : null;
+    if (!parsed || typeof parsed !== 'object') return null;
+    const flagged = Boolean(parsed.flagged === true);
+    const altaCount = Number.isFinite(Number(parsed.altaCount)) ? Number(parsed.altaCount) : 0;
+    const mediaCount = Number.isFinite(Number(parsed.mediaCount)) ? Number(parsed.mediaCount) : 0;
+    const severity: 'alta' | 'media' | null =
+      parsed.severity === 'alta' || altaCount > 0
+        ? 'alta'
+        : parsed.severity === 'media' || mediaCount > 0
+          ? 'media'
+          : null;
+    const worstLeftPct = Number.isFinite(Number(parsed.worstLeftPct)) ? Number(parsed.worstLeftPct) : null;
+    const worstRightPct = Number.isFinite(Number(parsed.worstRightPct)) ? Number(parsed.worstRightPct) : null;
+    const worstLeftText = typeof parsed.worstLeftText === 'string' && parsed.worstLeftText.trim() ? parsed.worstLeftText.trim().slice(0, 80) : null;
+    const worstRightText = typeof parsed.worstRightText === 'string' && parsed.worstRightText.trim() ? parsed.worstRightText.trim().slice(0, 80) : null;
+    const warnings: string[] = [];
+    if (flagged) {
+      const parts: string[] = [];
+      if (worstLeftPct !== null && worstLeftPct < 6.0) {
+        parts.push(`izquierda ${worstLeftPct.toFixed(1)} %${worstLeftText ? ` («${worstLeftText}»)` : ''}`);
+      }
+      if (worstRightPct !== null && worstRightPct < 10.0) {
+        parts.push(`derecha ${worstRightPct.toFixed(1)} %${worstRightText ? ` («${worstRightText}»)` : ''}`);
+      }
+      const detail = parts.length > 0 ? parts.join(' · ') : `alta=${altaCount}, media=${mediaCount}`;
+      warnings.push(
+        `AVISO (márgenes laterales ${severity || 'media'}): texto/overlay demasiado cerca del borde lateral (${detail}).`
+      );
+    }
+    return {
+      ok: true,
+      flagged,
+      severity,
+      worstLeftPct,
+      worstRightPct,
+      worstLeftText,
+      worstRightText,
+      altaCount,
+      mediaCount,
+      warnings,
+    };
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Advisory-only (`AVISO`) local Vision/OCR check for left/right horizontal safe margins in 9:16 vertical videos
+ * (`vertical_side_safe_check` by Video Auditor, Raydel 12/31 09:35 AM). Runs under `taskpolicy -c utility` (0 cr).
+ */
+export function runVerticalSideSafeCheck(
+  videoPath: string,
+  opts: { binPath?: string; timeoutMs?: number; leftMinPct?: number; rightMinPct?: number; rightRecPct?: number } = {}
+): Promise<VerticalSideSafeCheckResult> {
+  const emptySkip = (error?: string): VerticalSideSafeCheckResult => ({
+    ok: true,
+    skipped: true,
+    flagged: false,
+    severity: null,
+    worstLeftPct: null,
+    worstRightPct: null,
+    worstLeftText: null,
+    worstRightText: null,
+    altaCount: 0,
+    mediaCount: 0,
+    warnings: [],
+    ...(error ? { error } : {}),
+  });
+  const bin = opts.binPath || DEFAULT_VERTICAL_SIDE_SAFE_CHECK_BIN;
+  if (!videoPath || !fs.existsSync(videoPath)) return Promise.resolve(emptySkip('video no encontrado'));
+  if (!fs.existsSync(bin)) return Promise.resolve(emptySkip('binario vertical_side_safe_check no disponible'));
+
+  const leftMin = Number.isFinite(Number(opts.leftMinPct)) ? String(opts.leftMinPct) : '6.0';
+  const rightMin = Number.isFinite(Number(opts.rightMinPct)) ? String(opts.rightMinPct) : '6.0';
+  const rightRec = Number.isFinite(Number(opts.rightRecPct)) ? String(opts.rightRecPct) : '10.0';
+  const binArgs = [videoPath, '--left-min', leftMin, '--right-min', rightMin, '--right-rec', rightRec];
+  const useTp = process.platform === 'darwin' && fs.existsSync('/usr/sbin/taskpolicy');
+  const cmd = useTp ? '/usr/sbin/taskpolicy' : bin;
+  const args = useTp ? ['-c', 'utility', bin, ...binArgs] : binArgs;
+  const timeoutMs = Math.max(5000, opts.timeoutMs ?? 90_000);
+
+  return new Promise((resolve) => {
+    execFile(cmd, args, { timeout: timeoutMs, maxBuffer: 4 * 1024 * 1024 }, (err, stdout) => {
+      if (err) {
+        resolve(emptySkip(String(err?.message || err).slice(0, 200)));
+        return;
+      }
+      const parsed = parseVerticalSideSafeCheckJson(String(stdout || ''));
+      if (!parsed) {
+        resolve(emptySkip('salida JSON inválida de vertical_side_safe_check'));
+        return;
+      }
+      resolve(parsed);
+    });
+  });
+}
