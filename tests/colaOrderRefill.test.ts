@@ -658,15 +658,16 @@ test('Skeptic R1 #4 & #5: Cola order precedes legacy queued items, and Mac load 
   assert.deepEqual(launchedSub, ['vc-4'], 'Substituted VC#4 must launch while stale VC#3 for same colaId is retired');
   assert.equal(qSub.status().items.find((i) => i.id === 'old-vc3')?.status, 'cancelled');
 
-  // (f) Skeptic R5 #2: Queued `what: 'review'` for #17 must NOT be mistaken for a queued generation job!
+  // (f) Skeptic R5 #2 + R6 #2: Queued `what: 'review'` for #17 must NOT be mistaken for a queued generation job!
   const launchedRev: string[] = [];
+  let revInYellow = true;
   const qRev = new ShortLaneQueue({
     queueFile: path.join(dir, 'qrev.json'),
     enableSwitchPath: onFile,
     killSwitchPath: killFile,
     getLaneBusy: () => null,
-    // Yellow memory defers `what: 'review'` while allowing cloud generation
-    checkMacLoad: () => ({ ok: true, pressure: 2, yellowCloudOnly: true }),
+    // Yellow memory (`yellowCloudAllowed: true`) defers `what: 'review'` while allowing cloud generation
+    checkMacLoad: () => (revInYellow ? { ok: true, pressure: 2, yellowCloudAllowed: true } : { ok: true, pressure: 1 }),
     discoverRefillCandidates: (ctx) => {
       const sel = selectNextFromColaOrder({
         colaPending: parseColaPendingItems([
@@ -708,5 +709,110 @@ test('Skeptic R1 #4 & #5: Cola order precedes legacy queued items, and Mac load 
   });
   await qRev.tick();
   assert.deepEqual(launchedRev, ['gen:pov-17'], 'Pending review must NOT prevent generation of #17 from being enqueued & launched in yellow');
+  assert.equal(qRev.status().items.find((i) => i.id === 'rev-17')?.status, 'queued', 'Review must remain queued while memory is yellow');
   assert.equal(qRev.status().items.find((i) => i.id === 'rev-17')?.colaId, undefined, 'Review item must NOT be bound to generation colaId');
+
+  // (g) Skeptic R6 #1: Same colaId substituted from VC#3 to VC#4 where VC#4 is ALREADY published -> stale VC#3 is retired and 0 launches!
+  const launchedSubPub: string[] = [];
+  const qSubPub = new ShortLaneQueue({
+    queueFile: path.join(dir, 'qsubpub.json'),
+    enableSwitchPath: onFile,
+    killSwitchPath: killFile,
+    getLaneBusy: () => null,
+    checkMacLoad: () => ({ ok: true, pressure: 1 }),
+    discoverRefillCandidates: (ctx) => {
+      const sel = selectNextFromColaOrder({
+        colaPending: parseColaPendingItems([
+          { order: 17, id: 'v35-vc-slot', docId: 'doc-1797317860301-2lxy', pieceType: 'viral', slotLabel: 'Viral Clip', title: 'VC#4 publicado', clipId: 'vc-4', status: 'en_cola' },
+        ]),
+        diskRecipes: [
+          { docId: 'doc-1797317860301-2lxy', clipId: 'vc-3', pieceKind: 'viral_clip', baseAt: 300, label: 'VC 3', pendingCount: 5, hasPeoplePending: false },
+          { docId: 'doc-1797317860301-2lxy', clipId: 'vc-4', pieceKind: 'viral_clip', baseAt: 400, label: 'VC 4', pendingCount: 5, hasPeoplePending: false },
+        ],
+        freeLanes: ctx.freeLanes,
+        runningDocIds: new Set(ctx.runningDocIds),
+        queuedTargetBaseKeys: new Set(ctx.queuedTargetBaseKeys),
+        existingTargetBaseKeys: new Set(ctx.existingTargetBaseKeys),
+        publishedTargetKeys: new Set(['doc-1797317860301-2lxy#vc-4']),
+      });
+      return {
+        candidates: sel.candidates,
+        blockedReason: sel.blockedReason,
+        blockedOrder: sel.blockedEntry ? sel.blockedEntry.order : null,
+        liveColaOrdersById: sel.liveColaOrdersById,
+        publishedTargetKeys: sel.publishedTargetKeys,
+        queuedBindings: sel.queuedBindings,
+        liveColaExpectedTargetBaseById: sel.liveColaExpectedTargetBaseById,
+      };
+    },
+    dispatchToLane: async (item) => {
+      launchedSubPub.push(`${item.clipId}`);
+      return { ok: true, waitCompletion: new Promise(() => {}) };
+    },
+  });
+  qSubPub.enqueue({
+    id: 'stale-vc3',
+    docId: 'doc-1797317860301-2lxy',
+    clipId: 'vc-3',
+    pieceKind: 'viral_clip',
+    baseAt: 300,
+    allowedLanes: ['FLOW'],
+    authorized: true,
+    authorizedBy: 'Autorrelleno Cola #17',
+    colaOrder: 17,
+    colaId: 'v35-vc-slot',
+  });
+  await qSubPub.tick();
+  assert.equal(launchedSubPub.length, 0, 'Stale VC#3 must NEVER launch when its colaId replacement VC#4 is already published');
+  assert.equal(qSubPub.status().items.find((i) => i.id === 'stale-vc3')?.status, 'cancelled');
+
+  // (h) Skeptic R6 doubt: #17 waiting on retryAfterMs backoff blocks #18, then launches #17 -> #18 in order once backoff expires!
+  let fakeNow = 1_000_000;
+  let failOnce17 = true;
+  const launchedBackoff: string[] = [];
+  const qBackoff = new ShortLaneQueue({
+    queueFile: path.join(dir, 'qbackoff.json'),
+    enableSwitchPath: onFile,
+    killSwitchPath: killFile,
+    now: () => fakeNow,
+    getLaneBusy: () => null,
+    checkMacLoad: () => ({ ok: true, pressure: 1 }),
+    dispatchToLane: async (item) => {
+      if (item.id === 'bo-17' && failOnce17) {
+        failOnce17 = false;
+        return { ok: false, error: 'temporal', retryable: true };
+      }
+      launchedBackoff.push(item.id);
+      return { ok: true, waitCompletion: new Promise(() => {}) };
+    },
+  });
+  qBackoff.enqueue({
+    id: 'bo-17',
+    docId: 'doc-17',
+    clipId: 'c17',
+    pieceKind: 'pov_contemplative',
+    baseAt: 170,
+    allowedLanes: ['GEMINI'],
+    authorized: true,
+    authorizedBy: 'Cola #17',
+    colaOrder: 17,
+    colaId: 'c-17',
+  });
+  qBackoff.enqueue({
+    id: 'bo-18',
+    docId: 'doc-18',
+    clipId: 'c18',
+    pieceKind: 'did_you_know',
+    baseAt: 180,
+    allowedLanes: ['VIDS'],
+    authorized: true,
+    authorizedBy: 'Cola #18',
+    colaOrder: 18,
+    colaId: 'c-18',
+  });
+  await qBackoff.tick(); // #17 fails retryably -> enters backoff; #18 MUST wait!
+  assert.deepEqual(launchedBackoff, [], '#18 must NOT jump ahead while #17 is waiting on retryAfterMs backoff');
+  fakeNow += 65_000; // backoff expires -> #17 launches first, then #18!
+  await qBackoff.tick();
+  assert.deepEqual(launchedBackoff, ['bo-17', 'bo-18'], 'After backoff expires, #17 MUST launch before #18');
 });

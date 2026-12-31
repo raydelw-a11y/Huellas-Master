@@ -403,6 +403,8 @@ export function selectNextFromColaOrder(input: {
           ? `${entry.docId}#${entry.clipIdHint}`
           : '';
     if (exactPubKey && publishedSet.has(exactPubKey)) {
+      // Skeptic R6 #1: remove published Cola slot from liveColaOrdersById so any stale/substituted queued item for this colaId is retired!
+      delete liveColaOrdersById[entry.id];
       skippedAlreadyPublished.push({ order: entry.order, id: entry.id, docId: entry.docId, title: entry.title });
       continue;
     }
@@ -413,6 +415,8 @@ export function selectNextFromColaOrder(input: {
 
     const match = resolveAndCheckDiskRecipe(entry, input.diskRecipes, queuedSet, blockedSet, publishedSet);
     if (match.status === 'already_published') {
+      // Skeptic R6 #1: remove published Cola slot from liveColaOrdersById so any stale/substituted queued item for this colaId is retired!
+      delete liveColaOrdersById[entry.id];
       skippedAlreadyPublished.push({ order: entry.order, id: entry.id, docId: entry.docId, title: entry.title });
       continue;
     }
