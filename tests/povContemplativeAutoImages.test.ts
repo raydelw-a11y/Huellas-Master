@@ -4,8 +4,9 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { execFileSync } from 'node:child_process';
-import { registerPovContemplativeRoutes, resolveContemplativeFfmpegBin } from '../server/povContemplative';
+import { registerPovContemplativeRoutes, resolveContemplativeFfmpegBin, POV_CONTEMPLATIVE_QUEUE_CLIP_ID } from '../server/povContemplative';
 import { sceneFileMark } from '../server/geminiProduction';
+import { ShortLaneQueue } from '../server/shortLaneQueue';
 
 const makeRecipeScenes = (hasPeopleOnScene?: number) =>
   Array.from({ length: 7 }, (_, i) => ({
@@ -318,4 +319,356 @@ test('marks existing approved images clean without regenerating', async (t) => {
   assert.equal(cand!.notReadyReason, undefined);
   assert.equal(cand!.needsAutoImages, undefined);
   assert.equal(cand!.needsAutoGroupReview, undefined);
+});
+
+test('Skeptic R1 #1: re-animates scene 3 when its opening image was missing even if an old MP4 existed on disk', async (t) => {
+  const storeDir = fs.mkdtempSync(path.join(os.tmpdir(), 'hm-pov-r1-1-'));
+  const docRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'hm-pov-r1-1-doc-'));
+  t.after(() => {
+    fs.rmSync(storeDir, { recursive: true, force: true });
+    fs.rmSync(docRoot, { recursive: true, force: true });
+  });
+  const docId = 'doc-pov-r1-1';
+  const povStateDir = path.join(storeDir, 'pov-contemplative', docId);
+  fs.mkdirSync(povStateDir, { recursive: true });
+  const povMediaDir = path.join(docRoot, '07_Viral_Clips', 'POV_Contemplativo');
+  fs.mkdirSync(povMediaDir, { recursive: true });
+
+  const sampleMp4 = path.join(storeDir, 'sample_vertical_10s.mp4');
+  execFileSync(
+    resolveContemplativeFfmpegBin(),
+    ['-hide_banner', '-y', '-f', 'lavfi', '-i', 'testsrc2=size=180x320:duration=10:rate=10', '-c:v', 'libx264', '-preset', 'ultrafast', '-pix_fmt', 'yuv420p', sampleMp4],
+    { stdio: 'ignore' }
+  );
+
+  // All 7 valid MP4s already exist on disk, AND images 1,2,4,5,6,7 exist, but image 3 is missing!
+  for (let n = 1; n <= 7; n++) {
+    fs.copyFileSync(sampleMp4, path.join(povMediaDir, `Escena_${String(n).padStart(2, '0')}.mp4`));
+    if (n !== 3) {
+      fs.writeFileSync(path.join(povMediaDir, `Escena_${String(n).padStart(2, '0')}_Imagen.jpg`), Buffer.alloc(64, n));
+    }
+  }
+  const baseAt = 1798750010000;
+  fs.writeFileSync(
+    path.join(povStateDir, 'state.json'),
+    JSON.stringify({
+      docId,
+      updatedAt: baseAt,
+      recipe: { version: 1, updatedAt: baseAt, place: 'Lisbon 1755', scenes: makeRecipeScenes(), riskyFirst: false },
+      groupReview: null,
+    })
+  );
+
+  const animatedScenes: number[] = [];
+  const fakeApp: any = { get: () => {}, post: () => {}, put: () => {}, delete: () => {} };
+  const ctrl = registerPovContemplativeRoutes(fakeApp, {
+    storeDir,
+    authorize: () => true,
+    getDoc: () => ({ id: docId, title: 'Video 35' }),
+    docFolderOf: () => docRoot,
+    docNarrationOf: () => '',
+    askGemini: async () => ({ ok: true, response: OK_GROUP_REVIEW_TEXT }),
+    runPovShots: async (spec) => {
+      const isImg = spec.shots.every((s) => s.imageOnly === true);
+      if (isImg) {
+        for (const s of spec.shots) {
+          fs.writeFileSync(path.join(spec.outDir, `Escena_${String(s.n).padStart(2, '0')}_Imagen.jpg`), Buffer.alloc(64, 99));
+        }
+      } else {
+        for (const s of spec.shots) {
+          animatedScenes.push(s.n);
+          // Stale Escena_03.mp4 must have been archived before re-animating
+          assert.equal(fs.existsSync(path.join(spec.outDir, `Escena_${String(s.n).padStart(2, '0')}.mp4`)), false);
+          fs.copyFileSync(sampleMp4, path.join(spec.outDir, `Escena_${String(s.n).padStart(2, '0')}.mp4`));
+        }
+      }
+      return { ok: true, files: {} };
+    },
+    stopPovShots: () => {},
+    shortReview: {} as any,
+    viewerReview: {} as any,
+    ffmpegBin: () => resolveContemplativeFfmpegBin(),
+  });
+
+  const cand = await ctrl.inspectForQueue(docId);
+  assert.ok(cand);
+  assert.equal(cand!.pendingCount, 1, 'scene 3 with missing opening image must count as pending re-animation');
+  assert.deepEqual(cand!.needsAutoImages, [3]);
+
+  const launch = await ctrl.launchScenesForQueue(docId, 'FLOW', baseAt);
+  assert.equal(launch.ok, true);
+  const done = await (launch as any).waitCompletion;
+  assert.equal(done.ok, true, `expected ok, got: ${done.error}`);
+  assert.deepEqual(animatedScenes, [3], 'MUST re-animate scene 3 from its newly approved opening image');
+});
+
+test('Skeptic R1 #2: when all 7 valid MP4s and 7 images exist without groupReview, runs review-only cleanly', async (t) => {
+  const storeDir = fs.mkdtempSync(path.join(os.tmpdir(), 'hm-pov-r1-2-'));
+  const docRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'hm-pov-r1-2-doc-'));
+  t.after(() => {
+    fs.rmSync(storeDir, { recursive: true, force: true });
+    fs.rmSync(docRoot, { recursive: true, force: true });
+  });
+  const docId = 'doc-pov-r1-2';
+  const povStateDir = path.join(storeDir, 'pov-contemplative', docId);
+  fs.mkdirSync(povStateDir, { recursive: true });
+  const povMediaDir = path.join(docRoot, '07_Viral_Clips', 'POV_Contemplativo');
+  fs.mkdirSync(povMediaDir, { recursive: true });
+
+  const sampleMp4 = path.join(storeDir, 'sample_vertical_10s.mp4');
+  execFileSync(
+    resolveContemplativeFfmpegBin(),
+    ['-hide_banner', '-y', '-f', 'lavfi', '-i', 'testsrc2=size=180x320:duration=10:rate=10', '-c:v', 'libx264', '-preset', 'ultrafast', '-pix_fmt', 'yuv420p', sampleMp4],
+    { stdio: 'ignore' }
+  );
+  for (let n = 1; n <= 7; n++) {
+    fs.copyFileSync(sampleMp4, path.join(povMediaDir, `Escena_${String(n).padStart(2, '0')}.mp4`));
+    fs.writeFileSync(path.join(povMediaDir, `Escena_${String(n).padStart(2, '0')}_Imagen.jpg`), Buffer.alloc(64, n));
+  }
+  const baseAt = 1798750020000;
+  fs.writeFileSync(
+    path.join(povStateDir, 'state.json'),
+    JSON.stringify({
+      docId,
+      updatedAt: baseAt,
+      recipe: { version: 1, updatedAt: baseAt, place: 'Venice 1630', scenes: makeRecipeScenes(), riskyFirst: false },
+      groupReview: null,
+    })
+  );
+
+  let runPovCalls = 0;
+  let geminiCalls = 0;
+  const fakeApp: any = { get: () => {}, post: () => {}, put: () => {}, delete: () => {} };
+  const ctrl = registerPovContemplativeRoutes(fakeApp, {
+    storeDir,
+    authorize: () => true,
+    getDoc: () => ({ id: docId, title: 'Video 35' }),
+    docFolderOf: () => docRoot,
+    docNarrationOf: () => '',
+    askGemini: async () => {
+      geminiCalls += 1;
+      return { ok: true, response: OK_GROUP_REVIEW_TEXT };
+    },
+    runPovShots: async () => {
+      runPovCalls += 1;
+      return { ok: true, files: {} };
+    },
+    stopPovShots: () => {},
+    shortReview: {} as any,
+    viewerReview: {} as any,
+    ffmpegBin: () => resolveContemplativeFfmpegBin(),
+  });
+
+  const cand = await ctrl.inspectForQueue(docId);
+  assert.ok(cand);
+  assert.equal(cand!.pendingCount, 0);
+  assert.equal(cand!.needsAutoGroupReview, true, 'must flag needsAutoGroupReview so allScenesGenerated stays false');
+
+  const launch = await ctrl.launchScenesForQueue(docId, 'FLOW', baseAt);
+  assert.equal(launch.ok, true);
+  const done = await (launch as any).waitCompletion;
+  assert.equal(done.ok, true, `expected review-only ok, got: ${done.error}`);
+  assert.equal(geminiCalls, 1);
+  assert.equal(runPovCalls, 0, 'must NOT re-generate images or videos when all 7 already exist and match');
+});
+
+test('Skeptic R1 #3: forwards vidsQuotaExhausted and manualFlowPeopleOverride to BOTH Phase A and Phase C', async (t) => {
+  const storeDir = fs.mkdtempSync(path.join(os.tmpdir(), 'hm-pov-r1-3-'));
+  const docRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'hm-pov-r1-3-doc-'));
+  t.after(() => {
+    fs.rmSync(storeDir, { recursive: true, force: true });
+    fs.rmSync(docRoot, { recursive: true, force: true });
+  });
+  const docId = 'doc-pov-r1-3';
+  const povStateDir = path.join(storeDir, 'pov-contemplative', docId);
+  fs.mkdirSync(povStateDir, { recursive: true });
+  const baseAt = 1798750030000;
+  fs.writeFileSync(
+    path.join(povStateDir, 'state.json'),
+    JSON.stringify({
+      docId,
+      updatedAt: baseAt,
+      recipe: { version: 1, updatedAt: baseAt, place: 'Madrid 1808', scenes: makeRecipeScenes(2), riskyFirst: false },
+      groupReview: null,
+    })
+  );
+
+  const sampleMp4 = path.join(storeDir, 'sample_vertical_10s.mp4');
+  execFileSync(
+    resolveContemplativeFfmpegBin(),
+    ['-hide_banner', '-y', '-f', 'lavfi', '-i', 'testsrc2=size=180x320:duration=10:rate=10', '-c:v', 'libx264', '-preset', 'ultrafast', '-pix_fmt', 'yuv420p', sampleMp4],
+    { stdio: 'ignore' }
+  );
+
+  const flagsSeen: Array<{ isImg: boolean; vidsQuotaExhausted?: boolean; manualFlowPeopleOverride?: boolean }> = [];
+  const fakeApp: any = { get: () => {}, post: () => {}, put: () => {}, delete: () => {} };
+  const ctrl = registerPovContemplativeRoutes(fakeApp, {
+    storeDir,
+    authorize: () => true,
+    getDoc: () => ({ id: docId, title: 'Video 35' }),
+    docFolderOf: () => docRoot,
+    docNarrationOf: () => '',
+    askGemini: async () => ({ ok: true, response: OK_GROUP_REVIEW_TEXT }),
+    runPovShots: async (spec) => {
+      const isImg = spec.shots.every((s) => s.imageOnly === true);
+      flagsSeen.push({
+        isImg,
+        vidsQuotaExhausted: spec.vidsQuotaExhausted,
+        manualFlowPeopleOverride: spec.manualFlowPeopleOverride,
+      });
+      for (const s of spec.shots) {
+        if (isImg) fs.writeFileSync(path.join(spec.outDir, `Escena_${String(s.n).padStart(2, '0')}_Imagen.jpg`), Buffer.alloc(64, s.n));
+        else fs.copyFileSync(sampleMp4, path.join(spec.outDir, `Escena_${String(s.n).padStart(2, '0')}.mp4`));
+      }
+      return { ok: true, files: {} };
+    },
+    stopPovShots: () => {},
+    shortReview: {} as any,
+    viewerReview: {} as any,
+    ffmpegBin: () => resolveContemplativeFfmpegBin(),
+  });
+
+  const launch = await ctrl.launchScenesForQueue(docId, 'FLOW', baseAt, {
+    vidsQuotaExhausted: true,
+    manualFlowPeopleOverride: true,
+  });
+  assert.equal(launch.ok, true);
+  const done = await (launch as any).waitCompletion;
+  assert.equal(done.ok, true, `expected ok, got: ${done.error}`);
+  assert.equal(flagsSeen.length, 2);
+  assert.equal(flagsSeen[0].isImg, true);
+  assert.equal(flagsSeen[0].vidsQuotaExhausted, true, 'Phase A must forward vidsQuotaExhausted');
+  assert.equal(flagsSeen[0].manualFlowPeopleOverride, true, 'Phase A must forward manualFlowPeopleOverride');
+  assert.equal(flagsSeen[1].isImg, false);
+  assert.equal(flagsSeen[1].vidsQuotaExhausted, true);
+  assert.equal(flagsSeen[1].manualFlowPeopleOverride, true);
+});
+
+test('Skeptic R1 #4 (integrated ShortLaneQueue): defers cleanly (0 attempts) while manual group review is running, then launches & reuses its OK', async (t) => {
+  const storeDir = fs.mkdtempSync(path.join(os.tmpdir(), 'hm-pov-r1-4-'));
+  const docRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'hm-pov-r1-4-doc-'));
+  t.after(() => {
+    fs.rmSync(storeDir, { recursive: true, force: true });
+    fs.rmSync(docRoot, { recursive: true, force: true });
+  });
+  const docId = 'doc-pov-r1-4';
+  const povStateDir = path.join(storeDir, 'pov-contemplative', docId);
+  fs.mkdirSync(povStateDir, { recursive: true });
+  const povMediaDir = path.join(docRoot, '07_Viral_Clips', 'POV_Contemplativo');
+  fs.mkdirSync(povMediaDir, { recursive: true });
+  for (let n = 1; n <= 7; n++) {
+    fs.writeFileSync(path.join(povMediaDir, `Escena_${String(n).padStart(2, '0')}_Imagen.jpg`), Buffer.alloc(64, n));
+  }
+  const baseAt = 1798750040000;
+  fs.writeFileSync(
+    path.join(povStateDir, 'state.json'),
+    JSON.stringify({
+      docId,
+      updatedAt: baseAt,
+      recipe: { version: 1, updatedAt: baseAt, place: 'Toledo 1550', scenes: makeRecipeScenes(), riskyFirst: false },
+      groupReview: null,
+    })
+  );
+
+  const sampleMp4 = path.join(storeDir, 'sample_vertical_10s.mp4');
+  execFileSync(
+    resolveContemplativeFfmpegBin(),
+    ['-hide_banner', '-y', '-f', 'lavfi', '-i', 'testsrc2=size=180x320:duration=10:rate=10', '-c:v', 'libx264', '-preset', 'ultrafast', '-pix_fmt', 'yuv420p', sampleMp4],
+    { stdio: 'ignore' }
+  );
+
+  const postHandlers = new Map<string, any>();
+  const fakeApp: any = {
+    get: () => {},
+    post: (route: string, fn: any) => postHandlers.set(route, fn),
+    put: () => {},
+    delete: () => {},
+  };
+
+  let releaseManualReview: () => void = () => {};
+  const manualReviewGate = new Promise<void>((res) => {
+    releaseManualReview = res;
+  });
+  let geminiCalls = 0;
+  let animCalls = 0;
+
+  const ctrl = registerPovContemplativeRoutes(fakeApp, {
+    storeDir,
+    authorize: () => true,
+    getDoc: () => ({ id: docId, title: 'Video 35' }),
+    docFolderOf: () => docRoot,
+    docNarrationOf: () => '',
+    askGemini: async () => {
+      geminiCalls += 1;
+      await manualReviewGate;
+      return { ok: true, response: OK_GROUP_REVIEW_TEXT };
+    },
+    runPovShots: async (spec) => {
+      animCalls += 1;
+      for (const s of spec.shots) {
+        fs.copyFileSync(sampleMp4, path.join(spec.outDir, `Escena_${String(s.n).padStart(2, '0')}.mp4`));
+      }
+      return { ok: true, files: {} };
+    },
+    stopPovShots: () => {},
+    shortReview: {} as any,
+    viewerReview: {} as any,
+    ffmpegBin: () => resolveContemplativeFfmpegBin(),
+  });
+
+  // Start a manual review-group request in-flight
+  const reviewHandler = postHandlers.get('/api/pov-contemplative/:docId/images/review-group');
+  assert.ok(reviewHandler);
+  const manualReviewDone = reviewHandler(
+    { params: { docId }, body: {} },
+    { status: () => ({ json: () => {} }), json: () => {} }
+  );
+  // Let manual review enter askGemini
+  await new Promise((r) => setTimeout(r, 10));
+
+  fs.writeFileSync(path.join(storeDir, 'enable'), '1');
+  const q = new ShortLaneQueue({
+    queueFile: path.join(storeDir, 'queue.json'),
+    enableSwitchPath: path.join(storeDir, 'enable'),
+    killSwitchPath: path.join(storeDir, 'kill'),
+    getLaneBusy: () => null,
+    checkMacLoad: () => ({ ok: true }),
+    validateItem: (item) => {
+      const povc = ctrl.inspectForQueueSync(item.docId);
+      if (!povc) return { ok: false, reason: 'missing' };
+      if (povc.notReadyReason && !povc.dirUnavailable) return { ok: false, reason: povc.notReadyReason };
+      return { ok: true };
+    },
+    dispatchToLane: async (item, lane) => ctrl.launchScenesForQueue(item.docId, lane, item.baseAt) as any,
+  });
+
+  q.enqueue({
+    id: 'cola-18-r1-4',
+    docId,
+    clipId: POV_CONTEMPLATIVE_QUEUE_CLIP_ID,
+    pieceKind: 'pov_contemplative',
+    label: '#18 POV Contemplativo',
+    baseAt,
+    preferredLane: 'FLOW',
+    allowedLanes: ['FLOW'],
+    authorized: true,
+    authorizedBy: 'Test R1 #4',
+    colaOrder: 18,
+  });
+
+  // Tick while manual review is still running -> MUST defer cleanly with 0 attempts!
+  await q.tick();
+  const during = q.status().items.find((i) => i.id === 'cola-18-r1-4')!;
+  assert.equal(during.status, 'queued', 'must stay queued while manual group review is running');
+  assert.equal(during.attempts, 0, 'must consume 0 attempts when deferred by in-flight manual group review');
+  assert.equal(animCalls, 0);
+
+  // Finish manual review with OK -> next tick launches and reuses its approval (0 extra Gemini calls!)
+  releaseManualReview();
+  await manualReviewDone;
+  await q.tick();
+  // Wait for async waitCompletion to settle
+  await new Promise((r) => setTimeout(r, 80));
+  assert.equal(geminiCalls, 1, 'must reuse manual review result without calling Gemini twice');
+  assert.equal(animCalls, 1, 'must animate once manual review finished with OK');
 });

@@ -47556,7 +47556,11 @@ const shortLaneQueue = new ShortLaneQueue({
             label: povc.label,
             pendingCount: povc.pendingCount,
             hasPeoplePending: povc.hasPeoplePending,
-            allScenesGenerated: !povc.notReadyReason && povc.pendingCount === 0,
+            allScenesGenerated:
+              !povc.notReadyReason &&
+              !povc.needsAutoImages?.length &&
+              !povc.needsAutoGroupReview &&
+              povc.pendingCount === 0,
             alreadyMountedForBaseAt: povc.alreadyMountedForBaseAt,
             isRunning: povc.isRunning,
             ...(povc.notReadyReason ? { notReadyReason: povc.notReadyReason } : {}),

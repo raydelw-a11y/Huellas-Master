@@ -66,6 +66,7 @@ test('POV Contemplativo defers cleanly (0 attempts consumed) while folder is una
     askGemini: async () => ({ ok: false, error: 'noop' }),
     runPovShots: async () => {
       launchedCount += 1;
+      await new Promise((r) => setTimeout(r, 200));
       return { ok: true, files: {} };
     },
     stopPovShots: () => {},
@@ -126,6 +127,7 @@ test('POV Contemplativo defers cleanly (0 attempts consumed) while folder is una
   // 3) Folder recovers -> next tick launches automatically!
   folderAvailable = true;
   await q.tick();
+  await new Promise((r) => setTimeout(r, 40));
   const itemAfter = q.status().items.find((i) => i.id === 'cola-18-test')!;
   assert.notEqual(itemAfter.status, 'needs_attention', `recovered folder must not fail: ${itemAfter.lastError}`);
   assert.equal(launchedCount, 1, 'POV Contemplativo must launch automatically once folder becomes available');
