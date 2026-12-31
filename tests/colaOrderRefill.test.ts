@@ -1068,4 +1068,88 @@ test('Skeptic R1 #4 & #5: Cola order precedes legacy queued items, and Mac load 
   });
   await qL.tick();
   assert.deepEqual(launchedL, ['pov-17', 'vc-4', 'dyk-19'], 'Mid-tick newly freed lanes MUST re-consult La Cola and launch #17 -> #18 -> #19 in strict order');
+
+  // (m) Skeptic R10 #1: Initially ONLY GEMINI is free; #17 is queued (prefers FLOW), #18 has valid unqueued recipe, #19 is queued;
+  // FLOW frees during post-refill checkMacLoad -> #17 takes FLOW, GEMINI remains free -> GEMINI MUST receive #18 (NEVER #19)!
+  let flowBusyM: string | null = 'ocupado';
+  let loadCallsM = 0;
+  const launchedM: Array<{ clipId: string; lane: string }> = [];
+  const qM = new ShortLaneQueue({
+    queueFile: path.join(dir, 'qm.json'),
+    enableSwitchPath: onFile,
+    killSwitchPath: killFile,
+    getLaneBusy: (lane) => (lane === 'GEMINI' ? null : lane === 'FLOW' ? flowBusyM : 'ocupado'),
+    checkMacLoad: () => {
+      loadCallsM += 1;
+      // Call 1 = initialLoad, Call 2 = laneLoad, Call 3 = postRefillLoad -> FLOW frees here!
+      if (loadCallsM === 3) flowBusyM = null;
+      return { ok: true, pressure: 1 };
+    },
+    discoverRefillCandidates: (ctx) => {
+      const sel = selectNextFromColaOrder({
+        colaPending: parseColaPendingItems([
+          { order: 17, id: 'v35-pov-17', docId: 'doc-1797317860301-2lxy', pieceType: 'viral', slotLabel: 'POV Contemplativo EN', title: 'Flota 1715 POV', status: 'en_cola' },
+          { order: 18, id: 'v31-vc-18', docId: 'doc-1795401867074-v32r', pieceType: 'viral', slotLabel: 'Viral Clip', title: 'ESB VC#4', clipId: 'vc-4', status: 'en_cola' },
+          { order: 19, id: 'v33-dyk-19', docId: 'doc-1796304464154-ixuz', pieceType: 'viral', slotLabel: 'Did You Know EN', title: 'Cartagena DYK', status: 'en_cola' },
+        ]),
+        diskRecipes: [
+          { docId: 'doc-1797317860301-2lxy', clipId: 'pov-17', pieceKind: 'pov_contemplative', baseAt: 500, label: 'POV 17', pendingCount: 5, hasPeoplePending: false },
+          { docId: 'doc-1795401867074-v32r', clipId: 'vc-4', pieceKind: 'viral_clip', baseAt: 400, label: 'VC 4', pendingCount: 5, hasPeoplePending: false },
+          { docId: 'doc-1796304464154-ixuz', clipId: 'dyk-19', pieceKind: 'did_you_know', baseAt: 900, label: 'DYK 19', pendingCount: 5, hasPeoplePending: false },
+        ],
+        freeLanes: ctx.freeLanes,
+        runningDocIds: new Set(ctx.runningDocIds),
+        queuedTargetBaseKeys: new Set(ctx.queuedTargetBaseKeys),
+        existingTargetBaseKeys: new Set(ctx.existingTargetBaseKeys),
+      });
+      return {
+        candidates: sel.candidates,
+        blockedReason: sel.blockedReason,
+        blockedOrder: sel.blockedEntry ? sel.blockedEntry.order : null,
+        liveColaOrdersById: sel.liveColaOrdersById,
+        publishedTargetKeys: sel.publishedTargetKeys,
+        queuedBindings: sel.queuedBindings,
+        liveColaExpectedTargetBaseById: sel.liveColaExpectedTargetBaseById,
+        firstUnqueuedPendingOrder: sel.firstUnqueuedPendingOrder,
+      };
+    },
+    dispatchToLane: async (item, lane) => {
+      launchedM.push({ clipId: String(item.clipId), lane });
+      return { ok: true, waitCompletion: new Promise(() => {}) };
+    },
+  });
+  qM.enqueue({
+    id: 'queued-17-m',
+    docId: 'doc-1797317860301-2lxy',
+    clipId: 'pov-17',
+    pieceKind: 'pov_contemplative',
+    baseAt: 500,
+    preferredLane: 'FLOW',
+    allowedLanes: ['FLOW', 'VIDS', 'GEMINI'],
+    authorized: true,
+    authorizedBy: 'Autorrelleno Cola #17',
+    colaOrder: 17,
+    colaId: 'v35-pov-17',
+  });
+  qM.enqueue({
+    id: 'queued-19-m',
+    docId: 'doc-1796304464154-ixuz',
+    clipId: 'dyk-19',
+    pieceKind: 'did_you_know',
+    baseAt: 900,
+    allowedLanes: ['GEMINI'],
+    authorized: true,
+    authorizedBy: 'Autorrelleno Cola #19',
+    colaOrder: 19,
+    colaId: 'v33-dyk-19',
+  });
+  await qM.tick();
+  assert.deepEqual(
+    launchedM,
+    [
+      { clipId: 'pov-17', lane: 'FLOW' },
+      { clipId: 'vc-4', lane: 'GEMINI' },
+    ],
+    'When FLOW frees during post-refill check and #17 takes FLOW, GEMINI MUST receive #18 (not #19!)'
+  );
 });

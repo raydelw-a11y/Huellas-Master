@@ -206,6 +206,7 @@ export interface ShortLaneQueueDeps {
           allowedLanes: ShortLane[];
         }>;
         liveColaExpectedTargetBaseById?: Record<string, string>;
+        firstUnqueuedPendingOrder?: number | null;
       }
     | Promise<
         | EnqueueShortLaneInput[]
@@ -223,6 +224,7 @@ export interface ShortLaneQueueDeps {
               allowedLanes: ShortLane[];
             }>;
             liveColaExpectedTargetBaseById?: Record<string, string>;
+            firstUnqueuedPendingOrder?: number | null;
           }
       >;
   /** Optional callback notified (throttled) whenever free lanes remain unfilled even after auto-refill. */
@@ -908,9 +910,15 @@ export class ShortLaneQueue {
 
   private async tryAutoRefill(
     freeLanes: ShortLane[]
-  ): Promise<{ added: number; blockedReason: string; blockedOrder: number | null; haltDispatch: boolean }> {
+  ): Promise<{
+    added: number;
+    blockedReason: string;
+    blockedOrder: number | null;
+    firstUnqueuedPendingOrder: number | null;
+    haltDispatch: boolean;
+  }> {
     if (!this.deps.discoverRefillCandidates || !freeLanes.length) {
-      return { added: 0, blockedReason: '', blockedOrder: null, haltDispatch: false };
+      return { added: 0, blockedReason: '', blockedOrder: null, firstUnqueuedPendingOrder: null, haltDispatch: false };
     }
     const runningDocIds = [...this.activeRunningDocIds()];
     const queuedKeys = this.queuedTargetBaseKeys();
@@ -925,6 +933,7 @@ export class ShortLaneQueue {
     let candidates: EnqueueShortLaneInput[] = [];
     let blockedReason = '';
     let blockedOrder: number | null = null;
+    let firstUnqueuedPendingOrder: number | null = null;
     let haltDispatch = false;
     let liveColaOrdersById: Record<string, number> | undefined;
     let publishedTargetKeys: string[] | undefined;
@@ -961,18 +970,23 @@ export class ShortLaneQueue {
         if (rawOut.liveColaExpectedTargetBaseById && typeof rawOut.liveColaExpectedTargetBaseById === 'object') {
           liveColaExpectedTargetBaseById = rawOut.liveColaExpectedTargetBaseById;
         }
+        const uqo = Number(rawOut.firstUnqueuedPendingOrder);
+        firstUnqueuedPendingOrder = Number.isInteger(uqo) && uqo > 0 ? uqo : null;
       }
     } catch (err: any) {
       const msg = `Error leyendo la Cola (despacho suspendido por seguridad): ${String(err?.message || err)}`;
       this.deps.log?.(`[Cola3Vías] ${msg}`);
-      return { added: 0, blockedReason: msg, blockedOrder: 1, haltDispatch: true };
+      return { added: 0, blockedReason: msg, blockedOrder: 1, firstUnqueuedPendingOrder: null, haltDispatch: true };
     }
-    if (!this.isEnabled()) return { added: 0, blockedReason: '', blockedOrder: null, haltDispatch: false };
+    if (!this.isEnabled()) {
+      return { added: 0, blockedReason: '', blockedOrder: null, firstUnqueuedPendingOrder: null, haltDispatch: false };
+    }
     if (haltDispatch) {
       return {
         added: 0,
         blockedReason: blockedReason || 'No se pudo consultar La Cola; despacho suspendido por seguridad.',
         blockedOrder: blockedOrder ?? 1,
+        firstUnqueuedPendingOrder: null,
         haltDispatch: true,
       };
     }
@@ -1002,7 +1016,7 @@ export class ShortLaneQueue {
     if (added > 0) {
       this.deps.log?.(`[Cola3Vías] Autorrelleno encoló ${added} pieza(s) siguiendo el orden de la Cola.`);
     }
-    return { added, blockedReason, blockedOrder, haltDispatch: false };
+    return { added, blockedReason, blockedOrder, firstUnqueuedPendingOrder, haltDispatch: false };
   }
 
   private maybeNotifyRefillBlocked(freeLanes: ShortLane[], reason: string): void {
@@ -1724,9 +1738,10 @@ export class ShortLaneQueue {
 
       // Skeptic R1 #1 + R2 #5: visit all pending (item, lane) combinations at most once per tick (never starve after 30 defers)
       const deferredPairs = new Set<string>();
-      let attemptedAutoRefill = false;
+      let refillPasses = 0;
       const refilledLanesSeen = new Set<ShortLane>();
       let tickBlockedColaOrder: number | null = null;
+      let tickUnqueuedColaOrder: number | null = null;
       const maxSteps = Math.max(6, (this.state.items.length + 6) * ALL_SHORT_LANES.length + ALL_SHORT_LANES.length);
       for (let guard = 0; guard < maxSteps; guard++) {
         // Skeptic #8: re-check kill/enable switch AND Mac load right before EACH lane launch!
@@ -1755,14 +1770,18 @@ export class ShortLaneQueue {
         }
         if (!freeLanes.length) break;
 
-        // Skeptic R1 #4 & #5 + R2 #1 + R9 #2: consult La Cola FIRST (and again if a newly-freed lane appears mid-tick,
-        // so a valid unqueued #18 is always enqueued before an already-queued #19!), preserve `tickBlockedColaOrder`,
-        // notify Dispatchers even on partial fills, and ALWAYS re-check switch, Mac load, and free lanes AFTER async refill!
+        // Skeptic R1 #4 & #5 + R2 #1 + R9 #2 + R10 #1: consult La Cola FIRST (and again if a newly-freed lane appears
+        // OR a valid unqueued Cola slot remained pending after a previous dispatch shifted lanes!), cap at 4 passes per tick,
+        // keep the barrier at min(blockedOrder, firstUnqueuedPendingOrder), and ALWAYS re-check switch/load/lanes AFTER refill!
         let activeFreeLanes = freeLanes;
         let yellowCloudOnly = Boolean(laneLoad.yellowCloudAllowed);
         const hasNewlyFreeLane = activeFreeLanes.some((l) => !refilledLanesSeen.has(l));
-        if ((!attemptedAutoRefill || hasNewlyFreeLane) && this.deps.discoverRefillCandidates) {
-          attemptedAutoRefill = true;
+        const shouldRefillNow =
+          Boolean(this.deps.discoverRefillCandidates) &&
+          refillPasses < 4 &&
+          (refillPasses === 0 || hasNewlyFreeLane || tickUnqueuedColaOrder !== null);
+        if (shouldRefillNow) {
+          refillPasses += 1;
           for (const l of activeFreeLanes) refilledLanesSeen.add(l);
           const refillRes = await this.tryAutoRefill(activeFreeLanes);
           if (!this.isEnabled()) {
@@ -1790,7 +1809,12 @@ export class ShortLaneQueue {
             activeFreeLanes.push(l);
           }
           if (!activeFreeLanes.length) break;
-          tickBlockedColaOrder = refillRes.blockedOrder;
+          tickUnqueuedColaOrder = refillRes.firstUnqueuedPendingOrder;
+          if (refillRes.blockedOrder !== null && refillRes.firstUnqueuedPendingOrder !== null) {
+            tickBlockedColaOrder = Math.min(refillRes.blockedOrder, refillRes.firstUnqueuedPendingOrder);
+          } else {
+            tickBlockedColaOrder = refillRes.blockedOrder ?? refillRes.firstUnqueuedPendingOrder;
+          }
           if (refillRes.blockedReason) {
             this.lastSkipReason = refillRes.blockedReason;
             this.maybeNotifyRefillBlocked(activeFreeLanes, refillRes.blockedReason);

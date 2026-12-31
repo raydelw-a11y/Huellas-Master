@@ -73,6 +73,8 @@ export interface ColaRefillSelectionResult {
   queuedBindings: QueuedColaBinding[];
   /** Live expected `targetKey|baseAt` by `colaId` for resolved Cola slots, so substituted recipes/targets retire stale queued items. */
   liveColaExpectedTargetBaseById: Record<string, string>;
+  /** First valid pending Cola order (free doc) that was NOT enqueued because `remainingLanes` ran out (prevents #19 jumping #18). */
+  firstUnqueuedPendingOrder: number | null;
 }
 
 const KNOWN_DOC_PREFIX_MAP: ReadonlyArray<{ codeRe: RegExp; nameRe: RegExp; docId: string }> = [
@@ -387,6 +389,7 @@ export function selectNextFromColaOrder(input: {
   const preBusyDocs = new Set<string>(input.runningDocIds);
   let preBlockedEntry: NormalizedColaPendingEntry | null = null;
   let preBlockedReason = '';
+  const preMatchedUnqueuedOrders: Array<{ order: number; id: string; docId: string }> = [];
   for (const entry of input.colaPending) {
     if (!entry.docId) {
       if (!preBlockedEntry) {
@@ -429,6 +432,8 @@ export function selectNextFromColaOrder(input: {
           colaOrder: entry.order,
           allowedLanes,
         });
+      } else {
+        preMatchedUnqueuedOrders.push({ order: entry.order, id: entry.id, docId: entry.docId });
       }
       continue;
     }
@@ -557,6 +562,10 @@ export function selectNextFromColaOrder(input: {
           : 'Todos los puestos en_cola de la Cola ya figuran publicados en :4200.';
   }
 
+  const enqueuedColaIds = new Set(candidates.map((c) => c.colaId).filter(Boolean));
+  const firstUnqueued = preMatchedUnqueuedOrders.find((u) => !enqueuedColaIds.has(u.id)) || null;
+  const firstUnqueuedPendingOrder = firstUnqueued ? firstUnqueued.order : null;
+
   return {
     candidates,
     blockedReason,
@@ -567,5 +576,6 @@ export function selectNextFromColaOrder(input: {
     publishedTargetKeys: [...publishedSet],
     queuedBindings,
     liveColaExpectedTargetBaseById,
+    firstUnqueuedPendingOrder,
   };
 }
