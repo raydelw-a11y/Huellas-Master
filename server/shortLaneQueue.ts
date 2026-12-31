@@ -94,6 +94,8 @@ export interface ShortLaneQueueItem {
   laneOverrideSource?: 'manual' | 'vids_quota';
   preQuotaAllowedLanes?: ShortLane[];
   preQuotaPreferredLane?: 'auto' | ShortLane;
+  preQuotaLaneOverride?: boolean;
+  preQuotaLaneOverrideSource?: 'manual';
   authorized: true;
   authorizedBy: string;
   priority: number;
@@ -1300,6 +1302,11 @@ export class ShortLaneQueue {
     if (conflict) {
       return { ok: false, statusCode: 409, error: `Ya hay otro pedido activo equivalente («${conflict.id}»).` };
     }
+    // Skeptic R3 #1: if VIDS quota pause already expired while this item was running/needs_attention, restore its original lanes on retry!
+    const vidsQuotaActive = Boolean(this.state.pausedLanes.VIDS?.paused && this.state.pausedLanes.VIDS?.quotaExhausted === true);
+    if (!vidsQuotaActive && item.laneOverrideSource === 'vids_quota') {
+      this.restoreItemFromAutoVidsQuota(item);
+    }
     item.status = 'queued';
     item.attempts = 0;
     item.maxAttempts = MAX_ALLOWED_ATTEMPTS;
@@ -1351,6 +1358,8 @@ export class ShortLaneQueue {
     item.laneOverrideSource = 'manual';
     item.preQuotaAllowedLanes = undefined;
     item.preQuotaPreferredLane = undefined;
+    item.preQuotaLaneOverride = undefined;
+    item.preQuotaLaneOverrideSource = undefined;
     // Skeptic R1 #4: honor `resetRetry: false` (never clear retryAfterMs prematurely when caller asked not to reset retry)
     if (input.resetRetry !== false) {
       item.retryAfterMs = undefined;
@@ -1366,15 +1375,25 @@ export class ShortLaneQueue {
     return { ok: true, item };
   }
 
+  private restoreItemFromAutoVidsQuota(it: ShortLaneQueueItem): void {
+    if (it.laneOverrideSource !== 'vids_quota') return;
+    it.allowedLanes =
+      Array.isArray(it.preQuotaAllowedLanes) && it.preQuotaAllowedLanes.length > 0 ? [...it.preQuotaAllowedLanes] : ['VIDS'];
+    it.preferredLane = it.preQuotaPreferredLane ?? (it.allowedLanes.length === 1 ? it.allowedLanes[0] : 'auto');
+    // Skeptic R3 #2: preserve any prior manual laneOverride instead of wiping it!
+    it.laneOverride = it.preQuotaLaneOverride === true ? true : undefined;
+    it.laneOverrideSource = it.preQuotaLaneOverrideSource === 'manual' ? 'manual' : undefined;
+    it.preQuotaAllowedLanes = undefined;
+    it.preQuotaPreferredLane = undefined;
+    it.preQuotaLaneOverride = undefined;
+    it.preQuotaLaneOverrideSource = undefined;
+  }
+
   private restoreAutoVidsQuotaReroutes(): void {
     for (const it of this.state.items) {
-      if (it.status !== 'queued' || it.laneOverrideSource !== 'vids_quota') continue;
-      it.allowedLanes = Array.isArray(it.preQuotaAllowedLanes) && it.preQuotaAllowedLanes.length > 0 ? [...it.preQuotaAllowedLanes] : ['VIDS'];
-      it.preferredLane = it.preQuotaPreferredLane ?? (it.allowedLanes.length === 1 ? it.allowedLanes[0] : 'auto');
-      it.laneOverride = undefined;
-      it.laneOverrideSource = undefined;
-      it.preQuotaAllowedLanes = undefined;
-      it.preQuotaPreferredLane = undefined;
+      // Skeptic R3 #1: restore both `queued` AND `needs_attention` items whose auto VIDS-quota reroute expired
+      if ((it.status !== 'queued' && it.status !== 'needs_attention') || it.laneOverrideSource !== 'vids_quota') continue;
+      this.restoreItemFromAutoVidsQuota(it);
     }
   }
 
@@ -2062,6 +2081,8 @@ export class ShortLaneQueue {
       if (item.laneOverrideSource !== 'vids_quota') {
         item.preQuotaAllowedLanes = [...item.allowedLanes];
         item.preQuotaPreferredLane = item.preferredLane;
+        item.preQuotaLaneOverride = item.laneOverride === true ? true : undefined;
+        item.preQuotaLaneOverrideSource = item.laneOverrideSource === 'manual' ? 'manual' : undefined;
       }
       item.allowedLanes = hadFlowFree ? ['GEMINI', 'FLOW'] : ['GEMINI'];
       item.preferredLane = hadFlowFree ? 'auto' : 'GEMINI';
@@ -2082,6 +2103,11 @@ export class ShortLaneQueue {
         message: `Cuota diaria de Google Vids agotada: VIDS en pausa y ${item.id} reasignado a vía gratuita (${item.allowedLanes.join('/')}) respetando el orden de La Cola.`,
       });
       return;
+    }
+    // Skeptic R3 #1: if this item was running on an auto VIDS-quota reroute and VIDS has since unpaused, restore original lanes before requeuing!
+    const vidsQuotaActive = Boolean(this.state.pausedLanes.VIDS?.paused && this.state.pausedLanes.VIDS?.quotaExhausted === true);
+    if (!vidsQuotaActive && item.laneOverrideSource === 'vids_quota') {
+      this.restoreItemFromAutoVidsQuota(item);
     }
     const cap = Math.min(MAX_ALLOWED_ATTEMPTS, item.maxAttempts || MAX_ALLOWED_ATTEMPTS);
     if (retryable && item.attempts < cap) {
