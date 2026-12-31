@@ -39278,20 +39278,14 @@ async function renderViralTrailer(tid: string, rawRecipe: any, job: ViralTrailer
     }
   }
   fs.renameSync(tmpOut, path.join(dir, fileName));
-  // Skeptic R4 #1: persist versioned rendered stem ONLY after the MP4 export succeeds, bound to this stamp!
+  // Skeptic R4 #1 + R5 #1: persist versioned rendered stem ONLY after the MP4 export succeeds, bound to this stamp;
+  // do NOT prune older stems until after `trailer.json` is written atomically!
   let trailerMusicStemFileName = '';
   if (fs.existsSync(scoreFile)) {
     const stemName = `musica_montada_${stamp}.wav`;
     try {
       fs.copyFileSync(scoreFile, path.join(dir, stemName));
       trailerMusicStemFileName = stemName;
-      for (const f of fs.readdirSync(dir)) {
-        if (/^musica_montada_\d+\.wav$/.test(f) && f !== stemName) {
-          try {
-            fs.unlinkSync(path.join(dir, f));
-          } catch {}
-        }
-      }
     } catch (err: any) {
       console.warn(`[Tráiler] No se pudo guardar ${stemName}:`, err?.message || err);
     }
@@ -39407,6 +39401,21 @@ async function renderViralTrailer(tid: string, rawRecipe: any, job: ViralTrailer
     ...(opts.forcedOverride ? { forcedOverride: opts.forcedOverride } : {}),
   });
   writeFileAtomicUtf8(path.join(dir, 'trailer.json'), JSON.stringify(state));
+  // Skeptic R5 #1: prune old rendered stems ONLY after trailer.json is durably written, keeping current + 1 prior for any in-flight review.
+  if (trailerMusicStemFileName) {
+    try {
+      const oldStems = fs
+        .readdirSync(dir)
+        .filter((f) => /^musica_montada_\d+\.wav$/.test(f) && f !== trailerMusicStemFileName)
+        .sort()
+        .reverse();
+      for (const f of oldStems.slice(1)) {
+        try {
+          fs.unlinkSync(path.join(dir, f));
+        } catch {}
+      }
+    } catch {}
+  }
   // The cover chosen for the previous montage stays, as long as its scene is still in the trailer
   // (or, since 12/12/2026, is another scene of the documentary)
   if (previousCover && viralTrailerCoverShot(tid, { coverShots }, Number(previousCover.clip))) {
@@ -40053,6 +40062,20 @@ async function renderViralOriginal(docId: string, clipId: string, lang: ViralLan
     });
     // (a new recipe may have come meanwhile: only its video is written, with the recipe it was made from)
     const kept = readViralOriginal(docId, clipId);
+    // Skeptic R4 #1 + R5 #1: persist versioned rendered stem ONLY after the final MP4 is complete;
+    // do NOT prune older stems until after `writeViralOriginal` succeeds!
+    const persistedStemDir = path.dirname(ownScenesStateFile(`${docId}#${clipId}`));
+    let origMusicStemFileName = '';
+    if (fs.existsSync(scoreFile)) {
+      const stemName = `musica_montada_${stamp}.wav`;
+      try {
+        fs.mkdirSync(persistedStemDir, { recursive: true });
+        fs.copyFileSync(scoreFile, path.join(persistedStemDir, stemName));
+        origMusicStemFileName = stemName;
+      } catch (err: any) {
+        console.warn(`[Viral] No se pudo guardar ${stemName}:`, err?.message || err);
+      }
+    }
     writeViralOriginal(docId, clipId, {
       ...(kept || { clipId }),
       ...(kept?.video ? { olderVideos: [kept.video, ...(kept.olderVideos || [])].slice(0, 30) } : {}),
@@ -40064,31 +40087,25 @@ async function renderViralOriginal(docId: string, clipId: string, lang: ViralLan
         builtAt: stamp,
         recipeAt: Number(saved?.at) || 0,
         song: path.basename(song),
-        ...(() => {
-          // Skeptic R4 #1: persist versioned rendered stem ONLY after the final MP4 is complete, bound to `stamp`.
-          if (!fs.existsSync(scoreFile)) return {};
-          const persistedStemDir = path.dirname(ownScenesStateFile(`${docId}#${clipId}`));
-          const stemName = `musica_montada_${stamp}.wav`;
-          try {
-            fs.mkdirSync(persistedStemDir, { recursive: true });
-            fs.copyFileSync(scoreFile, path.join(persistedStemDir, stemName));
-            for (const f of fs.readdirSync(persistedStemDir)) {
-              if (/^musica_montada_\d+\.wav$/.test(f) && f !== stemName) {
-                try {
-                  fs.unlinkSync(path.join(persistedStemDir, f));
-                } catch {}
-              }
-            }
-            return { musicStemFileName: stemName };
-          } catch (err: any) {
-            console.warn(`[Viral] No se pudo guardar ${stemName}:`, err?.message || err);
-            return {};
-          }
-        })(),
+        ...(origMusicStemFileName ? { musicStemFileName: origMusicStemFileName } : {}),
         savedInDocFolder: result.savedInDocFolderPath || '',
         ...(forcedOverride ? { forcedOverride } : {}),
       },
     });
+    if (origMusicStemFileName) {
+      try {
+        const oldStems = fs
+          .readdirSync(persistedStemDir)
+          .filter((f) => /^musica_montada_\d+\.wav$/.test(f) && f !== origMusicStemFileName)
+          .sort()
+          .reverse();
+        for (const f of oldStems.slice(1)) {
+          try {
+            fs.unlinkSync(path.join(persistedStemDir, f));
+          } catch {}
+        }
+      } catch {}
+    }
     console.log(`[Viral] Montado con material nuevo: ${fileName} (${result.durationSec} s, ${shots.length} planos)`);
     // Sync GitHub Pages copy so the card & 9:16 viewer show the new original video, title & duration remotely too
     scheduleViralPublicCopy(docId, 5000);
