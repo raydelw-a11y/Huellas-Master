@@ -94,15 +94,15 @@ function huellasCreateSessionWorkWindowManager(world) {
     return /^[a-z0-9][a-z0-9_-]{0,39}$/.test(s) ? s : 'smm';
   };
 
-  const isFlowUrl = (u) => HUELLAS_SESSION_FLOW_RE.test(String(u || '').trim());
-
+  // Raydel (12/31 6:21 PM): allow Flow URLs strictly for silent tab placement/muting inside the work window;
+  // zero content-script injection or chrome.debugger (kept blocked by HUELLAS_IS_FLOW_URL in background.js).
   const isAllowedUrl = (u) => {
     const s = String(u || '').trim();
-    if (!s || isFlowUrl(s)) return false;
+    if (!s) return false;
     if (/^about:blank$/i.test(s)) return true;
     try {
       const parsed = new URL(s);
-      if (parsed.protocol === 'https:') return !isFlowUrl(parsed.href);
+      if (parsed.protocol === 'https:') return true;
       if (parsed.protocol === 'http:') {
         const h = parsed.hostname.toLowerCase();
         return h === 'localhost' || h === '127.0.0.1';
@@ -281,9 +281,7 @@ function huellasCreateSessionWorkWindowManager(world) {
         return {
           ok: false,
           owner,
-          error: isFlowUrl(url)
-            ? 'Google Flow nunca se opera desde la extensión de Chrome.'
-            : 'URL no permitida en ventana de trabajo.',
+          error: 'URL no permitida en ventana de trabajo.',
         };
       }
       const existing = await getAliveWindow(owner);

@@ -11,7 +11,6 @@ export const SESSION_WORK_WINDOW_DEFAULT_TIMEOUT_MS = 20_000;
 export const SESSION_WORK_WINDOW_MAX_TIMEOUT_MS = 90_000;
 
 const OWNER_RE = /^[a-z0-9][a-z0-9_-]{0,39}$/;
-const FLOW_URL_RE = /^https:\/\/(?:[a-z0-9-]+\.)?flow\.google\.com(?:\/|$)|^https:\/\/labs\.google(?:\/|$)/i;
 
 export type SessionWorkWindowAction = 'OPEN' | 'CLOSE' | 'STATUS' | 'MUTE';
 
@@ -68,15 +67,12 @@ export function normalizeSessionWindowOwner(raw: unknown, fallback = SESSION_WOR
   return OWNER_RE.test(s) ? s : '';
 }
 
-/** Validates a URL allowed inside a session background work window (blocks Google Flow and dangerous schemes). */
+/** Validates a URL allowed inside a session background work window (Raydel 12/31 6:21 PM: allows Flow URLs strictly for tab placement/muting in the work window; zero scripts/debugger). */
 export function isAllowedSessionWindowUrl(raw: unknown): { ok: boolean; url?: string; error?: string } {
   const s = String(raw ?? '').trim();
   if (!s) return { ok: false, error: 'Falta la URL para abrir en la ventana de trabajo.' };
   if (s.length > 2048) return { ok: false, error: 'La URL es demasiado larga.' };
   if (/^about:blank$/i.test(s)) return { ok: true, url: 'about:blank' };
-  if (FLOW_URL_RE.test(s)) {
-    return { ok: false, error: 'Google Flow nunca se opera desde la extensión de Chrome.' };
-  }
   let parsed: URL;
   try {
     parsed = new URL(s);
@@ -85,9 +81,6 @@ export function isAllowedSessionWindowUrl(raw: unknown): { ok: boolean; url?: st
   }
   const host = parsed.hostname.toLowerCase();
   if (parsed.protocol === 'https:') {
-    if (FLOW_URL_RE.test(parsed.href)) {
-      return { ok: false, error: 'Google Flow nunca se opera desde la extensión de Chrome.' };
-    }
     return { ok: true, url: parsed.href };
   }
   if (parsed.protocol === 'http:' && (host === 'localhost' || host === '127.0.0.1')) {

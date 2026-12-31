@@ -200,9 +200,9 @@ test('sessionWorkWindow: validación de owner y URL (permite https/localhost y b
   assert.equal(isAllowedSessionWindowUrl('http://localhost:4200/').ok, true);
   assert.equal(isAllowedSessionWindowUrl('about:blank').ok, true);
 
-  // Google Flow jamás se opera desde la extensión
-  assert.equal(isAllowedSessionWindowUrl('https://flow.google.com/').ok, false);
-  assert.equal(isAllowedSessionWindowUrl('https://labs.google/fx/tools/flow').ok, false);
+  // Raydel (12/31 6:21 PM): Google Flow se permite abrir y silenciar en la ventana de trabajo (sin inyectar scripts ni debugger)
+  assert.equal(isAllowedSessionWindowUrl('https://flow.google.com/').ok, true);
+  assert.equal(isAllowedSessionWindowUrl('https://labs.google/fx/tools/flow').ok, true);
   // Esquemas peligrosos o HTTP remoto rechazados
   assert.equal(isAllowedSessionWindowUrl('javascript:alert(1)').ok, false);
   assert.equal(isAllowedSessionWindowUrl('file:///etc/passwd').ok, false);
@@ -288,10 +288,10 @@ test('session-work-window.js: dueños separados no se mezclan, rechaza Flow y pr
   const aud = await env.mgr.openTab({ owner: 'video-auditor', url: 'http://localhost:4200/' });
   assert.notEqual(smm.windowId, aud.windowId);
 
-  // Google Flow bloqueado también dentro de la extensión
+  // Google Flow se abre en silencio dentro de la ventana de trabajo (sin tocar la ventana de Raydel ni inyectar scripts)
   const flowRes = await env.mgr.openTab({ owner: 'smm', url: 'https://flow.google.com/project/abc' });
-  assert.equal(flowRes.ok, false);
-  assert.match(flowRes.error, /Google Flow/);
+  assert.equal(flowRes.ok, true);
+  assert.equal(flowRes.windowId, smm.windowId);
 
   // Cerrar video-auditor no toca la ventana de smm
   await env.mgr.closeWindowOrTab({ owner: 'video-auditor' });
@@ -393,9 +393,9 @@ test('sessionWorkWindow rutas HTTP: exige solo Mac local (403 fuera), despacha o
     403
   );
 
-  // URL de Flow rechazada con 400
-  const badFlow = await call('POST /api/extension/work-window/open', { body: { owner: 'smm', url: 'https://flow.google.com/' } });
-  assert.equal(badFlow.status, 400);
+  // Esquema peligroso rechazado con 400
+  const badScheme = await call('POST /api/extension/work-window/open', { body: { owner: 'smm', url: 'javascript:alert(1)' } });
+  assert.equal(badScheme.status, 400);
 
   // Flujo completo open -> unclaimed -> claim (con Origin chrome-extension://<32 a-p>) -> result (con Origin chrome-extension://<32 a-p>)
   const openPromise = call('POST /api/extension/work-window/open', {

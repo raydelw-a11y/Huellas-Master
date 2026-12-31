@@ -2409,9 +2409,10 @@ export class FlowCdpDriver {
             return r && r.width > 10 && r.height > 10;
           };
           const textOf = (b) => String((b && (b.innerText || b.textContent || b.getAttribute?.('aria-label'))) || '').replace(/\\s+/g, ' ').trim();
+          const isDirectModelSettings = (b) => /^settings trigger$/i.test(String(b.getAttribute?.('aria-label') || '').trim());
           const hit =
-            btns.find((b) => visible(b) && /(?:deep\\s+thinking|standard)/i.test(textOf(b))) ||
-            btns.find((b) => visible(b) && (/settings_2/i.test(textOf(b)) || /^settings trigger$/i.test(String(b.getAttribute?.('aria-label') || '').trim())));
+            btns.find((b) => visible(b) && !isDirectModelSettings(b) && /(?:deep\\s+thinking|standard)/i.test(textOf(b))) ||
+            btns.find((b) => visible(b) && !isDirectModelSettings(b) && /settings_2/i.test(textOf(b)));
           if (!hit) return { found: false, text: '' };
           const r = hit.getBoundingClientRect();
           return { found: true, text: textOf(hit), x: r.left + r.width / 2, y: r.top + r.height / 2 };
@@ -3176,7 +3177,8 @@ export class FlowCdpDriver {
       const modeMatchesTrigger = Boolean((cfg?.modeConfirmed && triggerMatchesMode(cfg)) || exactImageOk || exactVideoOk);
       const x1Ok = Boolean(cfg?.x1Confirmed === true || exactImageOk || exactVideoOk);
       const framesOk = Boolean(opts.mode !== 'video' || cfg?.framesConfirmed || exactVideoOk);
-      await this.ensureDeepThinkingOn();
+      // Note (12/31 6:21 PM): Direct mode in Flow has no Deep Thinking toggle (only Chat/Agent mode has it).
+      // Skipping ensureDeepThinkingOn() here avoids clicking Direct mode's Settings trigger and opening a stray backdrop.
       const allConfirmed = Boolean(
         cfg?.hasSettings &&
           !aspectContradicts &&
@@ -4141,8 +4143,22 @@ export class FlowCdpDriver {
               .send('Input.dispatchKeyEvent', { type: 'keyUp', key: 'Escape', code: 'Escape', windowsVirtualKeyCode: 27 }, this.sessionId)
               .catch(() => {});
           }
-          await this.sleep(250);
+          await this.sleep(350);
           startBtnPos = await readStartBtnPos();
+          // Second pass: if a dark Angular CDK backdrop still intercepts Start, send a trusted CDP mouse click on the backdrop + Escape
+          if (startBtnPos && !startBtnPos.ok && startBtnPos.occluded && startBtnPos.hitIsBackdrop && typeof startBtnPos.x === 'number' && typeof startBtnPos.y === 'number') {
+            await this.nativeClickPoint(startBtnPos.x, startBtnPos.y).catch(() => {});
+            if (this.cdp) {
+              await this.cdp
+                .send('Input.dispatchKeyEvent', { type: 'keyDown', key: 'Escape', code: 'Escape', windowsVirtualKeyCode: 27 }, this.sessionId)
+                .catch(() => {});
+              await this.cdp
+                .send('Input.dispatchKeyEvent', { type: 'keyUp', key: 'Escape', code: 'Escape', windowsVirtualKeyCode: 27 }, this.sessionId)
+                .catch(() => {});
+            }
+            await this.sleep(350);
+            startBtnPos = await readStartBtnPos();
+          }
         }
         if (!startBtnPos?.ok || typeof startBtnPos.x !== 'number' || typeof startBtnPos.y !== 'number') {
           return { ok: false, error: startBtnPos?.error || 'No se encontró el control Start en Flow.' };
