@@ -1,8 +1,8 @@
 {
   "docId": "doc-1797317860301-2lxy",
-  "savedAt": 1798648432214,
-  "selectedClipId": "vc-1797744365733-1",
-  "selectedClipAt": 1797744365822,
+  "savedAt": 1798690926936,
+  "selectedClipId": "vc-1797744365734-3",
+  "selectedClipAt": 1798690686382,
   "youtubeUrl": "https://youtu.be/3X8UjhvIjiE",
   "docStyle": {
     "titleFont": "almendra",
@@ -181,7 +181,14 @@
       "captionStyle": "yellow_white",
       "origin": "gemini",
       "published": true,
-      "publishedChangedAt": 1798648432213,
+      "publishedChangedAt": 1798690825000,
+      "publishedAt": "2026-12-30T16:34:00.000Z",
+      "publishedNetworks": [
+        "facebook",
+        "instagram",
+        "tiktok",
+        "rumble"
+      ],
       "originalVideo": {
         "title": "Palmar de Ays 1716: The Dawn Raid Behind Pirate Nassau",
         "durationSec": 115.167,
