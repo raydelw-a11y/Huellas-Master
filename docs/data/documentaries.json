@@ -6,7 +6,7 @@
     "productionType": "DOCUMENTAL_16X9",
     "status": "planificacion",
     "createdAt": "2026-12-19T17:06:14.933Z",
-    "updatedAt": "2026-12-31T23:29:24.812Z",
+    "updatedAt": "2026-12-31T23:31:50.372Z",
     "primaryLanguage": "en",
     "primaryLanguageLocked": true,
     "promptConfig": {
@@ -4639,9 +4639,9 @@
         "reviewedForEditor": true,
         "recreated": false,
         "auditStatus": "ok",
-        "auditReason": "v3 0 cr (T1 intacta 0-4s + nueva T2 4-8s de Flow Veo 3.1 Lite LP con Inicial_56_S2_v2): 2 marineros franceses exactos a #57 (joven afeitado pañuelo azul + pelirrojo barba casaca gris-oliva), bocas cerradas, sin suspiro (audio limpio de sala en T2), miniatura actualizada, reviewedForEditor=false.",
+        "auditReason": "v4 24 cr (T1 intacta 0-4s + T2 0-4s Flow Omni 1.2 Flash desde Inicial_56_S2_v2, Deep Thinking ON): mejora facial brutal (poros/piel/barba reales), bocas cerradas los 4 s, exactos a #57, audio limpio de brisa (-43.6 dB), miniatura actualizada, reviewedForEditor=false.",
         "videoSavedFileName": "56_Clip_Flow_1080p_tied_rolls_cured_tobacco_4K.mp4",
-        "videoSavedAt": 1798755919000,
+        "videoSavedAt": 1798759906000,
         "videoAuditStatus": "ok",
         "videoAuditReason": "",
         "videoAuditIssues": [],
@@ -4659,9 +4659,9 @@
         "agentReviews": [
           {
             "by": "Video 36",
-            "atMs": 1798755924502,
-            "note": "v3 0 cr: T1 intacta (0-4s) + nueva T2 (4-8s) de Clip_56_S2_v2 con 2 marineros franceses exactos a #57, bocas cerradas, parpadeos naturales, audio limpio de sala sin suspiro en T2. Miniatura refrescada.",
-            "versionKey": "file:56_Clip_Flow_1080p_tied_rolls_cured_tobacco_4K.mp4|saved:1798755919000"
+            "atMs": 1798759910372,
+            "note": "v4 24 cr (T1 intacta + T2 Flow Omni 1.2 Flash): nitidez y realismo facial excelentes (zoom verificado), bocas cerradas, 0 suspiro, exactos a #57, audio limpio de brisa (-43.6 dB / -26.5 dB pico). Miniatura refrescada.",
+            "versionKey": "file:56_Clip_Flow_1080p_tied_rolls_cured_tobacco_4K.mp4|saved:1798759906000"
           }
         ]
       },
@@ -20323,7 +20323,7 @@
         "at": 1798243626771
       }
     },
-    "rev": 1798757572180
+    "rev": 1798757572183
   },
   {
     "id": "doc-1795401867074-v32r",
