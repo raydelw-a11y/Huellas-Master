@@ -1737,17 +1737,23 @@ export function registerPovContemplativeRoutes(app: any, deps: PovContemplativeR
         (e: any) => ({ error: String(e?.message || 'No se pudieron animar las escenas.') })
       )
       .then(async (r: { error?: string; warnings?: string[] }) => {
-        // Skeptic R5 #2 + R6 #1: record animatedImageMarks ONLY when generation succeeded without error AND
-        // the scene MP4 actually changed/appeared on disk (so a failed run can NEVER certify an untouched old MP4!).
-        if (!r.error && !job.cancelRequested) {
-          const savedMarks = state.groupReview!.imageMarks;
+        // Skeptic R5 #2 + R6 #1 + R7 #1/#2: record animatedImageMarks for every scene whose MP4 actually
+        // changed/appeared and validated cleanly (even on partial batch failure so retries never repeat succeeded scenes),
+        // and surface any scene that needed replacement yet produced no new valid MP4!
+        const savedMarks = state.groupReview!.imageMarks;
+        const unreplaced: number[] = [];
+        if (!job.cancelRequested) {
           const verifiedNums: number[] = [];
           for (const s of ordered) {
             const vidPath = path.join(dirs.dir, sceneVideoFileName(s.n));
             const markBefore = videoMarksBefore.get(s.n) || '';
             const markAfter = sceneFileMark(vidPath);
+            const expectedMark = savedMarks[String(s.n)] || '';
+            const neededReplacement = !markBefore || state.animatedImageMarks?.[String(s.n)] !== expectedMark;
             if (markAfter && markAfter !== markBefore && (await hasValidSceneVideoOnDiskAsync(dirs.dir, s.n))) {
               verifiedNums.push(s.n);
+            } else if (neededReplacement) {
+              unreplaced.push(s.n);
             }
           }
           if (verifiedNums.length > 0 && !job.cancelRequested) {
@@ -1768,8 +1774,9 @@ export function registerPovContemplativeRoutes(app: any, deps: PovContemplativeR
           }
         }
         job.finishedAt = nowFn();
-        job.status = r.error ? 'error' : 'done';
-        if (r.error) job.error = r.error;
+        const finalErr = r.error || (unreplaced.length > 0 ? `Escenas sin video nuevo válido tras generar: ${unreplaced.join(', ')}.` : '');
+        job.status = finalErr ? 'error' : 'done';
+        if (finalErr) job.error = finalErr;
         else {
           job.pct = 100;
           job.step = r.warnings?.length ? `Escenas listas con avisos: ${r.warnings.join(' ')}`.slice(0, 400) : '7 escenas animadas';
