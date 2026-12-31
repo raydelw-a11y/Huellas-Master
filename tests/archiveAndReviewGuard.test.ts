@@ -85,14 +85,15 @@ test('findIncompleteArchiveClips catches missing/invalid archiveImage, brollOrig
 
 test('shouldResetReviewOnClipPurge keeps valid approval when only cleaning old discarded files, and resets on real replacement or active discard', () => {
   const same = (a: string, b: string) => a === b;
-  // Skeptic R2 #1: cleaning an old discarded file (no active discard, no new video) MUST NOT revoke valid approval
+  // Skeptic R2/R3 #1: cleaning an old discarded file (no active discard, no new video, even with later savedAt=6000 > prevSavedAt=5000)
+  // MUST NOT revoke valid approval OR bump videoSavedAt
   assert.equal(
     shouldResetReviewOnClipPurge({
       hadDiscard: false,
       prevFileName: '19_Clip.mp4',
       nextFileName: '',
       prevSavedAt: 5000,
-      savedAt: 5000,
+      savedAt: 6000,
       isSameFile: same,
     }),
     false

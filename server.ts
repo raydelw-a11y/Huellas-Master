@@ -21480,7 +21480,7 @@ app.post('/api/flow/purge-discarded-clip', async (req, res) => {
           });
           const nextClip: any = {
             ...c,
-            videoSavedAt: Math.max(prevSavedAt, savedAt),
+            ...(replacedOnDisk ? { videoSavedAt: Math.max(prevSavedAt, savedAt) } : {}),
             videoDiscardOverriddenAt: savedAt,
             ...(fileName ? { videoSavedFileName: String(fileName) } : {}),
             ...(c.reviewedForEditor && replacedOnDisk
