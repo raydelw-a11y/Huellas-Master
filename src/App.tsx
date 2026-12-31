@@ -1,7 +1,12 @@
 import React, { useState, useEffect, useMemo, useRef, useCallback } from 'react';
 import { buildQuoteSourcesBlock } from './utils/quoteSources';
 import { getClipReviewBadgeState } from './utils/clipReviewStatus';
-import { hasClipReviewProblem, isClipEffectivelyReviewed, matchesPorRevisarFilter } from './utils/clipReviewFilter';
+import {
+  computeNextClipReviewToggle,
+  hasClipReviewProblem,
+  isClipEffectivelyReviewed,
+  matchesPorRevisarFilter,
+} from './utils/clipReviewFilter';
 import { pickFolderVoiceFile } from './utils/folderVoiceFile';
 import { flushSync, createPortal } from 'react-dom';
 import {
@@ -28280,9 +28285,13 @@ Explora cómo el idioma, la comida, el fútbol y la identidad argentina fueron m
                                     )}
                                     <button
                                       type="button"
-                                      disabled={!clip.reviewedForEditor && isClipUpscalingTo4K(clip.clipNumber)}
+                                      disabled={!isClipEffectivelyReviewed(clip, isClipIssue(clip)) && isClipUpscalingTo4K(clip.clipNumber)}
                                       onClick={() => {
-                                        const nextRev = !clip.reviewedForEditor;
+                                        const { nextReviewed: nextRev, reviewedUpdatedAt: revTs } = computeNextClipReviewToggle(
+                                          clip,
+                                          Date.now(),
+                                          isClipIssue(clip)
+                                        );
                                         const effDiscName = getEffectiveClipDiscardedFileName(clip);
                                         const isQuarantinedNoActive =
                                           !isClipDiscardOverridden(clip) &&
@@ -28298,7 +28307,6 @@ Explora cómo el idioma, la comida, el fútbol y la identidad argentina fueron m
                                           );
                                           return;
                                         }
-                                        const revTs = Math.max(Date.now(), Number(clip.reviewedUpdatedAt || 0) + 1);
                                         const hasRealMedia = Boolean(
                                           capturedClipVideosMap[clip.clipNumber] ||
                                           clip.videoSavedFileName ||
@@ -28318,17 +28326,17 @@ Explora cómo el idioma, la comida, el fútbol y la identidad argentina fueron m
                                         updateActiveDoc({ clips: next });
                                       }}
                                       className={`px-2 py-0.5 rounded text-[10px] font-bold border cursor-pointer transition ${
-                                        clip.reviewedForEditor
+                                        isClipEffectivelyReviewed(clip, isClipIssue(clip))
                                           ? 'bg-emerald-500 text-slate-950 border-emerald-300'
                                           : 'bg-slate-900 hover:bg-slate-800 text-emerald-300 border-emerald-500/30'
                                       }`}
                                       title={
-                                        !clip.reviewedForEditor && isClipUpscalingTo4K(clip.clipNumber)
+                                        !isClipEffectivelyReviewed(clip, isClipIssue(clip)) && isClipUpscalingTo4K(clip.clipNumber)
                                           ? 'Este clip todavía se está preparando. Podrás marcarlo como Revisado cuando termine.'
                                           : 'Marcar o desmarcar este clip como Revisado'
                                       }
                                     >
-                                      {clip.reviewedForEditor
+                                      {isClipEffectivelyReviewed(clip, isClipIssue(clip))
                                         ? '☑️ Revisado ✓'
                                         : isClipUpscalingTo4K(clip.clipNumber)
                                         ? '⏳ Preparando clip…'
@@ -28634,8 +28642,8 @@ Explora cómo el idioma, la comida, el fútbol y la identidad argentina fueron m
                                 const eligibleClips = allDocClips.filter(isEligible);
                                 const allEligibleReviewed =
                                   eligibleClips.length > 0 &&
-                                  eligibleClips.every((c) => c.reviewedForEditor);
-                                const anyMarked = allDocClips.some((c) => c.reviewedForEditor);
+                                  eligibleClips.every((c) => isClipEffectivelyReviewed(c, hasClipReviewProblem(c)));
+                                const anyMarked = allDocClips.some((c) => isClipEffectivelyReviewed(c, hasClipReviewProblem(c)));
                                 const shouldUnmark =
                                   allEligibleReviewed || (eligibleClips.length === 0 && anyMarked);
                                 const batchTs = Date.now();
@@ -28659,7 +28667,8 @@ Explora cómo el idioma, la comida, el fútbol y la identidad argentina fueron m
                                       reviewedForEditor: true,
                                       reviewedUpdatedAt: Math.max(
                                         batchTs,
-                                        Number(c.reviewedUpdatedAt || 0) + 1
+                                        Number(c.reviewedUpdatedAt || 0) + 1,
+                                        Number(c.videoSavedAt || 0) + 1
                                       ),
                                       videoReady: true,
                                     };
@@ -28672,7 +28681,7 @@ Explora cómo el idioma, la comida, el fútbol y la identidad argentina fueron m
                               title="Marca o desmarca todos los clips como Revisados para enviarlos al Editor de Video"
                             >
                               ☑️ Revisados en Editor de Video (
-                              {allDocClips.filter((c) => c.reviewedForEditor).length}/
+                              {allDocClips.filter((c) => isClipEffectivelyReviewed(c, hasClipReviewProblem(c))).length}/
                               {allDocClips.length})
                             </button>
 
@@ -28935,14 +28944,18 @@ Explora cómo el idioma, la comida, el fútbol y la identidad argentina fueron m
                                   {/* ÚNICO Botón de Marcar Revisado */}
                                   <button
                                     type="button"
-                                    disabled={!clip.reviewedForEditor && isClipUpscalingTo4K(clip.clipNumber)}
+                                    disabled={!isClipEffectivelyReviewed(clip, hasClipReviewProblem(clip)) && isClipUpscalingTo4K(clip.clipNumber)}
                                     title={
-                                      !clip.reviewedForEditor && isClipUpscalingTo4K(clip.clipNumber)
+                                      !isClipEffectivelyReviewed(clip, hasClipReviewProblem(clip)) && isClipUpscalingTo4K(clip.clipNumber)
                                         ? 'Este clip todavía se está preparando. Podrás marcarlo como Revisado cuando termine.'
                                         : undefined
                                     }
                                     onClick={() => {
-                                      const nextChecked = !clip.reviewedForEditor;
+                                      const { nextReviewed: nextChecked, reviewedUpdatedAt: revTs } = computeNextClipReviewToggle(
+                                        clip,
+                                        Date.now(),
+                                        hasClipReviewProblem(clip)
+                                      );
                                       const effDiscName = getEffectiveClipDiscardedFileName(clip);
                                       const isQuarantinedNoActive =
                                         !isClipDiscardOverridden(clip) &&
@@ -28958,7 +28971,6 @@ Explora cómo el idioma, la comida, el fútbol y la identidad argentina fueron m
                                         );
                                         return;
                                       }
-                                      const revTs = Math.max(Date.now(), Number(clip.reviewedUpdatedAt || 0) + 1);
                                       const hasRealMedia = Boolean(
                                         capturedClipVideosMap[clip.clipNumber] ||
                                           clip.videoSavedFileName ||
@@ -28978,12 +28990,12 @@ Explora cómo el idioma, la comida, el fútbol y la identidad argentina fueron m
                                       }
                                     }}
                                     className={`py-1 px-3 rounded-lg border text-xs font-black cursor-pointer transition flex items-center gap-1 shadow shrink-0 ${
-                                      clip.reviewedForEditor
+                                      isClipEffectivelyReviewed(clip, hasClipReviewProblem(clip))
                                         ? 'bg-emerald-500 hover:bg-emerald-400 text-slate-950 border-emerald-300 shadow-emerald-500/25'
                                         : 'bg-amber-500 hover:bg-amber-400 text-slate-950 border-amber-300 shadow-amber-500/20'
                                     }`}
                                   >
-                                    {clip.reviewedForEditor
+                                    {isClipEffectivelyReviewed(clip, hasClipReviewProblem(clip))
                                       ? `✅ Clip ${paddedNum} Revisado`
                                       : isClipUpscalingTo4K(clip.clipNumber)
                                       ? `⏳ Preparando Clip ${paddedNum}…`

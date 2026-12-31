@@ -61,3 +61,24 @@ export function matchesPorRevisarFilter(
   if (isClipEffectivelyReviewed(c, isIssue)) return false;
   return Boolean(isCreated || isIssue || hasClipReviewProblem(c));
 }
+
+/**
+ * Computes the next `reviewedForEditor` and `reviewedUpdatedAt` when Raydel clicks the review toggle button.
+ * On a remade clip (`reviewedForEditor: true` with `videoSavedAt > reviewedUpdatedAt`), `isClipEffectivelyReviewed` is
+ * false, so clicking marks it as reviewed (`nextReviewed: true`) and advances `reviewedUpdatedAt` past `videoSavedAt`
+ * instead of unchecking it.
+ */
+export function computeNextClipReviewToggle(
+  c: ClipReviewFilterLike | null | undefined,
+  nowMs = Date.now(),
+  isIssue = false
+): { nextReviewed: boolean; reviewedUpdatedAt: number } {
+  const currentlyReviewed = isClipEffectivelyReviewed(c, isIssue);
+  const nextReviewed = !currentlyReviewed;
+  const revAt = Number(c?.reviewedUpdatedAt || 0);
+  const savedAt = Number(c?.videoSavedAt || 0);
+  const reviewedUpdatedAt = nextReviewed
+    ? Math.max(nowMs, revAt + 1, savedAt + 1)
+    : Math.max(nowMs, revAt + 1);
+  return { nextReviewed, reviewedUpdatedAt };
+}

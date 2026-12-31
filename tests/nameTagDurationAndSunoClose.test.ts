@@ -10,6 +10,8 @@ import {
 } from '../src/utils/docGraphics';
 import { mapGraphicToClip } from '../src/utils/viralGraphics';
 import {
+  computeNextClipReviewToggle,
+  hasClipReviewProblem,
   isClipEffectivelyReviewed,
   matchesPorRevisarFilter,
 } from '../src/utils/clipReviewFilter';
@@ -96,4 +98,19 @@ test('clipReviewFilter & getClipReviewBadgeState send pre-today remade clips and
   assert.equal(isClipEffectivelyReviewed(cleanReviewed, false), true);
   assert.equal(matchesPorRevisarFilter(cleanReviewed, true, false), false);
   assert.equal(getClipReviewBadgeState(cleanReviewed).kind, 'approved');
+
+  // 5) Clicking review toggle on a remade clip MUST mark it reviewed (NOT uncheck it!) and advance reviewedUpdatedAt > videoSavedAt
+  const toggleRemade = computeNextClipReviewToggle(remadeBeforeToday, 1798400000000, hasClipReviewProblem(remadeBeforeToday));
+  assert.equal(toggleRemade.nextReviewed, true, 'clicking review button on a remade clip MUST mark it reviewed');
+  assert.ok(toggleRemade.reviewedUpdatedAt > remadeBeforeToday.videoSavedAt, 'reviewedUpdatedAt must advance past videoSavedAt');
+  const afterToggle = {
+    ...remadeBeforeToday,
+    reviewedForEditor: toggleRemade.nextReviewed,
+    reviewedUpdatedAt: toggleRemade.reviewedUpdatedAt,
+  };
+  assert.equal(isClipEffectivelyReviewed(afterToggle), true);
+
+  // 6) Clicking review toggle on a clean reviewed clip unchecks it cleanly
+  const toggleClean = computeNextClipReviewToggle(cleanReviewed, 1798700000000, false);
+  assert.equal(toggleClean.nextReviewed, false);
 });

@@ -1,4 +1,5 @@
 import { CHANNEL_SLOGAN, docPrimaryLanguage, isDocEnglish, usesNeutralGraphics, usesNeutralScreenGraphics } from '../utils/docLanguage';
+import { hasClipReviewProblem, isClipEffectivelyReviewed } from '../utils/clipReviewFilter';
 import { hasSlogan, isCustomSlogan, sloganWarning } from '../utils/officialSlogan';
 import { captionTextWords, shownCaptionWordStarts, spellOutCaptionTextNumbers } from '../utils/viralClipCuts';
 import {
@@ -8308,7 +8309,7 @@ export const CapCutEditor: React.FC<CapCutEditorProps> = ({
     );
     const hasStage6ScriptClips = allDocClips.length > 0;
     const reviewedClips = allDocClips
-      .filter((c) => Boolean(c.reviewedForEditor))
+      .filter((c) => isClipEffectivelyReviewed(c, hasClipReviewProblem(c)))
       .sort((a, b) => a.clipNumber - b.clipNumber);
     const docClips = allDocClips.slice().sort((a, b) => a.clipNumber - b.clipNumber);
     const allStage6Nums = new Set(allDocClips.map((c) => c.clipNumber));
@@ -8398,7 +8399,7 @@ export const CapCutEditor: React.FC<CapCutEditorProps> = ({
               tc.id !== 'fixed-doc-outro' &&
               !tc.id.endsWith('-slogan-partB')
           );
-      const isClipReviewed = Boolean(c.reviewedForEditor);
+      const isClipReviewed = isClipEffectivelyReviewed(c, hasClipReviewProblem(c));
       const activeCombinedUrl = isClipReviewed ? combinedClipVideosMap[c.clipNumber] || '' : '';
       const existingRewrittenUrl = isClipReviewed ? ownMedia(rewriteMediaBridgeUrl(existingItem?.videoUrl)) : '';
       const existingMeta = extractEditorMediaUrlMeta(existingRewrittenUrl);
@@ -19861,7 +19862,7 @@ export const CapCutEditor: React.FC<CapCutEditorProps> = ({
 
           {(activeDoc?.clips?.length || 0) > 0 && (() => {
             const totalScriptCount = activeDoc!.clips.length;
-            const reviewedCount = activeDoc!.clips.filter((c) => c.reviewedForEditor).length;
+            const reviewedCount = activeDoc!.clips.filter((c) => isClipEffectivelyReviewed(c, hasClipReviewProblem(c))).length;
             const isAllReviewed = reviewedCount >= totalScriptCount;
             return (
               <div className="flex items-center bg-slate-950 border border-emerald-500/40 rounded-lg p-0.5 text-[10px] min-w-0 shrink">
