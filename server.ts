@@ -56,6 +56,11 @@ import {
   resolveColaItemToCardTarget,
   type DocSummaryLike,
 } from './server/colaPublishedSync';
+import {
+  buildColaApprovalNotificationTargets,
+  classifyPuenteDeliveryOutcome,
+  type PuenteDeliveryState,
+} from './server/colaApprovalNotify';
 import { createColaHumanSessionManager, verifySameOriginRequest } from './server/colaHumanSession';
 import { currentRssMB, formatVideoSaveErrorLog, removeVideoRescueCopy, saveVideoRescueCopy } from './server/videoRescue';
 import multer from 'multer';
@@ -47480,7 +47485,7 @@ function notifyColaPageApproval(info: {
   approvedNetworks: string[];
 }): void {
   const avisoFile = path.join(resolveColaVideosDir(), 'avisos-pagina.jsonl');
-  const logDelivery = (channel: string, ok: boolean, detail = '') => {
+  const logDelivery = (channel: string, ok: boolean, detail = '', deliveryState?: PuenteDeliveryState) => {
     try {
       fs.mkdirSync(path.dirname(avisoFile), { recursive: true });
       fs.appendFileSync(
@@ -47490,6 +47495,7 @@ function notifyColaPageApproval(info: {
           by: 'Raydel (página)',
           channel,
           ok,
+          ...(deliveryState ? { deliveryState } : {}),
           ...(detail ? { detail: detail.slice(0, 240) } : {}),
           id: info.id,
           version: info.version,
@@ -47511,26 +47517,27 @@ function notifyColaPageApproval(info: {
     logDelivery('puente', false, 'binario puente no encontrado');
     return;
   }
-  const nets = info.approvedNetworks.join(', ');
-  const msg = [
-    `OK DESDE LA PÁGINA (solo para SMM y Despachadores; sube solo SMM):`,
-    `Pieza: ${info.title} (${info.id}) · ${info.docLabel || 'sin doc'}`,
-    `Versión: ${info.version || 'actual'} · SHA256: ${info.approvedSha256.slice(0, 12)} · Hora: ${info.approvedAt}`,
-    `Redes autorizadas: ${nets}`,
-  ].join('\n');
-
-  const targets: Array<{ label: string; args: string[] }> = [
-    { label: 'Despachador (Claude)', args: ['to-claude', 'Despachador', msg, '--from-id', 'pagina-cola'] },
-    { label: 'Despachador (Antigravity)', args: ['to-agy', 'Despachador', msg, '--from-id', 'pagina-cola'] },
-    { label: 'Social Media Manager', args: ['to-agy', 'Social Media Manager', msg, '--from-id', 'pagina-cola'] },
-  ];
+  const targets = buildColaApprovalNotificationTargets(info);
   for (const t of targets) {
-    execFile(puenteBin, t.args, { timeout: 10_000 }, (err, _stdout, stderr) => {
-      if (err) {
-        logDelivery(t.label, false, String(stderr || err.message || err));
-      } else {
-        logDelivery(t.label, true);
+    execFile(puenteBin, t.args, { timeout: 15_000 }, (err, stdout, stderr) => {
+      const first = classifyPuenteDeliveryOutcome({ err: err as any, stdout: String(stdout || ''), stderr: String(stderr || '') });
+      if (first.ok || !first.canFallback || !t.fallbackArgs) {
+        logDelivery(t.label, first.ok, first.detail, first.state);
+        return;
       }
+      execFile(puenteBin, t.fallbackArgs, { timeout: 15_000 }, (err2, stdout2, stderr2) => {
+        const second = classifyPuenteDeliveryOutcome({
+          err: err2 as any,
+          stdout: String(stdout2 || ''),
+          stderr: String(stderr2 || ''),
+        });
+        logDelivery(
+          second.ok ? `${t.label} (fallback)` : t.label,
+          second.ok,
+          second.ok ? second.detail : `${first.detail} | fallback: ${second.detail}`,
+          second.state
+        );
+      });
     });
   }
 }
