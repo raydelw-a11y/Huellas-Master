@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { FlowCdpDriver, isFlowTriggerAlreadyExactForImage, isFlowTriggerAlreadyExactForVideo, isSafeDirectModeOption } from '../server/flowCdpDriver';
+import { FlowCdpDriver, findFlowComposerRootForSettingsTrigger, isFlowTriggerAlreadyExactForImage, isFlowTriggerAlreadyExactForVideo, isSafeDirectModeOption } from '../server/flowCdpDriver';
 
 test('Skeptic R2 #1: ensureDirectPromptMode from Agent /chat/ URL navigates cleanly in Node without ReferenceError', async () => {
   const navCalls: string[] = [];
@@ -349,9 +349,74 @@ test('Flow image mode guard: recognizes exact Nano Banana 9:16 x1 trigger and sn
   assert.equal(confirmedOmni.ok, false, 'Omni Flash MUST fail closed when preferLowerPriority=true even with all 3 flags true');
   assert.match(String(confirmedOmni.reason), /Lower Priority/i);
 
-  // Skeptic R1 #2: verify findComposerRoot in flowCdpDriver.ts NEVER falls back to `document` (returns null on 0 or >1 textboxes)
-  const driverSrc = fs.readFileSync(path.join(process.cwd(), 'server', 'flowCdpDriver.ts'), 'utf8');
-  assert.ok(driverSrc.includes('if (boxes.length === 1) return cur;'), 'findComposerRoot must require unique active textbox');
-  assert.ok(driverSrc.includes('if (boxes.length > 1) return null;'), 'findComposerRoot must return null when multiple composers are present');
-  assert.ok(!driverSrc.includes('findComposerRoot(freshStBtn || stBtn)'), 'must anchor strictly to freshStBtn with no document fallback');
+  // Skeptic R1 #2 + R2 #1/#2: simulate TWO composers under a shared parent — Composer 1 has visible Settings trigger
+  // + HIDDEN textbox; Composer 2 has visible textbox + Start chip. Composer 1 MUST return null (never borrow Composer 2's Start!).
+  type MockEl = {
+    tag: string;
+    vis: boolean;
+    attrs?: Record<string, string>;
+    cls?: string[];
+    innerText?: string;
+    parentElement: MockEl | null;
+    children: MockEl[];
+    querySelectorAll: (sel: string) => MockEl[];
+  };
+  const mkEl = (tag: string, vis: boolean, opts: { attrs?: Record<string, string>; cls?: string[]; innerText?: string; children?: MockEl[] } = {}): MockEl => {
+    const el: MockEl = {
+      tag,
+      vis,
+      attrs: opts.attrs,
+      cls: opts.cls,
+      innerText: opts.innerText,
+      parentElement: null,
+      children: opts.children || [],
+      querySelectorAll(sel: string) {
+        const hits: MockEl[] = [];
+        const walk = (n: MockEl) => {
+          for (const ch of n.children) {
+            const matchTrigger = sel.includes('Settings trigger') && ch.tag === 'button' && ch.attrs?.['aria-label'] === 'Settings trigger';
+            const matchBox = sel.includes('textbox') && (ch.attrs?.role === 'textbox' || ch.attrs?.['data-slate-editor'] === 'true');
+            const matchStart = sel.includes('empty-chip') && ch.tag === 'button' && ch.cls?.includes('empty-chip');
+            if (matchTrigger || matchBox || matchStart) hits.push(ch);
+            walk(ch);
+          }
+        };
+        walk(el);
+        return hits;
+      },
+    };
+    for (const c of el.children) c.parentElement = el;
+    return el;
+  };
+  const c1Trigger = mkEl('button', true, { attrs: { 'aria-label': 'Settings trigger' } });
+  const c1HiddenBox = mkEl('div', false, { attrs: { role: 'textbox' } });
+  const composer1 = mkEl('div', true, { children: [c1Trigger, c1HiddenBox] });
+
+  const c2Trigger = mkEl('button', true, { attrs: { 'aria-label': 'Settings trigger' } });
+  const c2VisibleBox = mkEl('div', true, { attrs: { role: 'textbox' } });
+  const c2StartChip = mkEl('button', true, { cls: ['empty-chip'], innerText: 'Start' });
+  const composer2 = mkEl('div', true, { children: [c2Trigger, c2VisibleBox, c2StartChip] });
+  const sharedRoot = mkEl('div', true, { children: [composer1, composer2] });
+  void sharedRoot;
+
+  assert.equal(
+    findFlowComposerRootForSettingsTrigger(c1Trigger, (e) => Boolean(e?.vis)),
+    null,
+    'Composer 1 with hidden textbox MUST return null (never climb to sharedRoot and borrow Composer 2 Start chip!)'
+  );
+  assert.equal(
+    findFlowComposerRootForSettingsTrigger(c2Trigger, (e) => Boolean(e?.vis)),
+    composer2,
+    'Composer 2 with its own visible textbox MUST resolve cleanly to composer2'
+  );
+  // End-to-end check: with framesConfirmed=false and composerHasStartFrameChip derived from Composer 1 (null -> false), must fail closed!
+  const c1Root = findFlowComposerRootForSettingsTrigger(c1Trigger, (e) => Boolean(e?.vis));
+  const c1HasStart = Boolean(c1Root && c1Root.querySelectorAll('empty-chip').filter((b) => b.vis && b.innerText === 'Start').length === 1);
+  const c1Res = await mkVideoDrv('Veo 3.1 - Lite [Lower Priority] crop_9_16 8s x1', c1HasStart).ensureDirectPromptMode({
+    projectUrl: 'https://flow.google.com/project/abc',
+    mode: 'video',
+    aspectRatio: '9:16',
+    preferLowerPriority: true,
+  });
+  assert.equal(c1Res.ok, false, 'Composer 1 must fail closed when only Composer 2 has a visible Start chip');
 });

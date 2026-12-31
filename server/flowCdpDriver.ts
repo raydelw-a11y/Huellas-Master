@@ -1271,6 +1271,33 @@ export function isFlowTriggerAlreadyExactForVideo(
   return true;
 }
 
+export interface FlowComposerNodeLike {
+  parentElement: FlowComposerNodeLike | null;
+  querySelectorAll: (selector: string) => Iterable<any> | ArrayLike<any>;
+}
+
+/**
+ * Finds the unique active composer root owning `anchor` (`Settings trigger`), failing CLOSED (`null`) if:
+ * - climbing enters a shared ancestor containing >1 `Settings trigger` or >1 textbox, OR
+ * - our own composer's textbox is hidden/loading (never climbs past a hidden textbox to borrow another composer's Start chip!).
+ */
+export function findFlowComposerRootForSettingsTrigger<T extends FlowComposerNodeLike>(
+  anchor: T | null | undefined,
+  isVisible: (el: any) => boolean
+): T | null {
+  let cur: any = anchor && anchor.parentElement;
+  for (let d = 0; cur && d < 8; d += 1, cur = cur.parentElement) {
+    const triggers = Array.from(cur.querySelectorAll('button[aria-label="Settings trigger"]'));
+    if (triggers.length > 1) return null;
+    const allBoxes = Array.from(cur.querySelectorAll('[role="textbox"], [data-slate-editor="true"]'));
+    if (allBoxes.length > 1) return null;
+    if (allBoxes.length === 1) {
+      return isVisible(allBoxes[0]) ? (cur as T) : null;
+    }
+  }
+  return null;
+}
+
 /** Strips known leading Material/Google-Symbols icon ligatures (e.g. "image Image" -> "Image", "photo_library Image" -> "Image"). */
 function stripMaterialIconPrefix(raw: string): string {
   return String(raw || '')
@@ -2645,13 +2672,18 @@ export class FlowCdpDriver {
         const freshStBtn = document.querySelector('button[aria-label="Settings trigger"]');
         const finalStTxt = freshStBtn && visible(freshStBtn) ? clean(freshStBtn.innerText || freshStBtn.textContent || '') : '';
         if (/\\bx\\s*[2-9]\\b/i.test(finalStTxt)) x1Confirmed = false;
-        // Confirm Frames mode directly on the active composer ONLY (never fall back to document!)
+        // Confirm Frames mode directly on the active composer ONLY (never climb past hidden textbox or shared Settings triggers!)
         const findComposerRoot = (anchor) => {
           let cur = anchor && anchor.parentElement;
           for (let d = 0; cur && d < 8; d += 1, cur = cur.parentElement) {
-            const boxes = Array.from(cur.querySelectorAll('[role="textbox"], [data-slate-editor="true"]')).filter(visible);
-            if (boxes.length === 1) return cur;
-            if (boxes.length > 1) return null;
+            const triggers = cur.querySelectorAll('button[aria-label="Settings trigger"]');
+            if (triggers.length > 1) return null;
+            const allBoxes = cur.querySelectorAll('[role="textbox"], [data-slate-editor="true"]');
+            if (allBoxes.length > 1) return null;
+            if (allBoxes.length === 1) {
+              const boxVisible = visible(allBoxes[0]);
+              return boxVisible ? cur : null;
+            }
           }
           return null;
         };
