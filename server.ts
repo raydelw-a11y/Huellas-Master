@@ -10136,12 +10136,11 @@ app.post('/api/editor/render-ffmpeg', exportChildPriority, async (req, res) => {
       wPx: number;
     } | null = null;
     if (overlays?.burnInLogo !== false) {
-      // Official channel logo (Raydel, 12/31/2026): ALWAYS prefer the current official planet logo stored on the server
-      // so stale browser tabs or legacy montages can never re-bake the old logo during re-exports.
+      // Official channel logo (Raydel, 12/31/2026): ALWAYS use the server's verified planet logo (never fall back to a
+      // stale browser `overlays.logo.pngDataUrl` which could re-introduce the legacy text logo during re-exports).
       const officialLogoResolved = resolveOfficialLogoPayloadServer();
-      const usedServerOfficialLogo = Boolean(officialLogoResolved.logoDataUrl);
-      const clientPrebakedOpacity = !usedServerOfficialLogo && Boolean(overlays?.logo?.pngDataUrl);
-      let logoDataUrl = officialLogoResolved.logoDataUrl || overlays?.logo?.pngDataUrl || '';
+      const clientPrebakedOpacity = false;
+      const logoDataUrl = officialLogoResolved.logoDataUrl || '';
       const useMigrated16x9Defaults =
         targetFormatKey === '16:9' &&
         !Boolean(savedClientState?.formatProfiles?._v4_16x9_logoDefault5);
@@ -14798,21 +14797,19 @@ function persistOfficialLogoPayloadServer(logoDataUrl: string): string {
 }
 
 function resolveOfficialLogoPayloadServer(): { logoDataUrl: string; updatedAt: string } {
-  // 1) Verified local SSD copies of the official planet logo (available immediately on boot even before iCloud mounts)
-  for (const jsonCandidate of [OFFICIAL_LOGO_ASSETS_FILE, VIRAL_PLANET_LOGO_ASSETS_FILE]) {
-    try {
-      if (fs.existsSync(jsonCandidate)) {
-        const parsed = JSON.parse(fs.readFileSync(jsonCandidate, 'utf8'));
-        if (parsed?.logoDataUrl && String(parsed.logoDataUrl).startsWith('data:image/')) {
-          return {
-            logoDataUrl: String(parsed.logoDataUrl),
-            updatedAt: String(parsed.updatedAt || ''),
-          };
-        }
+  // 1) Planet-specific verified local SSD cache (works immediately on boot even before iCloud mounts)
+  try {
+    if (fs.existsSync(VIRAL_PLANET_LOGO_ASSETS_FILE)) {
+      const parsed = JSON.parse(fs.readFileSync(VIRAL_PLANET_LOGO_ASSETS_FILE, 'utf8'));
+      if (parsed?.logoDataUrl && String(parsed.logoDataUrl).startsWith('data:image/')) {
+        return {
+          logoDataUrl: String(parsed.logoDataUrl),
+          updatedAt: String(parsed.updatedAt || ''),
+        };
       }
-    } catch {}
-  }
-  // 2) Master planet PNG on iCloud (hydrated into local SSD cache on first read; never falls back to legacy text logos)
+    }
+  } catch {}
+  // 2) Master planet PNG on iCloud (hydrates both local SSD caches on read)
   try {
     if (OFFICIAL_LOGO_ICLOUD_PNG && fs.existsSync(OFFICIAL_LOGO_ICLOUD_PNG)) {
       const st = fs.statSync(OFFICIAL_LOGO_ICLOUD_PNG);
@@ -14821,7 +14818,26 @@ function resolveOfficialLogoPayloadServer(): { logoDataUrl: string; updatedAt: s
         if (buf.length > 100) {
           const logoDataUrl = `data:image/png;base64,${buf.toString('base64')}`;
           const updatedAt = persistOfficialLogoPayloadServer(logoDataUrl);
+          try {
+            fs.mkdirSync(path.dirname(VIRAL_PLANET_LOGO_ASSETS_FILE), { recursive: true });
+            writeFileAtomicUtf8(VIRAL_PLANET_LOGO_ASSETS_FILE, JSON.stringify({ logoDataUrl, updatedAt }, null, 2));
+          } catch {}
           return { logoDataUrl, updatedAt };
+        }
+      }
+    }
+  } catch {}
+  // 3) Generic OFFICIAL_LOGO_ASSETS_FILE ONLY if verified as the official planet PNG (SHA-256 prefix ae9766c59c3a)
+  // so a pre-migration legacy text-logo cache can NEVER win over or substitute for the planet logo.
+  try {
+    if (fs.existsSync(OFFICIAL_LOGO_ASSETS_FILE)) {
+      const parsed = JSON.parse(fs.readFileSync(OFFICIAL_LOGO_ASSETS_FILE, 'utf8'));
+      const rawUrl = String(parsed?.logoDataUrl || '');
+      if (rawUrl.startsWith('data:image/')) {
+        const b = Buffer.from(rawUrl.replace(/^data:[^;]+;base64,/, ''), 'base64');
+        const hash12 = crypto.createHash('sha256').update(b).digest('hex').slice(0, 12);
+        if (hash12 === 'ae9766c59c3a') {
+          return { logoDataUrl: rawUrl, updatedAt: String(parsed.updatedAt || '') };
         }
       }
     }
