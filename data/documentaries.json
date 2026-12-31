@@ -6,7 +6,7 @@
     "productionType": "DOCUMENTAL_16X9",
     "status": "planificacion",
     "createdAt": "2026-12-19T17:06:14.933Z",
-    "updatedAt": "2026-12-31T15:07:09.508Z",
+    "updatedAt": "2026-12-31T15:14:00.035Z",
     "primaryLanguage": "en",
     "primaryLanguageLocked": true,
     "promptConfig": {
@@ -83,7 +83,7 @@
       "SHOT_PLAN_TAGS_JSON": "{\"support\":[{\"num\":20,\"type\":\"DOCUMENT\",\"era\":1717},{\"num\":87,\"type\":\"MAP\",\"era\":1717},{\"num\":117,\"type\":\"SCALE_MODEL\",\"era\":1718},{\"num\":172,\"type\":\"ROUTE_MAP\",\"era\":1720},{\"num\":233,\"type\":\"INK_DRAWING\",\"era\":1720}],\"archive\":[{\"num\":91,\"key\":\"COPPER_ENGRAVING\",\"era\":1717}],\"hasSelectiveColour\":true}",
       "ROUTE_MAP_PLAN": "[{\"clipNumber\":172,\"places\":[\"Nassau\",\"Berry Islands\",\"Hispaniola\",\"Jamaica\"]}]",
       "SCREEN_GRAPHICS_PLAN": "[{\"kind\":\"name\",\"spoken\":\"in late October, merchant captain Jonathan Barnet\",\"a\":\"Jonathan Barnet\",\"b\":\"Merchant captain, Jamaica\"},{\"kind\":\"name\",\"spoken\":\"Anne Bonny, Mary Read, and\",\"a\":\"Anne Bonny\",\"b\":\"Pirate defendant, New Providence\"},{\"kind\":\"name\",\"spoken\":\"Mary Read, and the enduring mystery\",\"a\":\"Mary Read\",\"b\":\"Pirate defendant, New Providence\"},{\"kind\":\"name\",\"spoken\":\"printer Robert Baldwin, his wife Mary\",\"a\":\"Robert Baldwin\",\"b\":\"Commercial printer, Kingston\"},{\"kind\":\"name\",\"spoken\":\"Jamaican canoe trader Dorothy Thomas\",\"a\":\"Dorothy Thomas\",\"b\":\"Canoe trader, Jamaica\"},{\"kind\":\"name\",\"spoken\":\"Jamaican schooner master Thomas Spenlow\",\"a\":\"Thomas Spenlow\",\"b\":\"Schooner master, Jamaica\"},{\"kind\":\"name\",\"spoken\":\"world that produced John Rackham\",\"a\":\"John Rackham\",\"b\":\"Sloop captain, New Providence\"},{\"kind\":\"name\",\"spoken\":\"Wills, and Charles Vane—struck Spain's salvage\",\"a\":\"Charles Vane\",\"b\":\"Pirate captain, Bahamas\"},{\"kind\":\"name\",\"spoken\":\"Jamaican Governor Lord Archibald Hamilton\",\"a\":\"Lord Archibald Hamilton\",\"b\":\"Royal governor, Jamaica\"},{\"kind\":\"name\",\"spoken\":\"Virginia Lieutenant Governor Alexander Spotswood\",\"a\":\"Alexander Spotswood\",\"b\":\"Lieutenant governor, Virginia\"},{\"kind\":\"name\",\"spoken\":\"Bristol former privateer captain Woodes Rogers\",\"a\":\"Woodes Rogers\",\"b\":\"Royal governor, Bahamas\"},{\"kind\":\"name\",\"spoken\":\"pardoned ex-pirate Benjamin Hornigold captured ten\",\"a\":\"Benjamin Hornigold\",\"b\":\"Pirate hunter, New Providence\"},{\"kind\":\"name\",\"spoken\":\"Dennis McCarthy epitomizes that brutal edge\",\"a\":\"Dennis McCarthy\",\"b\":\"Militia mutineer, Nassau, age 28\"},{\"kind\":\"name\",\"spoken\":\"Spanish flotilla under Don Francisco Cornejo\",\"a\":\"Don Francisco Cornejo\",\"b\":\"Naval commander, Havana\"},{\"kind\":\"name\",\"spoken\":\"it stood Governor Sir Nicholas Lawes\",\"a\":\"Sir Nicholas Lawes\",\"b\":\"Planter governor, Jamaica\"},{\"kind\":\"name\",\"spoken\":\"negotiated a 1720 treaty with Jeremy\",\"a\":\"King Jeremy\",\"b\":\"Miskito king, Eastern Nicaragua\"},{\"kind\":\"name\",\"spoken\":\"mariner James Spatchears swore in\",\"a\":\"James Spatchears\",\"b\":\"Port Royal mariner, Jamaica\"},{\"kind\":\"thesis\",\"spoken\":\"no 1720 witness reported a black pirate flag\",\"a\":\"Rackham sailed under skull-and-cutlasses black flag\",\"b\":\"Only a plain white deception flag recorded\"},{\"kind\":\"thesis\",\"spoken\":\"turn up zero uses of \\\"Calico Jack.\\\"\",\"a\":\"Contemporaries nicknamed John Rackham \\\"Calico Jack\\\"\",\"b\":\"First printed in 1924, 204 years later\"},{\"kind\":\"stamp\",\"spoken\":\"a majority convicted all nine\",\"a\":\"CONVICTED\"},{\"kind\":\"stamp\",\"spoken\":\"Execution was stayed at once\",\"a\":\"STAYED\"}]",
-      "PROMPTS_RESTORED_AT": "1798729514297",
+      "PROMPTS_RESTORED_AT": "1798730027753",
       "REMOTE_RENAME_ACK_STATUS": "all_completed",
       "REMOTE_RENAME_MAIN_OK": "true",
       "REMOTE_RENAME_DEEP_OK": "false",
@@ -12312,14 +12312,14 @@
         "pauseNotes": "",
         "imageReady": true,
         "videoReady": true,
-        "reviewedForEditor": false,
-        "recreated": false,
+        "reviewedForEditor": true,
+        "recreated": true,
         "auditStatus": "ok",
-        "auditReason": "Sincronizado con el tramo de voz narrativa.",
+        "auditReason": "v2 Flow Lower Priority 0 cr (1080p): exterior campus universitario británico 1988 con árboles otoñales (0 mesa/lámpara), audio -39.9 dB.",
         "videoSavedFileName": "287_Clip_Flow_1080p_sunlit_university_archive_oak_4K.mp4",
-        "videoSavedAt": 1798040477222,
+        "videoSavedAt": 1798729998782,
         "videoDiscardOverriddenAt": 1798040477222,
-        "videoAuditStatus": "idle",
+        "videoAuditStatus": "ok",
         "videoAuditReason": "",
         "videoAuditIssues": [],
         "reframe9x16Mode": "auto_center",
@@ -12328,7 +12328,16 @@
         "reframeFocusY": 50,
         "reframeConfidence": 0.8,
         "reframeReason": "Plano sin personas: encuadre central fijo (50%), sin paneo ni enfoque lateral",
-        "promptUpdatedAt": 1798728871142
+        "promptUpdatedAt": 1798728871142,
+        "agentReviews": [
+          {
+            "by": "Video 36",
+            "atMs": 1798730005603,
+            "note": "v2 Flow Lower Priority 0 cr (1080p) + miniatura actualizada + audio revisado/limpio.",
+            "versionKey": "file:287_Clip_Flow_1080p_sunlit_university_archive_oak_4K.mp4|saved:1798729998782"
+          }
+        ],
+        "reviewedUpdatedAt": 1798730018754
       },
       {
         "id": "clip-288-1797829971211-288",
@@ -12522,11 +12531,11 @@
         "imageReady": true,
         "videoReady": true,
         "reviewedForEditor": true,
-        "recreated": false,
+        "recreated": true,
         "auditStatus": "ok",
-        "auditReason": "Sincronizado con el tramo de voz narrativa.",
+        "auditReason": "v2 Flow Lower Priority 0 cr (1080p): imprenta manual de 1724 con tipos de plomo entintados (0 mesa/brújula), foley suavizado -10 dB.",
         "videoSavedFileName": "293_Clip_Flow_1080p_sunlit_mahogany_showing_fanned_4K.mp4",
-        "videoSavedAt": 1798041364959,
+        "videoSavedAt": 1798729998782,
         "videoDiscardOverriddenAt": 1798041364959,
         "reframe9x16Mode": "auto_center",
         "reframeFocusXStart": 50,
@@ -12537,7 +12546,16 @@
         "videoAuditReason": "",
         "videoAuditIssues": [],
         "reviewedUpdatedAt": 1798728809282,
-        "promptUpdatedAt": 1798728871142
+        "promptUpdatedAt": 1798728871142,
+        "videoAuditStatus": "ok",
+        "agentReviews": [
+          {
+            "by": "Video 36",
+            "atMs": 1798730005761,
+            "note": "v2 Flow Lower Priority 0 cr (1080p) + miniatura actualizada + audio revisado/limpio.",
+            "versionKey": "file:293_Clip_Flow_1080p_sunlit_mahogany_showing_fanned_4K.mp4|saved:1798729998782"
+          }
+        ]
       },
       {
         "id": "clip-294-1797829971211-294",
@@ -12677,7 +12695,7 @@
         "pauseNotes": "Contiene [pausa: 1.5s] en la locución",
         "imageReady": true,
         "videoReady": true,
-        "reviewedForEditor": false,
+        "reviewedForEditor": true,
         "recreated": true,
         "auditStatus": "ok",
         "auditReason": "Sincronizado con el tramo de voz narrativa.",
@@ -12693,7 +12711,8 @@
         "reframeFocusY": 50,
         "reframeConfidence": 0.8,
         "reframeReason": "Plano sin personas: encuadre central fijo (50%), sin paneo ni enfoque lateral",
-        "promptUpdatedAt": 1798429609454
+        "promptUpdatedAt": 1798429609454,
+        "reviewedUpdatedAt": 1798730027515
       },
       {
         "id": "clip-298-1797829971212-298",
@@ -12707,7 +12726,7 @@
         "pauseNotes": "",
         "imageReady": true,
         "videoReady": true,
-        "reviewedForEditor": false,
+        "reviewedForEditor": true,
         "recreated": true,
         "auditStatus": "ok",
         "auditReason": "Sincronizado con el tramo de voz narrativa.",
@@ -12722,7 +12741,8 @@
         "reframeFocusXEnd": 50,
         "reframeFocusY": 50,
         "reframeConfidence": 0.8,
-        "reframeReason": "Plano sin personas: encuadre central fijo (50%), sin paneo ni enfoque lateral"
+        "reframeReason": "Plano sin personas: encuadre central fijo (50%), sin paneo ni enfoque lateral",
+        "reviewedUpdatedAt": 1798730039899
       },
       {
         "id": "clip-299-1797829971212-299",
@@ -12843,11 +12863,11 @@
         "reviewedForEditor": false,
         "recreated": true,
         "auditStatus": "ok",
-        "auditReason": "Sincronizado con el tramo de voz narrativa.",
+        "auditReason": "v2 Flow Lower Priority 0 cr (1080p): carrete metálico 1935 plano 100 % inmóvil junto a libro denso (0 giro/deslizamiento), quitada música piano → -91 dB.",
         "videoSavedFileName": "302_Clip_Flow_1080p_1935_steel_movie_reel_4K.mp4",
-        "videoSavedAt": 1798436045452,
+        "videoSavedAt": 1798729998782,
         "videoDiscardOverriddenAt": 1798042711191,
-        "videoAuditStatus": "idle",
+        "videoAuditStatus": "ok",
         "videoAuditReason": "",
         "videoAuditIssues": [],
         "reframe9x16Mode": "auto_center",
@@ -12855,7 +12875,15 @@
         "reframeFocusXEnd": 50,
         "reframeFocusY": 50,
         "reframeConfidence": 0.8,
-        "reframeReason": "Plano sin personas: encuadre central fijo (50%), sin paneo ni enfoque lateral"
+        "reframeReason": "Plano sin personas: encuadre central fijo (50%), sin paneo ni enfoque lateral",
+        "agentReviews": [
+          {
+            "by": "Video 36",
+            "atMs": 1798730005890,
+            "note": "v2 Flow Lower Priority 0 cr (1080p) + miniatura actualizada + audio revisado/limpio.",
+            "versionKey": "file:302_Clip_Flow_1080p_1935_steel_movie_reel_4K.mp4|saved:1798729998782"
+          }
+        ]
       },
       {
         "id": "clip-303-1797829971212-303",
@@ -14836,9 +14864,9 @@
         "reviewedForEditor": false,
         "recreated": true,
         "auditStatus": "ok",
-        "auditReason": "Sincronizado con el tramo de voz narrativa.",
+        "auditReason": "v2 Flow Lower Priority 0 cr (1080p): ambas páginas del libro 100 % llenas de escritura (0 zonas en blanco), dedo recorre texto real, audio -39.9 dB.",
         "videoSavedFileName": "358_Clip_Flow_1080p_over_dark_wool_shoulder_4K.mp4",
-        "videoSavedAt": 1798439254774,
+        "videoSavedAt": 1798729998782,
         "videoDiscardOverriddenAt": 1798056807147,
         "reframe9x16Mode": "auto_pan",
         "reframeFocusXStart": 80,
@@ -14848,7 +14876,15 @@
         "reframeReason": "Persona detectada (Vision): la ventana la sigue (80% → 70%)",
         "videoAuditReason": "",
         "videoAuditIssues": [],
-        "videoAuditStatus": "idle"
+        "videoAuditStatus": "ok",
+        "agentReviews": [
+          {
+            "by": "Video 36",
+            "atMs": 1798730006020,
+            "note": "v2 Flow Lower Priority 0 cr (1080p) + miniatura actualizada + audio revisado/limpio.",
+            "versionKey": "file:358_Clip_Flow_1080p_over_dark_wool_shoulder_4K.mp4|saved:1798729998782"
+          }
+        ]
       },
       {
         "id": "clip-359-1797829971219-359",
@@ -20088,7 +20124,7 @@
         "at": 1798243626771
       }
     },
-    "rev": 1798726243994
+    "rev": 1798729750608
   },
   {
     "id": "doc-1797317860301-2lxy",
