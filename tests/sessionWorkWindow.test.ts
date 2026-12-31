@@ -23,6 +23,7 @@ function loadExtensionManager(
     failNavigate?: boolean;
     withNavigateTab?: boolean;
     onBeforeMuteTab?: (tabId: number, windows: Map<number, any>) => void | Promise<void>;
+    onGetWindow?: (id: number, callIndex: number) => void;
   } = {}
 ) {
   const src = fs.readFileSync(path.join(process.cwd(), 'chrome-extension/session-work-window.js'), 'utf8');
@@ -71,6 +72,7 @@ function loadExtensionManager(
     tabs: [{ id: 10, windowId: 1, url: 'https://raydelw-a11y.github.io/Huellas-Master/', title: 'Huellas Master', active: true, pinned: false }],
   });
 
+  let getWindowCalls = 0;
   const mgr = ctx.huellasCreateSessionWorkWindowManager({
     now: () => Date.now(),
     log: (ev: string, data: any) => logs.push({ ev, data }),
@@ -82,6 +84,8 @@ function loadExtensionManager(
       storage.delete(k);
     },
     getWindow: async (id: number) => {
+      getWindowCalls += 1;
+      if (opts.onGetWindow) opts.onGetWindow(id, getWindowCalls);
       const w = windows.get(id);
       if (!w) throw new Error('No window with id');
       return { ...w, tabs: w.tabs.map((t: any) => ({ ...t })) };
@@ -743,4 +747,23 @@ test('session-work-window.js: auto-mutes via about:blank->mute->navigate, isolat
   const movedTabInRaydelWin = envDrag.windows.get(1).tabs.find((t: any) => t.id === d2.tabId);
   assert.ok(movedTabInRaydelWin, 'dragged tab 2 must exist in Raydel window 1');
   assert.equal(movedTabInRaydelWin.mutedInfo.muted, false, 'dragged tab 2 in Raydel window must NEVER be muted');
+
+  // 6. Skeptic R5 #1: initial getWindow succeeds during MUTE, next getWindow throws -> returns ok: false & preserves tabs!
+  let failNextGetWindow = false;
+  let muteGetCount = 0;
+  const envQueryErr = loadExtensionManager({
+    withNavigateTab: true,
+    onGetWindow: () => {
+      if (failNextGetWindow) {
+        muteGetCount += 1;
+        if (muteGetCount >= 2) throw new Error('chrome.windows.get transient error');
+      }
+    },
+  });
+  const q1 = await envQueryErr.mgr.openTab({ owner: 'smm', url: 'https://rumble.com/upload.php' });
+  envQueryErr.windows.get(q1.windowId).tabs[0].mutedInfo = { muted: false };
+  failNextGetWindow = true;
+  const queryErrMute = await envQueryErr.mgr.runTask({ action: 'MUTE', owner: 'smm' });
+  assert.equal(queryErrMute.ok, false, 'MUTE must return ok: false when fresh getWindow fails');
+  assert.equal(envQueryErr.windows.get(q1.windowId).tabs.length, 1, 'tabs must remain intact on query error');
 });

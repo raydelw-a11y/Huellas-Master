@@ -132,13 +132,23 @@ function huellasCreateSessionWorkWindowManager(world) {
     return false;
   };
 
+  const isBlankOrNewTabUrl = (u) => {
+    const s = String(u || '').trim();
+    return !s || /^(?:about:blank|chrome:\/\/newtab\/?)$/i.test(s);
+  };
+
   const getFreshTabInSafeWindow = async (windowId, tabId) => {
-    if (typeof windowId !== 'number' || typeof tabId !== 'number') return null;
-    const w = await world.getWindow(windowId).catch(() => null);
-    if (!isSafeSessionWindow(w)) return null;
+    if (typeof windowId !== 'number' || typeof tabId !== 'number') return { status: 'moved_or_unsafe' };
+    let w;
+    try {
+      w = await world.getWindow(windowId);
+    } catch {
+      return { status: 'query_error' };
+    }
+    if (!isSafeSessionWindow(w)) return { status: 'moved_or_unsafe' };
     const tabs = Array.isArray(w.tabs) ? w.tabs : [];
     const fresh = tabs.find((t) => t && t.id === tabId && (t.windowId === undefined || t.windowId === windowId));
-    return fresh ? { window: w, tab: fresh } : null;
+    return fresh ? { status: 'ok', window: w, tab: fresh } : { status: 'moved_or_unsafe' };
   };
 
   const muteSafeTab = async (t, expectedWindowId) => {
@@ -146,7 +156,8 @@ function huellasCreateSessionWorkWindowManager(world) {
     let target = t;
     if (typeof expectedWindowId === 'number') {
       const check = await getFreshTabInSafeWindow(expectedWindowId, t.id);
-      if (!check) return { ok: false, skippedProtected: true, movedAway: true };
+      if (check.status === 'query_error') return { ok: false, skippedProtected: false, movedAway: false };
+      if (check.status !== 'ok') return { ok: false, skippedProtected: true, movedAway: true };
       target = check.tab;
     }
     if (isTabProtectedFromMute(target)) return { ok: false, skippedProtected: true, movedAway: false };
@@ -329,14 +340,22 @@ function huellasCreateSessionWorkWindowManager(world) {
         }
         if (muteBeforeNavigate) {
           const freshCheck = await getFreshTabInSafeWindow(existing.id, tab.id);
-          if (!freshCheck || isTabProtectedFromMute(freshCheck.tab) || !(freshCheck.tab.mutedInfo && freshCheck.tab.mutedInfo.muted === true)) {
-            await cleanupCreatedBlankTab(existing.id, tab.id);
+          const freshTab = freshCheck.status === 'ok' ? freshCheck.tab : null;
+          if (
+            !freshTab ||
+            isTabProtectedFromMute(freshTab) ||
+            !(freshTab.mutedInfo && freshTab.mutedInfo.muted === true) ||
+            !isBlankOrNewTabUrl(freshTab.pendingUrl || freshTab.url)
+          ) {
+            if (freshTab && isBlankOrNewTabUrl(freshTab.pendingUrl || freshTab.url)) {
+              await cleanupCreatedBlankTab(existing.id, tab.id);
+            }
             return {
               ok: false,
               owner,
               windowId: existing.id,
               tabId: null,
-              error: 'La pestaña de trabajo dejó de ser segura o silenciada antes de navegar.',
+              error: 'La pestaña de trabajo dejó de ser segura, vacía o silenciada antes de navegar.',
             };
           }
           const navRes = await Promise.resolve(world.navigateTab(tab.id, url)).catch(() => null);
@@ -416,15 +435,25 @@ function huellasCreateSessionWorkWindowManager(world) {
       const firstTab = tabs[0] || null;
       if (muteBeforeNavigate) {
         const freshCheck =
-          firstTab && typeof firstTab.id === 'number' ? await getFreshTabInSafeWindow(created.id, firstTab.id) : null;
-        if (!freshCheck || isTabProtectedFromMute(freshCheck.tab) || !(freshCheck.tab.mutedInfo && freshCheck.tab.mutedInfo.muted === true)) {
-          if (firstTab && typeof firstTab.id === 'number') await cleanupCreatedBlankTab(created.id, firstTab.id);
+          firstTab && typeof firstTab.id === 'number'
+            ? await getFreshTabInSafeWindow(created.id, firstTab.id)
+            : { status: 'moved_or_unsafe' };
+        const freshTab = freshCheck.status === 'ok' ? freshCheck.tab : null;
+        if (
+          !freshTab ||
+          isTabProtectedFromMute(freshTab) ||
+          !(freshTab.mutedInfo && freshTab.mutedInfo.muted === true) ||
+          !isBlankOrNewTabUrl(freshTab.pendingUrl || freshTab.url)
+        ) {
+          if (freshTab && isBlankOrNewTabUrl(freshTab.pendingUrl || freshTab.url)) {
+            await cleanupCreatedBlankTab(created.id, firstTab.id);
+          }
           return {
             ok: false,
             owner,
             windowId: null,
             tabId: null,
-            error: 'La ventana de trabajo dejó de ser segura o silenciada antes de navegar.',
+            error: 'La ventana de trabajo dejó de ser segura, vacía o silenciada antes de navegar.',
           };
         }
         const navRes = await Promise.resolve(world.navigateTab(firstTab.id, url)).catch(() => null);
