@@ -6,7 +6,7 @@
     "productionType": "DOCUMENTAL_16X9",
     "status": "planificacion",
     "createdAt": "2026-12-19T17:06:14.933Z",
-    "updatedAt": "2026-12-31T20:34:16.821Z",
+    "updatedAt": "2026-12-31T20:34:43.984Z",
     "primaryLanguage": "en",
     "primaryLanguageLocked": true,
     "promptConfig": {
@@ -15144,9 +15144,9 @@
         "agentReviews": [
           {
             "by": "Video 36",
-            "atMs": 1798731933555,
-            "note": "v5 0 cr: plano medio cintura arriba a 1.0x real (sin cámara lenta ni doble paso), miniatura al día.",
-            "versionKey": "file:365_Clip_Flow_1080p_along_quiet_sunlit_1733_4K.mp4|saved:1798731932098"
+            "atMs": 1798749283983,
+            "note": "v6 Flow Omni 1.2 Flash (24 cr) desde Inicial_365_v6 Nano Banana 3 (0 cr), Deep Thinking ON. Revisado 8 fotogramas + audio: avance real 1.0x junto a pared y fachadas 1733, rostros nítidos y naturales, sin doble paso, sin cámara lenta, sin ba",
+            "versionKey": "file:365_Clip_Flow_1080p_along_quiet_sunlit_1733_4K.mp4|saved:1798749253000"
           }
         ]
       },
@@ -20127,7 +20127,7 @@
         "at": 1798243626771
       }
     },
-    "rev": 1798733693320
+    "rev": 1798733693321
   },
   {
     "id": "doc-1797317860301-2lxy",
