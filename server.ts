@@ -47227,20 +47227,28 @@ const shortLaneQueue = new ShortLaneQueue({
     if (lane === 'VIDS') return vidsLane.busyReason() || live.povActiveByEngine.VIDS || st.lanes.vids || null;
     return live.geminiMediaOwner || live.povActiveByEngine.GEMINI || st.lanes.gemini || null;
   },
-  checkMacLoad: () => {
-    let blenderRunning = false;
-    let checkFailed = false;
-    try {
-      const out = spawnSync('pgrep', ['-x', 'Blender'], { encoding: 'utf8', timeout: 1000 });
-      if (out.error || (out.status !== 0 && out.status !== 1)) {
-        checkFailed = true;
-      } else {
-        blenderRunning = out.status === 0;
-      }
-    } catch {
-      checkFailed = true;
-    }
-    return readMacLoadGateFromTelemetry(undefined, Date.now(), { running: blenderRunning, checkFailed });
+  checkMacLoad: async () => {
+    const checkProcAsync = (procName: string): Promise<{ running: boolean; checkFailed: boolean }> =>
+      new Promise((resolve) => {
+        try {
+          execFile('pgrep', ['-x', procName], { timeout: 1000 }, (err) => {
+            if (!err) return resolve({ running: true, checkFailed: false });
+            const code = (err as any)?.code;
+            const killed = Boolean((err as any)?.killed);
+            if (!killed && code === 1) return resolve({ running: false, checkFailed: false });
+            return resolve({ running: false, checkFailed: true });
+          });
+        } catch {
+          resolve({ running: false, checkFailed: true });
+        }
+      });
+    const [blender, ffmpeg] = await Promise.all([checkProcAsync('Blender'), checkProcAsync('ffmpeg')]);
+    return readMacLoadGateFromTelemetry(undefined, Date.now(), {
+      running: blender.running,
+      checkFailed: blender.checkFailed,
+      ffmpegRunning: ffmpeg.running,
+      ffmpegCheckFailed: ffmpeg.checkFailed,
+    });
   },
   validateItem: (item) => {
     const kind = item.pieceKind || (!item.clipId && item.slot ? 'trailer' : 'viral_clip');

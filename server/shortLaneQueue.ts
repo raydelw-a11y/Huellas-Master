@@ -9,8 +9,10 @@
  *   and re-validates authorization + attempt cap on boot recovery AND before every dispatch.
  * - Deduplicates active items by `(targetKey, baseAt, what, only)` so the same job cannot exceed the retry cap.
  * - NEVER publishes or uploads anything (scene generation only; never touches `doc-store` or `documentaries.json`).
- * - Fails CLOSED on missing/corrupt/stale Mac load telemetry (`pressure === 1`, `swapMB < 100`, `apiMs < 200`, <=5 min fresh,
- *   no Blender running) and respects per-lane pauses.
+ * - Fails CLOSED on missing/corrupt/stale Mac load telemetry (green `pressure === 1` or yellow cloud `pressure === 2`
+ *   with `memLevel >= 35`, `swapMB < 100`, `apiMs < 200`, `heavyJobs.length === 0`, no local Blender/ffmpeg;
+ *   hard brake on `pressure === 4`, `memLevel < 25`, `apiMs >= 200`, `swapMB >= 250`, or `heavyJobs.length > 0`)
+ *   and respects per-lane pauses.
  * - Respects Flow credit caps by dispatching exclusively through the server's own guarded `runPovShots` launcher,
  *   and NEVER auto-retries a paid or uncertain Flow submission (`nonRetryable: true` -> `needs_attention`).
  * - Persists `running` state strictly BEFORE launching (aborts launch if atomic write fails).
@@ -114,9 +116,13 @@ export interface MacLoadGateSnapshot {
   ok: boolean;
   reason?: string;
   pressure?: number;
+  memLevel?: number;
   swapMB?: number;
   apiMs?: number;
+  heavyJobsCount?: number;
   blenderRunning?: boolean;
+  ffmpegRunning?: boolean;
+  yellowCloudAllowed?: boolean;
 }
 
 export interface ShortLaneQueuePersist {
@@ -158,7 +164,7 @@ export interface ShortLaneQueueDeps {
   getLaneBusy: (lane: ShortLane) => string | null;
   /** Optional structured source of all documentary IDs currently generating scenes across all lanes (including multi-slot Vids). */
   getActiveDocIds?: () => string[];
-  checkMacLoad: () => MacLoadGateSnapshot;
+  checkMacLoad: () => MacLoadGateSnapshot | Promise<MacLoadGateSnapshot>;
   dispatchToLane: (
     item: ShortLaneQueueItem,
     lane: ShortLane,
@@ -337,22 +343,37 @@ export function dedupKeyOfItem(item: Pick<ShortLaneQueueItem, 'docId' | 'clipId'
 }
 
 /**
- * Fail-CLOSED Mac load gate (Skeptic #6):
- * Requires a valid, recent (<=5 min) telemetry sample with `pressure === 1`, `swapMB < 100`, `apiMs < 200`,
- * AND confirmed `blenderRunning === false`. Missing, corrupt, incomplete, or stale telemetry blocks dispatch.
+ * Fail-CLOSED Mac load gate (mac-nueva.md + Skeptic #6):
+ * Requires a valid, recent (<=5 min) telemetry sample with finite numeric `pressure`, `memLevel`, `swapMB`, `apiMs`,
+ * an Array `heavyJobs`, AND confirmed `!blenderRunning` & `!ffmpegRunning`.
+ * - Hard brake (any pressure): `pressure === 4`, `memLevel < 25`, `apiMs >= 200`, `swapMB >= 250`, `heavyJobs.length > 0`,
+ *   or local `Blender`/`ffmpeg` running.
+ * - Green (`pressure === 1`): allows dispatch when `swapMB < 100` (with hard brakes cleared).
+ * - Yellow (`pressure === 2`): allows light cloud dispatches (`FLOW / VIDS / GEMINI`, no local ffmpeg/Blender)
+ *   ONLY when `memLevel >= 35`, `swapMB < 100`, `apiMs < 200`, and `heavyJobs.length === 0`.
  */
 export function readMacLoadGateFromTelemetry(
   cargaDir = path.join(DEFAULT_STORE_DIR, 'carga-mac'),
   nowMs = Date.now(),
-  blenderCheck: boolean | { running: boolean; checkFailed?: boolean } = false
+  localHeavyCheck:
+    | boolean
+    | { running: boolean; checkFailed?: boolean; ffmpegRunning?: boolean; ffmpegCheckFailed?: boolean } = false
 ): MacLoadGateSnapshot {
-  const blenderRunning = typeof blenderCheck === 'boolean' ? blenderCheck : Boolean(blenderCheck.running);
-  const blenderFailed = typeof blenderCheck === 'object' && Boolean(blenderCheck.checkFailed);
+  const blenderRunning = typeof localHeavyCheck === 'boolean' ? localHeavyCheck : Boolean(localHeavyCheck.running);
+  const blenderFailed = typeof localHeavyCheck === 'object' && Boolean(localHeavyCheck.checkFailed);
+  const ffmpegRunning = typeof localHeavyCheck === 'object' && Boolean(localHeavyCheck.ffmpegRunning);
+  const ffmpegFailed = typeof localHeavyCheck === 'object' && Boolean(localHeavyCheck.ffmpegCheckFailed);
   if (blenderFailed) {
     return { ok: false, reason: 'No se pudo comprobar si Blender está en marcha (bloqueo por seguridad).', blenderRunning: true };
   }
   if (blenderRunning) {
     return { ok: false, reason: 'Blender en marcha: solo tareas muy ligeras.', blenderRunning: true };
+  }
+  if (ffmpegFailed) {
+    return { ok: false, reason: 'No se pudo comprobar si ffmpeg está en marcha (bloqueo por seguridad).', ffmpegRunning: true };
+  }
+  if (ffmpegRunning) {
+    return { ok: false, reason: 'ffmpeg local en marcha: freno duro para la cola de cortos.', ffmpegRunning: true };
   }
   try {
     const d = new Date(nowMs);
@@ -389,40 +410,81 @@ export function readMacLoadGateFromTelemetry(
       }
     }
     if (!Number.isFinite(sampleMs)) {
-      sampleMs = fs.statSync(file).mtimeMs;
+      return { ok: false, reason: 'Telemetría de carga sin marca de tiempo válida (bloqueo por seguridad).' };
     }
-    if (!Number.isFinite(sampleMs) || sampleMs > nowMs + 60_000 || nowMs - sampleMs > MAX_TELEMETRY_AGE_MS) {
+    if (sampleMs > nowMs || nowMs - sampleMs > MAX_TELEMETRY_AGE_MS) {
       return { ok: false, reason: 'Telemetría de carga fuera de ventana válida (>5 min o fecha futura; bloqueo por seguridad).' };
     }
     const rawPressure = (sample as any).pressure;
+    const rawMemLevel = (sample as any).memLevel;
     const rawSwap = (sample as any).swapMB;
     const rawApi = (sample as any).apiMs;
+    const rawHeavyJobs = (sample as any).heavyJobs;
     if (
       typeof rawPressure !== 'number' ||
+      typeof rawMemLevel !== 'number' ||
       typeof rawSwap !== 'number' ||
       typeof rawApi !== 'number' ||
       !Number.isFinite(rawPressure) ||
+      !Number.isFinite(rawMemLevel) ||
       !Number.isFinite(rawSwap) ||
       !Number.isFinite(rawApi) ||
       rawPressure < 0 ||
+      rawMemLevel < 0 ||
+      rawMemLevel > 100 ||
       rawSwap < 0 ||
-      rawApi < 0
+      rawApi < 0 ||
+      !Array.isArray(rawHeavyJobs)
     ) {
-      return { ok: false, reason: 'Telemetría de carga incompleta o no numérica (faltan pressure/swapMB/apiMs).' };
+      return {
+        ok: false,
+        reason: 'Telemetría de carga incompleta o no numérica (faltan pressure/memLevel/swapMB/apiMs/heavyJobs).',
+      };
     }
     const pressure = rawPressure;
+    const memLevel = rawMemLevel;
     const swapMB = rawSwap;
     const apiMs = rawApi;
-    if (pressure !== 1) {
-      return { ok: false, reason: `Memoria en presión ${pressure} (esperando verde).`, pressure, swapMB, apiMs };
+    const heavyJobsCount = rawHeavyJobs.length;
+    const base = {
+      pressure,
+      memLevel,
+      swapMB,
+      apiMs,
+      heavyJobsCount,
+      blenderRunning: false,
+      ffmpegRunning: false,
+    };
+
+    // Hard brakes (apply at any pressure level)
+    if (heavyJobsCount > 0) {
+      return { ok: false, reason: `Trabajos pesados locales en marcha (${heavyJobsCount}): freno duro.`, ...base };
     }
-    if (swapMB >= 100) {
-      return { ok: false, reason: `Swap alto (${swapMB} MB >= 100 MB).`, pressure, swapMB, apiMs };
+    if (pressure === 4) {
+      return { ok: false, reason: 'Memoria en rojo (pressure 4): freno duro.', ...base };
+    }
+    if (memLevel < 25) {
+      return { ok: false, reason: `Memoria baja (memLevel ${memLevel} < 25): freno duro.`, ...base };
     }
     if (apiMs >= 200) {
-      return { ok: false, reason: `API lenta (${apiMs} ms >= 200 ms).`, pressure, swapMB, apiMs };
+      return { ok: false, reason: `API lenta (${apiMs} ms >= 200 ms): freno duro.`, ...base };
     }
-    return { ok: true, pressure, swapMB, apiMs, blenderRunning: false };
+    if (swapMB >= 250) {
+      return { ok: false, reason: `Swap crítico (${swapMB} MB >= 250 MB): freno duro.`, ...base };
+    }
+    if (pressure !== 1 && pressure !== 2) {
+      return { ok: false, reason: `Memoria en presión ${pressure} no permitida (bloqueo por seguridad).`, ...base };
+    }
+    if (swapMB >= 100) {
+      return { ok: false, reason: `Swap alto (${swapMB} MB >= 100 MB).`, ...base };
+    }
+    if (pressure === 2) {
+      if (memLevel < 35) {
+        return { ok: false, reason: `Memoria en amarillo con memLevel ${memLevel} (< 35).`, ...base };
+      }
+      return { ok: true, ...base, yellowCloudAllowed: true };
+    }
+    return { ok: true, ...base, yellowCloudAllowed: false };
   } catch {
     return { ok: false, reason: 'Error leyendo telemetría de carga de Mac (bloqueo por seguridad).' };
   }
@@ -445,6 +507,7 @@ export class ShortLaneQueue {
   private readonly lastIdleAlertAt: Record<ShortLane, number> = { FLOW: 0, VIDS: 0, GEMINI: 0 };
   private tickInFlight = false;
   private tickAgain = false;
+  private tickPromise: Promise<void> | null = null;
   private lastSkipReason = '';
   private timer: NodeJS.Timeout | null = null;
 
@@ -1061,7 +1124,8 @@ export class ShortLaneQueue {
   private pickNextGlobalDispatch(
     freeLanes: ShortLane[],
     nowMs: number,
-    deferredPairs?: ReadonlySet<string>
+    deferredPairs?: ReadonlySet<string>,
+    yellowCloudOnly = false
   ): { item: ShortLaneQueueItem; lane: ShortLane } | null {
     if (!freeLanes.length) return null;
     const runningTargets = new Set<string>(this.dispatchingTargets);
@@ -1074,6 +1138,8 @@ export class ShortLaneQueue {
     const eligibleItems: Array<{ item: ShortLaneQueueItem; compatibleLanes: ShortLane[] }> = [];
     for (const it of this.state.items) {
       if (it.status !== 'queued') continue;
+      // Skeptic R1 #1 (yellow-cloud): in yellow memory (pressure === 2), defer local-FFmpeg reviews until green.
+      if (yellowCloudOnly && it.what === 'review') continue;
       // Skeptic #7: re-validate authorization, baseAt, and attempt cap before dispatch
       const valid = this.isItemDispatchValid(it);
       if (valid.ok === false) {
@@ -1231,23 +1297,43 @@ export class ShortLaneQueue {
     }
   }
 
-  async tick(): Promise<void> {
-    if (this.tickInFlight) {
+  tick(): Promise<void> {
+    if (this.tickInFlight && this.tickPromise) {
       this.tickAgain = true;
-      return;
+      return this.tickPromise;
     }
     this.tickInFlight = true;
-    try {
-      const nowMs = this.now();
+    const run = (async () => {
+      try {
+        do {
+          this.tickAgain = false;
+          await this.runSingleTickPass();
+        } while (this.tickAgain);
+      } finally {
+        this.tickInFlight = false;
+        this.tickPromise = null;
+      }
+    })();
+    this.tickPromise = run;
+    return run;
+  }
+
+  private async runSingleTickPass(): Promise<void> {
+    const nowMs = this.now();
       if (!this.isEnabled()) {
         this.lastSkipReason = 'interruptor apagado';
         this.checkIdleAlerts(nowMs, false);
         return;
       }
 
-      const initialLoad = this.deps.checkMacLoad();
-      if (!initialLoad.ok) {
-        this.lastSkipReason = initialLoad.reason || 'carga de Mac fuera de verde';
+    const initialLoad = await this.deps.checkMacLoad();
+    if (!this.isEnabled()) {
+      this.lastSkipReason = 'interruptor apagado durante la comprobación de carga';
+      this.checkIdleAlerts(this.now(), false);
+      return;
+    }
+    if (!initialLoad.ok) {
+        this.lastSkipReason = initialLoad.reason || 'carga de Mac sobre límite seguro';
         this.checkIdleAlerts(nowMs, true);
         return;
       }
@@ -1262,9 +1348,13 @@ export class ShortLaneQueue {
           this.lastSkipReason = 'interruptor apagado durante el despacho';
           break;
         }
-        const laneLoad = this.deps.checkMacLoad();
+        const laneLoad = await this.deps.checkMacLoad();
+        if (!this.isEnabled()) {
+          this.lastSkipReason = 'interruptor apagado durante la comprobación de carga';
+          break;
+        }
         if (!laneLoad.ok) {
-          this.lastSkipReason = laneLoad.reason || 'carga de Mac fuera de verde';
+          this.lastSkipReason = laneLoad.reason || 'carga de Mac sobre límite seguro';
           break;
         }
         const freeLanes: ShortLane[] = [];
@@ -1279,8 +1369,14 @@ export class ShortLaneQueue {
         }
         if (!freeLanes.length) break;
 
-        const picked = this.pickNextGlobalDispatch(freeLanes, this.now(), deferredPairs);
-        if (!picked) break;
+        const yellowCloudOnly = Boolean(laneLoad.yellowCloudAllowed);
+        const picked = this.pickNextGlobalDispatch(freeLanes, this.now(), deferredPairs, yellowCloudOnly);
+        if (!picked) {
+          if (yellowCloudOnly && this.state.items.some((i) => i.status === 'queued' && i.what === 'review')) {
+            this.lastSkipReason = 'memoria en amarillo: revisiones locales aplazadas hasta verde';
+          }
+          break;
+        }
         const { item, lane } = picked;
 
         const targetKey = targetKeyOfItem(item);
@@ -1373,13 +1469,6 @@ export class ShortLaneQueue {
       }
 
       this.checkIdleAlerts(this.now(), this.isEnabled());
-    } finally {
-      this.tickInFlight = false;
-      if (this.tickAgain) {
-        this.tickAgain = false;
-        void this.tick();
-      }
-    }
   }
 
   private handleItemFailure(item: ShortLaneQueueItem, errorMsg: string, retryable: boolean): void {

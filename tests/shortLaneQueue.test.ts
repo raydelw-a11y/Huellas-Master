@@ -269,21 +269,139 @@ test('Skeptic #5, #6, #7: boot recovery blocks unauthorized queued items, fails 
   const d = new Date(nowMs);
   const fname = `carga-${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}.jsonl`;
   // Stale (>5 min old)
-  fs.writeFileSync(path.join(cargaDir, fname), JSON.stringify({ ts: nowMs - 10 * 60 * 1000, pressure: 1, swapMB: 40, apiMs: 25 }) + '\n');
+  fs.writeFileSync(path.join(cargaDir, fname), JSON.stringify({ ts: nowMs - 10 * 60 * 1000, pressure: 1, memLevel: 50, swapMB: 40, apiMs: 25, heavyJobs: [] }) + '\n');
   assert.equal(readMacLoadGateFromTelemetry(cargaDir, nowMs, false).ok, false);
   // Fresh & green
-  fs.writeFileSync(path.join(cargaDir, fname), JSON.stringify({ ts: nowMs - 10_000, pressure: 1, swapMB: 40, apiMs: 25 }) + '\n');
-  assert.equal(readMacLoadGateFromTelemetry(cargaDir, nowMs, false).ok, true);
-  // Blender check failed -> fail CLOSED
+  fs.writeFileSync(path.join(cargaDir, fname), JSON.stringify({ ts: nowMs - 10_000, pressure: 1, memLevel: 50, swapMB: 40, apiMs: 25, heavyJobs: [] }) + '\n');
+  const greenOk = readMacLoadGateFromTelemetry(cargaDir, nowMs, false);
+  assert.equal(greenOk.ok, true);
+  assert.equal(greenOk.yellowCloudAllowed, false);
+  // Blender or ffmpeg running / check failed -> fail CLOSED
   assert.equal(readMacLoadGateFromTelemetry(cargaDir, nowMs, { running: false, checkFailed: true }).ok, false);
-  // Skeptic R2 #5: null values (`Number(null) === 0`) and future timestamps MUST fail CLOSED!
-  fs.writeFileSync(path.join(cargaDir, fname), JSON.stringify({ ts: nowMs - 10_000, pressure: 1, swapMB: null, apiMs: null }) + '\n');
+  assert.equal(readMacLoadGateFromTelemetry(cargaDir, nowMs, { running: false, ffmpegRunning: true }).ok, false);
+  assert.equal(readMacLoadGateFromTelemetry(cargaDir, nowMs, { running: false, ffmpegCheckFailed: true }).ok, false);
+  // Yellow (pressure === 2) cloud dispatch rule: allowed ONLY if memLevel >= 35, swapMB < 100, apiMs < 200, heavyJobs.length === 0
+  fs.writeFileSync(path.join(cargaDir, fname), JSON.stringify({ ts: nowMs - 10_000, pressure: 2, memLevel: 35, swapMB: 99, apiMs: 199, heavyJobs: [] }) + '\n');
+  const yellowOk = readMacLoadGateFromTelemetry(cargaDir, nowMs, false);
+  assert.equal(yellowOk.ok, true);
+  assert.equal(yellowOk.yellowCloudAllowed, true);
+  // Yellow blocked when memLevel < 35, swapMB >= 100, apiMs >= 200, heavyJobs non-empty, or local ffmpeg/Blender
+  fs.writeFileSync(path.join(cargaDir, fname), JSON.stringify({ ts: nowMs - 10_000, pressure: 2, memLevel: 34, swapMB: 0, apiMs: 5, heavyJobs: [] }) + '\n');
   assert.equal(readMacLoadGateFromTelemetry(cargaDir, nowMs, false).ok, false);
-  fs.writeFileSync(path.join(cargaDir, fname), JSON.stringify({ ts: nowMs + 5 * 60 * 1000, pressure: 1, swapMB: 10, apiMs: 10 }) + '\n');
+  fs.writeFileSync(path.join(cargaDir, fname), JSON.stringify({ ts: nowMs - 10_000, pressure: 2, memLevel: 40, swapMB: 100, apiMs: 5, heavyJobs: [] }) + '\n');
+  assert.equal(readMacLoadGateFromTelemetry(cargaDir, nowMs, false).ok, false);
+  fs.writeFileSync(path.join(cargaDir, fname), JSON.stringify({ ts: nowMs - 10_000, pressure: 2, memLevel: 40, swapMB: 0, apiMs: 200, heavyJobs: [] }) + '\n');
+  assert.equal(readMacLoadGateFromTelemetry(cargaDir, nowMs, false).ok, false);
+  fs.writeFileSync(path.join(cargaDir, fname), JSON.stringify({ ts: nowMs - 10_000, pressure: 2, memLevel: 40, swapMB: 0, apiMs: 5, heavyJobs: [{ cmd: 'ffmpeg' }] }) + '\n');
+  assert.equal(readMacLoadGateFromTelemetry(cargaDir, nowMs, false).ok, false);
+  // Hard brakes at ANY pressure (even green): pressure 4, memLevel < 25, swapMB >= 250, apiMs >= 200, heavyJobs > 0
+  fs.writeFileSync(path.join(cargaDir, fname), JSON.stringify({ ts: nowMs - 10_000, pressure: 4, memLevel: 60, swapMB: 0, apiMs: 5, heavyJobs: [] }) + '\n');
+  assert.equal(readMacLoadGateFromTelemetry(cargaDir, nowMs, false).ok, false);
+  fs.writeFileSync(path.join(cargaDir, fname), JSON.stringify({ ts: nowMs - 10_000, pressure: 1, memLevel: 24, swapMB: 0, apiMs: 5, heavyJobs: [] }) + '\n');
+  assert.equal(readMacLoadGateFromTelemetry(cargaDir, nowMs, false).ok, false);
+  fs.writeFileSync(path.join(cargaDir, fname), JSON.stringify({ ts: nowMs - 10_000, pressure: 1, memLevel: 50, swapMB: 250, apiMs: 5, heavyJobs: [] }) + '\n');
+  assert.equal(readMacLoadGateFromTelemetry(cargaDir, nowMs, false).ok, false);
+  fs.writeFileSync(path.join(cargaDir, fname), JSON.stringify({ ts: nowMs - 10_000, pressure: 1, memLevel: 50, swapMB: 0, apiMs: 5, heavyJobs: [{ cmd: 'ffmpeg' }] }) + '\n');
+  assert.equal(readMacLoadGateFromTelemetry(cargaDir, nowMs, false).ok, false);
+  // Missing memLevel or non-array heavyJobs -> fail CLOSED
+  fs.writeFileSync(path.join(cargaDir, fname), JSON.stringify({ ts: nowMs - 10_000, pressure: 1, swapMB: 10, apiMs: 10, heavyJobs: [] }) + '\n');
+  assert.equal(readMacLoadGateFromTelemetry(cargaDir, nowMs, false).ok, false);
+  fs.writeFileSync(path.join(cargaDir, fname), JSON.stringify({ ts: nowMs - 10_000, pressure: 1, memLevel: 50, swapMB: 10, apiMs: 10 }) + '\n');
+  assert.equal(readMacLoadGateFromTelemetry(cargaDir, nowMs, false).ok, false);
+  // Skeptic R2 #5 + yellow-cloud R1: null values, 1s future timestamps, and missing/invalid timestamps MUST fail CLOSED!
+  fs.writeFileSync(path.join(cargaDir, fname), JSON.stringify({ ts: nowMs - 10_000, pressure: 1, memLevel: 50, swapMB: null, apiMs: null, heavyJobs: [] }) + '\n');
+  assert.equal(readMacLoadGateFromTelemetry(cargaDir, nowMs, false).ok, false);
+  fs.writeFileSync(path.join(cargaDir, fname), JSON.stringify({ ts: nowMs + 1000, pressure: 1, memLevel: 50, swapMB: 10, apiMs: 10, heavyJobs: [] }) + '\n');
+  assert.equal(readMacLoadGateFromTelemetry(cargaDir, nowMs, false).ok, false);
+  fs.writeFileSync(path.join(cargaDir, fname), JSON.stringify({ pressure: 1, memLevel: 50, swapMB: 10, apiMs: 10, heavyJobs: [] }) + '\n');
+  assert.equal(readMacLoadGateFromTelemetry(cargaDir, nowMs, false).ok, false);
+  fs.writeFileSync(path.join(cargaDir, fname), JSON.stringify({ t: 'not-a-date', pressure: 1, memLevel: 50, swapMB: 10, apiMs: 10, heavyJobs: [] }) + '\n');
   assert.equal(readMacLoadGateFromTelemetry(cargaDir, nowMs, false).ok, false);
   // Corrupt JSON -> fail CLOSED
   fs.writeFileSync(path.join(cargaDir, fname), '{bad json\n');
   assert.equal(readMacLoadGateFromTelemetry(cargaDir, nowMs, false).ok, false);
+});
+
+test('Skeptic yellow-cloud R1: in yellow (pressure 2) cloud generation starts while local-FFmpeg review is deferred until green', async (t) => {
+  const dir = makeTmpDir('hm-slq-yellow-');
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+  const enableSw = path.join(dir, 'on');
+  const killSw = path.join(dir, 'kill');
+  const cargaDir = path.join(dir, 'carga-mac');
+  fs.mkdirSync(cargaDir, { recursive: true });
+  fs.writeFileSync(enableSw, '1');
+
+  const nowMs = Date.UTC(2026, 11, 30, 19, 55, 0);
+  const d = new Date(nowMs);
+  const fname = `carga-${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}.jsonl`;
+  const writeSample = (sample: Record<string, unknown>) =>
+    fs.writeFileSync(path.join(cargaDir, fname), JSON.stringify({ ts: nowMs - 5000, ...sample }) + '\n');
+
+  const launched: Array<{ id: string; lane: ShortLane; what?: string }> = [];
+  const q = new ShortLaneQueue({
+    queueFile: path.join(dir, 'queue.json'),
+    enableSwitchPath: enableSw,
+    killSwitchPath: killSw,
+    now: () => nowMs,
+    getLaneBusy: () => null,
+    checkMacLoad: async () => readMacLoadGateFromTelemetry(cargaDir, nowMs, { running: false, ffmpegRunning: false }),
+    dispatchToLane: async (item, lane) => {
+      launched.push({ id: item.id, lane, what: item.what });
+      return { ok: true, waitCompletion: new Promise(() => {}) };
+    },
+  });
+
+  q.enqueue({ id: 'cloud-gen', docId: 'doc-15', clipId: 'vc-1', baseAt: 100, allowedLanes: ['VIDS'], authorized: true, authorizedBy: 'Despachador' });
+  q.enqueue({ id: 'local-rev', docId: 'doc-16', clipId: 'vc-2', what: 'review', baseAt: 100, allowedLanes: ['GEMINI'], authorized: true, authorizedBy: 'Despachador' });
+
+  // Yellow (pressure 2, memLevel 39, swap 0, apiMs 10, heavyJobs []): cloud-gen starts, local-rev stays queued!
+  writeSample({ pressure: 2, memLevel: 39, swapMB: 0, apiMs: 10, heavyJobs: [] });
+  await q.tick();
+  assert.deepEqual(launched.map((x) => x.id), ['cloud-gen']);
+  assert.equal(q.status().items.find((x) => x.id === 'local-rev')?.status, 'queued');
+  assert.match(q.status().lastSkipReason, /amarillo/i);
+
+  // Back to green (pressure 1): local-rev now starts!
+  writeSample({ pressure: 1, memLevel: 50, swapMB: 0, apiMs: 10, heavyJobs: [] });
+  await q.tick();
+  assert.deepEqual(launched.map((x) => x.id), ['cloud-gen', 'local-rev']);
+});
+
+test('Skeptic yellow-cloud R2: activating kill-switch while async checkMacLoad is pending results in zero dispatches', async (t) => {
+  const dir = makeTmpDir('hm-slq-kill-async-');
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+  const enableSw = path.join(dir, 'on');
+  const killSw = path.join(dir, 'kill');
+  fs.writeFileSync(enableSw, '1');
+
+  let launched = 0;
+  let releaseLoadCheck: ((v: { ok: true; pressure: number; yellowCloudAllowed: boolean }) => void) | null = null;
+  const q = new ShortLaneQueue({
+    queueFile: path.join(dir, 'queue.json'),
+    enableSwitchPath: enableSw,
+    killSwitchPath: killSw,
+    getLaneBusy: () => null,
+    checkMacLoad: () =>
+      new Promise((resolve) => {
+        releaseLoadCheck = resolve;
+      }),
+    dispatchToLane: async () => {
+      launched += 1;
+      return { ok: true, waitCompletion: Promise.resolve({ ok: true }) };
+    },
+  });
+
+  // Enqueue triggers an async tick that pauses inside checkMacLoad
+  q.enqueue({ id: 'should-not-run', docId: 'doc-15', clipId: 'vc-1', baseAt: 100, allowedLanes: ['VIDS'], authorized: true, authorizedBy: 'Despachador' });
+  const pendingTick = q.tick();
+  // Flip kill-switch BEFORE checkMacLoad resolves!
+  fs.writeFileSync(killSw, '1');
+  assert.ok(releaseLoadCheck, 'checkMacLoad should be in-flight');
+  releaseLoadCheck!({ ok: true, pressure: 2, yellowCloudAllowed: true });
+  await pendingTick;
+
+  assert.equal(launched, 0, 'Kill-switch toggled during async checkMacLoad MUST prevent any launch');
+  assert.equal(q.status().items.find((x) => x.id === 'should-not-run')?.status, 'queued');
 });
 
 test('shortLaneQueue wheel: full doc-by-doc cycle (no repeat until all pass), 5-type wheel with trailer 1->4, and Format Explorer jumps ahead without disturbing wheel', async () => {
