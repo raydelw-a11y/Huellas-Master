@@ -6,7 +6,7 @@
     "productionType": "DOCUMENTAL_16X9",
     "status": "planificacion",
     "createdAt": "2026-12-19T17:06:14.933Z",
-    "updatedAt": "2026-12-31T20:34:43.984Z",
+    "updatedAt": "2026-12-31T20:40:05.155Z",
     "primaryLanguage": "en",
     "primaryLanguageLocked": true,
     "promptConfig": {
@@ -3088,12 +3088,12 @@
         "reviewedForEditor": true,
         "recreated": true,
         "auditStatus": "ok",
-        "auditReason": "Sincronizado con el tramo de voz narrativa.",
-        "videoAuditStatus": "idle",
+        "auditReason": "v9 24 cr (Flow Omni 1.2 Flash + Inicial_12_v9 Nano Banana 3 0 cr, Deep Thinking ON): imagen inicial 100 % nueva sin halos ni sobreenfoque, rostros nítidos y naturales (zoom verificado), parpadeos asíncronos, manos vacías, armas enfundadas, horizonte limpio, audio de olas limpio (-41.6 dB), miniatura actualizada.",
+        "videoAuditStatus": "ok",
         "videoAuditReason": "",
         "videoAuditIssues": [],
         "videoSavedFileName": "12_Clip_Flow_1080p_24_year_old_female_4K.mp4",
-        "videoSavedAt": 1798511833605,
+        "videoSavedAt": 1798749601000,
         "videoDiscardOverriddenAt": 1798511833605,
         "reframe9x16Mode": "manual",
         "reframeFocusXStart": 51,
@@ -3104,7 +3104,15 @@
         "userReframed9x16": true,
         "promptUpdatedAt": 1798432553575,
         "reframeUpdatedAt": 1798235265840,
-        "reviewedUpdatedAt": 1798517170731
+        "reviewedUpdatedAt": 1798517170731,
+        "agentReviews": [
+          {
+            "by": "Video 36",
+            "atMs": 1798749605155,
+            "note": "v9 Flow Omni 1.2 Flash (24 cr) desde Inicial_12_v9 Nano Banana 3 (0 cr), Deep Thinking ON. Revisados 8 fotogramas + zoom de caras + audio: sin halos ni textura sobreenfocada, piel y ropa naturales, parpadeos asíncronos, manos vacías, armas",
+            "versionKey": "file:12_Clip_Flow_1080p_24_year_old_female_4K.mp4|saved:1798749601000"
+          }
+        ]
       },
       {
         "id": "clip-13-1797829971183-13",
@@ -20127,7 +20135,7 @@
         "at": 1798243626771
       }
     },
-    "rev": 1798733693321
+    "rev": 1798733693325
   },
   {
     "id": "doc-1797317860301-2lxy",
