@@ -433,9 +433,16 @@ export function buildDocGraphicsAssEvents(input: BuildDocGraphicsInput): Graphic
         }
       });
     } else if (g.kind === 'source_credit') {
-      // Archive credit: one small line in its corner for the whole graphic, with the common fades
+      // Archive credit: dark high-contrast pill + crisp white text in the top-right corner for legibility over bright or dark frames
       const C = layoutSourceCredit(g, stageW, stageH, measure);
-      textRowEvents(C.row, gStart, gEnd, layer, { opacity: C.opacity });
+      const bx = C.box;
+      push(
+        gStart,
+        gEnd,
+        layer,
+        `{\\an7\\pos(0,0)\\bord${(1.2 * k).toFixed(1)}\\3c&HFFFFFF&\\3a${assAlpha(0.28)}\\shad0\\blur${(0.4 * k).toFixed(1)}\\1c${assHex('#090d14')}\\1a${assAlpha(0.86)}\\p1}${rectDrawing(bx.x * k, bx.y * k, bx.w * k, bx.h * k)}{\\p0}`
+      );
+      textRowEvents(C.row, gStart, gEnd, layer + 1, { opacity: C.opacity });
     }
   });
   return events;

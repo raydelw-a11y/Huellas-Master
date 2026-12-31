@@ -1539,19 +1539,19 @@ export function stampPoseTimes(s: StampLayout): number[] {
 // Archive source credit (one small neutral line in the top right corner)
 // ---------------------------------------------------------------------------------------------------
 
-/** Opacity of the credit line (text and shadow) on top of the common fades. */
-export const SOURCE_CREDIT_OPACITY = 0.8;
+/** Opacity of the credit text on top of the dark pill backdrop and common fades. */
+export const SOURCE_CREDIT_OPACITY = 0.96;
 
 export interface SourceCreditLayout {
   row: GraphicTextRow;
+  box: { x: number; y: number; w: number; h: number; r: number };
   opacity: number;
 }
 
 /**
- * One line of small white text, no box: ~2.3% of the frame height, top right (16:9: 3.5% from the top, 3% from
- * the right; 9:16: 12% from the top, under the TikTok / Shorts top bar). Set in the name-tag letters, which a
- * design never makes smaller than the classic ones. A text too long for its corner gets a smaller size and, at
- * the smallest, loses the end of the source name (the year is kept).
+ * High-contrast dark pill with crisp white text for a real archive image ("Library of Congress · 1931") in the
+ * top-right corner (16:9: 3.5% from top, 3% from right; 9:16: 12% from top, under the TikTok / Shorts top bar)
+ * so it stays clearly legible over both bright maps/engravings and dark scenes.
  */
 export function layoutSourceCredit(
   g: SourceCreditGraphic,
@@ -1561,12 +1561,18 @@ export function layoutSourceCredit(
 ): SourceCreditLayout {
   const isV = stageW < stageH;
   const font: DocGraphicFontName = 'Courier New';
-  const maxW = stageW * (isV ? 0.6 : 0.42);
+  const maxBoxW = stageW * (isV ? 0.66 : 0.46);
   let text = String(g.text || '').replace(/\s+/g, ' ').trim();
-  let fontPx = stageH * 0.023;
+  let fontPx = stageH * 0.029;
+  let padX = fontPx * 0.55;
   const w0 = measure(text, font, fontPx);
-  if (w0 > maxW) fontPx = Math.max(stageH * 0.016, (fontPx * maxW) / w0);
-  const fits = (s: string) => measure(s, font, fontPx) <= maxW + 1e-6;
+  if (w0 + padX * 2 > maxBoxW) {
+    const scale = maxBoxW / Math.max(1, w0 + padX * 2);
+    fontPx = Math.max(stageH * 0.02, fontPx * scale);
+    padX = fontPx * 0.55;
+  }
+  const maxTextW = Math.max(fontPx * 4, maxBoxW - padX * 2);
+  const fits = (s: string) => measure(s, font, fontPx) <= maxTextW + 1e-6;
   if (!fits(text)) {
     const cut = text.lastIndexOf(' · ');
     const tail = cut > 0 ? text.slice(cut) : '';
@@ -1575,19 +1581,30 @@ export function layoutSourceCredit(
     text = `${head.join('').trimEnd()}…${tail}`;
   }
   const w = measure(text, font, fontPx);
+  const padY = fontPx * 0.34;
+  const boxW = w + padX * 2;
+  const boxH = fontPx * 1.2 + padY * 2;
   const right = stageW * (isV ? 0.04 : 0.03);
   const top = stageH * (isV ? 0.12 : 0.035);
+  const boxX = Math.max(stageW * 0.02, stageW - right - boxW);
+  const boxY = top;
   return {
     row: {
       text,
       font,
       fontPx: Number(fontPx.toFixed(3)),
       letterSpacingEm: 0,
-      color: DOC_GRAPHIC_COLORS.dateText,
+      color: '#ffffff',
       anchor: 'start',
-      x: Math.max(stageW * 0.02, stageW - right - w),
-      // the line box (libass \an4) starts at `top`
-      yCenter: top + fontPx * 0.6,
+      x: Number((boxX + padX).toFixed(3)),
+      yCenter: Number((boxY + boxH / 2).toFixed(3)),
+    },
+    box: {
+      x: Number(boxX.toFixed(3)),
+      y: Number(boxY.toFixed(3)),
+      w: Number(boxW.toFixed(3)),
+      h: Number(boxH.toFixed(3)),
+      r: Number((fontPx * 0.28).toFixed(3)),
     },
     opacity: SOURCE_CREDIT_OPACITY,
   };

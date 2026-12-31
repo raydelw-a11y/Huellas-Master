@@ -244,7 +244,7 @@ function floatingBox(g: DocGraphic, measure: DocGraphicMeasure): { top: number; 
   if (g.kind === 'source_credit') {
     // Keeps its right-hand side; only moved up or down, just under the title
     const L = layoutSourceCredit(g, stageW, stageH, measure);
-    return frac(L.row.yCenter - L.row.fontPx * 0.62, L.row.yCenter + L.row.fontPx * 0.62);
+    return frac(L.box.y, L.box.y + L.box.h);
   }
   return null;
 }

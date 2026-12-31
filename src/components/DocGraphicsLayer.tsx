@@ -601,6 +601,18 @@ export default function DocGraphicsLayer({ graphics, t, aspect, stageW, stageH, 
           const C = lay as ReturnType<typeof layoutSourceCredit>;
           return (
             <g key={g.id} opacity={alpha}>
+              <rect
+                x={C.box.x}
+                y={C.box.y}
+                width={C.box.w}
+                height={C.box.h}
+                rx={C.box.r}
+                fill="#090d14"
+                fillOpacity={0.86}
+                stroke="#ffffff"
+                strokeOpacity={0.28}
+                strokeWidth={Math.max(1, stageH * 0.0014)}
+              />
               <TextRow row={C.row} t={tv} withShadow opacity={C.opacity} design={design} pal={pal} />
             </g>
           );
