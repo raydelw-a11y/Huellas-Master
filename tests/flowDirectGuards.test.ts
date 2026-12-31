@@ -594,6 +594,67 @@ test('Flow Image->Video switch: native CDP fallback opens Settings, switches Vid
   });
   assert.equal(occRes.ok, false, 'occluded control must fail closed');
   assert.equal(occClicks.length, 0, 'occluded control (elementFromPoint mismatch -> pt:null) MUST NEVER be clicked');
+
+  // Skeptic R2 #1: Video & Lower Priority visible, but Frames occluded (selected:false, pt:null) & no Start chip -> MUST fail closed!
+  const buildPartialOccludedDrv = (opts: { framesOccluded?: boolean; x1Occluded?: boolean; finalStTxt: string }) => {
+    const c: Array<{ x: number; y: number }> = [];
+    const drv: any = Object.create(FlowCdpDriver.prototype);
+    drv.sessionId = 'sess-part-occ';
+    drv.sleep = async () => {};
+    drv.ensureDeepThinkingOn = async () => {};
+    drv.nativeClickPoint = async (x: number, y: number) => { c.push({ x, y }); };
+    drv.cdp = { send: async () => ({}) };
+    drv.evalJson = async (expr: string) => {
+      if (expr.includes('location.href')) return 'https://flow.google.com/project/abc';
+      if (expr.includes('hasAgent')) return false;
+      if (expr.includes('Direct generation') || expr.includes('return visible(document.querySelector(\'button[aria-label="Settings trigger"]\'))')) return true;
+      if (expr.includes('hm_pre_direct_')) {
+        return { hasSettings: true, modeConfirmed: false, framesConfirmed: false, x1Confirmed: false, lowerSelected: false, finalStTxt: '🍌 Nano Banana 3 crop_9_16 x1', composerHasStartFrameChip: false };
+      }
+      if (expr.includes('return { hasSettings: true, open: activePanes().length > 0, pt: centerOf(stBtn) }')) {
+        return { hasSettings: true, open: true, pt: { x: 100, y: 200 } };
+      }
+      if (expr.includes('allowed.has(raw.toLowerCase())')) return { found: true, selected: true, pt: { x: 110, y: 210 } };
+      if (expr.includes("=== 'frames'")) {
+        return opts.framesOccluded
+          ? { found: true, selected: false, pt: null }
+          : { found: true, selected: true, pt: { x: 120, y: 220 } };
+      }
+      if (expr.includes('Aspect ratio:')) return {};
+      if (expr.includes('countControls: countControls.length')) {
+        return opts.x1Occluded
+          ? { found: true, countControls: 4, selected: false, pt: null, stTxt: opts.finalStTxt }
+          : { found: true, countControls: 4, selected: true, pt: { x: 130, y: 230 }, stTxt: opts.finalStTxt };
+      }
+      if (expr.includes('return { already: false, modelBtnPt: centerOf(modelBtn) }')) return { already: true };
+      if (expr.includes('return activePanes().length > 0;')) return false;
+      if (expr.includes('composerHasStartFrameChip: Boolean')) {
+        return { finalStTxt: opts.finalStTxt, composerHasStartFrameChip: false };
+      }
+      return {};
+    };
+    return { drv, clicks: c };
+  };
+
+  const framesOcc = buildPartialOccludedDrv({ framesOccluded: true, finalStTxt: 'Veo 3.1 - Lite [Lower Priority] crop_9_16 8s x1' });
+  const framesOccRes = await framesOcc.drv.ensureDirectPromptMode({
+    projectUrl: 'https://flow.google.com/project/abc',
+    mode: 'video',
+    preferLowerPriority: true,
+    aspectRatio: '9:16',
+  });
+  assert.equal(framesOccRes.ok, false, 'occluded unselected Frames without Start chip MUST fail closed');
+  assert.equal(framesOcc.clicks.length, 0, 'occluded Frames must never be clicked');
+
+  const x1Occ = buildPartialOccludedDrv({ x1Occluded: true, finalStTxt: 'Veo 3.1 - Lite [Lower Priority] crop_9_16 8s' });
+  const x1OccRes = await x1Occ.drv.ensureDirectPromptMode({
+    projectUrl: 'https://flow.google.com/project/abc',
+    mode: 'video',
+    preferLowerPriority: true,
+    aspectRatio: '9:16',
+  });
+  assert.equal(x1OccRes.ok, false, 'occluded unselected x1 without explicit x1 on trigger MUST fail closed');
+  assert.equal(x1Occ.clicks.length, 0, 'occluded x1 must never be clicked');
 });
 
 test('attachApprovedOpeningImageDirect waits for slow Start picker without double-clicking Start, and retries with recomputed coords ONLY when picker stays closed', async (t) => {

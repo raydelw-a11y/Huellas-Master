@@ -2891,7 +2891,9 @@ export class FlowCdpDriver {
           return { found: true, selected: isSelected(el), pt: centerOf(el) };
         })()`);
         if (modeInfo?.found) {
-          if (!modeInfo.selected && modeInfo.pt) {
+          if (modeInfo.selected) {
+            modeConfirmed = true;
+          } else if (modeInfo.pt) {
             await this.nativeClickPoint(modeInfo.pt.x, modeInfo.pt.y);
             for (let w = 0; w < 10; w += 1) {
               await this.sleep(150);
@@ -2906,16 +2908,14 @@ export class FlowCdpDriver {
               })()`).catch(() => false);
               if (sel) { modeConfirmed = true; break; }
             }
-          } else {
-            modeConfirmed = true;
           }
         }
         // 3) Confirm Frames in video mode via trusted CDP click
         let framesConfirmed = opts.mode !== 'video';
         if (opts.mode === 'video') {
-          let framesInfo: { found: boolean; selected: boolean; pt?: { x: number; y: number } } = { found: false, selected: false };
+          let framesInfo: { found: boolean; selected: boolean; pt?: { x: number; y: number } | null } = { found: false, selected: false };
           for (let w = 0; w < 6; w += 1) {
-            framesInfo = await this.evalJson<{ found: boolean; selected: boolean; pt?: { x: number; y: number } }>(`(() => {
+            framesInfo = await this.evalJson<{ found: boolean; selected: boolean; pt?: { x: number; y: number } | null }>(`(() => {
               ${sharedHelpersJs}
               const el = panelItems().find((e) => stripIcon(e.innerText || e.textContent || '').toLowerCase() === 'frames');
               if (!el) return { found: false, selected: false };
@@ -2925,7 +2925,9 @@ export class FlowCdpDriver {
             await this.sleep(150);
           }
           if (framesInfo?.found) {
-            if (!framesInfo.selected && framesInfo.pt) {
+            if (framesInfo.selected) {
+              framesConfirmed = true;
+            } else if (framesInfo.pt) {
               await this.nativeClickPoint(framesInfo.pt.x, framesInfo.pt.y);
               await this.sleep(250);
               framesConfirmed = await this.evalJson<boolean>(`(() => {
@@ -2933,14 +2935,12 @@ export class FlowCdpDriver {
                 const el = panelItems().find((e) => stripIcon(e.innerText || e.textContent || '').toLowerCase() === 'frames');
                 return Boolean(el && isSelected(el));
               })()`).catch(() => false);
-            } else {
-              framesConfirmed = true;
             }
           }
         }
         // 4) Select Aspect Ratio via trusted CDP click
         if (opts.aspectRatio) {
-          const arInfo = await this.evalJson<{ direct?: { selected: boolean; pt: { x: number; y: number } }; dropdownPt?: { x: number; y: number } }>(`(() => {
+          const arInfo = await this.evalJson<{ direct?: { selected: boolean; pt: { x: number; y: number } | null }; dropdownPt?: { x: number; y: number } | null }>(`(() => {
             ${sharedHelpersJs}
             const wantedAr = ${wantedArJson};
             const arEl = panelItems().find((e) => clean(e.innerText || '').includes(wantedAr));
@@ -2953,7 +2953,7 @@ export class FlowCdpDriver {
             }
             return {};
           })()`);
-          if (arInfo?.direct && !arInfo.direct.selected) {
+          if (arInfo?.direct && !arInfo.direct.selected && arInfo.direct.pt) {
             await this.nativeClickPoint(arInfo.direct.pt.x, arInfo.direct.pt.y);
             await this.sleep(200);
           } else if (arInfo?.dropdownPt) {
@@ -2977,7 +2977,7 @@ export class FlowCdpDriver {
         }
         // 5) Enforce x1 via trusted CDP click
         let x1Confirmed = false;
-        const x1Info = await this.evalJson<{ found: boolean; countControls: number; selected: boolean; pt?: { x: number; y: number }; stTxt: string }>(`(() => {
+        const x1Info = await this.evalJson<{ found: boolean; countControls: number; selected: boolean; pt?: { x: number; y: number } | null; stTxt: string }>(`(() => {
           ${sharedHelpersJs}
           const stBtn = document.querySelector('button[aria-label="Settings trigger"]');
           const stTxt = stBtn && visible(stBtn) ? clean(stBtn.innerText || stBtn.textContent || '') : '';
@@ -2987,7 +2987,9 @@ export class FlowCdpDriver {
           return { found: true, countControls: countControls.length, selected: isSelected(x1El), pt: centerOf(x1El), stTxt };
         })()`);
         if (x1Info?.found) {
-          if (!x1Info.selected && x1Info.pt) {
+          if (x1Info.selected) {
+            x1Confirmed = true;
+          } else if (x1Info.pt) {
             await this.nativeClickPoint(x1Info.pt.x, x1Info.pt.y);
             await this.sleep(250);
             x1Confirmed = await this.evalJson<boolean>(`(() => {
@@ -2995,8 +2997,6 @@ export class FlowCdpDriver {
               const x1El = panelItems().find((e) => /^x\\s*1$/i.test(clean(e.innerText || e.textContent || '')));
               return Boolean(x1El && isSelected(x1El));
             })()`).catch(() => false);
-          } else {
-            x1Confirmed = true;
           }
         } else if (x1Info && x1Info.countControls === 0) {
           x1Confirmed = /\bx\s*1\b/i.test(x1Info.stTxt) && !/\bx\s*[2-9]\b/i.test(x1Info.stTxt);
@@ -4008,33 +4008,7 @@ export class FlowCdpDriver {
           if (!composer) return [];
           return Array.from(composer.querySelectorAll('img[src]')).map((i) => String(i.currentSrc || i.getAttribute('src') || '').trim()).filter(Boolean);
         })()`).catch(() => []);
-        const startBtnPos = await this.evalJson<{ ok: boolean; x?: number; y?: number; error?: string }>(`(() => {
-          const clean = (s) => String(s || '').replace(/\\s+/g, ' ').trim();
-          const visible = (el) => {
-            if (!el || !el.isConnected) return false;
-            const cs = getComputedStyle(el);
-            if (!cs || cs.display === 'none' || cs.visibility === 'hidden' || parseFloat(cs.opacity) <= 0) return false;
-            const r = el.getBoundingClientRect?.();
-            return Boolean(r && r.width >= 4 && r.height >= 4);
-          };
-          const box = document.querySelector('[role="textbox"][contenteditable="true"]');
-          const composer = box?.closest?.('flow-base-prompt-box, form, [data-composer]') || document.querySelector('flow-base-prompt-box');
-          if (!composer) return { ok: false, error: 'No se encontró el compositor activo de Flow para adjuntar el fotograma inicial.' };
-          const startChips = Array.from(composer.querySelectorAll('button[type="button"].empty-chip'))
-            .filter((b) => visible(b) && !b.disabled && clean(b.innerText || '') === 'Start');
-          if (startChips.length !== 1) {
-            return {
-              ok: false,
-              error: 'Se esperaba exactamente 1 control Start (empty-chip) visible en el compositor activo y aparecieron ' + startChips.length + ': se detiene sin adjuntar.',
-            };
-          }
-          const r = startChips[0].getBoundingClientRect();
-          return { ok: true, x: Math.round(r.x + r.width / 2), y: Math.round(r.y + r.height / 2) };
-        })()`);
-        if (!startBtnPos?.ok || typeof startBtnPos.x !== 'number' || typeof startBtnPos.y !== 'number') {
-          return { ok: false, error: startBtnPos?.error || 'No se encontró el control Start en Flow.' };
-        }
-        // Dismiss any lingering backdrop/overlay before clicking Start so the click isn't eaten by a stale popup
+        // Dismiss any lingering backdrop/overlay BEFORE computing Start coordinates (Skeptic R2 #2: closing overlays may shift layout!)
         const hasLingeringBackdrop = await this.evalJson<boolean>(`(() => {
           const bd = document.querySelector('.cdk-overlay-backdrop');
           if (!bd) return false;
@@ -4077,6 +4051,10 @@ export class FlowCdpDriver {
           }
           return { ok: true, x, y };
         })()`);
+        const startBtnPos = await readStartBtnPos();
+        if (!startBtnPos?.ok || typeof startBtnPos.x !== 'number' || typeof startBtnPos.y !== 'number') {
+          return { ok: false, error: startBtnPos?.error || 'No se encontró el control Start en Flow.' };
+        }
         const tagPreStartOverlays = () => this.evalJson(`(() => {
           const pre = ${JSON.stringify(preStartTag)};
           for (const el of document.querySelectorAll('.cdk-overlay-pane, [data-radix-popper-content-wrapper], [role="dialog"]')) {
@@ -4088,7 +4066,7 @@ export class FlowCdpDriver {
           for (const el of document.querySelectorAll('[data-hm-pre-start]')) el.removeAttribute('data-hm-pre-start');
           return true;
         })()`).catch(() => false);
-        const findStartPickerState = () => this.evalJson<{ pickerOpen: boolean; uploadPt: { x: number; y: number } | null } | { x: number; y: number } | null>(`(() => {
+        const findStartPickerState = () => this.evalJson<{ pickerOpen: boolean; uploadPt: { x: number; y: number } | null; ambiguous?: boolean } | { x: number; y: number } | null>(`(() => {
           const clean = (s) => String(s || '').replace(/\\s+/g, ' ').trim();
           const visible = (el) => {
             if (!el || !el.isConnected) return false;
@@ -4098,23 +4076,38 @@ export class FlowCdpDriver {
             return Boolean(r && r.width >= 4 && r.height >= 4);
           };
           const pre = ${JSON.stringify(preStartTag)};
+          // Skeptic R2 #3: identify Start picker strictly among newly opened overlays (ignoring tooltips/unrelated dialogs)
+          // and fail closed if >1 compatible Upload media candidate appears across open overlays!
           const newPanes = Array.from(document.querySelectorAll('.cdk-overlay-pane, [data-radix-popper-content-wrapper], [role="dialog"]'))
-            .filter((p) => visible(p) && p.getAttribute('data-hm-pre-start') !== pre);
+            .filter((p) => {
+              if (!visible(p) || p.getAttribute('data-hm-pre-start') === pre) return false;
+              if (p.querySelector?.('[role="tooltip"], .credit-cost-tooltip, .mdc-tooltip--shown')) return false;
+              if (p.querySelector?.('button[aria-label="Select model family"]')) return false;
+              return true;
+            });
           if (newPanes.length === 0) return { pickerOpen: false, uploadPt: null };
-          let b = null;
+          const uploadCandidates = [];
           for (const pane of newPanes) {
+            const seenInPane = new Set();
             const exact = pane.querySelector('button[aria-label="Upload media"]');
-            if (exact && visible(exact) && !exact.disabled) { b = exact; break; }
-            const cand = Array.from(pane.querySelectorAll('button')).find((el) => {
-              if (!visible(el) || el.disabled) return false;
+            if (exact && visible(exact) && !exact.disabled) {
+              uploadCandidates.push(exact);
+              seenInPane.add(exact);
+            }
+            for (const el of pane.querySelectorAll('button')) {
+              if (seenInPane.has(el) || !visible(el) || el.disabled) continue;
               const aria = clean(el.getAttribute('aria-label') || '');
               const txt = clean(el.innerText || el.textContent || '').replace(/^(?:upload|upload_file|cloud_upload|add_photo_alternate)\\s+/i, '');
-              return /^(?:upload(?:\\s+media)?|subir(?:\\s+(?:medios?|archivo|imagen))?)$/i.test(aria) ||
-                /^(?:upload(?:\\s+media)?|subir(?:\\s+(?:medios?|archivo|imagen))?)$/i.test(txt);
-            });
-            if (cand) { b = cand; break; }
+              if (/^(?:upload(?:\\s+media)?|subir(?:\\s+(?:medios?|archivo|imagen))?)$/i.test(aria) ||
+                  /^(?:upload(?:\\s+media)?|subir(?:\\s+(?:medios?|archivo|imagen))?)$/i.test(txt)) {
+                uploadCandidates.push(el);
+                seenInPane.add(el);
+              }
+            }
           }
-          if (!b) return { pickerOpen: true, uploadPt: null };
+          if (uploadCandidates.length > 1) return { pickerOpen: true, uploadPt: null, ambiguous: true };
+          if (uploadCandidates.length === 0) return { pickerOpen: true, uploadPt: null };
+          const b = uploadCandidates[0];
           const r = b.getBoundingClientRect();
           const x = Math.round(r.x + r.width / 2);
           const y = Math.round(r.y + r.height / 2);
@@ -4134,8 +4127,11 @@ export class FlowCdpDriver {
             await this.sleep(200);
             const rawSt: any = await findStartPickerState();
             const st = rawSt && typeof rawSt.x === 'number' && typeof rawSt.y === 'number'
-              ? { pickerOpen: true, uploadPt: rawSt }
-              : (rawSt || { pickerOpen: false, uploadPt: null });
+              ? { pickerOpen: true, uploadPt: rawSt, ambiguous: false }
+              : (rawSt || { pickerOpen: false, uploadPt: null, ambiguous: false });
+            if (st.ambiguous) {
+              return { ok: false, error: 'Aparecieron varios botones «Upload media» compatibles en Flow: se detiene sin adjuntar.' };
+            }
             if (st.pickerOpen) pickerEverOpened = true;
             if (st.uploadPt) { uploadBtnPt = st.uploadPt; break; }
             // ONLY retry clicking Start once if after 5 polls (1s) NO picker opened at all — never click Start while picker is already open/loading!
