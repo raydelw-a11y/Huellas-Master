@@ -1581,8 +1581,10 @@ export function layoutSourceCredit(
   const fits = (s: string) => measure(s, font, fontPx) <= maxTextW + 1e-6;
   if (!fits(text)) {
     const cut = text.lastIndexOf(' · ');
-    const tail = cut > 0 ? text.slice(cut) : '';
-    const head = Array.from(cut > 0 ? text.slice(0, cut) : text);
+    const rawTail = cut > 0 ? text.slice(cut) : '';
+    // Keep suffix only if it is a short date/year tail that fits comfortably inside maxTextW
+    const tail = rawTail && rawTail.length <= 16 && fits(`AAAA…${rawTail}`) ? rawTail : '';
+    const head = Array.from(tail ? text.slice(0, cut) : text);
     while (head.length > 4 && !fits(`${head.join('').trimEnd()}…${tail}`)) head.pop();
     text = `${head.join('').trimEnd()}…${tail}`;
   }
