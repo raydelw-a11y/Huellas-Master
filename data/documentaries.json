@@ -6,7 +6,7 @@
     "productionType": "DOCUMENTAL_16X9",
     "status": "planificacion",
     "createdAt": "2026-12-19T17:06:14.933Z",
-    "updatedAt": "2026-12-31T07:19:24.514Z",
+    "updatedAt": "2026-12-31T07:25:48.083Z",
     "primaryLanguage": "en",
     "primaryLanguageLocked": true,
     "promptConfig": {
@@ -13719,7 +13719,15 @@
         "promptUpdatedAt": 1798700483673,
         "previousVideoPrompt": "Clip 327: Generate a video in 16-9 horizontal aspect ratio across 8 seconds showing a single continuous close-up angled shot inside a sunlit 1720 Georgian brick clerk room. Over 8 seconds, the clerk right hand steadily and calmly slides its index finger across one already-printed line of dense dark 18th-century serif text from left to right as if reading closely, then shifts gently down to trace the next line below; the left hand gently adjusts pressure on the left margin; the goose quill rests completely untouched and still inside the pewter inkwell the entire time. Zero blank sheets, zero lit candles in daylight, zero face visible. Ambient audio only, faint crisp rustle of rag paper against fingertip, quiet sunlit brick room tone, all background furniture, architectural fixtures, and tabletop props remain 100% gravity-locked and stationary while any held object moves smoothly under natural hand control, fixed subject count from 0s to 8s, single continuous shot, strictly no shot changes, with subtle ambient foley of quiet period room tone and natural atmospheric acoustics. cinematic documentary realism, safe framing composition, 8k resolution, sharp focus, no modern objects, no CGI look, no text, no spoken voice, no human speech, no music. fix the name to Clip_327_generate_a_video_in_16_9",
         "isStaticBroll": false,
-        "brollCameraMotion": "zoom_in"
+        "brollCameraMotion": "zoom_in",
+        "agentReviews": [
+          {
+            "by": "Video 36",
+            "atMs": 1798701948083,
+            "note": "v2 Vids 0 cr: pivote a lectura limpio, ambas manos naturales, hoja impresa densa, pluma fija, audio -53.1 dB, APROBADO Gemini web.",
+            "versionKey": "file:327_Gemini_sunlit_close_up_angled_4K.mp4|saved:1798701564513"
+          }
+        ]
       },
       {
         "id": "clip-328-1797829971215-328",
@@ -19906,7 +19914,7 @@
         "at": 1798243626771
       }
     },
-    "rev": 1798700630135
+    "rev": 1798700630136
   },
   {
     "id": "doc-1797317860301-2lxy",
