@@ -1152,4 +1152,55 @@ test('Skeptic R1 #4 & #5: Cola order precedes legacy queued items, and Mac load 
     ],
     'When FLOW frees during post-refill check and #17 takes FLOW, GEMINI MUST receive #18 (not #19!)'
   );
+
+  // (n) Skeptic R11 #1: #17's doc is ALREADY running in VIDS; #18 is ALSO same doc as #17; #19 is a different doc ->
+  // #19 MUST launch on FLOW immediately (never paralyzed by #17/#18's busy doc!), and when #17's doc finishes, #17 launches first!
+  let busyDoc17 = true;
+  const launchedN: string[] = [];
+  const qN = new ShortLaneQueue({
+    queueFile: path.join(dir, 'qn.json'),
+    enableSwitchPath: onFile,
+    killSwitchPath: killFile,
+    getLaneBusy: (lane) => (lane === 'VIDS' && busyDoc17 ? 'doc-1797317860301-2lxy#other' : null),
+    getActiveDocIds: () => (busyDoc17 ? ['doc-1797317860301-2lxy'] : []),
+    checkMacLoad: () => ({ ok: true, pressure: 1 }),
+    discoverRefillCandidates: (ctx) => {
+      const sel = selectNextFromColaOrder({
+        colaPending: parseColaPendingItems([
+          { order: 17, id: 'v35-pov-17', docId: 'doc-1797317860301-2lxy', pieceType: 'viral', slotLabel: 'POV Contemplativo EN', title: 'Flota 1715 POV', status: 'en_cola' },
+          { order: 18, id: 'v35-dyk-18', docId: 'doc-1797317860301-2lxy', pieceType: 'viral', slotLabel: 'Did You Know EN', title: 'Flota 1715 DYK', status: 'en_cola' },
+          { order: 19, id: 'v31-vc-19', docId: 'doc-1795401867074-v32r', pieceType: 'viral', slotLabel: 'Viral Clip', title: 'ESB VC#4', clipId: 'vc-4', status: 'en_cola' },
+        ]),
+        diskRecipes: [
+          { docId: 'doc-1797317860301-2lxy', clipId: 'pov-17', pieceKind: 'pov_contemplative', baseAt: 500, label: 'POV 17', pendingCount: 5, hasPeoplePending: false },
+          { docId: 'doc-1797317860301-2lxy', clipId: 'dyk-18', pieceKind: 'did_you_know', baseAt: 510, label: 'DYK 18', pendingCount: 5, hasPeoplePending: false },
+          { docId: 'doc-1795401867074-v32r', clipId: 'vc-4', pieceKind: 'viral_clip', baseAt: 400, label: 'VC 4', pendingCount: 5, hasPeoplePending: false },
+        ],
+        freeLanes: ctx.freeLanes,
+        runningDocIds: new Set(ctx.runningDocIds),
+        queuedTargetBaseKeys: new Set(ctx.queuedTargetBaseKeys),
+        existingTargetBaseKeys: new Set(ctx.existingTargetBaseKeys),
+      });
+      return {
+        candidates: sel.candidates,
+        blockedReason: sel.blockedReason,
+        blockedOrder: sel.blockedEntry ? sel.blockedEntry.order : null,
+        liveColaOrdersById: sel.liveColaOrdersById,
+        publishedTargetKeys: sel.publishedTargetKeys,
+        queuedBindings: sel.queuedBindings,
+        liveColaExpectedTargetBaseById: sel.liveColaExpectedTargetBaseById,
+        firstUnqueuedPendingOrder: sel.firstUnqueuedPendingOrder,
+      };
+    },
+    dispatchToLane: async (item) => {
+      launchedN.push(String(item.clipId));
+      return { ok: true, waitCompletion: new Promise(() => {}) };
+    },
+  });
+  await qN.tick(); // #17 and #18 share busy doc-1797317860301-2lxy -> #19 MUST launch immediately!
+  assert.deepEqual(launchedN, ['vc-4'], '#19 (other doc) MUST launch while #17 & #18 share a busy doc');
+
+  busyDoc17 = false; // #17's doc finishes -> #17 MUST recover priority and launch next (NOT #18)!
+  await qN.tick();
+  assert.deepEqual(launchedN, ['vc-4', 'pov-17'], 'When busy doc finishes, #17 MUST launch before #18');
 });

@@ -423,6 +423,7 @@ export function selectNextFromColaOrder(input: {
     if (preMatch.status === 'matched' || preMatch.status === 'already_queued') {
       const tbKey = `${recipeTargetKey(preMatch.recipe)}|${Number(preMatch.recipe.baseAt)}`;
       liveColaExpectedTargetBaseById[entry.id] = tbKey;
+      const docWasFree = !preBusyDocs.has(entry.docId);
       preBusyDocs.add(entry.docId);
       if (preMatch.status === 'already_queued') {
         const allowedLanes: ShortLane[] = preMatch.recipe.hasPeoplePending ? ['VIDS'] : ['FLOW', 'VIDS', 'GEMINI'];
@@ -432,7 +433,8 @@ export function selectNextFromColaOrder(input: {
           colaOrder: entry.order,
           allowedLanes,
         });
-      } else {
+      } else if (docWasFree) {
+        // Skeptic R11 #1: only track unqueued slots whose doc is genuinely FREE (not already running or reserved by an earlier slot!)
         preMatchedUnqueuedOrders.push({ order: entry.order, id: entry.id, docId: entry.docId });
       }
       continue;
