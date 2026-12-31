@@ -6,7 +6,7 @@
     "productionType": "DOCUMENTAL_16X9",
     "status": "planificacion",
     "createdAt": "2026-12-19T17:06:14.933Z",
-    "updatedAt": "2026-12-31T15:27:59.442Z",
+    "updatedAt": "2026-12-31T15:30:34.760Z",
     "primaryLanguage": "en",
     "primaryLanguageLocked": true,
     "promptConfig": {
@@ -14868,7 +14868,7 @@
         "auditStatus": "ok",
         "auditReason": "v3 Flow Lower Priority 0 cr (1080p): ambas páginas 100 % llenas de escritura, manos apoyadas quietas leyendo con calma (0 dedo al azar), miniatura al día, audio -30.8 dB.",
         "videoSavedFileName": "358_Clip_Flow_1080p_over_dark_wool_shoulder_4K.mp4",
-        "videoSavedAt": 1798730813797,
+        "videoSavedAt": 1798731033466,
         "videoDiscardOverriddenAt": 1798056807147,
         "reframe9x16Mode": "auto_pan",
         "reframeFocusXStart": 80,
@@ -14882,9 +14882,9 @@
         "agentReviews": [
           {
             "by": "Video 36",
-            "atMs": 1798730815415,
-            "note": "v3 Flow Lower Priority 0 cr (1080p): manos quietas, páginas llenas, miniatura al día, audio -30.8 dB.",
-            "versionKey": "file:358_Clip_Flow_1080p_over_dark_wool_shoulder_4K.mp4|saved:1798730813797"
+            "atMs": 1798731034760,
+            "note": "v3 audio limpio: quitado chiflido y puesto tono de sala real verificado de Sound Engineer (donante #345/#306, -c:v copy).",
+            "versionKey": "file:358_Clip_Flow_1080p_over_dark_wool_shoulder_4K.mp4|saved:1798731033466"
           }
         ]
       },
@@ -20126,7 +20126,7 @@
         "at": 1798243626771
       }
     },
-    "rev": 1798729750619
+    "rev": 1798729750621
   },
   {
     "id": "doc-1797317860301-2lxy",
