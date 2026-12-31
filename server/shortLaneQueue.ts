@@ -2085,7 +2085,9 @@ export class ShortLaneQueue {
       item.assignedLane === 'VIDS' &&
       item.what !== 'review' &&
       /cuota diaria de google vids agotada|vids lleg[oó] a su l[ií]mite de uso|vids.*quota|quota.*vids/i.test(cleanErr);
-    if (isVidsQuota) {
+    // Skeptic R5 #1: if VIDS was ALREADY manually paused, preserve the manual pause and do NOT activate auto-quota reroute!
+    const vidsManuallyPaused = Boolean(this.state.pausedLanes.VIDS?.paused && this.state.pausedLanes.VIDS?.quotaExhausted !== true);
+    if (isVidsQuota && !vidsManuallyPaused) {
       const nowMs = this.now();
       this.state.pausedLanes.VIDS = {
         paused: true,
