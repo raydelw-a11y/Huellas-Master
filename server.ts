@@ -47753,7 +47753,7 @@ const shortLaneQueue = new ShortLaneQueue({
       }
       const povc = povContemplativeCtrl.inspectForQueueSync(item.docId);
       if (!povc) return { ok: false, reason: `No existe receta de POV Contemplativo para ${item.docId}.` };
-      if (povc.notReadyReason) return { ok: false, reason: povc.notReadyReason };
+      if (povc.notReadyReason && !povc.dirUnavailable) return { ok: false, reason: povc.notReadyReason };
       if (Number(item.baseAt) !== povc.baseAt) {
         return { ok: false, reason: 'La receta de POV Contemplativo cambió en disco.' };
       }

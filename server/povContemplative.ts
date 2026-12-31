@@ -1137,6 +1137,8 @@ export interface PovContemplativeQueueCandidate {
   hasPeoplePending: boolean;
   isRunning: boolean;
   alreadyMountedForBaseAt: boolean;
+  /** True when the documentary folder on this Mac could not be resolved yet (e.g. startup/iCloud warmup). */
+  dirUnavailable?: boolean;
   notReadyReason?: string;
 }
 
@@ -2004,18 +2006,33 @@ export function registerPovContemplativeRoutes(app: any, deps: PovContemplativeR
     docId: string,
     state: PovContemplativeState,
     dir: string,
-    missingVideos: PovContemplativeScene[]
+    missingVideos: PovContemplativeScene[],
+    dirError?: string
   ): PovContemplativeQueueCandidate => {
     const baseAt = Number(state.recipe!.updatedAt) || Number(state.updatedAt) || 0;
-    const currentMarks = dir ? readImageMarks(dir) : {};
-    const missingImages: number[] = [];
-    for (const s of state.recipe!.scenes) {
-      if (!currentMarks[String(s.n)]) missingImages.push(s.n);
-    }
     const isRunning = jobs.get(docId)?.status === 'running' || renderingDocId === docId;
     const alreadyMountedForBaseAt = Boolean(
       Array.isArray(state.renders) && state.renders.some((r) => r.recipeVersion === state.recipe!.version)
     );
+    if (dirError || !dir) {
+      return {
+        docId,
+        baseAt,
+        recipeVersion: state.recipe!.version,
+        label: `POV Contemplativo · ${String(state.recipe!.place || docId).slice(0, 80)}`,
+        pendingCount: missingVideos.length,
+        hasPeoplePending: missingVideos.some((s) => Boolean(s.hasPeople)),
+        isRunning,
+        alreadyMountedForBaseAt,
+        dirUnavailable: true,
+        notReadyReason: dirError || 'No se encontró la carpeta del documental en esta Mac.',
+      };
+    }
+    const currentMarks = readImageMarks(dir);
+    const missingImages: number[] = [];
+    for (const s of state.recipe!.scenes) {
+      if (!currentMarks[String(s.n)]) missingImages.push(s.n);
+    }
     let notReadyReason: string | undefined;
     if (missingImages.length > 0) {
       notReadyReason = `Faltan imágenes iniciales (${missingImages.join(', ')}) en POV Contemplativo.`;
@@ -2045,12 +2062,14 @@ export function registerPovContemplativeRoutes(app: any, deps: PovContemplativeR
     const baseAt = Number(state.recipe.updatedAt) || Number(state.updatedAt) || 0;
     if (!(baseAt > 0)) return null;
     const dirs = getContemplativeDir(docId, false);
-    const dir = 'error' in dirs ? '' : dirs.dir;
+    if ('error' in dirs) {
+      return buildQueueCandidate(docId, state, '', state.recipe.scenes, dirs.error);
+    }
     const missingVideos: PovContemplativeScene[] = [];
     for (const s of state.recipe.scenes) {
-      if (!(await hasValidSceneVideoOnDiskAsync(dir, s.n))) missingVideos.push(s);
+      if (!(await hasValidSceneVideoOnDiskAsync(dirs.dir, s.n))) missingVideos.push(s);
     }
-    return buildQueueCandidate(docId, state, dir, missingVideos);
+    return buildQueueCandidate(docId, state, dirs.dir, missingVideos);
   };
 
   const inspectForQueueSync = (docId: string): PovContemplativeQueueCandidate | null => {
@@ -2060,9 +2079,11 @@ export function registerPovContemplativeRoutes(app: any, deps: PovContemplativeR
     const baseAt = Number(state.recipe.updatedAt) || Number(state.updatedAt) || 0;
     if (!(baseAt > 0)) return null;
     const dirs = getContemplativeDir(docId, false);
-    const dir = 'error' in dirs ? '' : dirs.dir;
-    const missingVideos = state.recipe.scenes.filter((s) => !hasValidSceneVideoCachedSync(dir, s.n));
-    return buildQueueCandidate(docId, state, dir, missingVideos);
+    if ('error' in dirs) {
+      return buildQueueCandidate(docId, state, '', state.recipe.scenes, dirs.error);
+    }
+    const missingVideos = state.recipe.scenes.filter((s) => !hasValidSceneVideoCachedSync(dirs.dir, s.n));
+    return buildQueueCandidate(docId, state, dirs.dir, missingVideos);
   };
 
   const launchScenesForQueue: PovContemplativeQueueController['launchScenesForQueue'] = async (docId, engine, baseAt, opts) => {
@@ -2081,7 +2102,7 @@ export function registerPovContemplativeRoutes(app: any, deps: PovContemplativeR
       return { ok: false, error: 'POV Contemplativo ya está corriendo para este documental.', retryable: true };
     }
     const dirs = getContemplativeDir(docId, true);
-    if ('error' in dirs) return { ok: false, error: dirs.error, retryable: false };
+    if ('error' in dirs) return { ok: false, error: dirs.error, retryable: dirs.status === 409 };
     const currentMarks = readImageMarks(dirs.dir);
     for (let n = 1; n <= POV_CONTEMPLATIVE_SCENE_COUNT; n++) {
       if (!currentMarks[String(n)]) {
