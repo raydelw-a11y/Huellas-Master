@@ -10180,14 +10180,10 @@ app.post('/api/editor/render-ffmpeg', exportChildPriority, async (req, res) => {
         fs.writeFileSync(logoFile, Buffer.from(cleanB64, 'base64'));
         rawLogoPath = logoFile;
       } else {
-        // Official channel logo (Raydel, 12/31/2026): planet-only transparent PNG — never fall back to legacy text logos.
-        if (fs.existsSync(VIRAL_PLANET_LOGO_ICLOUD_PNG)) {
-          rawLogoPath = VIRAL_PLANET_LOGO_ICLOUD_PNG;
-        } else {
-          throw new Error(
-            'Exportación detenida: no se encontró el logo oficial del planeta (ni en caché local ni en iCloud). Verifica Logos/Logo_Planeta_Transparente_800x800.png antes de exportar.'
-          );
-        }
+        // Official channel logo (Raydel, 12/31/2026): fail closed if resolveOfficialLogoPayloadServer() returned no verified planet logo.
+        throw new Error(
+          'Exportación detenida: no se encontró el logo oficial del planeta verificado (ni en caché local ni descargado en iCloud). Verifica Logos/Logo_Planeta_Transparente_800x800.png antes de exportar.'
+        );
       }
       if (rawLogoPath && fs.existsSync(rawLogoPath)) {
         const targetLogoW = Math.max(24, Math.round((outW * wPct) / 100));
@@ -14796,26 +14792,39 @@ function persistOfficialLogoPayloadServer(logoDataUrl: string): string {
   return updatedAt;
 }
 
+const OFFICIAL_PLANET_LOGO_SHA12 = 'ae9766c59c3a';
+function isVerifiedOfficialPlanetLogoBuf(buf: Buffer): boolean {
+  if (!buf || buf.length <= 100) return false;
+  return crypto.createHash('sha256').update(buf).digest('hex').slice(0, 12) === OFFICIAL_PLANET_LOGO_SHA12;
+}
+function isVerifiedOfficialPlanetDataUrl(rawUrl: string): boolean {
+  if (!rawUrl || !rawUrl.startsWith('data:image/')) return false;
+  try {
+    const b = Buffer.from(rawUrl.replace(/^data:[^;]+;base64,/, ''), 'base64');
+    return isVerifiedOfficialPlanetLogoBuf(b);
+  } catch {
+    return false;
+  }
+}
+
 function resolveOfficialLogoPayloadServer(): { logoDataUrl: string; updatedAt: string } {
   // 1) Planet-specific verified local SSD cache (works immediately on boot even before iCloud mounts)
   try {
     if (fs.existsSync(VIRAL_PLANET_LOGO_ASSETS_FILE)) {
       const parsed = JSON.parse(fs.readFileSync(VIRAL_PLANET_LOGO_ASSETS_FILE, 'utf8'));
-      if (parsed?.logoDataUrl && String(parsed.logoDataUrl).startsWith('data:image/')) {
-        return {
-          logoDataUrl: String(parsed.logoDataUrl),
-          updatedAt: String(parsed.updatedAt || ''),
-        };
+      const rawUrl = String(parsed?.logoDataUrl || '');
+      if (isVerifiedOfficialPlanetDataUrl(rawUrl)) {
+        return { logoDataUrl: rawUrl, updatedAt: String(parsed.updatedAt || '') };
       }
     }
   } catch {}
-  // 2) Master planet PNG on iCloud (hydrates both local SSD caches on read)
+  // 2) Master planet PNG on iCloud (strictly materialized blocks > 0 & SHA-256 verified before accepting or caching)
   try {
     if (OFFICIAL_LOGO_ICLOUD_PNG && fs.existsSync(OFFICIAL_LOGO_ICLOUD_PNG)) {
       const st = fs.statSync(OFFICIAL_LOGO_ICLOUD_PNG);
       if (st.size > 100 && (typeof st.blocks !== 'number' || st.blocks > 0)) {
         const buf = fs.readFileSync(OFFICIAL_LOGO_ICLOUD_PNG);
-        if (buf.length > 100) {
+        if (isVerifiedOfficialPlanetLogoBuf(buf)) {
           const logoDataUrl = `data:image/png;base64,${buf.toString('base64')}`;
           const updatedAt = persistOfficialLogoPayloadServer(logoDataUrl);
           try {
@@ -14827,18 +14836,13 @@ function resolveOfficialLogoPayloadServer(): { logoDataUrl: string; updatedAt: s
       }
     }
   } catch {}
-  // 3) Generic OFFICIAL_LOGO_ASSETS_FILE ONLY if verified as the official planet PNG (SHA-256 prefix ae9766c59c3a)
-  // so a pre-migration legacy text-logo cache can NEVER win over or substitute for the planet logo.
+  // 3) Generic OFFICIAL_LOGO_ASSETS_FILE ONLY if SHA-256 verified as the official planet PNG
   try {
     if (fs.existsSync(OFFICIAL_LOGO_ASSETS_FILE)) {
       const parsed = JSON.parse(fs.readFileSync(OFFICIAL_LOGO_ASSETS_FILE, 'utf8'));
       const rawUrl = String(parsed?.logoDataUrl || '');
-      if (rawUrl.startsWith('data:image/')) {
-        const b = Buffer.from(rawUrl.replace(/^data:[^;]+;base64,/, ''), 'base64');
-        const hash12 = crypto.createHash('sha256').update(b).digest('hex').slice(0, 12);
-        if (hash12 === 'ae9766c59c3a') {
-          return { logoDataUrl: rawUrl, updatedAt: String(parsed.updatedAt || '') };
-        }
+      if (isVerifiedOfficialPlanetDataUrl(rawUrl)) {
+        return { logoDataUrl: rawUrl, updatedAt: String(parsed.updatedAt || '') };
       }
     }
   } catch {}
