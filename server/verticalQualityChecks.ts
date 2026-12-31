@@ -2034,23 +2034,32 @@ export interface AlignedVoiceWordRecord {
 /**
  * Shared loader for real voice word-alignment JSON used by BOTH Format Explorer subtitle generation
  * and shortReview pre-OK drift checks.
- * Skeptic R2 #2: prefers exact `<videoStem>.align.json` first, then run-dir `audio/voice_align.json` / `audio/words.json`
- * (resolving parent run dir before `output/` so stale files in `output/` never shadow the active audio's alignment),
- * and skips files whose `videoFile` / `audioFile` metadata contradicts `opts.expectedMediaBase`.
+ * Skeptic R2 #2 + R3 #1: binds strictly to the exact audio/video version via `audioSha256` / `videoSha256`
+ * (or exact `<stem>.align.json` with matching metadata). Never silently loads unversioned/stale alignments
+ * when a hash is provided!
  */
 export function loadAlignedVoiceWordsFromDir(
   dir: string,
-  opts?: { expectedMediaBase?: string }
+  opts?: { expectedMediaBase?: string; expectedAudioFile?: string; expectedAudioSha256?: string; expectedVideoSha256?: string }
 ): AlignedVoiceWordRecord[] {
   if (!dir) return [];
   const resolved = path.resolve(dir);
   const runRoot = path.basename(resolved).toLowerCase() === 'output' ? path.dirname(resolved) : resolved;
   const mediaBase = opts?.expectedMediaBase ? path.basename(opts.expectedMediaBase) : '';
   const mediaStem = mediaBase ? path.basename(mediaBase, path.extname(mediaBase)) : '';
+  const audioBase = opts?.expectedAudioFile ? path.basename(opts.expectedAudioFile) : '';
+  const audioStem = audioBase ? path.basename(audioBase, path.extname(audioBase)) : '';
+  const expectedAudioSha = String(opts?.expectedAudioSha256 || '').trim().toLowerCase();
+  const expectedVideoSha = String(opts?.expectedVideoSha256 || '').trim().toLowerCase();
+
   const candidates: string[] = [];
   if (mediaStem) {
     candidates.push(path.join(resolved, `${mediaStem}.align.json`));
     if (runRoot !== resolved) candidates.push(path.join(runRoot, `${mediaStem}.align.json`));
+  }
+  if (audioStem) {
+    candidates.push(path.join(runRoot, 'audio', `${audioStem}.align.json`));
+    candidates.push(path.join(runRoot, `${audioStem}.align.json`));
   }
   candidates.push(
     path.join(runRoot, 'audio', 'voice_align.json'),
@@ -2058,14 +2067,34 @@ export function loadAlignedVoiceWordsFromDir(
     path.join(runRoot, 'voice_align.json'),
     path.join(runRoot, 'words.json')
   );
+
   for (const p of candidates) {
     try {
       if (!fs.existsSync(p)) continue;
       const raw = JSON.parse(fs.readFileSync(p, 'utf8'));
-      if (mediaBase && raw && typeof raw === 'object' && !Array.isArray(raw)) {
-        const declaredVideo = typeof raw.videoFile === 'string' ? path.basename(raw.videoFile) : '';
-        if (declaredVideo && declaredVideo !== mediaBase) continue;
+      const isObj = Boolean(raw && typeof raw === 'object' && !Array.isArray(raw));
+      const declaredVideo = isObj && typeof raw.videoFile === 'string' ? path.basename(raw.videoFile) : '';
+      const declaredAudio = isObj && typeof raw.audioFile === 'string' ? path.basename(raw.audioFile) : '';
+      const declaredAudioSha = isObj && typeof raw.audioSha256 === 'string' ? raw.audioSha256.trim().toLowerCase() : '';
+      const declaredVideoSha = isObj && typeof raw.videoSha256 === 'string' ? raw.videoSha256.trim().toLowerCase() : '';
+
+      // Reject explicit mismatches immediately
+      if (mediaBase && declaredVideo && declaredVideo !== mediaBase) continue;
+      if (audioBase && declaredAudio && declaredAudio !== audioBase) continue;
+      if (expectedAudioSha && declaredAudioSha && declaredAudioSha !== expectedAudioSha) continue;
+      if (expectedVideoSha && declaredVideoSha && declaredVideoSha !== expectedVideoSha) continue;
+
+      // Skeptic R3 #1: when caller supplies a version hash, require EITHER a matching hash OR an exact `<stem>.align.json` match!
+      const isExactStemFile =
+        (mediaStem && path.basename(p) === `${mediaStem}.align.json`) ||
+        (audioStem && path.basename(p) === `${audioStem}.align.json`);
+      const hasMatchingHash =
+        (expectedAudioSha && declaredAudioSha === expectedAudioSha) ||
+        (expectedVideoSha && declaredVideoSha === expectedVideoSha);
+      if ((expectedAudioSha || expectedVideoSha) && !hasMatchingHash && !isExactStemFile) {
+        continue;
       }
+
       const arr = Array.isArray(raw) ? raw : Array.isArray(raw?.words) ? raw.words : [];
       if (arr.length > 0) return arr;
     } catch {}

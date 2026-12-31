@@ -1286,7 +1286,10 @@ export function createShortReview(deps: ShortReviewDeps) {
         Array.isArray(piece.voiceWords) && piece.voiceWords.length > 0
           ? piece.voiceWords
           : piece.file
-            ? loadAlignedVoiceWordsFromDir(path.dirname(piece.file), { expectedMediaBase: path.basename(piece.file) })
+            ? loadAlignedVoiceWordsFromDir(path.dirname(piece.file), {
+                expectedMediaBase: path.basename(piece.file),
+                ...(expectedSha ? { expectedVideoSha256: expectedSha } : {}),
+              })
             : [];
       const hasScreenCaptions = Array.isArray(captionCheck.raw?.captionCues) && captionCheck.raw.captionCues.length > 0;
       const captionDriftCheck =

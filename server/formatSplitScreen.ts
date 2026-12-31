@@ -297,9 +297,27 @@ export function deriveSubtitleCuesFromBeats(
       }
       return hits / cand.length >= 0.75;
     };
-    const beatWords = normalizeAlignedWords(b.words);
+    const beatSpan = t1 - t0;
+    const withinBeatBounds = (cand: Array<{ word: string; startSec: number; endSec: number }>): boolean =>
+      cand.length > 0 && cand[0].startSec >= t0 - 0.35 && cand[cand.length - 1].endSec <= t1 + 0.35;
+
+    // Skeptic R3 #2: distinguish relative beat.words (0..beatSpan when t0 >= 1.5) from absolute timestamps and validate both bounds!
+    const rawBeatWords = normalizeAlignedWords(b.words);
+    const beatWords =
+      rawBeatWords.length > 0 &&
+      t0 >= 1.5 &&
+      rawBeatWords[0].startSec >= 0 &&
+      rawBeatWords[0].startSec < 1.0 &&
+      rawBeatWords[rawBeatWords.length - 1].endSec <= beatSpan + 0.5
+        ? rawBeatWords.map((w) => ({
+            word: w.word,
+            startSec: Number((w.startSec + t0).toFixed(3)),
+            endSec: Number((w.endSec + t0).toFixed(3)),
+          }))
+        : rawBeatWords;
+
     let aligned: Array<{ word: string; startSec: number; endSec: number }> = [];
-    if (wordsMatchApproved(beatWords)) {
+    if (wordsMatchApproved(beatWords) && withinBeatBounds(beatWords)) {
       aligned = beatWords;
     } else if (globalAligned.length > 0) {
       const sliced: Array<{ word: string; startSec: number; endSec: number }> = [];
@@ -312,7 +330,7 @@ export function deriveSubtitleCuesFromBeats(
         sliced.push(globalAligned[nextCursor]);
         nextCursor += 1;
       }
-      if (wordsMatchApproved(sliced)) {
+      if (wordsMatchApproved(sliced) && withinBeatBounds(sliced)) {
         aligned = sliced;
         globalWordCursor = nextCursor;
       } else {

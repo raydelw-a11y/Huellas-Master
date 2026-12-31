@@ -1,7 +1,10 @@
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { deriveSubtitleCuesFromBeats } from '../server/formatSplitScreen';
-import { checkCaptionVoiceDrift } from '../server/verticalQualityChecks';
+import { checkCaptionVoiceDrift, loadAlignedVoiceWordsFromDir } from '../server/verticalQualityChecks';
 
 test('deriveSubtitleCuesFromBeats: uses real aligned word timestamps instead of character-count interpolation', () => {
   // Beat spans 0..10s, but speaker pauses 3 seconds between chunk 1 (0.2..2.1s) and chunk 2 (5.4..9.6s).
@@ -98,4 +101,42 @@ test('checkCaptionVoiceDrift: flags >0.3s drift and passes tightly aligned subti
   assert.equal(unmatched.checkedCueCount, 0);
   assert.equal(unmatched.warnings.length, 1);
   assert.match(unmatched.warnings[0], /sin comprobar/i);
+});
+
+test('Skeptic R3 #1 & #2: relative beat.words at t0=30 map to 30..34s, and loadAlignedVoiceWordsFromDir rejects stale/mismatched audioSha256', () => {
+  const relCues = deriveSubtitleCuesFromBeats([
+    {
+      beat: 5,
+      line: 'The icy water rose fast',
+      startSec: 30,
+      endSec: 35,
+      voice: 'VOICE_A',
+      words: [
+        { word: 'The', start: 0.1, end: 0.4 },
+        { word: 'icy', start: 0.4, end: 1.0 },
+        { word: 'water', start: 1.0, end: 1.8 },
+        { word: 'rose', start: 1.8, end: 2.5 },
+        { word: 'fast', start: 2.5, end: 3.8 },
+      ],
+    },
+  ]);
+  assert.equal(relCues.length, 1);
+  assert.equal(relCues[0].startSec, 30.1, 'Relative beat words MUST be shifted by t0=30');
+  assert.equal(relCues[0].endSec, 33.8);
+
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'hm-align-sha-'));
+  try {
+    fs.mkdirSync(path.join(tmp, 'audio'), { recursive: true });
+    fs.writeFileSync(
+      path.join(tmp, 'audio', 'voice_align.json'),
+      JSON.stringify({ audioSha256: 'aaaa1111', words: [{ word: 'old', start: 0.1, end: 0.5 }] }),
+      'utf8'
+    );
+    // Different audioSha256 -> MUST reject old alignment!
+    assert.equal(loadAlignedVoiceWordsFromDir(tmp, { expectedAudioSha256: 'bbbb2222' }).length, 0);
+    // Matching audioSha256 -> accepted!
+    assert.equal(loadAlignedVoiceWordsFromDir(tmp, { expectedAudioSha256: 'aaaa1111' }).length, 1);
+  } finally {
+    fs.rmSync(tmp, { recursive: true, force: true });
+  }
 });

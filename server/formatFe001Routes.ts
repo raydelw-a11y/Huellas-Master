@@ -119,7 +119,18 @@ function listDirSafe(dirPath: string, allowedExts?: Set<string>): string[] {
   }
 }
 
-const loadRunAlignedWords = (runDir: string) => loadAlignedVoiceWordsFromDir(runDir);
+const loadRunAlignedWords = (runDir: string, audioFilePath?: string | null) => {
+  let expectedAudioSha256 = '';
+  if (audioFilePath && fs.existsSync(audioFilePath)) {
+    try {
+      expectedAudioSha256 = crypto.createHash('sha256').update(fs.readFileSync(audioFilePath)).digest('hex');
+    } catch {}
+  }
+  return loadAlignedVoiceWordsFromDir(runDir, {
+    ...(audioFilePath ? { expectedAudioFile: path.basename(audioFilePath) } : {}),
+    ...(expectedAudioSha256 ? { expectedAudioSha256 } : {}),
+  });
+};
 
 function findMediaFile(
   roots: string[],
@@ -388,8 +399,9 @@ export function buildTimelineAssemblySpecs(params: {
   }
 
   const dividerKeyframes = buildDividerKeyframesFromBeats(beats, totalDurationSec);
+  const existingMasterAudioPath = opts.useExistingMasterAudio === true ? findExistingMasterAudio(params.runDir) : null;
   const includeSubtitles = opts.includeSubtitles !== false;
-  const runAlignedWords = loadRunAlignedWords(params.runDir);
+  const runAlignedWords = loadRunAlignedWords(params.runDir, existingMasterAudioPath);
   const subtitleCues = includeSubtitles
     ? Array.isArray(opts.subtitleCues) && opts.subtitleCues.length > 0
       ? opts.subtitleCues
@@ -411,7 +423,6 @@ export function buildTimelineAssemblySpecs(params: {
     ...(opts.allowShortForTest ? { allowShortForTest: true } : {}),
   };
 
-  const existingMasterAudioPath = opts.useExistingMasterAudio === true ? findExistingMasterAudio(params.runDir) : null;
   let audioSpec: MultiAudioSpec | null = null;
   if (!existingMasterAudioPath) {
     const musicTracks: MusicTrackSpec[] = [];
@@ -575,7 +586,7 @@ export function registerFormatFe001Routes(app: any, deps: FormatFe001RouteDeps) 
     const maxBeatEnd = timeline.beats.reduce((mx, b) => Math.max(mx, Number(b.endSec) || 0), 0);
     const totalDurationSec = Number(timeline.totalDurationSec ?? maxBeatEnd);
     const explicitCues = Array.isArray(body.subtitleCues) && body.subtitleCues.length > 0 ? (body.subtitleCues as SubtitleCue[]) : undefined;
-    const runAlignedWords = loadRunAlignedWords(runRes.dir);
+    const runAlignedWords = loadRunAlignedWords(runRes.dir, findExistingMasterAudio(runRes.dir));
     const subtitleCues =
       explicitCues ?? deriveSubtitleCuesFromBeats(timeline.beats, runAlignedWords.length > 0 ? { alignedWords: runAlignedWords } : undefined);
     if (subtitleCues.length > 200) {
