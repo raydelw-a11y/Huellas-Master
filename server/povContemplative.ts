@@ -1141,15 +1141,17 @@ export interface PovContemplativeQueueCandidate {
 }
 
 export interface PovContemplativeQueueController {
-  inspectForQueue: (docId: string) => PovContemplativeQueueCandidate | null;
+  inspectForQueue: (docId: string) => Promise<PovContemplativeQueueCandidate | null>;
+  inspectForQueueSync: (docId: string) => PovContemplativeQueueCandidate | null;
   launchScenesForQueue: (
     docId: string,
     engine: PovContemplativeEngine,
     baseAt: number,
     opts?: { only?: number[]; what?: 'review' }
-  ) =>
+  ) => Promise<
     | { ok: true; waitCompletion: Promise<{ ok: boolean; error?: string; nonRetryable?: boolean }> }
-    | { ok: false; error: string; retryable?: boolean };
+    | { ok: false; error: string; retryable?: boolean; deferred?: boolean }
+  >;
   stopForQueue: (docId: string) => void;
 }
 
@@ -1962,32 +1964,53 @@ export function registerPovContemplativeRoutes(app: any, deps: PovContemplativeR
     return isGroupReviewValidFor(state.groupReview, state.recipe, currentMarks);
   };
 
-  // Skeptic R1 #3: a 0-byte or truncated MP4 (< 8 KB) is NOT a completed scene video
-  const hasValidSceneVideoOnDisk = (dir: string, sceneN: number): boolean => {
+  // Skeptic R1 #3 + R2 #1: validate scene MP4 via `probeContemplativeClip` + `validateContemplativeClip`
+  // (catches truncated/corrupt/wrong-orientation MP4s even if > 8 KB!), cached by (path, mtimeMs, size).
+  const clipProbeCache = new Map<string, { fp: string; ok: boolean }>();
+  const getFfmpeg = () => deps.ffmpegBin?.() || 'ffmpeg';
+  const hasValidSceneVideoOnDiskAsync = async (dir: string, sceneN: number): Promise<boolean> => {
+    if (!dir) return false;
+    const vidPath = path.join(dir, sceneVideoFileName(sceneN));
+    let fp = '';
+    try {
+      const st = fs.statSync(vidPath);
+      if (!st.isFile() || st.size < 8192) return false;
+      fp = `${Math.floor(st.mtimeMs)}:${st.size}`;
+    } catch {
+      return false;
+    }
+    const cached = clipProbeCache.get(vidPath);
+    if (cached && cached.fp === fp) return cached.ok;
+    const probe = await probeContemplativeClip(getFfmpeg(), vidPath);
+    const val = validateContemplativeClip(probe);
+    clipProbeCache.set(vidPath, { fp, ok: val.ok });
+    return val.ok;
+  };
+  const hasValidSceneVideoCachedSync = (dir: string, sceneN: number): boolean => {
     if (!dir) return false;
     const vidPath = path.join(dir, sceneVideoFileName(sceneN));
     try {
       const st = fs.statSync(vidPath);
-      return st.isFile() && st.size >= 8192;
+      if (!st.isFile() || st.size < 8192) return false;
+      const fp = `${Math.floor(st.mtimeMs)}:${st.size}`;
+      const cached = clipProbeCache.get(vidPath);
+      return cached && cached.fp === fp ? cached.ok : false;
     } catch {
       return false;
     }
   };
 
-  const inspectForQueue = (docId: string): PovContemplativeQueueCandidate | null => {
-    if (!isSafeDocId(docId)) return null;
-    const state = loadState(docId);
-    if (!state.recipe || !Array.isArray(state.recipe.scenes) || state.recipe.scenes.length === 0) return null;
-    const baseAt = Number(state.recipe.updatedAt) || Number(state.updatedAt) || 0;
-    if (!(baseAt > 0)) return null;
-    const dirs = getContemplativeDir(docId, false);
-    const dir = 'error' in dirs ? '' : dirs.dir;
+  const buildQueueCandidate = (
+    docId: string,
+    state: PovContemplativeState,
+    dir: string,
+    missingVideos: PovContemplativeScene[]
+  ): PovContemplativeQueueCandidate => {
+    const baseAt = Number(state.recipe!.updatedAt) || Number(state.updatedAt) || 0;
     const currentMarks = dir ? readImageMarks(dir) : {};
     const missingImages: number[] = [];
-    const missingVideos: PovContemplativeScene[] = [];
-    for (const s of state.recipe.scenes) {
+    for (const s of state.recipe!.scenes) {
       if (!currentMarks[String(s.n)]) missingImages.push(s.n);
-      if (!hasValidSceneVideoOnDisk(dir, s.n)) missingVideos.push(s);
     }
     const isRunning = jobs.get(docId)?.status === 'running' || renderingDocId === docId;
     const alreadyMountedForBaseAt = Boolean(
@@ -2005,8 +2028,8 @@ export function registerPovContemplativeRoutes(app: any, deps: PovContemplativeR
     return {
       docId,
       baseAt,
-      recipeVersion: state.recipe.version,
-      label: `POV Contemplativo · ${String(state.recipe.place || docId).slice(0, 80)}`,
+      recipeVersion: state.recipe!.version,
+      label: `POV Contemplativo · ${String(state.recipe!.place || docId).slice(0, 80)}`,
       pendingCount: missingVideos.length,
       hasPeoplePending: missingVideos.some((s) => Boolean(s.hasPeople)),
       isRunning,
@@ -2015,7 +2038,34 @@ export function registerPovContemplativeRoutes(app: any, deps: PovContemplativeR
     };
   };
 
-  const launchScenesForQueue: PovContemplativeQueueController['launchScenesForQueue'] = (docId, engine, baseAt, opts) => {
+  const inspectForQueue = async (docId: string): Promise<PovContemplativeQueueCandidate | null> => {
+    if (!isSafeDocId(docId)) return null;
+    const state = loadState(docId);
+    if (!state.recipe || !Array.isArray(state.recipe.scenes) || state.recipe.scenes.length === 0) return null;
+    const baseAt = Number(state.recipe.updatedAt) || Number(state.updatedAt) || 0;
+    if (!(baseAt > 0)) return null;
+    const dirs = getContemplativeDir(docId, false);
+    const dir = 'error' in dirs ? '' : dirs.dir;
+    const missingVideos: PovContemplativeScene[] = [];
+    for (const s of state.recipe.scenes) {
+      if (!(await hasValidSceneVideoOnDiskAsync(dir, s.n))) missingVideos.push(s);
+    }
+    return buildQueueCandidate(docId, state, dir, missingVideos);
+  };
+
+  const inspectForQueueSync = (docId: string): PovContemplativeQueueCandidate | null => {
+    if (!isSafeDocId(docId)) return null;
+    const state = loadState(docId);
+    if (!state.recipe || !Array.isArray(state.recipe.scenes) || state.recipe.scenes.length === 0) return null;
+    const baseAt = Number(state.recipe.updatedAt) || Number(state.updatedAt) || 0;
+    if (!(baseAt > 0)) return null;
+    const dirs = getContemplativeDir(docId, false);
+    const dir = 'error' in dirs ? '' : dirs.dir;
+    const missingVideos = state.recipe.scenes.filter((s) => !hasValidSceneVideoCachedSync(dir, s.n));
+    return buildQueueCandidate(docId, state, dir, missingVideos);
+  };
+
+  const launchScenesForQueue: PovContemplativeQueueController['launchScenesForQueue'] = async (docId, engine, baseAt, opts) => {
     if (!isSafeDocId(docId)) return { ok: false, error: 'docId inválido.', retryable: false };
     // Skeptic R1 #2: explicitly reject `what === 'review'` instead of launching scene generation!
     if (opts?.what === 'review') {
@@ -2042,18 +2092,20 @@ export function registerPovContemplativeRoutes(app: any, deps: PovContemplativeR
       return { ok: false, error: 'La revisión conjunta de POV Contemplativo requiere aprobación limpia (ok) para las imágenes actuales.', retryable: false };
     }
     const onlySet = Array.isArray(opts?.only) && opts!.only.length > 0 ? new Set(opts!.only.map(Number)) : null;
-    const pendingScenes = state.recipe.scenes.filter(
-      (s) => (!onlySet || onlySet.has(s.n)) && !hasValidSceneVideoOnDisk(dirs.dir, s.n)
-    );
+    const pendingScenes: PovContemplativeScene[] = [];
+    for (const s of state.recipe.scenes) {
+      if (onlySet && !onlySet.has(s.n)) continue;
+      if (!(await hasValidSceneVideoOnDiskAsync(dirs.dir, s.n))) pendingScenes.push(s);
+    }
     if (!pendingScenes.length) {
       return { ok: false, error: 'Todas las escenas solicitadas de POV Contemplativo ya tienen video válido.', retryable: false };
     }
-    // Skeptic R1 #4: re-validate people-on-VIDS restriction immediately before launching!
+    // Skeptic R1 #4 + R2 doubt: re-validate people-on-VIDS restriction immediately before launching; defer (never poison) so VIDS can pick it up!
     if (engine !== 'VIDS' && pendingScenes.some((s) => Boolean(s.hasPeople))) {
       return {
         ok: false,
+        deferred: true,
         error: `Hay escenas pendientes con personas en POV Contemplativo y la vía elegida es ${engine} (se requiere VIDS).`,
-        retryable: false,
       };
     }
     const ordered = orderScenesRiskyFirst(pendingScenes, state.recipe.riskyFirst);
@@ -2097,10 +2149,13 @@ export function registerPovContemplativeRoutes(app: any, deps: PovContemplativeR
         (r) => ('error' in r ? { ok: false, error: r.error } : { ok: true, warnings: r.warnings || [] }),
         (e: any) => ({ ok: false, error: String(e?.message || 'No se pudieron animar las escenas.') })
       )
-      .then((r: { ok: boolean; error?: string; warnings?: string[] }) => {
+      .then(async (r: { ok: boolean; error?: string; warnings?: string[] }) => {
         job.finishedAt = nowFn();
-        // Skeptic R1 #3: verify all requested scenes actually produced valid non-empty MP4s on disk!
-        const stillMissing = ordered.filter((s) => !hasValidSceneVideoOnDisk(dirs.dir, s.n)).map((s) => s.n);
+        // Skeptic R1 #3 + R2 #1: probe EVERY requested scene with probeContemplativeClip + validateContemplativeClip!
+        const stillMissing: number[] = [];
+        for (const s of ordered) {
+          if (!(await hasValidSceneVideoOnDiskAsync(dirs.dir, s.n))) stillMissing.push(s.n);
+        }
         if (!r.ok || stillMissing.length > 0) {
           const errMsg = r.error || `Escenas sin video válido tras generar: ${stillMissing.join(', ')}.`;
           job.status = 'error';
@@ -2109,7 +2164,13 @@ export function registerPovContemplativeRoutes(app: any, deps: PovContemplativeR
         }
         job.status = 'done';
         job.pct = 100;
-        const all7Done = state.recipe!.scenes.every((s) => hasValidSceneVideoOnDisk(dirs.dir, s.n));
+        let all7Done = true;
+        for (const s of state.recipe!.scenes) {
+          if (!(await hasValidSceneVideoOnDiskAsync(dirs.dir, s.n))) {
+            all7Done = false;
+            break;
+          }
+        }
         job.step = r.warnings?.length
           ? `Escenas listas con avisos: ${r.warnings.join(' ')}`.slice(0, 400)
           : all7Done
@@ -2129,5 +2190,5 @@ export function registerPovContemplativeRoutes(app: any, deps: PovContemplativeR
     deps.stopPovShots(`povc-${docId}`);
   };
 
-  return { inspectForQueue, launchScenesForQueue, stopForQueue };
+  return { inspectForQueue, inspectForQueueSync, launchScenesForQueue, stopForQueue };
 }
