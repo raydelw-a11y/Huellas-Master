@@ -4066,7 +4066,7 @@ export class FlowCdpDriver {
           await this.sleep(200);
         }
         const preStartTag = `hm_pre_start_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`;
-        const readStartBtnPos = () => this.evalJson<{ ok: boolean; occluded?: boolean; hitIsBackdrop?: boolean; x?: number; y?: number; error?: string }>(`(() => {
+        const readStartBtnPos = () => this.evalJson<{ ok: boolean; occluded?: boolean; offViewport?: boolean; hitIsBackdrop?: boolean; x?: number; y?: number; error?: string }>(`(() => {
           const clean = (s) => String(s || '').replace(/\\s+/g, ' ').trim();
           const visible = (el) => {
             if (!el || !el.isConnected) return false;
@@ -4093,15 +4093,22 @@ export class FlowCdpDriver {
           const y = Math.round(r.y + r.height / 2);
           if (typeof document.elementFromPoint === 'function') {
             const hit = document.elementFromPoint(x, y);
-            const directHit = Boolean(hit && (hit === startChips[0] || startChips[0].contains(hit)));
+            if (!hit) {
+              return {
+                ok: false,
+                offViewport: true,
+                occluded: false,
+                error: 'El control Start en Flow quedó fuera del área visible (fuera-viewport): se detiene sin adjuntar.',
+              };
+            }
+            const directHit = Boolean(hit === startChips[0] || startChips[0].contains(hit));
             if (!directHit) {
-              const hitIsBackdrop = Boolean(hit && visible(hit) && hit.matches?.('.cdk-overlay-backdrop'));
-              const hitTag = hit
-                ? String(hit.tagName || '').toLowerCase() +
-                  (hit.className && typeof hit.className === 'string'
-                    ? '.' + hit.className.trim().split(/\\s+/).slice(0, 2).join('.')
-                    : '')
-                : 'fuera-viewport';
+              const hitIsBackdrop = Boolean(visible(hit) && hit.matches?.('.cdk-overlay-backdrop'));
+              const hitTag =
+                String(hit.tagName || '').toLowerCase() +
+                (hit.className && typeof hit.className === 'string'
+                  ? '.' + hit.className.trim().split(/\\s+/).slice(0, 2).join('.')
+                  : '');
               return {
                 ok: false,
                 occluded: true,
@@ -4115,9 +4122,14 @@ export class FlowCdpDriver {
           return { ok: true, x, y };
         })()`);
         let startBtnPos = await readStartBtnPos();
-        // If Start is covered by a lingering overlay/tooltip/menu, dismiss overlays via closeOverlays() + CDP Escape
-        // (and click ONLY the exact visible .cdk-overlay-backdrop returned by elementFromPoint at Start's center, never
-        // an unrelated or hidden backdrop, and never when Start was merely off-viewport), then re-check ONCE.
+        // Skeptic R2 #1: if Start was merely off-viewport (elementFromPoint === null), ONLY wait briefly and re-measure
+        // after scrollIntoView — NEVER call closeOverlays(), click backdrops, or send Escape!
+        if (startBtnPos && !startBtnPos.ok && startBtnPos.offViewport) {
+          await this.sleep(200);
+          startBtnPos = await readStartBtnPos();
+        }
+        // If Start is genuinely covered by an in-viewport overlay/tooltip/menu, dismiss overlays via closeOverlays() +
+        // CDP Escape (clicking ONLY the exact visible .cdk-overlay-backdrop returned by elementFromPoint at Start's center).
         if (startBtnPos && !startBtnPos.ok && startBtnPos.occluded) {
           if (startBtnPos.hitIsBackdrop && typeof startBtnPos.x === 'number' && typeof startBtnPos.y === 'number') {
             await this.evalJson(`(() => {

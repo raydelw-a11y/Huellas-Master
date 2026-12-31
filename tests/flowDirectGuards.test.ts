@@ -840,4 +840,39 @@ test('attachApprovedOpeningImageDirect dismisses lingering overlay + sends CDP E
   assert.equal(clicks2.length, 0, 'must NEVER click Start if it remains occluded');
   assert.equal(res2.ok, false);
   assert.match(String((res2 as any).error), /cubierto por otra capa/i);
+
+  // Case 3 (Skeptic R2 #1/#2): Start is off-viewport (elementFromPoint === null -> offViewport:true, occluded:false) ->
+  // MUST re-measure once without calling closeOverlays(), without clicking any backdrop, and without sending Escape!
+  let startReads3 = 0;
+  let closeCalls3 = 0;
+  const keys3: string[] = [];
+  const clicks3: Array<{ x: number; y: number }> = [];
+  const drv3: any = Object.create(FlowCdpDriver.prototype);
+  drv3.sessionId = 'sess-offvp';
+  drv3.sleep = async () => {};
+  drv3.closeOverlays = async () => { closeCalls3 += 1; };
+  drv3.nativeClickPoint = async (x: number, y: number) => { clicks3.push({ x, y }); };
+  drv3.cdp = {
+    on: () => () => {},
+    send: async (method: string, params: any) => {
+      if (method === 'Input.dispatchKeyEvent' && params?.type === 'keyDown') keys3.push(String(params.key || ''));
+      return {};
+    },
+  };
+  drv3.evalJson = async (expr: string) => {
+    if (expr.includes('querySelectorAll(\'img[src]\')')) return [];
+    if (expr.includes('startChips')) {
+      startReads3 += 1;
+      return { ok: false, offViewport: true, occluded: false, error: 'El control Start en Flow quedó fuera del área visible (fuera-viewport): se detiene sin adjuntar.' };
+    }
+    if (expr.includes('cdk-overlay-backdrop')) return false;
+    return undefined;
+  };
+  const res3 = await drv3.attachApprovedOpeningImageDirect(img);
+  assert.equal(startReads3, 2, 'off-viewport Start must re-measure once after scrollIntoView');
+  assert.equal(closeCalls3, 0, 'off-viewport Start MUST NEVER call closeOverlays()');
+  assert.equal(keys3.length, 0, 'off-viewport Start MUST NEVER send Escape');
+  assert.equal(clicks3.length, 0, 'off-viewport Start MUST NEVER be clicked');
+  assert.equal(res3.ok, false);
+  assert.match(String((res3 as any).error), /fuera-viewport/i);
 });
