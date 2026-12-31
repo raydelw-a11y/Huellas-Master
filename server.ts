@@ -438,6 +438,13 @@ import { DocBackups, namedBackupLabel } from './server/docBackups';
 import { PersistedIdSet } from './server/persistedIdSet';
 import { newClipId } from './src/sync/core/clipNumbers';
 import { mergeClipVideoReview } from './src/sync/core/clipReview';
+import {
+  appendClipAgentReview,
+  getClipReviewVersionKey,
+  mergeClipAgentReviews,
+  parseStrictPositiveClipNumber,
+  verifyClipReviewTargetVersion,
+} from './src/utils/clipReviewStatus';
 import { DocTombstones } from './server/docTombstones';
 // The public copy of the documentaries and its sanitizers (pure; the docs CLI builds the same bytes, F28)
 import {
@@ -2447,11 +2454,18 @@ function mergeServerClipsPreservingAuthored(
         Number(o.reviewedUpdatedAt || 0),
         effectiveDiscAtForRejection > 1 ? effectiveDiscAtForRejection : 0
       );
+      const rejClearAt = Math.max(
+        Number(c.agentReviewsClearedAt || 0),
+        Number(o.agentReviewsClearedAt || 0),
+        effectiveDiscAtForRejection > 1 ? effectiveDiscAtForRejection : 0
+      );
       // Real archive image fields: the copy that changed them last wins (they never follow the prompt winner)
       return withNewerArchiveFields({
         ...c,
         ...promptWinnerMeta,
         reviewedForEditor: false,
+        agentReviews: [],
+        ...(rejClearAt > 0 ? { agentReviewsClearedAt: rejClearAt } : {}),
         ...(rejRevAt > 0 ? { reviewedUpdatedAt: rejRevAt } : {}),
         recreated: Boolean(c.recreated || o.recreated),
         videoReady: false,
@@ -2546,6 +2560,26 @@ function mergeServerClipsPreservingAuthored(
         ? o
         : c;
 
+    const mergedAgentReviewsClearedAt = Math.max(
+      Number(c.agentReviewsClearedAt || 0),
+      Number(o.agentReviewsClearedAt || 0),
+      isRejectionSuperseded && rawDiscAt > 0 ? rawDiscAt : 0
+    );
+    const mergedExpectedVerKey = getClipReviewVersionKey(
+      withNewerArchiveFields(
+        {
+          videoSavedFileName: winningFile || undefined,
+          ...(winningSavedAt > 0 ? { videoSavedAt: winningSavedAt } : {}),
+          archiveImage: c.archiveImage,
+          archiveUpdatedAt: c.archiveUpdatedAt,
+        },
+        o
+      )
+    );
+    const mergedAgentReviews = mergeClipAgentReviews(c.agentReviews, o.agentReviews, {
+      clearedAt: mergedAgentReviewsClearedAt,
+      expectedVersionKey: mergedExpectedVerKey,
+    });
     return withNewerArchiveFields({
       ...c,
       ...promptWinnerMeta,
@@ -2564,6 +2598,8 @@ function mergeServerClipsPreservingAuthored(
           }
         : {}),
       reviewedForEditor: mergedReviewedForEditor,
+      ...(mergedAgentReviews.length > 0 ? { agentReviews: mergedAgentReviews } : { agentReviews: undefined }),
+      ...(mergedAgentReviewsClearedAt > 0 ? { agentReviewsClearedAt: mergedAgentReviewsClearedAt } : {}),
       ...(mergedReviewedUpdatedAt > 0
         ? { reviewedUpdatedAt: mergedReviewedUpdatedAt }
         : c.reviewedUpdatedAt !== undefined
@@ -23364,7 +23400,7 @@ async function handleAcceptInitialImageAsBroll(req: express.Request, res: expres
                   delete clipEntry.suggestedVideoPrompt;
                   clipEntry.auditStatus = 'ok';
                   clipEntry.auditReason =
-                    '🖼️ Escena B-Roll Solo Imagen lista (pendiente de revisión) — movimiento 4K 60fps local en Editor.';
+                    '🖼️ Escena B-Roll Solo Imagen lista (Sin revisar) — movimiento 4K 60fps local en Editor.';
                   // a new B-Roll (an image redone): no automatic review describes it yet
                   clearVideoAudit(clipEntry);
                   clipEntry.imagePrompt = formatServerBrollImagePromptLine(
@@ -24637,7 +24673,7 @@ async function useArchiveImageForClip(
       c.archiveStatus = 'found';
       const list: ArchiveImageCredit[] = Array.isArray(c.archiveCandidates) ? c.archiveCandidates : [];
       if (!list.some((x) => x && x.imageUrl === candidate.imageUrl)) c.archiveCandidates = [candidate, ...list].slice(0, 8);
-      c.auditReason = `🗂️ Imagen real de archivo lista (pendiente de revisión) — ${archiveOnScreenCredit(candidate)} · ${candidate.license}.`;
+      c.auditReason = `🗂️ Imagen real de archivo lista (Sin revisar) — ${archiveOnScreenCredit(candidate)} · ${candidate.license}.`;
     });
     console.log(
       `[ArchiveImages] Escena ${padded}: imagen real (${candidate.provider}, ${candidate.license}, ${prepared.srcWidth}x${prepared.srcHeight}, ${prepared.mode}) -> ${captured.body.fileName}`
@@ -47777,6 +47813,63 @@ app.post('/api/cola-videos/request-changes', async (req, res) => {
   res.setHeader('Cache-Control', 'no-store');
   if (out.ok === false) return res.status(out.status).json({ ok: false, error: out.error });
   return res.json(out);
+});
+
+// Record an agent/page review on a specific documentary clip WITHOUT touching Raydel's `reviewedForEditor` OK mark.
+app.post('/api/documentaries/:id/clips/:clipNumber/agent-review', (req, res) => {
+  if (!isDirectLocalRequest(req)) {
+    return res.status(403).json({ ok: false, error: 'Solo peticiones locales directas desde la Mac.' });
+  }
+  try {
+    if (!liveDocs.docsAvailable()) {
+      return res.status(503).json({ ok: false, error: 'Almacén de documentales no disponible.' });
+    }
+    const docId = String(req.params.id || '').trim();
+    const clipNumber = parseStrictPositiveClipNumber(req.params.clipNumber);
+    if (!docId || clipNumber === null) {
+      return res.status(400).json({ ok: false, error: 'Falta id de documental o número de clip entero positivo.' });
+    }
+    const docs = readDocumentaries();
+    const doc = docs.find((d: any) => String(d?.id || '') === docId);
+    if (!doc) {
+      return res.status(404).json({ ok: false, error: `No existe el documental "${docId}".` });
+    }
+    const clip = (Array.isArray(doc.clips) ? doc.clips : []).find((c: any) => Number(c?.clipNumber) === clipNumber);
+    if (!clip) {
+      return res.status(404).json({ ok: false, error: `No existe el clip ${clipNumber} en "${docId}".` });
+    }
+    if (clip.videoAuditStatus === 'rejected' && clip.auditStatus === 'mismatch' && !clip.videoReady) {
+      return res.status(409).json({ ok: false, error: 'El clip está actualmente rechazado/descartado; regenera primero.' });
+    }
+    const verCheck = verifyClipReviewTargetVersion(clip, {
+      expectedVersionKey: req.body?.expectedVersionKey,
+    });
+    if (verCheck.ok === false) {
+      return res.status(verCheck.status).json({ ok: false, error: verCheck.error });
+    }
+    const clearedAt = Number(clip.agentReviewsClearedAt || 0);
+    const appended = appendClipAgentReview(
+      clip.agentReviews,
+      { by: req.body?.by, atMs: req.body?.atMs, note: req.body?.note, versionKey: verCheck.versionKey },
+      { clearedAt, expectedVersionKey: verCheck.versionKey }
+    );
+    if (appended.ok === false) {
+      return res.status(appended.status || 400).json({ ok: false, error: appended.error });
+    }
+    clip.agentReviews = appended.reviews;
+    doc.updatedAt = new Date().toISOString();
+    writeDocumentaries(docs, false);
+    return res.json({
+      ok: true,
+      docId,
+      clipNumber,
+      versionKey: getClipReviewVersionKey(clip),
+      agentReviews: clip.agentReviews,
+      reviewedForEditor: Boolean(clip.reviewedForEditor),
+    });
+  } catch (err: any) {
+    return res.status(500).json({ ok: false, error: err?.message || 'No se pudo registrar la revisión del clip.' });
+  }
 });
 
 const buildColaDocSummaries = (): DocSummaryLike[] => {

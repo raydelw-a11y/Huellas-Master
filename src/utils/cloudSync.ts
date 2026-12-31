@@ -6,6 +6,7 @@ import { isRejectedGeminiKeyError, REJECTED_GEMINI_KEY_PAUSE_MS } from './reject
 import { mergeDocGraphicsDesign } from './docGraphicsDesign';
 import { lowerClipsFloor, stampAfterMerge, type StampFloor } from '../sync/core/copyStamp';
 import { mergeClipVideoReview } from '../sync/core/clipReview';
+import { getClipReviewVersionKey, mergeClipAgentReviews } from './clipReviewStatus';
 import { retagLikeServer, tabId as syncTabId } from '../sync/provenance';
 import {
   buildShotDirectionClause,
@@ -2239,10 +2240,31 @@ function mergeTwoDocumentaryObjects(
             : o.videoFrames,
       };
     });
-    // Real archive image fields: the copy that changed them last wins (a copy without them never erases them)
-    mergedClips = mergedClips.map((mc) =>
-      mc && typeof mc.clipNumber === 'number' ? withNewerArchiveFields(mc, otherClipByNum.get(mc.clipNumber)) : mc
-    );
+    // Real archive image fields + agentReviews bound to current media versionKey & deterministic clearedAt watermark (never Date.now())
+    mergedClips = mergedClips.map((mc) => {
+      if (!mc || typeof mc.clipNumber !== 'number') return mc;
+      const otherClip = otherClipByNum.get(mc.clipNumber);
+      const withArch = withNewerArchiveFields(mc, otherClip);
+      const isRej = withArch.videoAuditStatus === 'rejected' && withArch.auditStatus === 'mismatch' && !withArch.videoReady;
+      const clearedAt = Math.max(
+        Number(withArch.agentReviewsClearedAt || 0),
+        Number(otherClip?.agentReviewsClearedAt || 0),
+        isRej ? Math.max(Number(withArch.videoDiscardedAt || 0), Number(otherClip?.videoDiscardedAt || 0)) : 0
+      );
+      if (isRej) {
+        return { ...withArch, agentReviews: [], ...(clearedAt > 0 ? { agentReviewsClearedAt: clearedAt } : {}) };
+      }
+      const expectedVersionKey = getClipReviewVersionKey(withArch);
+      const mergedReviews = mergeClipAgentReviews(withArch.agentReviews, otherClip?.agentReviews, {
+        clearedAt,
+        expectedVersionKey,
+      });
+      return {
+        ...withArch,
+        ...(mergedReviews.length > 0 ? { agentReviews: mergedReviews } : { agentReviews: undefined }),
+        ...(clearedAt > 0 ? { agentReviewsClearedAt: clearedAt } : {}),
+      };
+    });
     if (!rawClipsLegitimatelyTombstoned) {
       let maxWClipNum = 0;
       for (const wc of wClipsInit) {

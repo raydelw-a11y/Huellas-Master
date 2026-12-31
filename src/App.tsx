@@ -1,5 +1,6 @@
 import React, { useState, useEffect, useMemo, useRef, useCallback } from 'react';
 import { buildQuoteSourcesBlock } from './utils/quoteSources';
+import { getClipReviewBadgeState } from './utils/clipReviewStatus';
 import { pickFolderVoiceFile } from './utils/folderVoiceFile';
 import { flushSync, createPortal } from 'react-dom';
 import {
@@ -11381,7 +11382,7 @@ Explora cómo el idioma, la comida, el fútbol y la identidad argentina fueron m
                 ),
                 auditStatus: 'ok' as const,
                 auditReason:
-                  '🖼️ Imagen inicial aceptada como B-Roll 1080p 60fps (pendiente de revisión por el editor).',
+                  '🖼️ Imagen inicial aceptada como B-Roll 1080p 60fps (Sin revisar).',
                 videoAuditStatus: 'approved' as const,
                 videoAuditReason: '',
                 videoAuditIssues: [],
@@ -11410,7 +11411,7 @@ Explora cómo el idioma, la comida, el fútbol y la identidad argentina fueron m
             });
           }
 
-          const okMsg = `🖼️ Clip ${padded} convertido a B-Roll 1080p · 60fps (${resolvedMotionLabel}) — pendiente de revisión (${data.fileName || `${expectedFileName}_Broll_4K.mp4`}).`;
+          const okMsg = `🖼️ Clip ${padded} convertido a B-Roll 1080p · 60fps (${resolvedMotionLabel}) — Sin revisar (${data.fileName || `${expectedFileName}_Broll_4K.mp4`}).`;
           setFlowStatusLog(okMsg);
           setBridgeStatusType('SUCCESS');
           setBridgeStatusMsg(okMsg);
@@ -11862,21 +11863,31 @@ Explora cómo el idioma, la comida, el fútbol y la identidad argentina fueron m
           <div className="flex-1 min-w-[200px] space-y-0.5">
             <div className="font-black text-yellow-200">
               🏛️ Imagen real de archivo · Clip {paddedNum}{' '}
-              <span className="font-bold text-yellow-300/80">
-                {inUse
-                  ? clip.reviewedForEditor
-                    ? '— aceptada'
-                    : '— pendiente de revisión'
-                  : clip.archiveStatus === 'pending'
-                  ? '— buscando en los archivos…'
-                  : clip.archiveStatus === 'none'
-                  ? '— no se encontró ninguna con licencia libre: queda B-Roll de IA'
-                  : clip.archiveStatus === 'rejected'
-                  ? '— descartada: queda B-Roll de IA (genera su imagen en Flow)'
-                  : clip.archiveStatus === 'error'
-                  ? '— falló la búsqueda (sin red o Mac apagada)'
-                  : ''}
-              </span>
+              {(() => {
+                const reviewState = getClipReviewBadgeState(clip);
+                return (
+                  <span
+                    className={`font-bold ${
+                      inUse && reviewState.kind === 'agent_reviewed'
+                        ? 'text-sky-200'
+                        : 'text-yellow-300/80'
+                    }`}
+                    title={inUse ? reviewState.tooltip : undefined}
+                  >
+                    {inUse
+                      ? reviewState.archiveLabel
+                      : clip.archiveStatus === 'pending'
+                      ? '— buscando en los archivos…'
+                      : clip.archiveStatus === 'none'
+                      ? '— no se encontró ninguna con licencia libre: queda B-Roll de IA'
+                      : clip.archiveStatus === 'rejected'
+                      ? '— descartada: queda B-Roll de IA (genera su imagen en Flow)'
+                      : clip.archiveStatus === 'error'
+                      ? '— falló la búsqueda (sin red o Mac apagada)'
+                      : ''}
+                  </span>
+                );
+              })()}
             </div>
             {inUse && img ? (
               <div className="text-yellow-100/90">
@@ -28112,11 +28123,40 @@ Explora cómo el idioma, la comida, el fútbol y la identidad argentina fueron m
                                         🏛️ Buscando…
                                       </span>
                                     ) : null}
-                                    {clip.reviewedForEditor && (
-                                      <span className="px-1.5 py-0.5 rounded bg-emerald-500/25 border border-emerald-400/50 text-[10px] font-black text-emerald-200">
-                                        ☑️ Revisado
-                                      </span>
-                                    )}
+                                    {(() => {
+                                      const reviewState = getClipReviewBadgeState(clip);
+                                      if (reviewState.kind === 'approved') {
+                                        return (
+                                          <span
+                                            title={reviewState.tooltip}
+                                            className="px-1.5 py-0.5 rounded bg-emerald-500/25 border border-emerald-400/50 text-[10px] font-black text-emerald-200"
+                                          >
+                                            ☑️ Revisado
+                                          </span>
+                                        );
+                                      }
+                                      if (reviewState.kind === 'agent_reviewed') {
+                                        return (
+                                          <span
+                                            title={reviewState.tooltip}
+                                            className="px-1.5 py-0.5 rounded bg-sky-500/25 border border-sky-400/60 text-[10px] font-black text-sky-100"
+                                          >
+                                            👀 {reviewState.label}
+                                          </span>
+                                        );
+                                      }
+                                      if (isVidReady || hasClipInitialImage(clip) || isActiveStaticBroll(clip) || isRecreated) {
+                                        return (
+                                          <span
+                                            title={reviewState.tooltip}
+                                            className="px-1.5 py-0.5 rounded bg-slate-800/90 border border-slate-600/60 text-[10px] font-bold text-slate-300"
+                                          >
+                                            Sin revisar
+                                          </span>
+                                        );
+                                      }
+                                      return null;
+                                    })()}
                                     {isRecreated && (
                                       <span className="px-1.5 py-0.5 rounded bg-purple-500/25 border border-purple-400/50 text-[10px] font-black text-purple-200">
                                         🔄 Recreado
@@ -28958,6 +28998,22 @@ Explora cómo el idioma, la comida, el fútbol y la identidad argentina fueron m
                                       ? `⏳ Preparando Clip ${paddedNum}…`
                                       : `☑️ Marcar Revisado Clip ${paddedNum}`}
                                   </button>
+
+                                  {!clip.reviewedForEditor && (() => {
+                                    const reviewState = getClipReviewBadgeState(clip);
+                                    return (
+                                      <span
+                                        title={reviewState.tooltip}
+                                        className={`px-2 py-0.5 rounded-md border text-[11px] font-bold leading-tight ${
+                                          reviewState.kind === 'agent_reviewed'
+                                            ? 'bg-sky-500/20 border-sky-400/50 text-sky-100'
+                                            : 'bg-slate-800/90 border-slate-600/60 text-slate-300'
+                                        }`}
+                                      >
+                                        {reviewState.kind === 'agent_reviewed' ? `👀 ${reviewState.label}` : reviewState.label}
+                                      </span>
+                                    );
+                                  })()}
 
                                   <Stage6ClipJumpBox inputId={`stage6-clip-jump-input-${clip.clipNumber}`} onJump={handleStage6ClipJump} compact />
 

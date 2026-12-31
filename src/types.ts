@@ -288,6 +288,10 @@ export interface DocumentaryClip {
   /** The @sheets of the people Gemini named in each picture, tied to its text (src/utils/characterSheets.ts) */
   imageSheets?: { tags: string[]; of: string };
   endImageSheets?: { tags: string[]; of: string };
+  /** Revisiones registradas por agentes o la página antes del OK final de Raydel (nunca toca `reviewedForEditor`). */
+  agentReviews?: Array<{ by: string; atMs: number; note?: string; versionKey?: string }>;
+  /** Marca de tiempo (ms) de última invalidación de `agentReviews` (al rechazar/reemplazar el clip); descarta revisiones anteriores en merges. */
+  agentReviewsClearedAt?: number;
 }
 
 /** Datos de una imagen real de archivo y de su licencia (lo que hace falta para el crédito). */
