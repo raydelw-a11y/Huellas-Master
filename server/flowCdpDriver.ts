@@ -1205,14 +1205,25 @@ const ALLOWED_DIRECT_VIDEO_MODE_LABELS = new Set([
 ]);
 
 /**
- * Returns true if the Settings trigger text explicitly shows the OPPOSITE aspect ratio from what was requested
- * (e.g. `crop_16_9` / `16:9` / `landscape` when `'9:16'` was requested, or vice versa).
+ * Returns true if the Settings trigger text explicitly shows an INCOMPATIBLE aspect ratio from what was requested
+ * (e.g. `crop_16_9` / `crop_landscape` / `16:9` / `landscape` / `1:1` / `crop_square` when `'9:16'` was requested,
+ * or `crop_9_16` / `crop_portrait` / `9:16` / `portrait` / `1:1` / `crop_square` when `'16:9'` was requested).
  */
 export function hasFlowTriggerContradictoryAspectRatio(text: string, aspectRatio?: '16:9' | '9:16'): boolean {
   const s = String(text || '').replace(/\s+/g, ' ').trim();
   if (!s || !aspectRatio) return false;
-  if (aspectRatio === '9:16') return /(?:crop_16_9|\b16\s*:\s*9\b|\blandscape\b)/i.test(s);
-  if (aspectRatio === '16:9') return /(?:crop_9_16|\b9\s*:\s*16\b|\bportrait\b)/i.test(s);
+  // Any explicit numeric ratio `W:H` or `crop_W_H` other than the requested one is contradictory (e.g. `1:1`, `4:3`, `crop_square`)
+  const explicitSquareOrOther = /\b(?:crop_square|square)\b/i.test(s);
+  if (explicitSquareOrOther) return true;
+  const ratioRe = /(?:crop_(\d+)_(\d+)|\b(\d+)\s*:\s*(\d+)\b)/gi;
+  let m: RegExpExecArray | null;
+  while ((m = ratioRe.exec(s)) !== null) {
+    const w = m[1] || m[3];
+    const h = m[2] || m[4];
+    if (`${w}:${h}` !== aspectRatio) return true;
+  }
+  if (aspectRatio === '9:16') return /(?:crop_16_9|crop_landscape|\b16\s*:\s*9\b|\blandscape\b)/i.test(s);
+  if (aspectRatio === '16:9') return /(?:crop_9_16|crop_portrait|\b9\s*:\s*16\b|\bportrait\b)/i.test(s);
   return false;
 }
 
@@ -1228,9 +1239,9 @@ export function isFlowTriggerAlreadyExactForImage(text: string, aspectRatio?: '1
   if (!/\bx\s*1\b/i.test(s) || /\bx\s*[2-9]\b/i.test(s)) return false;
   if (hasFlowTriggerContradictoryAspectRatio(s, aspectRatio)) return false;
   if (aspectRatio === '9:16') {
-    if (!/(?:crop_9_16|\b9\s*:\s*16\b|\bportrait\b)/i.test(s)) return false;
+    if (!/(?:crop_9_16|crop_portrait|\b9\s*:\s*16\b|\bportrait\b)/i.test(s)) return false;
   } else if (aspectRatio === '16:9') {
-    if (!/(?:crop_16_9|\b16\s*:\s*9\b|\blandscape\b)/i.test(s)) return false;
+    if (!/(?:crop_16_9|crop_landscape|\b16\s*:\s*9\b|\blandscape\b)/i.test(s)) return false;
   }
   return true;
 }

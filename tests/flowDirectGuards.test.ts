@@ -268,6 +268,28 @@ test('Flow image mode guard: recognizes exact Nano Banana 9:16 x1 trigger and sn
   assert.equal(confirmedWrongAr.ok, false, 'contradictory crop_16_9 when 9:16 requested MUST fail closed even with modeConfirmed=true & x1Confirmed=true');
   assert.match(String(confirmedWrongAr.reason), /9:16/);
 
+  // Skeptic R2 #1: crop_landscape (for 9:16), crop_portrait (for 16:9), and 1:1 (for 9:16) MUST all fail closed!
+  const confirmedLandscape = await mkConfirmedDrv('🍌 Nano Banana 3 crop_landscape x1').ensureDirectPromptMode({
+    projectUrl: 'https://flow.google.com/project/abc',
+    mode: 'image',
+    aspectRatio: '9:16',
+  });
+  assert.equal(confirmedLandscape.ok, false, 'crop_landscape when 9:16 requested MUST fail closed');
+
+  const confirmedPortrait = await mkConfirmedDrv('🍌 Nano Banana 3 crop_portrait x1').ensureDirectPromptMode({
+    projectUrl: 'https://flow.google.com/project/abc',
+    mode: 'image',
+    aspectRatio: '16:9',
+  });
+  assert.equal(confirmedPortrait.ok, false, 'crop_portrait when 16:9 requested MUST fail closed');
+
+  const confirmedSquare = await mkConfirmedDrv('🍌 Nano Banana 3 1:1 x1').ensureDirectPromptMode({
+    projectUrl: 'https://flow.google.com/project/abc',
+    mode: 'image',
+    aspectRatio: '9:16',
+  });
+  assert.equal(confirmedSquare.ok, false, '1:1 when 9:16 requested MUST fail closed');
+
   const unknownPrefix = isSafeDirectModeOption('unrelated_foo Image', '', 'image', { tagName: 'button', type: 'button', hasSelectionAttr: true });
   assert.equal(unknownPrefix, false, 'unknown snake_case prefix must NOT be stripped as a Material icon');
 });
