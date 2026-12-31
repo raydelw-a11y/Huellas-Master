@@ -118,6 +118,26 @@ function listDirSafe(dirPath: string, allowedExts?: Set<string>): string[] {
   }
 }
 
+function loadRunAlignedWords(
+  runDir: string
+): Array<{ word: string; startSec: number; endSec: number }> {
+  const candidates = [
+    path.join(runDir, 'audio', 'words.json'),
+    path.join(runDir, 'audio', 'voice_align.json'),
+    path.join(runDir, 'voice_align.json'),
+    path.join(runDir, 'words.json'),
+  ];
+  for (const p of candidates) {
+    try {
+      if (!fs.existsSync(p)) continue;
+      const raw = JSON.parse(fs.readFileSync(p, 'utf8'));
+      const arr = Array.isArray(raw) ? raw : Array.isArray(raw?.words) ? raw.words : [];
+      if (arr.length > 0) return arr;
+    } catch {}
+  }
+  return [];
+}
+
 function findMediaFile(
   roots: string[],
   subDir: string,
@@ -386,10 +406,11 @@ export function buildTimelineAssemblySpecs(params: {
 
   const dividerKeyframes = buildDividerKeyframesFromBeats(beats, totalDurationSec);
   const includeSubtitles = opts.includeSubtitles !== false;
+  const runAlignedWords = loadRunAlignedWords(params.runDir);
   const subtitleCues = includeSubtitles
     ? Array.isArray(opts.subtitleCues) && opts.subtitleCues.length > 0
       ? opts.subtitleCues
-      : deriveSubtitleCuesFromBeats(beats)
+      : deriveSubtitleCuesFromBeats(beats, runAlignedWords.length > 0 ? { alignedWords: runAlignedWords } : undefined)
     : [];
 
   const splitSpec: SplitScreenSpec = {
@@ -571,7 +592,9 @@ export function registerFormatFe001Routes(app: any, deps: FormatFe001RouteDeps) 
     const maxBeatEnd = timeline.beats.reduce((mx, b) => Math.max(mx, Number(b.endSec) || 0), 0);
     const totalDurationSec = Number(timeline.totalDurationSec ?? maxBeatEnd);
     const explicitCues = Array.isArray(body.subtitleCues) && body.subtitleCues.length > 0 ? (body.subtitleCues as SubtitleCue[]) : undefined;
-    const subtitleCues = explicitCues ?? deriveSubtitleCuesFromBeats(timeline.beats);
+    const runAlignedWords = loadRunAlignedWords(runRes.dir);
+    const subtitleCues =
+      explicitCues ?? deriveSubtitleCuesFromBeats(timeline.beats, runAlignedWords.length > 0 ? { alignedWords: runAlignedWords } : undefined);
     if (subtitleCues.length > 200) {
       return res.status(400).json({ ok: false, error: `Máximo 200 subtítulos por montaje (recibidos ${subtitleCues.length}).` });
     }

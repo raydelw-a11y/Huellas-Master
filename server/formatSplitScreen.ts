@@ -220,7 +220,33 @@ export function wrapSubtitleText(raw: string, maxCharsPerLine = 22, maxLines = 2
   return lines.slice(0, capLines).join('\n');
 }
 
-/** Derives concise, mobile-legible subtitle cues (5–7 words each) directly from timeline beats. */
+export interface AlignedWordTimingInput {
+  word?: string;
+  text?: string;
+  start?: number;
+  end?: number;
+  startSec?: number;
+  endSec?: number;
+}
+
+function normalizeAlignedWords(raw?: ReadonlyArray<AlignedWordTimingInput>): Array<{ word: string; startSec: number; endSec: number }> {
+  if (!Array.isArray(raw)) return [];
+  const out: Array<{ word: string; startSec: number; endSec: number }> = [];
+  for (const w of raw) {
+    const word = String(w?.word ?? w?.text ?? '').replace(/\s+/g, ' ').trim();
+    const s = Number(w?.startSec ?? w?.start);
+    const e = Number(w?.endSec ?? w?.end);
+    if (!word || !Number.isFinite(s) || !Number.isFinite(e) || e <= s) continue;
+    out.push({ word, startSec: s, endSec: e });
+  }
+  return out.sort((a, b) => a.startSec - b.startSec);
+}
+
+/**
+ * Derives concise, mobile-legible subtitle cues (5–7 words each) directly from timeline beats.
+ * Raydel 12/31 10:22 AM: when real word-level voice timestamps (`beat.words` or `opts.alignedWords`) are provided,
+ * uses EXACT real spoken start/end timestamps per chunk instead of character-count interpolation!
+ */
 export function deriveSubtitleCuesFromBeats(
   beats: Array<{
     beat?: number;
@@ -232,11 +258,13 @@ export function deriveSubtitleCuesFromBeats(
     voice?: string;
     layout?: string;
     splitRatio?: string;
+    words?: AlignedWordTimingInput[];
   }>,
-  opts: { maxWordsPerCue?: number; maxCharsPerLine?: number } = {}
+  opts: { maxWordsPerCue?: number; maxCharsPerLine?: number; alignedWords?: AlignedWordTimingInput[] } = {}
 ): SubtitleCue[] {
   const maxWords = Math.max(3, Math.min(10, Math.round(opts.maxWordsPerCue ?? 6)));
   const maxCharsPerLine = opts.maxCharsPerLine ?? 22;
+  const globalAligned = normalizeAlignedWords(opts.alignedWords);
   const cues: SubtitleCue[] = [];
   for (const b of beats || []) {
     const line = String(b?.line ?? '').replace(/\s+/g, ' ').trim();
@@ -244,14 +272,35 @@ export function deriveSubtitleCuesFromBeats(
     const t0 = Number(b.speechStart ?? b.startSec);
     const t1 = Number(b.speechEnd ?? b.endSec);
     if (!Number.isFinite(t0) || !Number.isFinite(t1) || t1 <= t0) continue;
+    const speaker: SubtitleSpeaker = String(b.voice || '').toUpperCase() === 'VOICE_B' ? 'VOICE_B' : 'VOICE_A';
+    const topRatio = layoutToTopRatio(b.layout || b.splitRatio);
+    const yPct = topRatio >= 0.99 ? 0.74 : 0.81;
+
+    // Prefer real voice-aligned word timestamps (beat-local or global timeline slice) over character-count division
+    const beatWords = normalizeAlignedWords(b.words);
+    const aligned =
+      beatWords.length > 0
+        ? beatWords
+        : globalAligned.filter((w) => w.startSec >= t0 - 0.25 && w.endSec <= t1 + 0.25);
+
+    if (aligned.length > 0) {
+      for (let i = 0; i < aligned.length; i += maxWords) {
+        const group = aligned.slice(i, i + maxWords);
+        const text = group.map((g) => g.word).join(' ').trim();
+        const startSec = Number(Math.max(0, group[0].startSec).toFixed(3));
+        const endSec = Number(Math.max(startSec + 0.15, group[group.length - 1].endSec).toFixed(3));
+        if (text && endSec > startSec) {
+          cues.push({ text, startSec, endSec, speaker, yPct, maxCharsPerLine });
+        }
+      }
+      continue;
+    }
+
     const words = line.split(' ');
     const chunks: string[] = [];
     for (let i = 0; i < words.length; i += maxWords) {
       chunks.push(words.slice(i, i + maxWords).join(' '));
     }
-    const speaker: SubtitleSpeaker = String(b.voice || '').toUpperCase() === 'VOICE_B' ? 'VOICE_B' : 'VOICE_A';
-    const topRatio = layoutToTopRatio(b.layout || b.splitRatio);
-    const yPct = topRatio >= 0.99 ? 0.74 : 0.81;
     const totalChars = Math.max(1, chunks.reduce((s, c) => s + c.length, 0));
     const totalSpan = t1 - t0;
     let cursor = t0;

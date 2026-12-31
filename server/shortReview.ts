@@ -37,6 +37,7 @@ import {
 } from './shortReviewPrompts';
 import { viralLangFromFile, type QuestionFor, type ShortQuestion } from './shortReviewFields';
 import {
+  checkCaptionVoiceDrift,
   checkSplitCaptionBreaks,
   runMusicBedCheck,
   runMusicTailCheck,
@@ -139,6 +140,8 @@ export interface ShortPiece {
   questionFields?: Record<string, string>;
   /** Optional standalone music stem / song file path used to verify music covers the full video duration before OK. */
   musicStemFile?: string;
+  /** Optional real voice word timestamps (e.g. from Whisper/TTS align) to detect >0.3 s caption-voice drift before OK. */
+  voiceWords?: Array<{ word?: string; text?: string; start?: number; startSec?: number; end?: number; endSec?: number }>;
 }
 
 export interface ShortFailure {
@@ -1276,6 +1279,30 @@ export function createShortReview(deps: ShortReviewDeps) {
       const captionSplitCheck = Array.isArray(captionCheck.raw?.captionCues)
         ? checkSplitCaptionBreaks(captionCheck.raw.captionCues)
         : { ok: true, flagged: false, cueCount: 0, affectedCueCount: 0, issueCount: 0, issues: [], warnings: [] as string[] };
+      // Raydel 12/31 10:22 AM: advisory pre-OK check flagging subtitle-to-voice drift > 0.3 s when word alignment exists
+      let voiceWordsForDrift = Array.isArray(piece.voiceWords) && piece.voiceWords.length > 0 ? piece.voiceWords : null;
+      if (!voiceWordsForDrift && piece.file) {
+        const pieceDir = path.dirname(piece.file);
+        for (const cand of [
+          path.join(pieceDir, 'audio', 'words.json'),
+          path.join(pieceDir, 'voice_align.json'),
+          path.join(pieceDir, 'words.json'),
+        ]) {
+          try {
+            if (!fs.existsSync(cand)) continue;
+            const raw = JSON.parse(fs.readFileSync(cand, 'utf8'));
+            const arr = Array.isArray(raw) ? raw : Array.isArray(raw?.words) ? raw.words : [];
+            if (arr.length > 0) {
+              voiceWordsForDrift = arr;
+              break;
+            }
+          } catch {}
+        }
+      }
+      const captionDriftCheck =
+        Array.isArray(captionCheck.raw?.captionCues) && voiceWordsForDrift
+          ? checkCaptionVoiceDrift(captionCheck.raw.captionCues, voiceWordsForDrift, { maxDriftSec: 0.3 })
+          : { ok: true, flagged: false, maxAllowedDriftSec: 0.3, maxObservedDriftSec: 0, checkedCueCount: 0, driftedCount: 0, issues: [], warnings: [] as string[] };
       if (expectedSha && sha256OfFile(piece.file) !== expectedSha) {
         return fail('failed', 'El video cambió mientras se comprobaban títulos, subtítulos y música: el resultado se descarta para no aprobar otro archivo.', sent);
       }
@@ -1321,6 +1348,17 @@ export function createShortReview(deps: ShortReviewDeps) {
             severity: 'aviso' as ReviewSeverity,
             sees: w,
             should: 'Corregir hacia los márgenes laterales canónicos (≥6 % izquierda, ≥14 % derecha para botones de TikTok/Reels/Shorts; comprobación local en modo AVISO).',
+          };
+        }),
+        ...captionDriftCheck.warnings.map((w) => {
+          const sec = captionDriftCheck.issues[0]?.t ?? 0;
+          return {
+            t: sec,
+            at: clock(sec),
+            type: 'desfase_voz_subtitulos',
+            severity: 'aviso' as ReviewSeverity,
+            sees: w,
+            should: 'Alinear los subtítulos con las marcas reales de la voz (sin interpolar por cantidad de letras; comprobación local en modo AVISO).',
           };
         }),
         ...musicBedWarnings.map((w) => ({

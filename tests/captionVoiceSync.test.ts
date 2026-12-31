@@ -1,0 +1,82 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { deriveSubtitleCuesFromBeats } from '../server/formatSplitScreen';
+import { checkCaptionVoiceDrift } from '../server/verticalQualityChecks';
+
+test('deriveSubtitleCuesFromBeats: uses real aligned word timestamps instead of character-count interpolation', () => {
+  // Beat spans 0..10s, but speaker pauses 3 seconds between chunk 1 (0.2..2.1s) and chunk 2 (5.4..9.6s).
+  // Character-count division would put chunk 2 around ~4.5s (0.9s drift!); real alignment puts it at 5.4s!
+  const cues = deriveSubtitleCuesFromBeats(
+    [
+      {
+        beat: 1,
+        line: 'Three thousand workers built the hull without harnesses or nets',
+        startSec: 0,
+        endSec: 10,
+        voice: 'VOICE_A',
+        words: [
+          { word: 'Three', start: 0.2, end: 0.5 },
+          { word: 'thousand', start: 0.5, end: 0.9 },
+          { word: 'workers', start: 0.9, end: 1.3 },
+          { word: 'built', start: 1.3, end: 1.6 },
+          { word: 'the', start: 1.6, end: 1.8 },
+          { word: 'hull', start: 1.8, end: 2.1 },
+          { word: 'without', start: 5.4, end: 6.2 },
+          { word: 'harnesses', start: 6.2, end: 7.4 },
+          { word: 'or', start: 7.4, end: 8.0 },
+          { word: 'nets', start: 8.0, end: 9.6 },
+        ],
+      },
+    ],
+    { maxWordsPerCue: 6 }
+  );
+  assert.equal(cues.length, 2);
+  assert.equal(cues[0].startSec, 0.2);
+  assert.equal(cues[0].endSec, 2.1);
+  assert.equal(cues[1].startSec, 5.4, 'Chunk 2 MUST start at exact real voice start (5.4s), NOT character-interpolated ~5s');
+  assert.equal(cues[1].endSec, 9.6);
+});
+
+test('checkCaptionVoiceDrift: flags >0.3s drift and passes tightly aligned subtitles (Raydel 12/31 10:22 AM)', () => {
+  const voiceWords = [
+    { word: 'She', start: 0.1, end: 0.3 },
+    { word: 'wore', start: 0.3, end: 0.6 },
+    { word: 'her', start: 0.6, end: 0.8 },
+    { word: 'wedding', start: 0.8, end: 1.2 },
+    { word: 'dress', start: 1.2, end: 1.6 },
+    { word: 'into', start: 3.5, end: 3.9 },
+    { word: 'the', start: 3.9, end: 4.1 },
+    { word: 'freezing', start: 4.1, end: 4.6 },
+    { word: 'water', start: 4.6, end: 5.1 },
+  ];
+
+  // Tightly aligned (drift <= 0.1s) -> clean pass!
+  const good = checkCaptionVoiceDrift(
+    [
+      { text: 'She wore her wedding dress', t: 0.15 },
+      { text: 'into the freezing water', t: 3.45 },
+    ],
+    voiceWords,
+    { maxDriftSec: 0.3 }
+  );
+  assert.equal(good.ok, true);
+  assert.equal(good.flagged, false);
+  assert.equal(good.checkedCueCount, 2);
+  assert.equal(good.warnings.length, 0);
+
+  // Drifted by 0.8s (cue appears at 2.7s while voice says "into" at 3.5s) -> flagged!
+  const bad = checkCaptionVoiceDrift(
+    [
+      { text: 'She wore her wedding dress', t: 0.15 },
+      { text: 'into the freezing water', t: 2.7 },
+    ],
+    voiceWords,
+    { maxDriftSec: 0.3 }
+  );
+  assert.equal(bad.ok, false);
+  assert.equal(bad.flagged, true);
+  assert.equal(bad.driftedCount, 1);
+  assert.ok(bad.maxObservedDriftSec >= 0.79);
+  assert.equal(bad.warnings.length, 1);
+  assert.match(bad.warnings[0], /desfase voz-subtítulos/i);
+});

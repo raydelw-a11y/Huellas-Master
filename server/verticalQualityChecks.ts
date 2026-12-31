@@ -2002,3 +2002,133 @@ export function runVerticalSideSafeCheck(
     });
   });
 }
+
+export interface CaptionVoiceDriftIssue {
+  t: number;
+  expectedVoiceSec: number;
+  driftSec: number;
+  text: string;
+}
+
+export interface CaptionVoiceDriftResult {
+  ok: boolean;
+  flagged: boolean;
+  maxAllowedDriftSec: number;
+  maxObservedDriftSec: number;
+  checkedCueCount: number;
+  driftedCount: number;
+  issues: CaptionVoiceDriftIssue[];
+  warnings: string[];
+}
+
+function normDriftWord(w: string): string {
+  return String(w || '')
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, '');
+}
+
+/**
+ * Advisory pre-OK check (Raydel 12/31 10:22 AM): compares on-screen subtitle cue start times against real spoken
+ * word timestamps from voice alignment and flags any cue drifting > `maxDriftSec` (default 0.3 s).
+ */
+export function checkCaptionVoiceDrift(
+  captionCues: ReadonlyArray<{ text?: string; t?: number; startSec?: number }>,
+  voiceWords: ReadonlyArray<{ word?: string; text?: string; start?: number; startSec?: number; end?: number; endSec?: number }>,
+  opts: { maxDriftSec?: number } = {}
+): CaptionVoiceDriftResult {
+  const maxAllowedDriftSec =
+    typeof opts.maxDriftSec === 'number' && Number.isFinite(opts.maxDriftSec) && opts.maxDriftSec > 0
+      ? opts.maxDriftSec
+      : 0.3;
+
+  const words = (voiceWords || [])
+    .map((w) => ({
+      norm: normDriftWord(String(w?.word ?? w?.text ?? '')),
+      startSec: Number(w?.startSec ?? w?.start),
+    }))
+    .filter((w) => w.norm.length > 0 && Number.isFinite(w.startSec) && w.startSec >= 0)
+    .sort((a, b) => a.startSec - b.startSec);
+
+  if (!words.length || !Array.isArray(captionCues) || !captionCues.length) {
+    return {
+      ok: true,
+      flagged: false,
+      maxAllowedDriftSec,
+      maxObservedDriftSec: 0,
+      checkedCueCount: 0,
+      driftedCount: 0,
+      issues: [],
+      warnings: [],
+    };
+  }
+
+  let cursor = 0;
+  let checkedCueCount = 0;
+  let maxObservedDriftSec = 0;
+  const issues: CaptionVoiceDriftIssue[] = [];
+
+  for (const cue of captionCues) {
+    const cueStart = Number(cue?.startSec ?? cue?.t);
+    const cueText = String(cue?.text || '').replace(/\s+/g, ' ').trim();
+    if (!Number.isFinite(cueStart) || cueStart < 0 || !cueText) continue;
+    const cueTokens = cueText.split(/\s+/).map(normDriftWord).filter((t) => t.length >= 2);
+    if (!cueTokens.length) continue;
+
+    // Monotonic search forward within a bounded window of words for the best anchor match (first or second token)
+    let matchedIdx = -1;
+    const searchLimit = Math.min(words.length, cursor + 35);
+    for (let i = cursor; i < searchLimit; i += 1) {
+      if (words[i].norm === cueTokens[0]) {
+        // Confirm at least 2nd token nearby if cue has >=2 tokens
+        if (cueTokens.length === 1) {
+          matchedIdx = i;
+          break;
+        }
+        const secondMatch =
+          (i + 1 < words.length && words[i + 1].norm === cueTokens[1]) ||
+          (i + 2 < words.length && words[i + 2].norm === cueTokens[1]);
+        if (secondMatch) {
+          matchedIdx = i;
+          break;
+        }
+      }
+    }
+    if (matchedIdx < 0) continue;
+
+    checkedCueCount += 1;
+    const expectedVoiceSec = words[matchedIdx].startSec;
+    const driftSec = Number(Math.abs(cueStart - expectedVoiceSec).toFixed(3));
+    if (driftSec > maxObservedDriftSec) maxObservedDriftSec = driftSec;
+    cursor = Math.min(words.length, matchedIdx + Math.max(1, cueTokens.length - 1));
+
+    if (driftSec > maxAllowedDriftSec) {
+      issues.push({
+        t: Number(cueStart.toFixed(2)),
+        expectedVoiceSec: Number(expectedVoiceSec.toFixed(2)),
+        driftSec,
+        text: cueText.slice(0, 90),
+      });
+    }
+  }
+
+  const warnings: string[] = [];
+  if (issues.length > 0) {
+    const worst = issues.reduce((a, b) => (b.driftSec > a.driftSec ? b : a), issues[0]);
+    warnings.push(
+      `AVISO (desfase voz-subtítulos): ${issues.length} subtítulo(s) se desvían más de ${maxAllowedDriftSec.toFixed(1)} s de la voz real (máx. ${worst.driftSec.toFixed(2)} s en «${worst.text}»: aparece en ${worst.t.toFixed(2)} s vs voz en ${worst.expectedVoiceSec.toFixed(2)} s).`
+    );
+  }
+
+  return {
+    ok: issues.length === 0,
+    flagged: issues.length > 0,
+    maxAllowedDriftSec,
+    maxObservedDriftSec: Number(maxObservedDriftSec.toFixed(3)),
+    checkedCueCount,
+    driftedCount: issues.length,
+    issues,
+    warnings,
+  };
+}
