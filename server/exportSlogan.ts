@@ -66,25 +66,26 @@ export function verifyExportOfficialSlogan(o: {
   }
   const issues: SloganCheckIssue[] = [];
   const text = parseSrtCues(String(o.srt || '')).map((c) => c.text).join(' ');
-  const fallbackLang: SloganLang = o.otherVoice ? (o.docLang === 'en' ? 'es' : 'en') : o.docLang;
-  const lang: SloganLang = text.trim() ? (guessLang(text.split(/\s+/)) || fallbackLang) : fallbackLang;
-  const official = `«${CHANNEL_SLOGAN[lang]}»`;
+  // Skeptic R2 #2: determine voice language independently from subtitle language so cross-language subtitles
+  // (e.g. EN subtitles on an ES doc with primary ES voice) NEVER mask an altered primary script or description!
+  const voiceLang: SloganLang = o.otherVoice ? (o.docLang === 'en' ? 'es' : 'en') : o.docLang;
+  const subLang: SloganLang = text.trim() ? (guessLang(text.split(/\s+/)) || voiceLang) : voiceLang;
   const checked = { voice: false, plaque: false, subtitles: false, description: false };
 
   // 1a. Subtitles (when present)
   if (text.trim()) {
     checked.subtitles = true;
-    const inSubtitles = sloganWarning({ lang, subtitles: text, expected: hasSlogan(String(o.docScript || '')) });
+    const inSubtitles = sloganWarning({ lang: subLang, subtitles: text, expected: hasSlogan(String(o.docScript || '')) });
     if (inSubtitles) issues.push({ where: 'subtitles', detail: inSubtitles });
   }
 
-  // 1b. Voice — ALWAYS checked independently of subtitles (Skeptic R1 #2: good subtitles MUST NOT mask bad voice!)
-  if (o.otherVoice || lang !== o.docLang) {
-    const track = o.savedTrack?.(lang) || '';
+  // 1b. Voice — ALWAYS checked in `voiceLang` independently of `subLang`
+  if (o.otherVoice) {
+    const track = o.savedTrack?.(voiceLang) || '';
     if (track) {
       checked.voice = true;
       issues.push({ where: 'voice', detail: track });
-    } else if (!text.trim() && o.otherVoice) {
+    } else if (!text.trim()) {
       issues.push({
         where: 'voice',
         detail: 'Esta exportación lleva otra pista de voz y llegó sin sus subtítulos: no se pudo comprobar que diga el eslogan oficial palabra por palabra.',
@@ -92,38 +93,47 @@ export function verifyExportOfficialSlogan(o: {
     } else if (o.savedTrack) {
       checked.voice = true;
     }
-  } else if (o.docScript?.trim()) {
-    checked.voice = true;
-    const inScript = sloganWarning({ lang, voice: o.docScript, expected: false });
-    if (inScript) issues.push({ where: 'voice', detail: inScript });
+  } else {
+    if (o.docScript?.trim()) {
+      checked.voice = true;
+      const inScript = sloganWarning({ lang: o.docLang, voice: o.docScript, expected: false });
+      if (inScript) issues.push({ where: 'voice', detail: inScript });
+    }
+    if (subLang !== o.docLang && o.savedTrack) {
+      const track = o.savedTrack(subLang) || '';
+      if (track) issues.push({ where: 'voice', detail: track });
+    }
   }
 
-  // 2. Plaques / closing cards (docGraphics) — check against target lang (and docLang if different)
+  // 2. Plaques / closing cards (docGraphics) — check in voiceLang (and subLang if different)
   const plaques = [...extractPlaqueTexts(o.docGraphics), ...(Array.isArray(o.plaqueTexts) ? o.plaqueTexts : [])];
   if (plaques.length > 0) {
     checked.plaque = true;
-    const badSays: string[] = [];
-    for (const p of plaques) {
-      const chk = checkSloganText(p, lang);
-      for (const s of chk.says) if (!badSays.includes(s)) badSays.push(s);
-    }
-    if (badSays.length > 0) {
-      issues.push({
-        where: 'plaque',
-        detail: `El eslogan oficial está cambiado en la placa en pantalla: dice ${badSays.map((s) => `«${s}»`).join(' y ')} y debe decir ${official}.`,
-      });
+    const langsToCheck: SloganLang[] = subLang !== voiceLang ? [voiceLang, subLang] : [voiceLang];
+    for (const pl of langsToCheck) {
+      const badSays: string[] = [];
+      for (const p of plaques) {
+        const chk = checkSloganText(p, pl);
+        for (const s of chk.says) if (!badSays.includes(s)) badSays.push(s);
+      }
+      if (badSays.length > 0) {
+        issues.push({
+          where: 'plaque',
+          detail: `El eslogan oficial está cambiado en la placa en pantalla: dice ${badSays.map((s) => `«${s}»`).join(' y ')} y debe decir «${CHANNEL_SLOGAN[pl]}».`,
+        });
+      }
     }
   }
 
-  // 3. Primary description (when exporting primary language)
-  if (lang === o.docLang && o.docDescription?.trim()) {
+  // 3. Primary description (when exporting primary voice)
+  if (!o.otherVoice && o.docDescription?.trim()) {
     checked.description = true;
-    const inDesc = sloganWarning({ lang, description: o.docDescription, expected: false });
+    const inDesc = sloganWarning({ lang: o.docLang, description: o.docDescription, expected: false });
     if (inDesc) issues.push({ where: 'description', detail: inDesc });
   }
 
   const warning = issues.map((i) => i.detail).join(' ');
-  return { ok: issues.length === 0, lang, warning, issues, checked };
+  return { ok: issues.length === 0, lang: subLang, warning, issues, checked };
 }
 
 export function exportSloganNote(o: Parameters<typeof verifyExportOfficialSlogan>[0]): string {

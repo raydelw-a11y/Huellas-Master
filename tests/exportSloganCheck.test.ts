@@ -63,6 +63,18 @@ test('verifyExportOfficialSlogan checks voice, plaques, subtitles, and descripti
   assert.equal(goodSrtBadVoice.checked.voice, true);
   assert.equal(goodSrtBadVoice.checked.subtitles, true);
 
-  // 6. extractPlaqueTexts collects text fields safely
+  // 6. Skeptic R2 #2: Spanish primary narration with altered slogan + good English subtitles (otherVoice:false) MUST still catch bad Spanish narration!
+  const crossLangBadVoice = verifyExportOfficialSlogan({
+    srt: '1\n00:00:01,000 --> 00:00:05,000\nThis is the full documentary. Every story leaves a trace. Here, we follow its trail.\n',
+    docLang: 'es',
+    docScript: 'Cada historia deja una marca. Aquí seguimos sus rastros.',
+    otherVoice: false,
+  });
+  assert.equal(crossLangBadVoice.ok, false, 'cross-language good subtitles MUST NOT mask bad primary voice script');
+  assert.ok(crossLangBadVoice.issues.some((i) => i.where === 'voice'));
+  assert.equal(crossLangBadVoice.checked.voice, true);
+  assert.equal(crossLangBadVoice.checked.subtitles, true);
+
+  // 7. extractPlaqueTexts collects text fields safely
   assert.deepEqual(extractPlaqueTexts([{ line1: 'Hello', line2: 'World', ignored: 123 }, null]), ['Hello', 'World']);
 });

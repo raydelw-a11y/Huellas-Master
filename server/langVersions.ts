@@ -3954,5 +3954,33 @@ export function registerLangVersionRoutes(app: any, deps: LangVersionDeps) {
       const lang = [SPANISH_LANG_VERSION, ...LANG_VERSIONS].find((l) => l.code === code);
       return doc?.id && lang ? trackSloganWarning(doc, lang, loadBase(doc).base) : '';
     },
+    /** Structured status distinguishing missing track vs checked-ok vs warning for pre-ready verification. */
+    savedTrackSloganStatus: (
+      doc: any,
+      code: string
+    ): {
+      state: 'ok' | 'warning' | 'missing';
+      warning: string;
+      checked: { voice: boolean; subtitles: boolean; description: boolean };
+    } => {
+      const lang = [SPANISH_LANG_VERSION, ...LANG_VERSIONS].find((l) => l.code === code);
+      if (!doc?.id || !lang) {
+        return { state: 'missing', warning: '', checked: { voice: false, subtitles: false, description: false } };
+      }
+      const root = docRoot(doc);
+      const cache = readCache(doc.id, lang.code);
+      const hasVoice = Boolean(root && cache.voiceCues && statOrNull(outFile(root, lang, 'voice')));
+      const hasSubtitles = Boolean(root && localText(outFile(root, lang, 'srt')).trim());
+      const hasDescription = Boolean(String(cache.seo?.description || '').trim());
+      if (!hasVoice && !hasSubtitles && !hasDescription) {
+        return { state: 'missing', warning: '', checked: { voice: false, subtitles: false, description: false } };
+      }
+      const warning = trackSloganWarning(doc, lang, loadBase(doc).base);
+      return {
+        state: warning ? 'warning' : 'ok',
+        warning,
+        checked: { voice: hasVoice, subtitles: hasSubtitles, description: hasDescription },
+      };
+    },
   };
 }

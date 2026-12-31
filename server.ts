@@ -9896,6 +9896,10 @@ app.post('/api/editor/render-ffmpeg', exportChildPriority, async (req, res) => {
       }
       if (sloganNote) {
         console.warn(`[render-ffmpeg] ⚠️ ${docId}: ${sloganNote}`);
+        if (req.body?.requireOfficialSlogan === true) {
+          res.status(422).json({ ok: false, error: sloganNote, sloganNote, sloganCheck: sloganCheckResult });
+          return;
+        }
       }
       try {
         const archDoc = (readDocumentaries() || []).find((d: any) => d && d.id === docId) || null;
@@ -48323,12 +48327,14 @@ app.get('/api/documentaries/:id/slogan-check', (req, res) => {
       docGraphics: docPlaques,
       otherVoice: false,
     });
-    const otherTrackWarning = langVersionHandlers.savedTrackSloganWarning(doc, otherLang);
-    const otherPlaqueIssues = other.issues.filter((i) => i.where === 'plaque');
+    const otherTrack = langVersionHandlers.savedTrackSloganStatus(doc, otherLang);
+    const otherPlaqueIssues = otherTrack.state === 'missing' ? [] : other.issues.filter((i) => i.where === 'plaque');
     const otherIssues = [
-      ...(otherTrackWarning ? [{ where: 'voice' as const, detail: otherTrackWarning }] : []),
+      ...(otherTrack.warning ? [{ where: 'voice' as const, detail: otherTrack.warning }] : []),
       ...otherPlaqueIssues,
     ];
+    const otherState: 'ok' | 'warning' | 'missing' =
+      otherTrack.state === 'missing' ? 'missing' : otherIssues.length > 0 ? 'warning' : 'ok';
     return res.json({
       ok: primary.ok && otherIssues.length === 0,
       docId,
@@ -48336,12 +48342,13 @@ app.get('/api/documentaries/:id/slogan-check', (req, res) => {
       primary,
       otherLanguage: {
         lang: otherLang,
+        state: otherState,
         ok: otherIssues.length === 0,
         warning: otherIssues.map((i) => i.detail).join(' '),
         issues: otherIssues,
         checked: {
-          savedTrack: true,
-          plaque: docPlaques.length > 0,
+          ...otherTrack.checked,
+          plaque: otherTrack.state !== 'missing' && docPlaques.length > 0,
         },
       },
     });
