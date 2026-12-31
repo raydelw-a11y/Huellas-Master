@@ -22,6 +22,7 @@ function loadExtensionManager(
     failMute?: boolean;
     failNavigate?: boolean;
     withNavigateTab?: boolean;
+    onBeforeMuteTab?: (tabId: number, windows: Map<number, any>) => void | Promise<void>;
   } = {}
 ) {
   const src = fs.readFileSync(path.join(process.cwd(), 'chrome-extension/session-work-window.js'), 'utf8');
@@ -127,6 +128,7 @@ function loadExtensionManager(
       return { ...tab };
     },
     muteTab: async (tabId: number) => {
+      if (opts.onBeforeMuteTab) await opts.onBeforeMuteTab(tabId, windows);
       if (opts.failMute) return { id: tabId, mutedInfo: { muted: false } };
       mutedTabs.push(tabId);
       for (const w of windows.values()) {
@@ -707,4 +709,38 @@ test('session-work-window.js: auto-mutes via about:blank->mute->navigate, isolat
   assert.equal(navFailOpen.ok, false);
   assert.equal(envNavFail.removedTabs.length, 1, 'must remove only the empty about:blank tab when navigation fails');
   assert.equal(envNavFail.removedWindows.length, 0, 'must NOT blindly remove the entire window on navigation failure');
+
+  // 5. Skeptic R4 #1: 2 tabs in session window; Raydel drags tab 2 to his personal window (1) WHILE tab 1 is being muted -> tab 2 MUST remain untouched!
+  let movedDuringMute = false;
+  let draggedTabId = 0;
+  const envDrag = loadExtensionManager({
+    withNavigateTab: true,
+    onBeforeMuteTab: (tabId, wins) => {
+      if (!movedDuringMute && draggedTabId && tabId !== draggedTabId) {
+        for (const w of wins.values()) {
+          const idx = w.tabs.findIndex((t: any) => t.id === draggedTabId);
+          if (idx >= 0 && w.id !== 1) {
+            const [moved] = w.tabs.splice(idx, 1);
+            moved.windowId = 1;
+            wins.get(1).tabs.push(moved);
+            movedDuringMute = true;
+            break;
+          }
+        }
+      }
+    },
+  });
+  const d1 = await envDrag.mgr.openTab({ owner: 'smm', url: 'https://rumble.com/upload.php' });
+  const d2 = await envDrag.mgr.openTab({ owner: 'smm', url: 'https://www.instagram.com/' });
+  const dragWin = envDrag.windows.get(d1.windowId);
+  dragWin.tabs[0].mutedInfo = { muted: false };
+  dragWin.tabs[1].mutedInfo = { muted: false };
+  draggedTabId = d2.tabId;
+  const dragMuteRes = await envDrag.mgr.runTask({ action: 'MUTE', owner: 'smm' });
+  assert.equal(movedDuringMute, true);
+  assert.equal(dragMuteRes.ok, true);
+  assert.deepEqual(dragMuteRes.mutedTabIds, [d1.tabId], 'only tab 1 remaining in session window may be muted');
+  const movedTabInRaydelWin = envDrag.windows.get(1).tabs.find((t: any) => t.id === d2.tabId);
+  assert.ok(movedTabInRaydelWin, 'dragged tab 2 must exist in Raydel window 1');
+  assert.equal(movedTabInRaydelWin.mutedInfo.muted, false, 'dragged tab 2 in Raydel window must NEVER be muted');
 });

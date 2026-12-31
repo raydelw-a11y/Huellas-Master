@@ -132,13 +132,29 @@ function huellasCreateSessionWorkWindowManager(world) {
     return false;
   };
 
-  const muteSafeTab = async (t) => {
-    if (isTabProtectedFromMute(t)) return { ok: false, skippedProtected: true };
-    if (t.mutedInfo && t.mutedInfo.muted === true) return { ok: true, skippedProtected: false };
-    if (typeof world.muteTab !== 'function') return { ok: false, skippedProtected: false };
-    const updated = await Promise.resolve(world.muteTab(t.id)).catch(() => null);
+  const getFreshTabInSafeWindow = async (windowId, tabId) => {
+    if (typeof windowId !== 'number' || typeof tabId !== 'number') return null;
+    const w = await world.getWindow(windowId).catch(() => null);
+    if (!isSafeSessionWindow(w)) return null;
+    const tabs = Array.isArray(w.tabs) ? w.tabs : [];
+    const fresh = tabs.find((t) => t && t.id === tabId && (t.windowId === undefined || t.windowId === windowId));
+    return fresh ? { window: w, tab: fresh } : null;
+  };
+
+  const muteSafeTab = async (t, expectedWindowId) => {
+    if (!t || typeof t.id !== 'number') return { ok: false, skippedProtected: true, movedAway: false };
+    let target = t;
+    if (typeof expectedWindowId === 'number') {
+      const check = await getFreshTabInSafeWindow(expectedWindowId, t.id);
+      if (!check) return { ok: false, skippedProtected: true, movedAway: true };
+      target = check.tab;
+    }
+    if (isTabProtectedFromMute(target)) return { ok: false, skippedProtected: true, movedAway: false };
+    if (target.mutedInfo && target.mutedInfo.muted === true) return { ok: true, skippedProtected: false, movedAway: false };
+    if (typeof world.muteTab !== 'function') return { ok: false, skippedProtected: false, movedAway: false };
+    const updated = await Promise.resolve(world.muteTab(target.id)).catch(() => null);
     const confirmed = Boolean(updated && updated.mutedInfo && updated.mutedInfo.muted === true);
-    return { ok: confirmed, skippedProtected: false };
+    return { ok: confirmed, skippedProtected: false, movedAway: false };
   };
 
   const save = async () => {
@@ -265,7 +281,7 @@ function huellasCreateSessionWorkWindowManager(world) {
         if (task && task.reuseUrl === true) {
           const match = tabsNow.find((t) => !isTabProtectedFromMute(t) && String(t && (t.pendingUrl || t.url || '')) === url);
           if (match && typeof match.id === 'number') {
-            const muteRes = await muteSafeTab(match);
+            const muteRes = await muteSafeTab(match, existing.id);
             if (!muteRes.ok) {
               return {
                 ok: false,
@@ -299,8 +315,8 @@ function huellasCreateSessionWorkWindowManager(world) {
         if (!tab || typeof tab.id !== 'number') {
           return { ok: false, owner, windowId: existing.id, error: 'No se pudo crear la pestaña en la ventana de trabajo.' };
         }
-        const muteRes = await muteSafeTab(tab);
-        const allowProtectedApp = world.isAppTabUrl(url) && muteRes.skippedProtected;
+        const muteRes = await muteSafeTab(tab, existing.id);
+        const allowProtectedApp = world.isAppTabUrl(url) && muteRes.skippedProtected && !muteRes.movedAway;
         if (!muteRes.ok && !allowProtectedApp) {
           if (muteBeforeNavigate) await cleanupCreatedBlankTab(existing.id, tab.id);
           return {
@@ -312,6 +328,17 @@ function huellasCreateSessionWorkWindowManager(world) {
           };
         }
         if (muteBeforeNavigate) {
+          const freshCheck = await getFreshTabInSafeWindow(existing.id, tab.id);
+          if (!freshCheck || isTabProtectedFromMute(freshCheck.tab) || !(freshCheck.tab.mutedInfo && freshCheck.tab.mutedInfo.muted === true)) {
+            await cleanupCreatedBlankTab(existing.id, tab.id);
+            return {
+              ok: false,
+              owner,
+              windowId: existing.id,
+              tabId: null,
+              error: 'La pestaña de trabajo dejó de ser segura o silenciada antes de navegar.',
+            };
+          }
           const navRes = await Promise.resolve(world.navigateTab(tab.id, url)).catch(() => null);
           if (!navRes) {
             await cleanupCreatedBlankTab(existing.id, tab.id);
@@ -373,8 +400,8 @@ function huellasCreateSessionWorkWindowManager(world) {
       const tabs = Array.isArray(created.tabs) ? created.tabs : [];
       const allowProtectedAppWin = world.isAppTabUrl(url);
       for (const t of tabs) {
-        const muteRes = await muteSafeTab(t);
-        if (!muteRes.ok && !(allowProtectedAppWin && muteRes.skippedProtected)) {
+        const muteRes = await muteSafeTab(t, created.id);
+        if (!muteRes.ok && !(allowProtectedAppWin && muteRes.skippedProtected && !muteRes.movedAway)) {
           for (const bt of tabs) {
             if (bt && typeof bt.id === 'number') await cleanupCreatedBlankTab(created.id, bt.id);
           }
@@ -388,10 +415,19 @@ function huellasCreateSessionWorkWindowManager(world) {
       }
       const firstTab = tabs[0] || null;
       if (muteBeforeNavigate) {
-        const navRes =
-          firstTab && typeof firstTab.id === 'number'
-            ? await Promise.resolve(world.navigateTab(firstTab.id, url)).catch(() => null)
-            : null;
+        const freshCheck =
+          firstTab && typeof firstTab.id === 'number' ? await getFreshTabInSafeWindow(created.id, firstTab.id) : null;
+        if (!freshCheck || isTabProtectedFromMute(freshCheck.tab) || !(freshCheck.tab.mutedInfo && freshCheck.tab.mutedInfo.muted === true)) {
+          if (firstTab && typeof firstTab.id === 'number') await cleanupCreatedBlankTab(created.id, firstTab.id);
+          return {
+            ok: false,
+            owner,
+            windowId: null,
+            tabId: null,
+            error: 'La ventana de trabajo dejó de ser segura o silenciada antes de navegar.',
+          };
+        }
+        const navRes = await Promise.resolve(world.navigateTab(firstTab.id, url)).catch(() => null);
         if (!navRes) {
           if (firstTab && typeof firstTab.id === 'number') await cleanupCreatedBlankTab(created.id, firstTab.id);
           return {
@@ -593,14 +629,14 @@ function huellasCreateSessionWorkWindowManager(world) {
             error: 'Esa pestaña está protegida y no se silencia automáticamente.',
           };
         }
-        const muteRes = await muteSafeTab(target);
+        const muteRes = await muteSafeTab(target, w.id);
         if (!muteRes.ok) failedCount += 1;
         else mutedIds.add(target.id);
       } else {
         for (const t of tabs) {
           if (!t || typeof t.id !== 'number') continue;
           if (urlPrefix && !matchesUrlPrefix(t.pendingUrl || t.url || '', urlPrefix)) continue;
-          const muteRes = await muteSafeTab(t);
+          const muteRes = await muteSafeTab(t, w.id);
           if (!muteRes.ok && !muteRes.skippedProtected) failedCount += 1;
           else if (muteRes.ok) mutedIds.add(t.id);
         }
