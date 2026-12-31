@@ -6,7 +6,7 @@
     "productionType": "DOCUMENTAL_16X9",
     "status": "planificacion",
     "createdAt": "2026-12-19T17:06:14.933Z",
-    "updatedAt": "2026-12-31T15:14:00.035Z",
+    "updatedAt": "2026-12-31T15:16:52.207Z",
     "primaryLanguage": "en",
     "primaryLanguageLocked": true,
     "promptConfig": {
@@ -12863,9 +12863,9 @@
         "reviewedForEditor": false,
         "recreated": true,
         "auditStatus": "ok",
-        "auditReason": "v2 Flow Lower Priority 0 cr (1080p): carrete metálico 1935 plano 100 % inmóvil junto a libro denso (0 giro/deslizamiento), quitada música piano → -91 dB.",
+        "auditReason": "v3 Ken Burns 2x supersampled 0 cr (sin IA): carrete metálico 1935 y libro abierto 100 % rígidos y nítidos de 0 a 8 s (acercamiento suave +12 %), audio mudo limpio -91 dB.",
         "videoSavedFileName": "302_Clip_Flow_1080p_1935_steel_movie_reel_4K.mp4",
-        "videoSavedAt": 1798729998782,
+        "videoSavedAt": 1798730210564,
         "videoDiscardOverriddenAt": 1798042711191,
         "videoAuditStatus": "ok",
         "videoAuditReason": "",
@@ -12879,9 +12879,9 @@
         "agentReviews": [
           {
             "by": "Video 36",
-            "atMs": 1798730005890,
-            "note": "v2 Flow Lower Priority 0 cr (1080p) + miniatura actualizada + audio revisado/limpio.",
-            "versionKey": "file:302_Clip_Flow_1080p_1935_steel_movie_reel_4K.mp4|saved:1798729998782"
+            "atMs": 1798730212207,
+            "note": "v3 Ken Burns 2x supersampled 0 cr (sin IA): carrete y libro 100 % rígidos, miniatura al día, audio mudo -91 dB.",
+            "versionKey": "file:302_Clip_Flow_1080p_1935_steel_movie_reel_4K.mp4|saved:1798730210564"
           }
         ]
       },
@@ -20124,7 +20124,7 @@
         "at": 1798243626771
       }
     },
-    "rev": 1798729750608
+    "rev": 1798729750610
   },
   {
     "id": "doc-1797317860301-2lxy",
