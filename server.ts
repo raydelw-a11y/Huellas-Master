@@ -47438,7 +47438,7 @@ const shortLaneQueue = new ShortLaneQueue({
             label: `${doc.title || docId} · Tráiler ${slot}`,
             pendingCount,
             hasPeoplePending,
-            allScenesGenerated: shots.length > 0 && pendingCount === 0,
+            allScenesGenerated: Boolean(own.dir) && shots.length > 0 && pendingCount === 0,
             alreadyMountedForBaseAt: Boolean(saved?.fileName && Number(saved?.recipeAt || saved?.builtAt) === baseAt),
             isRunning:
               ownScenesJobs.get(tid)?.status === 'running' || viralTrailerJobs.get(tid)?.status === 'running',
@@ -47510,7 +47510,7 @@ const shortLaneQueue = new ShortLaneQueue({
               label: `${doc.title || docId} · ${clipId}`,
               pendingCount,
               hasPeoplePending,
-              allScenesGenerated: shots.length > 0 && pendingCount === 0,
+              allScenesGenerated: Boolean(own.dir) && shots.length > 0 && pendingCount === 0,
               raydelApproved: (saved as any).raydelApproved === true,
               alreadyMountedForBaseAt: Boolean(saved.video?.fileName && Number(saved.video?.recipeAt) === baseAt),
               isRunning:

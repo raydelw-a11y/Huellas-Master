@@ -347,11 +347,12 @@ function resolveAndCheckDiskRecipe(
     if (recipe.isRunning) {
       return { status: 'unavailable', detail: 'La receta ya está corriendo en otra vía.' };
     }
-    if (recipe.notReadyReason) {
-      return { status: 'unavailable', detail: recipe.notReadyReason };
-    }
+    // Skeptic R1 #2: check alreadyMountedForBaseAt BEFORE notReadyReason so a POV already mounted via manual warn override never blocks #19!
     if (recipe.alreadyMountedForBaseAt) {
       return { status: 'ready_for_montage', recipe, alreadyMounted: true };
+    }
+    if (recipe.notReadyReason) {
+      return { status: 'unavailable', detail: recipe.notReadyReason };
     }
     if (!(Number(recipe.baseAt) > 0)) {
       return { status: 'unavailable', detail: 'La receta no tiene marca de versión válida.' };
@@ -648,7 +649,9 @@ export function selectNextFromColaOrder(input: {
         ? 'No hay piezas en estado en_cola en cola.json para llenar las vías libres.'
         : skippedRunningDocs.length > 0
           ? `Todos los puestos pendientes de la Cola tienen su documental ya corriendo en paralelo (${skippedRunningDocs.map((s) => `#${s.order}`).join(', ')}).`
-          : 'Todos los puestos en_cola de la Cola ya figuran publicados en :4200.';
+          : skippedReadyForMontage.length > 0
+            ? `Todos los puestos pendientes de la Cola ya tienen sus escenas generadas y están listos para montaje o ya montados (${skippedReadyForMontage.map((s) => `#${s.order}`).join(', ')}).`
+            : 'Todos los puestos en_cola de la Cola ya figuran publicados en :4200.';
   }
 
   const enqueuedColaIds = new Set(candidates.map((c) => c.colaId).filter(Boolean));

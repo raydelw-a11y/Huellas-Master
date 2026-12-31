@@ -1322,4 +1322,36 @@ test('Skeptic R1 #4 & #5: Cola order precedes legacy queued items, and Mac load 
   });
   assert.equal(selNotReady.candidates.length, 0);
   assert.match(selNotReady.blockedReason, /warn/i);
+
+  // Skeptic R1 #2: POV already mounted via manual warn override MUST advance to #19 instead of blocking on notReadyReason
+  const selMountedWarn = selectNextFromColaOrder({
+    colaPending: parseColaPendingItems([
+      { order: 18, id: 'v35-pov-contemplativo', docId: 'doc-1797317860301-2lxy', pieceType: 'viral', slotLabel: 'POV Contemplativo EN', title: 'Flota 1715 POV', status: 'en_cola' },
+      { order: 19, id: 'v31-dyk-1', docId: 'doc-1795401867074-v32r', pieceType: 'viral', slotLabel: 'Did You Know EN', title: 'Empire State DYK', status: 'en_cola' },
+    ]),
+    diskRecipes: [
+      { docId: 'doc-1797317860301-2lxy', clipId: '__pov_contemplative__', pieceKind: 'pov_contemplative', baseAt: 100, label: 'POV 18 mounted', pendingCount: 0, allScenesGenerated: false, alreadyMountedForBaseAt: true, hasPeoplePending: false, notReadyReason: 'warn' },
+      { docId: 'doc-1795401867074-v32r', clipId: 'v31-dyk-1', pieceKind: 'did_you_know', baseAt: 200, label: 'DYK 19', pendingCount: 8, allScenesGenerated: false, hasPeoplePending: false },
+    ],
+    freeLanes: ['FLOW'],
+    runningDocIds: new Set(),
+    existingTargetBaseKeys: new Set(),
+  });
+  assert.deepEqual(selMountedWarn.candidates.map((c) => `${c.colaOrder}:${c.clipId}`), ['19:v31-dyk-1']);
+  assert.equal(selMountedWarn.skippedReadyForMontage.length, 1);
+
+  // Skeptic R1 #3: when ALL en_cola slots are ready for montage, blockedReason distinguishes ready-for-montage from published
+  const selAllMontage = selectNextFromColaOrder({
+    colaPending: parseColaPendingItems([
+      { order: 18, id: 'v35-pov-contemplativo', docId: 'doc-1797317860301-2lxy', pieceType: 'viral', slotLabel: 'POV Contemplativo EN', title: 'Flota 1715 POV', status: 'en_cola' },
+    ]),
+    diskRecipes: [
+      { docId: 'doc-1797317860301-2lxy', clipId: '__pov_contemplative__', pieceKind: 'pov_contemplative', baseAt: 100, label: 'POV 18 listo', pendingCount: 0, allScenesGenerated: true, hasPeoplePending: false },
+    ],
+    freeLanes: ['FLOW'],
+    runningDocIds: new Set(),
+    existingTargetBaseKeys: new Set(),
+  });
+  assert.equal(selAllMontage.candidates.length, 0);
+  assert.match(selAllMontage.blockedReason, /listos para montaje/i);
 });
