@@ -35,6 +35,11 @@ import { createVidsLaneController, DEFAULT_VIDS_POOL_SWITCH_NAME } from './serve
 import { createFlowLaneController } from './server/flowLaneLock';
 import { ShortLaneQueue, extractBusyTargets, readMacLoadGateFromTelemetry, type ShortLane } from './server/shortLaneQueue';
 import {
+  parseColaPendingItems,
+  selectNextFromColaOrder,
+  type SavedDiskRecipeCandidate,
+} from './server/colaOrderRefill';
+import {
   acquireColaCacheStream,
   approveColaVideoItem,
   computeFileSha256Async,
@@ -47268,6 +47273,150 @@ function getActiveGenerationDocIds(excludeTid?: string): Set<string> {
 const shortLaneQueue = new ShortLaneQueue({
   defaultDocOrder: DEFAULT_FIXED_SHORT_DOC_ORDER,
   getActiveDocIds: () => [...getActiveGenerationDocIds()],
+  discoverRefillCandidates: (ctx) => {
+    try {
+      const colaPath = path.join(resolveColaVideosDir(), 'cola.json');
+      const colaData = readJsonSafe(colaPath);
+      const rawColaItems = Array.isArray(colaData)
+        ? colaData
+        : Array.isArray(colaData?.items)
+          ? colaData.items
+          : Array.isArray(colaData?.pieces)
+            ? colaData.pieces
+            : [];
+      const docs = readDocumentaries();
+      const docById = new Map<string, any>();
+      const knownDocIds = new Set<string>();
+      for (const d of docs) {
+        if (d && d.id) {
+          docById.set(String(d.id), d);
+          knownDocIds.add(String(d.id));
+        }
+      }
+      for (const fixedId of DEFAULT_FIXED_SHORT_DOC_ORDER) knownDocIds.add(fixedId);
+      const colaPending = parseColaPendingItems(rawColaItems, knownDocIds);
+      if (!colaPending.length) {
+        return { candidates: [], blockedReason: 'No hay piezas en estado en_cola en cola.json.' };
+      }
+
+      const diskRecipes: SavedDiskRecipeCandidate[] = [];
+      const publishedTargetKeys = new Set<string>();
+      const seenDocIds = new Set<string>(colaPending.map((e) => e.docId).filter(Boolean));
+
+      for (const docId of seenDocIds) {
+        const doc = docById.get(docId) || { id: docId, title: docId };
+        // 1. Trailers (slots 1..4)
+        for (const slot of VIRAL_TRAILER_SLOTS) {
+          const tid = viralTrailerId(docId, slot);
+          const pubFile = readJsonSafe(path.join(viralTrailerDirFor(tid), 'publicado.json'));
+          const pubNets = pubFile && typeof pubFile === 'object' ? Object.values(pubFile).filter(Boolean) : [];
+          if (pubNets.length > 0) {
+            publishedTargetKeys.add(`${docId}~${slot}`);
+            continue;
+          }
+          const draft = readJsonSafe(viralTrailerDraftFile(tid));
+          const saved = readJsonSafe(path.join(viralTrailerDirFor(tid), 'trailer.json'));
+          const recipe = draft?.recipe || saved?.recipe;
+          const baseAt = Number(draft?.recipe ? draft.at : saved?.builtAt) || 0;
+          if (!recipe || !(baseAt > 0)) continue;
+          const shots = normalizeOwnShots(recipe.shots);
+          if (!shots.length) continue;
+          const own = viralTrailerOwnFiles(doc, recipe);
+          if (!own.dir || !own.missing.length) continue;
+          const shotsMap = new Map(shots.map((sh) => [sh.n, sh]));
+          const hasPeoplePending = own.missing.some((n) => Boolean(shotsMap.get(n)?.hasPeople));
+          diskRecipes.push({
+            docId,
+            slot,
+            pieceKind: 'trailer',
+            baseAt,
+            label: `${doc.title || docId} · Tráiler ${slot}`,
+            pendingCount: own.missing.length,
+            hasPeoplePending,
+            alreadyMountedForBaseAt: Boolean(saved?.fileName && Number(saved?.recipeAt || saved?.builtAt) === baseAt),
+            isRunning:
+              ownScenesJobs.get(tid)?.status === 'running' || viralTrailerJobs.get(tid)?.status === 'running',
+          });
+        }
+
+        // 2. Viral clips / POV / Did You Know originals on disk
+        const pubMap = readJsonSafe(path.join(DATA_DIR, `viral_published_${docId.replace(/[^a-zA-Z0-9_-]/g, '_')}.json`));
+        if (pubMap && typeof pubMap === 'object') {
+          for (const [cid, nets] of Object.entries(pubMap)) {
+            if (nets && typeof nets === 'object' && Object.values(nets as any).some(Boolean)) {
+              publishedTargetKeys.add(`${docId}#${cid}`);
+            }
+          }
+        }
+        const origDir = path.join(VIRAL_ORIGINALS_DIR, docId.replace(/[^a-zA-Z0-9_-]/g, '_'));
+        if (fs.existsSync(origDir)) {
+          for (const fname of fs.readdirSync(origDir)) {
+            if (!fname.endsWith('.json')) continue;
+            const saved = readJsonSafe(path.join(origDir, fname));
+            if (!saved || !saved.clipId || !saved.recipe) continue;
+            const clipId = String(saved.clipId).trim();
+            const baseAt = Number(saved.at) || 0;
+            if (!clipId || !(baseAt > 0)) continue;
+            const rootKind = String((saved as any).pieceKind || '').trim();
+            const recipeKind = String((saved.recipe as any)?.pieceKind || '').trim();
+            if (rootKind && recipeKind && rootKind !== recipeKind) continue;
+            const recordedKind = (rootKind || recipeKind || 'viral_clip') as any;
+            const shots = normalizeOwnShots(saved.recipe.shots);
+            if (!shots.length) continue;
+            const own = viralTrailerOwnFiles(doc, saved.recipe);
+            if (!own.dir || !own.missing.length) continue;
+            const shotsMap = new Map(shots.map((sh) => [sh.n, sh]));
+            const hasPeoplePending = own.missing.some((n) => Boolean(shotsMap.get(n)?.hasPeople));
+            const tid = viralOriginalJobId(docId, clipId);
+            diskRecipes.push({
+              docId,
+              clipId,
+              pieceKind: recordedKind,
+              baseAt,
+              label: `${doc.title || docId} · ${clipId}`,
+              pendingCount: own.missing.length,
+              hasPeoplePending,
+              raydelApproved: (saved as any).raydelApproved === true,
+              alreadyMountedForBaseAt: Boolean(saved.video?.fileName && Number(saved.video?.recipeAt) === baseAt),
+              isRunning:
+                ownScenesJobs.get(tid)?.status === 'running' || viralTrailerJobs.get(tid)?.status === 'running',
+              colaIdHint: String((saved as any).colaId || '').trim(),
+            });
+          }
+        }
+      }
+
+      const sel = selectNextFromColaOrder({
+        colaPending,
+        diskRecipes,
+        freeLanes: ctx.freeLanes,
+        runningDocIds: new Set(ctx.runningDocIds),
+        existingTargetBaseKeys: new Set(ctx.existingTargetBaseKeys),
+        publishedTargetKeys,
+      });
+      if (sel.skippedAlreadyPublished.length > 0) {
+        console.log(
+          `[Cola3Vías] Saltados puestos de la Cola ya publicados en :4200: ${sel.skippedAlreadyPublished.map((x) => `#${x.order} ${x.id}`).join(', ')}`
+        );
+      }
+      return { candidates: sel.candidates, blockedReason: sel.blockedReason };
+    } catch (err: any) {
+      return { candidates: [], blockedReason: `Error leyendo cola.json: ${String(err?.message || err)}` };
+    }
+  },
+  onRefillBlocked: (info) => {
+    try {
+      const puenteBin = path.join(os.homedir(), 'claude', 'tools', 'puente');
+      if (!fs.existsSync(puenteBin)) return;
+      const msg = `[Página Huellas Master · Autorrelleno Cola 3 Vías] Vías libres (${info.freeLanes.join(', ')}) no pudieron rellenarse automáticamente: ${info.reason}`;
+      for (const args of [
+        ['to-agy', 'bdb16298', msg, '--from', 'Página Huellas Master'],
+        ['to-claude', 'Despachador', msg, '--from', 'Página Huellas Master'],
+      ]) {
+        execFile(puenteBin, args, { timeout: 12_000 }, () => {});
+      }
+    } catch {}
+  },
   getLaneBusy: (lane) => {
     const st = threeLaneDispatcher.status();
     const live = geminiProdHandlers.liveLaneState();

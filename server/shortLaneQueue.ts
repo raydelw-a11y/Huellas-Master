@@ -91,6 +91,9 @@ export interface ShortLaneQueueItem {
   authorized: true;
   authorizedBy: string;
   priority: number;
+  /** Position in La Cola (`cola.json` `order` ascending) when enqueued from the unified Cola order. */
+  colaOrder?: number;
+  colaId?: string;
   status: ShortLaneQueueStatus;
   attempts: number;
   maxAttempts: number;
@@ -104,11 +107,27 @@ export interface ShortLaneQueueItem {
 
 export interface ShortLaneQueueAlert {
   id: string;
-  kind: 'lane_idle' | 'item_needs_attention';
+  kind: 'lane_idle' | 'item_needs_attention' | 'refill_blocked';
   lane?: ShortLane;
   itemId?: string;
   idleMinutes?: number;
   message: string;
+  atMs: number;
+}
+
+export interface ShortLaneAutoRefillContext {
+  freeLanes: ShortLane[];
+  wheel: ShortQueueWheelState;
+  nextWheel: ShortQueueWheelPlan;
+  runningDocIds: string[];
+  existingTargetBaseKeys: string[];
+}
+
+export interface ShortLaneRefillBlockedInfo {
+  freeLanes: ShortLane[];
+  nextWheel: ShortQueueWheelPlan;
+  runningDocIds: string[];
+  reason: string;
   atMs: number;
 }
 
@@ -149,6 +168,8 @@ export interface EnqueueShortLaneInput {
   authorized: boolean;
   authorizedBy: string;
   priority?: number;
+  colaOrder?: number;
+  colaId?: string;
 }
 
 export interface ShortLaneQueueDeps {
@@ -160,10 +181,20 @@ export interface ShortLaneQueueDeps {
   idleAlertMs?: number;
   retryCooldownMs?: number;
   watchdogMs?: number;
+  refillAlertCooldownMs?: number;
   now?: () => number;
   getLaneBusy: (lane: ShortLane) => string | null;
   /** Optional structured source of all documentary IDs currently generating scenes across all lanes (including multi-slot Vids). */
   getActiveDocIds?: () => string[];
+  /** Optional automatic refill provider invoked when >=1 lane is free and nothing queued can run. */
+  discoverRefillCandidates?: (
+    ctx: ShortLaneAutoRefillContext
+  ) =>
+    | EnqueueShortLaneInput[]
+    | { candidates: EnqueueShortLaneInput[]; blockedReason?: string }
+    | Promise<EnqueueShortLaneInput[] | { candidates: EnqueueShortLaneInput[]; blockedReason?: string }>;
+  /** Optional callback notified (throttled) whenever free lanes remain unfilled even after auto-refill. */
+  onRefillBlocked?: (info: ShortLaneRefillBlockedInfo) => void;
   checkMacLoad: () => MacLoadGateSnapshot | Promise<MacLoadGateSnapshot>;
   dispatchToLane: (
     item: ShortLaneQueueItem,
@@ -497,6 +528,7 @@ export class ShortLaneQueue {
   private readonly idleAlertMs: number;
   private readonly retryCooldownMs: number;
   private readonly watchdogMs: number;
+  private readonly refillAlertCooldownMs: number;
   private readonly now: () => number;
   private readonly deps: ShortLaneQueueDeps;
 
@@ -505,6 +537,11 @@ export class ShortLaneQueue {
   private readonly dispatchingTargets = new Set<string>();
   private readonly idleSinceMs: Record<ShortLane, number | null> = { FLOW: null, VIDS: null, GEMINI: null };
   private readonly lastIdleAlertAt: Record<ShortLane, number> = { FLOW: 0, VIDS: 0, GEMINI: 0 };
+  private lastRefillAt = 0;
+  private lastRefillAdded = 0;
+  private lastRefillBlockedAt = 0;
+  private lastRefillBlockedKey = '';
+  private lastRefillBlockedReason = '';
   private tickInFlight = false;
   private tickAgain = false;
   private tickPromise: Promise<void> | null = null;
@@ -519,6 +556,7 @@ export class ShortLaneQueue {
     this.idleAlertMs = Math.max(1000, deps.idleAlertMs ?? 10 * 60 * 1000);
     this.retryCooldownMs = Math.max(0, deps.retryCooldownMs ?? 60_000);
     this.watchdogMs = Math.max(1000, deps.watchdogMs ?? 30_000);
+    this.refillAlertCooldownMs = Math.max(1000, deps.refillAlertCooldownMs ?? 15 * 60 * 1000);
     this.now = deps.now || (() => Date.now());
     this.state = this.loadStateOnBoot();
   }
@@ -719,7 +757,104 @@ export class ShortLaneQueue {
     return isShortLaneQueueEnabled(this.enableSwitchPath, this.killSwitchPath);
   }
 
+  private existingTargetBaseKeys(): Set<string> {
+    const out = new Set<string>();
+    for (const it of this.state.items) {
+      if (it.status === 'queued' || it.status === 'running' || it.status === 'needs_attention' || it.status === 'cancelled') {
+        out.add(`${targetKeyOfItem(it)}|${Number(it.baseAt) || 0}`);
+      }
+    }
+    return out;
+  }
+
+  private async tryAutoRefill(freeLanes: ShortLane[]): Promise<{ added: number; blockedReason: string }> {
+    if (!this.deps.discoverRefillCandidates || !freeLanes.length) return { added: 0, blockedReason: '' };
+    const runningDocIds = [...this.activeRunningDocIds()];
+    const existingKeys = this.existingTargetBaseKeys();
+    const wheelSnap: ShortQueueWheelState = {
+      ...this.state.wheel,
+      docOrder: [...this.state.wheel.docOrder],
+      docsUsedInCycle: [...this.state.wheel.docsUsedInCycle],
+      countedTargets: [...this.state.wheel.countedTargets],
+    };
+    const nextWheel = planNextWheelSlot(wheelSnap, new Set(runningDocIds));
+    let candidates: EnqueueShortLaneInput[] = [];
+    let blockedReason = '';
+    try {
+      const rawOut = await this.deps.discoverRefillCandidates({
+        freeLanes: [...freeLanes],
+        wheel: wheelSnap,
+        nextWheel,
+        runningDocIds,
+        existingTargetBaseKeys: [...existingKeys],
+      });
+      if (Array.isArray(rawOut)) {
+        candidates = rawOut;
+      } else if (rawOut && typeof rawOut === 'object') {
+        candidates = Array.isArray(rawOut.candidates) ? rawOut.candidates : [];
+        blockedReason = String(rawOut.blockedReason || '').trim();
+      }
+    } catch (err: any) {
+      this.deps.log?.(`[Cola3Vías] Error buscando candidatos de autorrelleno: ${String(err?.message || err)}`);
+      return { added: 0, blockedReason: `Error leyendo la Cola: ${String(err?.message || err)}` };
+    }
+    if (!this.isEnabled()) return { added: 0, blockedReason: '' };
+    let added = 0;
+    for (const raw of candidates) {
+      if (!raw || typeof raw !== 'object') continue;
+      const tKey = `${targetKeyOfItem(raw as any)}|${Number(raw.baseAt) || 0}`;
+      if (existingKeys.has(tKey)) continue;
+      const res = this.enqueueInternal(raw, { triggerTick: false });
+      if (res.ok) {
+        existingKeys.add(tKey);
+        added += 1;
+      }
+    }
+    this.lastRefillAt = this.now();
+    this.lastRefillAdded = added;
+    if (added > 0) {
+      this.deps.log?.(`[Cola3Vías] Autorrelleno encoló ${added} pieza(s) siguiendo el orden de la Cola.`);
+    }
+    return { added, blockedReason };
+  }
+
+  private maybeNotifyRefillBlocked(freeLanes: ShortLane[], reason: string): void {
+    if (!freeLanes.length || !this.deps.discoverRefillCandidates) return;
+    const nowMs = this.now();
+    const runningDocIds = [...this.activeRunningDocIds()];
+    const nextWheel = planNextWheelSlot(this.state.wheel, new Set(runningDocIds));
+    const key = `${[...freeLanes].sort().join(',')}|${nextWheel.expectedKind}|${nextWheel.nextDocId || ''}|${reason}`;
+    if (this.lastRefillBlockedKey === key && nowMs - this.lastRefillBlockedAt < this.refillAlertCooldownMs) {
+      return;
+    }
+    this.lastRefillBlockedAt = nowMs;
+    this.lastRefillBlockedKey = key;
+    this.lastRefillBlockedReason = reason;
+    const message = `No se pudieron rellenar las vías libres (${freeLanes.join(', ')}) siguiendo la rueda (${nextWheel.expectedKind}${nextWheel.expectedTrailerSlot ? ` T${nextWheel.expectedTrailerSlot}` : ''} · siguiente doc: ${nextWheel.nextDocId || 'ninguno'}): ${reason}`;
+    this.pushAlert({
+      kind: 'refill_blocked',
+      lane: freeLanes[0],
+      message,
+    });
+    try {
+      this.deps.onRefillBlocked?.({
+        freeLanes: [...freeLanes],
+        nextWheel,
+        runningDocIds,
+        reason,
+        atMs: nowMs,
+      });
+    } catch {}
+  }
+
   enqueue(input: EnqueueShortLaneInput): { ok: true; item: ShortLaneQueueItem } | { ok: false; statusCode: number; error: string } {
+    return this.enqueueInternal(input, { triggerTick: true });
+  }
+
+  private enqueueInternal(
+    input: EnqueueShortLaneInput,
+    opts: { triggerTick: boolean }
+  ): { ok: true; item: ShortLaneQueueItem } | { ok: false; statusCode: number; error: string } {
     if (input.authorized !== true) {
       return { ok: false, statusCode: 400, error: 'Solo se pueden encolar piezas ya autorizadas (authorized: true).' };
     }
@@ -844,6 +979,8 @@ export class ShortLaneQueue {
       authorized: true,
       authorizedBy,
       priority: Number.isFinite(Number(input.priority)) ? Number(input.priority) : 0,
+      ...(Number.isInteger(Number(input.colaOrder)) && Number(input.colaOrder) > 0 ? { colaOrder: Number(input.colaOrder) } : {}),
+      ...(input.colaId ? { colaId: String(input.colaId).trim() } : {}),
       status: 'queued',
       attempts: 0,
       maxAttempts: MAX_ALLOWED_ATTEMPTS,
@@ -881,7 +1018,7 @@ export class ShortLaneQueue {
       this.state.items = prevItems;
       return { ok: false, statusCode: 500, error: 'No se pudo guardar el pedido en disco.' };
     }
-    void this.tick();
+    if (opts.triggerTick) void this.tick();
     return { ok: true, item };
   }
 
@@ -1170,6 +1307,30 @@ export class ShortLaneQueue {
     const docOrderSet = new Set(w.docOrder);
     const isContinuationOrReview = (it: ShortLaneQueueItem) => it.what === 'review' || countedSet.has(targetKeyOfItem(it));
     const isFormatExplorer = (it: ShortLaneQueueItem) => inferPieceKindOfItem(it) === 'format_explorer';
+    const hasColaOrder = (it: ShortLaneQueueItem) => Number.isInteger(it.colaOrder) && (it.colaOrder as number) > 0;
+    // Unified Cola order (Raydel 12/31/2026 07:52 AM): when items carry explicit `colaOrder` from La Cola,
+    // La Cola IS the single source of truth — never let the legacy wheel block or reorder them!
+    const colaOrderedPool = eligibleItems.filter(({ item }) => isFormatExplorer(item) || item.what === 'review' || hasColaOrder(item));
+    if (colaOrderedPool.some(({ item }) => hasColaOrder(item))) {
+      colaOrderedPool.sort((a, b) => {
+        const aFe = isFormatExplorer(a.item) ? 0 : 1;
+        const bFe = isFormatExplorer(b.item) ? 0 : 1;
+        if (aFe !== bFe) return aFe - bFe;
+        const aRev = a.item.what === 'review' ? 0 : 1;
+        const bRev = b.item.what === 'review' ? 0 : 1;
+        if (aRev !== bRev) return aRev - bRev;
+        const ao = hasColaOrder(a.item) ? (a.item.colaOrder as number) : 999_999;
+        const bo = hasColaOrder(b.item) ? (b.item.colaOrder as number) : 999_999;
+        if (ao !== bo) return ao - bo;
+        return a.item.enqueuedAt - b.item.enqueuedAt;
+      });
+      const chosen = colaOrderedPool[0];
+      const lane =
+        chosen.item.preferredLane !== 'auto' && chosen.compatibleLanes.includes(chosen.item.preferredLane)
+          ? chosen.item.preferredLane
+          : chosen.compatibleLanes[0];
+      return { item: chosen.item, lane };
+    }
     // Skeptic R1 #1 + R6 #1 + R2 #1 + R3 #1 (rotation): whenever docOrder is configured (>=1 doc), NEW wheel pieces
     // MUST belong to docOrder; never repeat a doc already used in the current cycle, and avoid `avoidDocId` whenever
     // more than one FREE (non-running) remaining doc exists in the cycle.
@@ -1341,7 +1502,8 @@ export class ShortLaneQueue {
 
       // Skeptic R1 #1 + R2 #5: visit all pending (item, lane) combinations at most once per tick (never starve after 30 defers)
       const deferredPairs = new Set<string>();
-      const maxSteps = Math.max(3, this.state.items.length * ALL_SHORT_LANES.length + ALL_SHORT_LANES.length);
+      let attemptedAutoRefill = false;
+      const maxSteps = Math.max(6, (this.state.items.length + 6) * ALL_SHORT_LANES.length + ALL_SHORT_LANES.length);
       for (let guard = 0; guard < maxSteps; guard++) {
         // Skeptic #8: re-check kill/enable switch AND Mac load right before EACH lane launch!
         if (!this.isEnabled()) {
@@ -1370,7 +1532,28 @@ export class ShortLaneQueue {
         if (!freeLanes.length) break;
 
         const yellowCloudOnly = Boolean(laneLoad.yellowCloudAllowed);
-        const picked = this.pickNextGlobalDispatch(freeLanes, this.now(), deferredPairs, yellowCloudOnly);
+        let picked = this.pickNextGlobalDispatch(freeLanes, this.now(), deferredPairs, yellowCloudOnly);
+        if (!picked && !attemptedAutoRefill && this.deps.discoverRefillCandidates) {
+          attemptedAutoRefill = true;
+          const refillRes = await this.tryAutoRefill(freeLanes);
+          if (!this.isEnabled()) {
+            this.lastSkipReason = 'interruptor apagado durante el autorrelleno';
+            break;
+          }
+          if (refillRes.added > 0) {
+            picked = this.pickNextGlobalDispatch(freeLanes, this.now(), deferredPairs, yellowCloudOnly);
+          }
+          if (!picked) {
+            const blockedReason =
+              refillRes.blockedReason ||
+              (refillRes.added > 0
+                ? 'las piezas encontradas no coinciden con las vías libres'
+                : 'no hay recetas guardadas con escenas pendientes listas para las vías libres');
+            this.lastSkipReason = blockedReason;
+            this.maybeNotifyRefillBlocked(freeLanes, blockedReason);
+            break;
+          }
+        }
         if (!picked) {
           if (yellowCloudOnly && this.state.items.some((i) => i.status === 'queued' && i.what === 'review')) {
             this.lastSkipReason = 'memoria en amarillo: revisiones locales aplazadas hasta verde';
@@ -1530,6 +1713,13 @@ export class ShortLaneQueue {
       },
       items: this.state.items,
       alerts: this.state.alerts.slice(-20),
+      autoRefill: {
+        enabled: Boolean(this.deps.discoverRefillCandidates),
+        lastRefillAt: this.lastRefillAt,
+        lastRefillAdded: this.lastRefillAdded,
+        lastRefillBlockedAt: this.lastRefillBlockedAt,
+        lastRefillBlockedReason: this.lastRefillBlockedReason,
+      },
     };
   }
 }
