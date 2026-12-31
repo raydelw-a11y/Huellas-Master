@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { FlowCdpDriver } from '../server/flowCdpDriver';
+import { FlowCdpDriver, isFlowTriggerAlreadyExactForImage, isSafeDirectModeOption } from '../server/flowCdpDriver';
 
 test('Skeptic R2 #1: ensureDirectPromptMode from Agent /chat/ URL navigates cleanly in Node without ReferenceError', async () => {
   const navCalls: string[] = [];
@@ -192,4 +192,58 @@ test('Skeptic R2 #2 & #3: downloadVideoByDirectKey1080p binds strictly to Chrome
     cdpCalls.filter((c) => c.method === 'Browser.setDownloadBehavior').at(-1)?.params?.behavior,
     'default'
   );
+});
+
+test('Flow image mode guard: recognizes exact Nano Banana 9:16 x1 trigger and snake_case icons while failing closed on wrong AR / x4 / video', async () => {
+  assert.equal(isFlowTriggerAlreadyExactForImage('🍌 Nano Banana 3 crop_9_16 x1', '9:16'), true);
+  assert.equal(isFlowTriggerAlreadyExactForImage('🍌 Nano Banana 3 crop_9_16 x1', '16:9'), false, 'wrong aspect ratio must fail closed');
+  assert.equal(isFlowTriggerAlreadyExactForImage('🍌 Nano Banana 3 crop_9_16 x4', '9:16'), false, 'x4 must fail closed');
+  assert.equal(isFlowTriggerAlreadyExactForImage('🍌 Nano Banana 3 crop_9_16', '9:16'), false, 'missing explicit x1 must fail closed');
+  assert.equal(isFlowTriggerAlreadyExactForImage('Veo 3.1 - Lite [Lower Priority] crop_9_16 x1', '9:16'), false, 'video model must fail closed');
+  assert.equal(
+    isSafeDirectModeOption('photo_library Image', '', 'image', { tagName: 'button', type: 'button', hasSelectionAttr: true }),
+    true
+  );
+
+  // ensureDirectPromptMode for image succeeds when trigger already positively proves Nano Banana + crop_9_16 + x1
+  const mkDrv = (finalStTxt: string) => {
+    const d: any = Object.create(FlowCdpDriver.prototype);
+    d.sessionId = 'sess-img';
+    d.sleep = async () => {};
+    d.ensureDeepThinkingOn = async () => {};
+    d.evalJson = async (expr: string) => {
+      if (expr.includes('location.href')) return 'https://flow.google.com/project/abc';
+      if (expr.includes('Settings trigger') && !expr.includes('runConfigureAttempt') && expr.includes('return visible(')) return true;
+      return { hasSettings: true, modeConfirmed: false, framesConfirmed: true, x1Confirmed: false, lowerSelected: false, finalStTxt };
+    };
+    return d;
+  };
+
+  const okImg = await mkDrv('🍌 Nano Banana 3 crop_9_16 x1').ensureDirectPromptMode({
+    projectUrl: 'https://flow.google.com/project/abc',
+    mode: 'image',
+    aspectRatio: '9:16',
+  });
+  assert.equal(okImg.ok, true, 'exact Nano Banana 9:16 x1 trigger must be accepted for image mode');
+
+  const wrongAr = await mkDrv('🍌 Nano Banana 3 crop_16_9 x1').ensureDirectPromptMode({
+    projectUrl: 'https://flow.google.com/project/abc',
+    mode: 'image',
+    aspectRatio: '9:16',
+  });
+  assert.equal(wrongAr.ok, false, 'mismatched aspect ratio must still fail closed');
+
+  const x4Img = await mkDrv('🍌 Nano Banana 3 crop_9_16 x4').ensureDirectPromptMode({
+    projectUrl: 'https://flow.google.com/project/abc',
+    mode: 'image',
+    aspectRatio: '9:16',
+  });
+  assert.equal(x4Img.ok, false, 'x4 output must still fail closed');
+
+  const videoUnconfirmed = await mkDrv('Veo 3.1 - Lite [Lower Priority] crop_9_16 x1').ensureDirectPromptMode({
+    projectUrl: 'https://flow.google.com/project/abc',
+    mode: 'video',
+    aspectRatio: '9:16',
+  });
+  assert.equal(videoUnconfirmed.ok, false, 'video mode must NEVER bypass modeConfirmed / framesConfirmed');
 });
