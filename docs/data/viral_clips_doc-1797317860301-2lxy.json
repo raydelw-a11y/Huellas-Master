@@ -1,6 +1,6 @@
 {
   "docId": "doc-1797317860301-2lxy",
-  "savedAt": 1798695334508,
+  "savedAt": 1798696255430,
   "selectedClipId": "vc-1797744365734-3",
   "selectedClipAt": 1798690686382,
   "youtubeUrl": "https://youtu.be/3X8UjhvIjiE",
@@ -247,9 +247,11 @@
       "publishedAt": "12/31/2026 12:21 AM",
       "publishedNetworks": [
         "facebook",
+        "instagram",
+        "tiktok",
         "rumble"
       ],
-      "publishedChangedAt": 1798695334507,
+      "publishedChangedAt": 1798696255430,
       "originalVideo": {
         "title": "1715 Fleet: Three Distinct Worlds Dining Feet Apart",
         "durationSec": 94.033,
