@@ -6,7 +6,7 @@
     "productionType": "DOCUMENTAL_16X9",
     "status": "planificacion",
     "createdAt": "2026-12-19T17:06:14.933Z",
-    "updatedAt": "2026-12-31T14:55:39.427Z",
+    "updatedAt": "2026-12-31T14:57:22.815Z",
     "primaryLanguage": "en",
     "primaryLanguageLocked": true,
     "promptConfig": {
@@ -83,7 +83,7 @@
       "SHOT_PLAN_TAGS_JSON": "{\"support\":[{\"num\":20,\"type\":\"DOCUMENT\",\"era\":1717},{\"num\":87,\"type\":\"MAP\",\"era\":1717},{\"num\":117,\"type\":\"SCALE_MODEL\",\"era\":1718},{\"num\":172,\"type\":\"ROUTE_MAP\",\"era\":1720},{\"num\":233,\"type\":\"INK_DRAWING\",\"era\":1720}],\"archive\":[{\"num\":91,\"key\":\"COPPER_ENGRAVING\",\"era\":1717}],\"hasSelectiveColour\":true}",
       "ROUTE_MAP_PLAN": "[{\"clipNumber\":172,\"places\":[\"Nassau\",\"Berry Islands\",\"Hispaniola\",\"Jamaica\"]}]",
       "SCREEN_GRAPHICS_PLAN": "[{\"kind\":\"name\",\"spoken\":\"in late October, merchant captain Jonathan Barnet\",\"a\":\"Jonathan Barnet\",\"b\":\"Merchant captain, Jamaica\"},{\"kind\":\"name\",\"spoken\":\"Anne Bonny, Mary Read, and\",\"a\":\"Anne Bonny\",\"b\":\"Pirate defendant, New Providence\"},{\"kind\":\"name\",\"spoken\":\"Mary Read, and the enduring mystery\",\"a\":\"Mary Read\",\"b\":\"Pirate defendant, New Providence\"},{\"kind\":\"name\",\"spoken\":\"printer Robert Baldwin, his wife Mary\",\"a\":\"Robert Baldwin\",\"b\":\"Commercial printer, Kingston\"},{\"kind\":\"name\",\"spoken\":\"Jamaican canoe trader Dorothy Thomas\",\"a\":\"Dorothy Thomas\",\"b\":\"Canoe trader, Jamaica\"},{\"kind\":\"name\",\"spoken\":\"Jamaican schooner master Thomas Spenlow\",\"a\":\"Thomas Spenlow\",\"b\":\"Schooner master, Jamaica\"},{\"kind\":\"name\",\"spoken\":\"world that produced John Rackham\",\"a\":\"John Rackham\",\"b\":\"Sloop captain, New Providence\"},{\"kind\":\"name\",\"spoken\":\"Wills, and Charles Vane—struck Spain's salvage\",\"a\":\"Charles Vane\",\"b\":\"Pirate captain, Bahamas\"},{\"kind\":\"name\",\"spoken\":\"Jamaican Governor Lord Archibald Hamilton\",\"a\":\"Lord Archibald Hamilton\",\"b\":\"Royal governor, Jamaica\"},{\"kind\":\"name\",\"spoken\":\"Virginia Lieutenant Governor Alexander Spotswood\",\"a\":\"Alexander Spotswood\",\"b\":\"Lieutenant governor, Virginia\"},{\"kind\":\"name\",\"spoken\":\"Bristol former privateer captain Woodes Rogers\",\"a\":\"Woodes Rogers\",\"b\":\"Royal governor, Bahamas\"},{\"kind\":\"name\",\"spoken\":\"pardoned ex-pirate Benjamin Hornigold captured ten\",\"a\":\"Benjamin Hornigold\",\"b\":\"Pirate hunter, New Providence\"},{\"kind\":\"name\",\"spoken\":\"Dennis McCarthy epitomizes that brutal edge\",\"a\":\"Dennis McCarthy\",\"b\":\"Militia mutineer, Nassau, age 28\"},{\"kind\":\"name\",\"spoken\":\"Spanish flotilla under Don Francisco Cornejo\",\"a\":\"Don Francisco Cornejo\",\"b\":\"Naval commander, Havana\"},{\"kind\":\"name\",\"spoken\":\"it stood Governor Sir Nicholas Lawes\",\"a\":\"Sir Nicholas Lawes\",\"b\":\"Planter governor, Jamaica\"},{\"kind\":\"name\",\"spoken\":\"negotiated a 1720 treaty with Jeremy\",\"a\":\"King Jeremy\",\"b\":\"Miskito king, Eastern Nicaragua\"},{\"kind\":\"name\",\"spoken\":\"mariner James Spatchears swore in\",\"a\":\"James Spatchears\",\"b\":\"Port Royal mariner, Jamaica\"},{\"kind\":\"thesis\",\"spoken\":\"no 1720 witness reported a black pirate flag\",\"a\":\"Rackham sailed under skull-and-cutlasses black flag\",\"b\":\"Only a plain white deception flag recorded\"},{\"kind\":\"thesis\",\"spoken\":\"turn up zero uses of \\\"Calico Jack.\\\"\",\"a\":\"Contemporaries nicknamed John Rackham \\\"Calico Jack\\\"\",\"b\":\"First printed in 1924, 204 years later\"},{\"kind\":\"stamp\",\"spoken\":\"a majority convicted all nine\",\"a\":\"CONVICTED\"},{\"kind\":\"stamp\",\"spoken\":\"Execution was stayed at once\",\"a\":\"STAYED\"}]",
-      "PROMPTS_RESTORED_AT": "1798728923858",
+      "PROMPTS_RESTORED_AT": "1798729029315",
       "REMOTE_RENAME_ACK_STATUS": "all_completed",
       "REMOTE_RENAME_MAIN_OK": "true",
       "REMOTE_RENAME_DEEP_OK": "false",
@@ -12934,7 +12934,7 @@
         "pauseNotes": "",
         "imageReady": true,
         "videoReady": true,
-        "reviewedForEditor": false,
+        "reviewedForEditor": true,
         "recreated": true,
         "auditStatus": "ok",
         "auditReason": "v2 Flow Lower Priority 0 cr (1080p): exterior tribunal colonial Spanish Town 1720 de día, verificado en 4 fotogramas y audio limpio (-35.1 dB).",
@@ -12961,7 +12961,8 @@
             "note": "v2 Flow 0 cr (1080p): exterior tribunal colonial Spanish Town 1720, audio limpio -35.1 dB.",
             "versionKey": "file:305_Clip_Flow_1080p_oak_clerk_desk_inside_4K.mp4|saved:1798693513446"
           }
-        ]
+        ],
+        "reviewedUpdatedAt": 1798728992702
       },
       {
         "id": "clip-306-1797829971212-306",
@@ -12975,7 +12976,7 @@
         "pauseNotes": "",
         "imageReady": true,
         "videoReady": true,
-        "reviewedForEditor": false,
+        "reviewedForEditor": true,
         "recreated": true,
         "auditStatus": "ok",
         "auditReason": "v2 Flow Lower Priority 0 cr (1080p): escenario completamente distinto para romper repetición visual, verificado en 4 fotogramas y nivel de audio limpio.",
@@ -13002,7 +13003,8 @@
             "note": "v2 Flow 0 cr (1080p): escaparate librería luminosa 1964, audio limpio -29.0 dB.",
             "versionKey": "file:306_Clip_Flow_1080p_sunlit_oak_archive_desk_4K.mp4|saved:1798693463321"
           }
-        ]
+        ],
+        "reviewedUpdatedAt": 1798729005561
       },
       {
         "id": "clip-307-1797829971212-307",
@@ -13016,7 +13018,7 @@
         "pauseNotes": "",
         "imageReady": true,
         "videoReady": true,
-        "reviewedForEditor": false,
+        "reviewedForEditor": true,
         "recreated": false,
         "auditStatus": "ok",
         "auditReason": "Sincronizado con el tramo de voz narrativa.",
@@ -13030,7 +13032,8 @@
         "reframeConfidence": 0.8,
         "reframeReason": "Plano sin personas: encuadre central fijo (50%), sin paneo ni enfoque lateral",
         "videoAuditReason": "",
-        "videoAuditIssues": []
+        "videoAuditIssues": [],
+        "reviewedUpdatedAt": 1798729015652
       },
       {
         "id": "clip-308-1797829971213-308",
@@ -13044,7 +13047,7 @@
         "pauseNotes": "",
         "imageReady": true,
         "videoReady": true,
-        "reviewedForEditor": false,
+        "reviewedForEditor": true,
         "recreated": true,
         "auditStatus": "ok",
         "auditReason": "v2 Flow Lower Priority 0 cr (1080p): escenario completamente distinto para romper repetición visual, verificado en 4 fotogramas y nivel de audio limpio.",
@@ -13071,7 +13074,8 @@
             "note": "v2 Flow 0 cr (1080p): archivo universitario moderno blanco con estanterías compactas, audio limpio -31.1 dB.",
             "versionKey": "file:308_Clip_Flow_1080p_sunlit_library_oak_desk_4K.mp4|saved:1798693463321"
           }
-        ]
+        ],
+        "reviewedUpdatedAt": 1798729029173
       },
       {
         "id": "clip-309-1797829971213-309",
@@ -13085,7 +13089,7 @@
         "pauseNotes": "",
         "imageReady": true,
         "videoReady": true,
-        "reviewedForEditor": false,
+        "reviewedForEditor": true,
         "recreated": true,
         "auditStatus": "ok",
         "auditReason": "v2 Flow Lower Priority 0 cr (1080p): escenario completamente distinto para romper repetición visual, verificado en 4 fotogramas y nivel de audio limpio.",
@@ -13112,7 +13116,8 @@
             "note": "v2 Flow 0 cr (1080p): balandra 1720 anclada en cabo rocoso del Caribe, audio limpio -27.7 dB.",
             "versionKey": "file:309_Clip_Flow_1080p_inside_empty_paneled_1720_4K.mp4|saved:1798693463321"
           }
-        ]
+        ],
+        "reviewedUpdatedAt": 1798729042745
       },
       {
         "id": "clip-310-1797829971213-310",
@@ -19993,7 +19998,7 @@
         "at": 1798243626771
       }
     },
-    "rev": 1798726243960
+    "rev": 1798726243965
   },
   {
     "id": "doc-1797317860301-2lxy",
