@@ -292,6 +292,22 @@ test('session-work-window.js: dueños separados no se mezclan, rechaza Flow y pr
   const flowRes = await env.mgr.openTab({ owner: 'smm', url: 'https://flow.google.com/project/abc' });
   assert.equal(flowRes.ok, true);
   assert.equal(flowRes.windowId, smm.windowId);
+  assert.equal(
+    env.windows.get(flowRes.windowId)?.tabs.find((t: any) => t.id === flowRes.tabId)?.mutedInfo?.muted,
+    true,
+    'Flow en ventana existente debe quedar silenciado'
+  );
+
+  // También en una ventana de trabajo recién creada para otro dueño (p. ej. editor-video)
+  const flowNewWin = await env.mgr.openTab({ owner: 'editor-video', url: 'https://flow.google.com/project/xyz' });
+  assert.equal(flowNewWin.ok, true);
+  assert.equal(flowNewWin.createdWindow, true);
+  assert.equal(
+    env.windows.get(flowNewWin.windowId)?.tabs.find((t: any) => t.id === flowNewWin.tabId)?.mutedInfo?.muted,
+    true,
+    'Flow en ventana nueva debe nacer y quedar silenciado'
+  );
+  await env.mgr.closeWindowOrTab({ owner: 'editor-video' });
 
   // Cerrar video-auditor no toca la ventana de smm
   await env.mgr.closeWindowOrTab({ owner: 'video-auditor' });

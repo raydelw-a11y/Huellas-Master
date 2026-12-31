@@ -4145,9 +4145,31 @@ export class FlowCdpDriver {
           }
           await this.sleep(350);
           startBtnPos = await readStartBtnPos();
-          // Second pass: if a dark Angular CDK backdrop still intercepts Start, send a trusted CDP mouse click on the backdrop + Escape
-          if (startBtnPos && !startBtnPos.ok && startBtnPos.occluded && startBtnPos.hitIsBackdrop && typeof startBtnPos.x === 'number' && typeof startBtnPos.y === 'number') {
-            await this.nativeClickPoint(startBtnPos.x, startBtnPos.y).catch(() => {});
+          // Second pass (Skeptic R1 #1): if a dark Angular CDK backdrop still intercepts Start, NEVER click Start's own
+          // coordinates — find a safe corner point on `.cdk-overlay-backdrop` away from interactive controls, verify it
+          // right before clicking, and fall back to Escape if no safe backdrop-only point is present.
+          if (startBtnPos && !startBtnPos.ok && startBtnPos.occluded && startBtnPos.hitIsBackdrop) {
+            const safeBackdropPt = await this.evalJson<{ ok: boolean; x?: number; y?: number }>(`(() => {
+              const bd = document.querySelector('.cdk-overlay-backdrop');
+              if (!bd || typeof bd.getBoundingClientRect !== 'function' || typeof document.elementFromPoint !== 'function') return { ok: false };
+              const cs = getComputedStyle(bd);
+              if (!cs || cs.display === 'none' || cs.visibility === 'hidden' || parseFloat(cs.opacity) <= 0) return { ok: false };
+              const br = bd.getBoundingClientRect();
+              const candidates = [
+                [Math.round(br.left + 12), Math.round(br.top + 12)],
+                [Math.round(br.right - 12), Math.round(br.top + 12)],
+                [Math.round(br.left + 12), Math.round(br.bottom - 12)],
+              ];
+              for (const [cx, cy] of candidates) {
+                if (cx <= 0 || cy <= 0) continue;
+                const el = document.elementFromPoint(cx, cy);
+                if (el && el.matches?.('.cdk-overlay-backdrop')) return { ok: true, x: cx, y: cy };
+              }
+              return { ok: false };
+            })()`).catch(() => ({ ok: false }) as { ok: boolean; x?: number; y?: number });
+            if (safeBackdropPt?.ok && typeof safeBackdropPt.x === 'number' && typeof safeBackdropPt.y === 'number') {
+              await this.nativeClickPoint(safeBackdropPt.x, safeBackdropPt.y).catch(() => {});
+            }
             if (this.cdp) {
               await this.cdp
                 .send('Input.dispatchKeyEvent', { type: 'keyDown', key: 'Escape', code: 'Escape', windowsVirtualKeyCode: 27 }, this.sessionId)
