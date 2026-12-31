@@ -26,6 +26,7 @@ test('isVidsQuotaErrorMessage matches monthly, legacy daily, and remaining-secon
   assert.equal(isVidsQuotaErrorMessage('Cuota mensual de Google Vids agotada'), true);
   assert.equal(isVidsQuotaErrorMessage('Cuota diaria de Google Vids agotada'), true);
   assert.equal(isVidsQuotaErrorMessage('Google Vids: quedan 1 s y se necesitan 10 s'), true);
+  assert.equal(isVidsQuotaErrorMessage('VIDS quota limit check failed'), false);
   assert.equal(isVidsQuotaErrorMessage('Error de red temporal'), false);
 });
 
