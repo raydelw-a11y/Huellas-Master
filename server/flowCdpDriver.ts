@@ -1246,6 +1246,31 @@ export function isFlowTriggerAlreadyExactForImage(text: string, aspectRatio?: '1
   return true;
 }
 
+/**
+ * Positive fail-closed check for an already-configured Video Settings trigger
+ * (e.g. "Veo 3.1 - Lite [Lower Priority] crop_9_16 8s x1"): requires explicit video model without image conflict,
+ * explicit `x1` without `x2..x9`, exact aspect ratio match when requested, and explicit `Lower Priority` when required.
+ * Caller MUST ALSO verify Frames mode (`framesConfirmed || composerHasStartFrameChip`).
+ */
+export function isFlowTriggerAlreadyExactForVideo(
+  text: string,
+  aspectRatio?: '16:9' | '9:16',
+  preferLowerPriority = false
+): boolean {
+  const s = String(text || '').replace(/\s+/g, ' ').trim();
+  if (!s) return false;
+  if (!doesFlowSettingsTriggerMatchMode(s, 'video')) return false;
+  if (!/\bx\s*1\b/i.test(s) || /\bx\s*[2-9]\b/i.test(s)) return false;
+  if (hasFlowTriggerContradictoryAspectRatio(s, aspectRatio)) return false;
+  if (aspectRatio === '9:16') {
+    if (!/(?:crop_9_16|crop_portrait|\b9\s*:\s*16\b|\bportrait\b)/i.test(s)) return false;
+  } else if (aspectRatio === '16:9') {
+    if (!/(?:crop_16_9|crop_landscape|\b16\s*:\s*9\b|\blandscape\b)/i.test(s)) return false;
+  }
+  if (preferLowerPriority && !/\blower\s+priority\b/i.test(s)) return false;
+  return true;
+}
+
 /** Strips known leading Material/Google-Symbols icon ligatures (e.g. "image Image" -> "Image", "photo_library Image" -> "Image"). */
 function stripMaterialIconPrefix(raw: string): string {
   return String(raw || '')
@@ -2451,7 +2476,7 @@ export class FlowCdpDriver {
         }
         return visible(document.querySelector('button[aria-label="Settings trigger"]'));
       })()`);
-      const runConfigureAttempt = () => this.evalJson<{ hasSettings: boolean; modeConfirmed: boolean; framesConfirmed: boolean; x1Confirmed: boolean; lowerSelected: boolean; finalStTxt: string }>(`(async () => {
+      const runConfigureAttempt = () => this.evalJson<{ hasSettings: boolean; modeConfirmed: boolean; framesConfirmed: boolean; x1Confirmed: boolean; lowerSelected: boolean; finalStTxt: string; composerHasStartFrameChip?: boolean }>(`(async () => {
         const clean = (s) => String(s || '').replace(/\\s+/g, ' ').trim();
         const visible = (el) => {
           if (!el || !el.isConnected) return false;
@@ -2620,19 +2645,36 @@ export class FlowCdpDriver {
         const freshStBtn = document.querySelector('button[aria-label="Settings trigger"]');
         const finalStTxt = freshStBtn && visible(freshStBtn) ? clean(freshStBtn.innerText || freshStBtn.textContent || '') : '';
         if (/\\bx\\s*[2-9]\\b/i.test(finalStTxt)) x1Confirmed = false;
-        return { hasSettings: true, modeConfirmed, framesConfirmed, x1Confirmed, lowerSelected, finalStTxt };
+        // Confirm Frames mode directly on the active composer: exactly 1 visible, enabled Start empty-chip
+        const findComposerRoot = (anchor) => {
+          let cur = anchor && anchor.parentElement;
+          for (let d = 0; cur && d < 8; d += 1, cur = cur.parentElement) {
+            if (cur.querySelector('[role="textbox"], [data-slate-editor="true"]')) return cur;
+          }
+          return document;
+        };
+        const composerRoot = findComposerRoot(freshStBtn || stBtn);
+        const startChips = Array.from(composerRoot.querySelectorAll('button[type="button"].empty-chip'))
+          .filter((b) => visible(b) && !b.disabled && clean(b.innerText || '') === 'Start');
+        const composerHasStartFrameChip = startChips.length === 1;
+        return { hasSettings: true, modeConfirmed, framesConfirmed, x1Confirmed, lowerSelected, finalStTxt, composerHasStartFrameChip };
       })()`);
       let cfg = await runConfigureAttempt();
       const triggerMatchesMode = (c: typeof cfg) =>
         Boolean(c?.finalStTxt) && doesFlowSettingsTriggerMatchMode(c.finalStTxt, opts.mode);
       const triggerAlreadyExactImage = (c: typeof cfg) =>
         opts.mode === 'image' && isFlowTriggerAlreadyExactForImage(c?.finalStTxt || '', opts.aspectRatio);
+      const triggerAlreadyExactVideo = (c: typeof cfg) =>
+        opts.mode === 'video' &&
+        Boolean(c?.framesConfirmed || c?.composerHasStartFrameChip) &&
+        isFlowTriggerAlreadyExactForVideo(c?.finalStTxt || '', opts.aspectRatio, Boolean(opts.preferLowerPriority));
       const hasAspectContradiction = (c: typeof cfg) =>
         hasFlowTriggerContradictoryAspectRatio(c?.finalStTxt || '', opts.aspectRatio);
       if (
         cfg?.hasSettings &&
         (hasAspectContradiction(cfg) ||
           (!triggerAlreadyExactImage(cfg) &&
+            !triggerAlreadyExactVideo(cfg) &&
             (!cfg.modeConfirmed || !triggerMatchesMode(cfg) || cfg.x1Confirmed !== true || (opts.mode === 'video' && !cfg.framesConfirmed))))
       ) {
         await this.sleep(400);
@@ -2640,20 +2682,22 @@ export class FlowCdpDriver {
       }
       const aspectContradicts = hasAspectContradiction(cfg);
       const exactImageOk = !aspectContradicts && triggerAlreadyExactImage(cfg);
-      const modeMatchesTrigger = Boolean((cfg?.modeConfirmed && triggerMatchesMode(cfg)) || exactImageOk);
-      const x1Ok = Boolean(cfg?.x1Confirmed === true || exactImageOk);
+      const exactVideoOk = !aspectContradicts && triggerAlreadyExactVideo(cfg);
+      const modeMatchesTrigger = Boolean((cfg?.modeConfirmed && triggerMatchesMode(cfg)) || exactImageOk || exactVideoOk);
+      const x1Ok = Boolean(cfg?.x1Confirmed === true || exactImageOk || exactVideoOk);
+      const framesOk = Boolean(opts.mode !== 'video' || cfg?.framesConfirmed || exactVideoOk);
       await this.ensureDeepThinkingOn();
       const allConfirmed = Boolean(
         cfg?.hasSettings &&
           !aspectContradicts &&
           modeMatchesTrigger &&
           x1Ok &&
-          (opts.mode !== 'video' || cfg?.framesConfirmed)
+          framesOk
       );
       return {
         ok: allConfirmed,
         directMode: Boolean(cfg?.hasSettings),
-        lowerPrioritySelected: Boolean(cfg?.lowerSelected),
+        lowerPrioritySelected: Boolean(cfg?.lowerSelected || (exactVideoOk && opts.preferLowerPriority)),
         ...(allConfirmed
           ? {}
           : !cfg?.hasSettings

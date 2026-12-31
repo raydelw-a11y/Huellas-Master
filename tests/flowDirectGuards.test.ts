@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { FlowCdpDriver, isFlowTriggerAlreadyExactForImage, isSafeDirectModeOption } from '../server/flowCdpDriver';
+import { FlowCdpDriver, isFlowTriggerAlreadyExactForImage, isFlowTriggerAlreadyExactForVideo, isSafeDirectModeOption } from '../server/flowCdpDriver';
 
 test('Skeptic R2 #1: ensureDirectPromptMode from Agent /chat/ URL navigates cleanly in Node without ReferenceError', async () => {
   const navCalls: string[] = [];
@@ -214,7 +214,7 @@ test('Flow image mode guard: recognizes exact Nano Banana 9:16 x1 trigger and sn
     d.evalJson = async (expr: string) => {
       if (expr.includes('location.href')) return 'https://flow.google.com/project/abc';
       if (expr.includes('Settings trigger') && !expr.includes('runConfigureAttempt') && expr.includes('return visible(')) return true;
-      return { hasSettings: true, modeConfirmed: false, framesConfirmed: true, x1Confirmed: false, lowerSelected: false, finalStTxt };
+      return { hasSettings: true, modeConfirmed: false, framesConfirmed: false, x1Confirmed: false, lowerSelected: false, finalStTxt };
     };
     return d;
   };
@@ -292,4 +292,49 @@ test('Flow image mode guard: recognizes exact Nano Banana 9:16 x1 trigger and sn
 
   const unknownPrefix = isSafeDirectModeOption('unrelated_foo Image', '', 'image', { tagName: 'button', type: 'button', hasSelectionAttr: true });
   assert.equal(unknownPrefix, false, 'unknown snake_case prefix must NOT be stripped as a Material icon');
+
+  // Flow video mode guard: exact Veo 3.1 Lite Lower Priority 9:16 8s x1 + visible Start chip
+  assert.equal(isFlowTriggerAlreadyExactForVideo('Veo 3.1 - Lite [Lower Priority] crop_9_16 8s x1', '9:16', true), true);
+  assert.equal(isFlowTriggerAlreadyExactForVideo('Veo 3.1 - Lite [Lower Priority] crop_16_9 8s x1', '9:16', true), false);
+  assert.equal(isFlowTriggerAlreadyExactForVideo('Veo 3.1 - Lite [Lower Priority] crop_9_16 8s x4', '9:16', true), false);
+  assert.equal(isFlowTriggerAlreadyExactForVideo('Omni 1.2 Flash crop_9_16 8s x1', '9:16', true), false, 'preferLowerPriority=true must reject non-Lower-Priority');
+  assert.equal(isFlowTriggerAlreadyExactForVideo('🍌 Nano Banana 3 crop_9_16 x1', '9:16', false), false, 'image model must fail closed for video');
+
+  const mkVideoDrv = (finalStTxt: string, composerHasStartFrameChip: boolean) => {
+    const d: any = Object.create(FlowCdpDriver.prototype);
+    d.sessionId = 'sess-vid';
+    d.sleep = async () => {};
+    d.ensureDeepThinkingOn = async () => {};
+    d.evalJson = async (expr: string) => {
+      if (expr.includes('location.href')) return 'https://flow.google.com/project/abc';
+      if (expr.includes('Settings trigger') && !expr.includes('runConfigureAttempt') && expr.includes('return visible(')) return true;
+      return { hasSettings: true, modeConfirmed: false, framesConfirmed: false, x1Confirmed: false, lowerSelected: false, finalStTxt, composerHasStartFrameChip };
+    };
+    return d;
+  };
+
+  const okVid = await mkVideoDrv('Veo 3.1 - Lite [Lower Priority] crop_9_16 8s x1', true).ensureDirectPromptMode({
+    projectUrl: 'https://flow.google.com/project/abc',
+    mode: 'video',
+    aspectRatio: '9:16',
+    preferLowerPriority: true,
+  });
+  assert.equal(okVid.ok, true, 'exact Lower Priority 9:16 x1 trigger + Start chip MUST succeed');
+  assert.equal(okVid.lowerPrioritySelected, true);
+
+  const noStartChip = await mkVideoDrv('Veo 3.1 - Lite [Lower Priority] crop_9_16 8s x1', false).ensureDirectPromptMode({
+    projectUrl: 'https://flow.google.com/project/abc',
+    mode: 'video',
+    aspectRatio: '9:16',
+    preferLowerPriority: true,
+  });
+  assert.equal(noStartChip.ok, false, 'video mode WITHOUT Start chip and WITHOUT framesConfirmed MUST fail closed');
+
+  const noLowerPriority = await mkVideoDrv('Omni 1.2 Flash crop_9_16 8s x1', true).ensureDirectPromptMode({
+    projectUrl: 'https://flow.google.com/project/abc',
+    mode: 'video',
+    aspectRatio: '9:16',
+    preferLowerPriority: true,
+  });
+  assert.equal(noLowerPriority.ok, false, 'video mode with preferLowerPriority=true MUST reject Omni/non-Lower-Priority');
 });
