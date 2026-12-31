@@ -47372,7 +47372,7 @@ const shortLaneQueue = new ShortLaneQueue({
         }
 
         // 1b. Official POV Contemplativo tab (`~/Library/Application Support/HuellasMaster/pov-contemplative/<docId>/state.json`)
-        const povc = povContemplativeCtrl.inspectForQueue(docId);
+        const povc = povContemplativeCtrl.inspectForQueueSync(docId);
         if (povc) {
           diskRecipes.push({
             docId,
@@ -47537,7 +47537,7 @@ const shortLaneQueue = new ShortLaneQueue({
       if (item.what === 'review') {
         return { ok: false, reason: 'POV Contemplativo no admite what=review desde la cola automática.' };
       }
-      const povc = povContemplativeCtrl.inspectForQueue(item.docId);
+      const povc = povContemplativeCtrl.inspectForQueueSync(item.docId);
       if (!povc) return { ok: false, reason: `No existe receta de POV Contemplativo para ${item.docId}.` };
       if (povc.notReadyReason) return { ok: false, reason: povc.notReadyReason };
       if (Number(item.baseAt) !== povc.baseAt) {
@@ -47598,11 +47598,14 @@ const shortLaneQueue = new ShortLaneQueue({
   dispatchToLane: async (item, lane, ctx) => {
     try {
       if (item.clipId === POV_CONTEMPLATIVE_QUEUE_CLIP_ID) {
-        const res = povContemplativeCtrl.launchScenesForQueue(item.docId, lane, item.baseAt, {
+        const res = await povContemplativeCtrl.launchScenesForQueue(item.docId, lane, item.baseAt, {
           ...(item.only ? { only: item.only } : {}),
           ...(item.what ? { what: item.what } : {}),
         });
         if (!res.ok) {
+          if ('deferred' in res && res.deferred) {
+            return { ok: false, deferred: true, error: res.error };
+          }
           return { ok: false, error: 'error' in res ? res.error : 'Error arrancando POV Contemplativo.', retryable: Boolean('retryable' in res && res.retryable) };
         }
         return { ok: true, waitCompletion: res.waitCompletion };
