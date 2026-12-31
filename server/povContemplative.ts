@@ -2102,7 +2102,11 @@ export function registerPovContemplativeRoutes(app: any, deps: PovContemplativeR
       return { ok: false, error: 'POV Contemplativo ya está corriendo para este documental.', retryable: true };
     }
     const dirs = getContemplativeDir(docId, true);
-    if ('error' in dirs) return { ok: false, error: dirs.error, retryable: dirs.status === 409 };
+    if ('error' in dirs) {
+      return dirs.status === 409
+        ? { ok: false, deferred: true, error: dirs.error }
+        : { ok: false, error: dirs.error, retryable: false };
+    }
     const currentMarks = readImageMarks(dirs.dir);
     for (let n = 1; n <= POV_CONTEMPLATIVE_SCENE_COUNT; n++) {
       if (!currentMarks[String(n)]) {
