@@ -1,5 +1,6 @@
 import { CHANNEL_SLOGAN, PRIMARY_LANGUAGE_PROMPT_NAME, docPrimaryLanguage, usesNeutralGraphics } from '../src/utils/docLanguage';
 import { hasSlogan, isOnlySlogan, officialSloganTranslation, sloganLangOf, sloganWarning } from '../src/utils/officialSlogan';
+import { fileSha256Hex, verifySavedVoiceFileFingerprint } from './exportSlogan';
 import { MEMBER_JOIN_URL, stripMemberFooter, withMemberFooter } from '../src/utils/memberFooter';
 import { properNamesRule, spellOutEnglishNumbers } from '../src/utils/translationRules';
 import { spellOutCaptionTextNumbers } from '../src/utils/viralClipCuts';
@@ -388,6 +389,7 @@ interface LangCache {
     baseFile: string;
     baseMtimeMs: number;
     at: number;
+    sha256?: string;
   };
   thumbFiles?: Record<string, { at: number; text: string }>;
   /** The full mix (translated voice + the documentary's music and effects), or why it could not be made */
@@ -2820,6 +2822,11 @@ export function registerLangVersionRoutes(app: any, deps: LangVersionDeps) {
         } catch {}
       }
     }
+    const savedVoiceOut = outFile(root, lang, 'voice');
+    let savedVoiceSha256 = '';
+    try {
+      savedVoiceSha256 = fileSha256Hex(savedVoiceOut);
+    } catch {}
     patchCache(doc.id, lang.code, (c) => {
       c.voice = {
         durationSec: Number(totalSec.toFixed(2)),
@@ -2839,6 +2846,7 @@ export function registerLangVersionRoutes(app: any, deps: LangVersionDeps) {
         baseFile: base.fileName,
         baseMtimeMs: base.mtimeMs,
         at: Date.now(),
+        ...(savedVoiceSha256 ? { sha256: savedVoiceSha256 } : {}),
       };
     });
     // The .srt on this voice's clock: each caption shows while the narrator says it
@@ -3972,17 +3980,28 @@ export function registerLangVersionRoutes(app: any, deps: LangVersionDeps) {
       const cache = readCache(doc.id, lang.code);
       const savedVoicePath = root ? outFile(root, lang, 'voice') : '';
       const voiceFileExists = Boolean(savedVoicePath && cache.voiceCues && statOrNull(savedVoicePath));
-      const voiceMatchesRequested =
-        !expectedVoiceFilePath ||
-        (voiceFileExists && path.resolve(String(expectedVoiceFilePath)) === path.resolve(savedVoicePath));
-      const hasVoice = voiceFileExists && voiceMatchesRequested;
+      const fpCheck = voiceFileExists
+        ? verifySavedVoiceFileFingerprint({
+            savedVoicePath,
+            expectedVoiceFilePath,
+            cachedSha256: cache.voice?.sha256,
+            cachedAtMs: cache.voice?.at,
+          })
+        : { ok: false, reason: expectedVoiceFilePath ? 'El archivo de voz seleccionado no corresponde a una pista guardada verificada.' : undefined };
+      const hasVoice = voiceFileExists && fpCheck.ok;
       const hasSubtitles = Boolean(root && localText(outFile(root, lang, 'srt')).trim());
       const hasDescription = Boolean(String(cache.seo?.description || '').trim());
-      if (expectedVoiceFilePath && !voiceMatchesRequested) {
+      if (voiceFileExists && !fpCheck.ok) {
         return {
           state: 'warning',
-          warning:
-            'El archivo de voz seleccionado no coincide con la pista guardada comprobada de ese idioma: no se pudo verificar que diga el eslogan oficial palabra por palabra.',
+          warning: fpCheck.reason || 'El archivo de voz en disco no coincide con la versión verificada.',
+          checked: { voice: false, subtitles: hasSubtitles, description: hasDescription },
+        };
+      }
+      if (expectedVoiceFilePath && !voiceFileExists) {
+        return {
+          state: 'warning',
+          warning: fpCheck.reason || 'El archivo de voz seleccionado no tiene pista guardada verificada en ese idioma.',
           checked: { voice: false, subtitles: hasSubtitles, description: hasDescription },
         };
       }

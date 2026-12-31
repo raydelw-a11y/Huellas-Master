@@ -1,6 +1,14 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { verifyExportOfficialSlogan, extractPlaqueTexts } from '../server/exportSlogan';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import {
+  verifyExportOfficialSlogan,
+  extractPlaqueTexts,
+  fileSha256Hex,
+  verifySavedVoiceFileFingerprint,
+} from '../server/exportSlogan';
 
 test('verifyExportOfficialSlogan checks voice, plaques, subtitles, and description per language', () => {
   // 1. Wrong EN slogan on closing plaque -> caught even when subtitles are official!
@@ -134,6 +142,50 @@ test('verifyExportOfficialSlogan checks voice, plaques, subtitles, and descripti
   assert.equal(unmatchedVoice.ok, false, 'non-matching external EN voice file must fail closed');
   assert.equal(unmatchedVoice.checked.voice, false);
 
-  // 10. extractPlaqueTexts collects text fields safely
+  // 10. Skeptic R5 #2: Empty primary docScript + good subtitles MUST fail closed (`ok: false`, `checked.voice: false`)!
+  const emptyPrimaryScript = verifyExportOfficialSlogan({
+    srt: '1\n00:00:01,000 --> 00:00:05,000\nEvery story leaves a trace. Here, we follow its trail.\n',
+    docLang: 'en',
+    docScript: '',
+    otherVoice: false,
+  });
+  assert.equal(emptyPrimaryScript.ok, false, 'empty primary script MUST fail closed even with good subtitles');
+  assert.equal(emptyPrimaryScript.checked.voice, false);
+  assert.ok(emptyPrimaryScript.issues.some((i) => i.where === 'voice'));
+
+  // 11. extractPlaqueTexts collects text fields safely
   assert.deepEqual(extractPlaqueTexts([{ line1: 'Hello', line2: 'World', ignored: 123 }, null]), ['Hello', 'World']);
+});
+
+test('verifySavedVoiceFileFingerprint validates real files on disk and detects same-name replacement or different file path', (t) => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'hm-slogan-fp-'));
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+  const savedVoice = path.join(dir, 'en_voice.mp3');
+  const otherVoice = path.join(dir, 'other_en_voice.mp3');
+  fs.writeFileSync(savedVoice, Buffer.from('OFFICIAL-EN-VOICE-V1'));
+  fs.writeFileSync(otherVoice, Buffer.from('ALTERED-EN-VOICE-V2'));
+  const shaV1 = fileSha256Hex(savedVoice);
+
+  // Matching path + matching SHA-256 -> ok: true
+  assert.equal(
+    verifySavedVoiceFileFingerprint({ savedVoicePath: savedVoice, expectedVoiceFilePath: savedVoice, cachedSha256: shaV1 }).ok,
+    true
+  );
+
+  // Different file path -> ok: false
+  const diffPath = verifySavedVoiceFileFingerprint({
+    savedVoicePath: savedVoice,
+    expectedVoiceFilePath: otherVoice,
+    cachedSha256: shaV1,
+  });
+  assert.equal(diffPath.ok, false);
+
+  // Same filename overwritten with different bytes (Skeptic R5 #1) -> ok: false!
+  fs.writeFileSync(savedVoice, Buffer.from('REPLACED-SAME-NAME-AUDIO'));
+  const replaced = verifySavedVoiceFileFingerprint({
+    savedVoicePath: savedVoice,
+    expectedVoiceFilePath: savedVoice,
+    cachedSha256: shaV1,
+  });
+  assert.equal(replaced.ok, false, 'same-filename replacement on disk MUST invalidate prior verification');
 });

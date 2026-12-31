@@ -1,10 +1,61 @@
 // The channel's official slogan in what an export carries (12/25/2026; extended 12/31/2026 with plaques, description
 // and structured pre-ready verification): checks voice, plaques/cards, subtitles and description per language so no
 // documentary is marked ready with a free translation («Every story leaves a mark…»).
+import crypto from 'crypto';
+import fs from 'fs';
+import path from 'path';
 import { checkSloganText, hasSlogan, isCustomSlogan, sloganWarning, type SloganLang } from '../src/utils/officialSlogan';
 import { CHANNEL_SLOGAN } from '../src/utils/docLanguage';
 import { parseSrtCues } from './langVersions';
 import { guessLang } from './shortReviewFields';
+
+export function fileSha256Hex(filePath: string): string {
+  const hash = crypto.createHash('sha256');
+  hash.update(fs.readFileSync(filePath));
+  return hash.digest('hex');
+}
+
+/** Verifies that the voice file on disk matches the requested path AND has not been replaced since the cached verification. */
+export function verifySavedVoiceFileFingerprint(o: {
+  savedVoicePath: string;
+  expectedVoiceFilePath?: string;
+  cachedSha256?: string;
+  cachedAtMs?: number;
+}): { ok: boolean; reason?: string } {
+  if (!o.savedVoicePath || !fs.existsSync(o.savedVoicePath)) {
+    return { ok: false, reason: 'No existe el archivo de voz guardado en disco.' };
+  }
+  if (o.expectedVoiceFilePath && path.resolve(String(o.expectedVoiceFilePath)) !== path.resolve(o.savedVoicePath)) {
+    return {
+      ok: false,
+      reason:
+        'El archivo de voz seleccionado no coincide con la pista guardada comprobada de ese idioma: no se pudo verificar que diga el eslogan oficial palabra por palabra.',
+    };
+  }
+  try {
+    const st = fs.statSync(o.savedVoicePath);
+    if (!st.isFile() || st.size <= 0) return { ok: false, reason: 'El archivo de voz guardado está vacío.' };
+    if (o.cachedSha256) {
+      const actual = fileSha256Hex(o.savedVoicePath);
+      if (actual !== o.cachedSha256) {
+        return {
+          ok: false,
+          reason:
+            'El archivo de voz en disco cambió después de su última verificación (huella distinta): vuelve a verificar o regenerar la pista antes de exportar.',
+        };
+      }
+    } else if (Number(o.cachedAtMs || 0) > 0 && st.mtimeMs > Number(o.cachedAtMs) + 15000) {
+      return {
+        ok: false,
+        reason:
+          'El archivo de voz en disco fue modificado después de generarse en la página: vuelve a verificar o regenerar la pista antes de exportar.',
+      };
+    }
+    return { ok: true };
+  } catch {
+    return { ok: false, reason: 'No se pudo leer el archivo de voz guardado para comprobar su huella.' };
+  }
+}
 
 export interface SloganCheckIssue {
   where: 'voice' | 'plaque' | 'subtitles' | 'description';
@@ -129,6 +180,11 @@ export function verifyExportOfficialSlogan(o: {
     checked.voice = true;
     const inScript = sloganWarning({ lang: o.docLang, voice: o.docScript, expected: false });
     if (inScript) issues.push({ where: 'voice', detail: inScript });
+  } else {
+    issues.push({
+      where: 'voice',
+      detail: 'No hay guion de narración guardado para comprobar que la voz principal diga el eslogan oficial palabra por palabra.',
+    });
   }
 
   // 2. Plaques / closing cards (docGraphics) — check in voiceLang (and subLang if different)
