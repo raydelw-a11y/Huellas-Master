@@ -371,7 +371,7 @@ function resolveAndCheckDiskRecipe(
       return { status: 'already_queued', recipe };
     }
     if (blockedTargetBaseKeys.has(tbKey)) {
-      return { status: 'unavailable', detail: 'Esta receta/versión fue cancelada o requiere atención.' };
+      return { status: 'unavailable', detail: 'Esta receta/versión requiere atención o fue cancelada manualmente por Raydel.' };
     }
     return { status: 'matched', recipe };
   };
@@ -467,8 +467,9 @@ export function selectNextFromColaOrder(input: {
       return [...reroutedMap[tbKey]];
     }
     if (recipe.hasPeoplePending) {
-      // Skeptic R1 #2: ONLY fall back to free GEMINI when VIDS is paused due to daily quota exhaustion (NEVER on manual pause!)
-      return vidsQuotaExhausted ? ['GEMINI'] : ['VIDS'];
+      // Raydel & Despachador (12/31 6:06–6:07 PM): when VIDS monthly quota is exhausted, route people scenes
+      // automatically to FLOW (Lower Priority 0 cr first, <= 24 cr cap) or GEMINI (0 cr) — never on manual pause!
+      return vidsQuotaExhausted ? ['FLOW', 'GEMINI'] : ['VIDS'];
     }
     const freeFirst: ShortLane[] = (['FLOW', 'VIDS', 'GEMINI'] as ShortLane[]).filter((l) => !pausedSet.has(l));
     return freeFirst.length > 0 ? freeFirst : ['FLOW', 'VIDS', 'GEMINI'];

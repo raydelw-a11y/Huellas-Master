@@ -7807,10 +7807,11 @@ export function registerGeminiProductionRoutes(app: any, deps: GeminiProdDeps) {
         const resolveShotEngine = (attemptsDone: number): 'FLOW' | 'GEMINI' | 'VIDS' => {
           if (!own) return spec.engine === 'VIDS' ? 'VIDS' : 'GEMINI';
           if (shot.hasPeople) {
-            // Skeptic R2 #1: when VIDS daily quota is exhausted and the queue selected free GEMINI (0 cr), keep GEMINI!
-            if (spec.engine === 'GEMINI' && spec.vidsQuotaExhausted === true) return 'GEMINI';
-            // Head-slot manual FLOW reroute while VIDS daily quota is exhausted (Lower Priority 0 cr first / Omni <= 24 cr/clip).
-            if (spec.engine === 'FLOW' && spec.vidsQuotaExhausted === true && spec.manualFlowPeopleOverride === true) return 'FLOW';
+            // Raydel & Despachador (12/31 6:06–6:07 PM): when VIDS monthly quota is exhausted, NEVER bounce people
+            // scenes back to VIDS; run on FLOW (Lower Priority 0 cr first, <= 24 cr cap) or GEMINI (0 cr)!
+            if (spec.vidsQuotaExhausted === true && (spec.engine === 'FLOW' || spec.engine === 'GEMINI')) {
+              return spec.engine;
+            }
             // Raydel's people rule: attempts 1 and 2 ALWAYS go to Vids (0 cr); attempt 3 only tries Flow Lower Priority (0 cr).
             if (attemptsDone < 2) return 'VIDS';
             return spec.engine === 'FLOW' ? 'FLOW' : 'VIDS';
@@ -8232,7 +8233,9 @@ export function registerGeminiProductionRoutes(app: any, deps: GeminiProdDeps) {
             // (Lower Priority only); paid Omni (<= 24 cr) remains reserved for attempt 3+ (attemptsDone >= 2)!
             const spentOnShot = getShotSpentCredits(shot.n);
             const remainingShotBudget = Math.max(0, FLOW_OMNI_EXPECTED_CREDITS_PER_VIDEO - spentOnShot);
-            const enforceZeroCrEarlyPeople = Boolean(shot.hasPeople && spec.manualFlowPeopleOverride === true && s2.attempts - 1 < 2);
+            // Raydel (12/31 6:06 PM): when VIDS monthly quota is exhausted, Flow tries Lower Priority (0 cr) first
+            // (`preferLowerPriority: true`) and may spend up to 24 cr/clip if Omni is needed.
+            const enforceZeroCrEarlyPeople = Boolean(shot.hasPeople && spec.vidsQuotaExhausted !== true && s2.attempts - 1 < 2);
             const effectiveShotBudget = enforceZeroCrEarlyPeople ? 0 : remainingShotBudget;
             spec.progress(
               `${label} · escena ${i + 1} de ${total}: Flow (9:16 · Lower Priority primero, saldo clip ${effectiveShotBudget}/${FLOW_OMNI_EXPECTED_CREDITS_PER_VIDEO} cr) crea el video (intento ${s2.attempts})…`,

@@ -1386,6 +1386,6 @@ test('Skeptic R1 #4 & #5: Cola order precedes legacy queued items, and Mac load 
     vidsQuotaExhausted: true,
   });
   assert.equal(selVidsQuota.candidates.length, 1);
-  assert.deepEqual(selVidsQuota.candidates[0].allowedLanes, ['GEMINI']);
-  assert.equal(selVidsQuota.candidates[0].preferredLane, 'GEMINI');
+  assert.deepEqual(selVidsQuota.candidates[0].allowedLanes, ['FLOW', 'GEMINI']);
+  assert.equal(selVidsQuota.candidates[0].preferredLane, 'auto');
 });

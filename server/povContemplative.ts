@@ -160,6 +160,7 @@ export interface PovContemplativeRouteDeps {
   ) => Promise<{ ok: boolean; response?: string; error?: string }>;
   runPovShots: (spec: PovRunSpec) => Promise<PovRunResult>;
   stopPovShots: (tid: string) => void;
+  isVidsQuotaExhausted?: () => boolean;
   shortReview: {
     add: (piece: ShortPiece) => { ok: true; position: number; already: boolean } | { ok: false; status: number; error: string };
     where?: (kind: ShortPiece['kind'], id: string) => { running: boolean; step: string; waitingFor: string; position: number };
@@ -1711,6 +1712,7 @@ export function registerPovContemplativeRoutes(app: any, deps: PovContemplativeR
         tid,
         docId: ctx.docId,
         engine,
+        ...(deps.isVidsQuotaExhausted?.() ? { vidsQuotaExhausted: true } : {}),
         own: { label: 'POV Contemplativo', about: `${state.recipe.place}`.slice(0, 120) },
         outDir: dirs.dir,
         stateFile,
@@ -2274,12 +2276,12 @@ export function registerPovContemplativeRoutes(app: any, deps: PovContemplativeR
     if (!pendingScenes.length && !needsPrepOnly) {
       return { ok: false, error: 'Todas las escenas solicitadas de POV Contemplativo ya tienen video válido.', retryable: false };
     }
-    // Skeptic R1 #4 + R2 doubt + vids-quota-reroute R1 #1: re-validate people-on-VIDS restriction BEFORE generating
-    // missing opening images or animating; allow free GEMINI (0 cr) ONLY when VIDS daily quota is exhausted, NEVER paid FLOW!
-    const allowFreeGeminiPeople = engine === 'GEMINI' && opts?.vidsQuotaExhausted === true;
-    const allowManualFlowPeopleOnVidsQuota =
-      engine === 'FLOW' && opts?.vidsQuotaExhausted === true && opts?.manualFlowPeopleOverride === true;
-    if (engine !== 'VIDS' && !allowFreeGeminiPeople && !allowManualFlowPeopleOnVidsQuota && pendingScenes.some((s) => Boolean(s.hasPeople))) {
+    // Raydel & Despachador (12/31 6:06–6:07 PM): when VIDS monthly quota is exhausted, allow BOTH FLOW
+    // (Lower Priority 0 cr first, <= 24 cr cap) and GEMINI (0 cr) automatically for people scenes!
+    const effectiveVidsQuotaExhausted = opts?.vidsQuotaExhausted === true || deps.isVidsQuotaExhausted?.() === true;
+    const allowPeopleNonVidsOnQuota =
+      effectiveVidsQuotaExhausted && (engine === 'FLOW' || engine === 'GEMINI');
+    if (engine !== 'VIDS' && !allowPeopleNonVidsOnQuota && pendingScenes.some((s) => Boolean(s.hasPeople))) {
       return {
         ok: false,
         deferred: true,
@@ -2357,8 +2359,8 @@ export function registerPovContemplativeRoutes(app: any, deps: PovContemplativeR
               tid,
               docId,
               engine,
-              ...(opts?.vidsQuotaExhausted ? { vidsQuotaExhausted: true } : {}),
-              ...(allowManualFlowPeopleOnVidsQuota ? { manualFlowPeopleOverride: true } : {}),
+              ...(effectiveVidsQuotaExhausted ? { vidsQuotaExhausted: true } : {}),
+              ...(opts?.manualFlowPeopleOverride ? { manualFlowPeopleOverride: true } : {}),
               own: { label: 'POV Contemplativo (imágenes)', about: `${freshState.recipe!.place}`.slice(0, 120) },
               outDir: dirs.dir,
               stateFile,
@@ -2496,12 +2498,7 @@ export function registerPovContemplativeRoutes(app: any, deps: PovContemplativeR
         }
 
         // Skeptic R2 #4: check people-on-VIDS guard BEFORE touching disk or launching Phase C!
-        if (
-          engine !== 'VIDS' &&
-          !allowFreeGeminiPeople &&
-          !allowManualFlowPeopleOnVidsQuota &&
-          scenesToAnimate.some((s) => Boolean(s.hasPeople))
-        ) {
+        if (engine !== 'VIDS' && !allowPeopleNonVidsOnQuota && scenesToAnimate.some((s) => Boolean(s.hasPeople))) {
           return failJob(
             `Hay escenas con personas pendientes de animar en POV Contemplativo y la vía elegida es ${engine} (se requiere VIDS).`
           );
@@ -2550,8 +2547,8 @@ export function registerPovContemplativeRoutes(app: any, deps: PovContemplativeR
               tid,
               docId,
               engine,
-              ...(opts?.vidsQuotaExhausted ? { vidsQuotaExhausted: true } : {}),
-              ...(allowManualFlowPeopleOnVidsQuota ? { manualFlowPeopleOverride: true } : {}),
+              ...(effectiveVidsQuotaExhausted ? { vidsQuotaExhausted: true } : {}),
+              ...(opts?.manualFlowPeopleOverride ? { manualFlowPeopleOverride: true } : {}),
               own: { label: 'POV Contemplativo', about: `${preLaunchState.recipe.place}`.slice(0, 120) },
               outDir: animOutDir,
               stateFile,

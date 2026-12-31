@@ -38144,13 +38144,13 @@ function launchOwnScenesJob(
   const nameless = todo.filter((n) => !shots.has(n));
   if (nameless.length) return { ok: false, statusCode: 400, error: `El guion nombra escenas que no describe: ${nameless.join(', ')}.` };
   const engine: ShortLane = body?.engine === 'VIDS' ? 'VIDS' : body?.engine === 'GEMINI' ? 'GEMINI' : 'FLOW';
-  // Skeptic R3 #1/#3 & R4 #1 + vids-quota-reroute R1 #1: check ONLY the actual pending `todo` scenes across non-VIDS engines;
-  // allow free GEMINI (0 cr) when VIDS daily quota is exhausted (`vidsQuotaExhausted === true`), or an explicit manual
-  // head-slot reroute to FLOW (`manualFlowPeopleOverride === true`, Lower Priority 0 cr first / Omni <= 24 cr/clip).
-  const allowFreeGeminiPeople = engine === 'GEMINI' && opts?.vidsQuotaExhausted === true;
-  const allowManualFlowPeopleOnVidsQuota =
-    engine === 'FLOW' && opts?.vidsQuotaExhausted === true && opts?.manualFlowPeopleOverride === true;
-  if (!review && engine !== 'VIDS' && !allowFreeGeminiPeople && !allowManualFlowPeopleOnVidsQuota && todo.some((n) => Boolean(shots.get(n)?.hasPeople))) {
+  // Raydel & Despachador (12/31 6:06–6:07 PM): when VIDS monthly quota is exhausted (either passed from queue
+  // OR live on `shortLaneQueue.isVidsQuotaExhausted()` for direct manual launches), allow BOTH FLOW (Lower Priority
+  // 0 cr first, <= 24 cr cap) and GEMINI (0 cr) for people scenes without bouncing back to VIDS!
+  const effectiveVidsQuotaExhausted = opts?.vidsQuotaExhausted === true || shortLaneQueue.isVidsQuotaExhausted();
+  const allowPeopleNonVidsOnQuota =
+    effectiveVidsQuotaExhausted && (engine === 'FLOW' || engine === 'GEMINI');
+  if (!review && engine !== 'VIDS' && !allowPeopleNonVidsOnQuota && todo.some((n) => Boolean(shots.get(n)?.hasPeople))) {
     // Skeptic R2 #1: if a manual FLOW reroute is otherwise eligible under VIDS quota exhaustion and is ONLY waiting
     // to become the head Cola slot, defer cleanly (preserving status & attempts) instead of sending to needs_attention!
     if (engine === 'FLOW' && opts?.manualFlowPeopleWaitingForHead === true) {
@@ -38207,8 +38207,8 @@ function launchOwnScenesJob(
       tid: t.id,
       docId: t.docId,
       engine,
-      ...(opts?.vidsQuotaExhausted ? { vidsQuotaExhausted: true } : {}),
-      ...(allowManualFlowPeopleOnVidsQuota ? { manualFlowPeopleOverride: true } : {}),
+      ...(effectiveVidsQuotaExhausted ? { vidsQuotaExhausted: true } : {}),
+      ...(opts?.manualFlowPeopleOverride ? { manualFlowPeopleOverride: true } : {}),
       own: { label: t.label, about: String(t.doc.publishTitle || t.doc.title || t.recipe.title || '').slice(0, 200) },
       outDir: own.dir,
       stateFile,
@@ -47074,6 +47074,7 @@ const povContemplativeCtrl = registerPovContemplativeRoutes(app, {
       ...(opts?.attachPaths?.length ? { attachPaths: opts.attachPaths } : {}),
     }),
   runPovShots: (spec) => geminiProdHandlers.runPovShots(spec),
+  isVidsQuotaExhausted: () => shortLaneQueue.isVidsQuotaExhausted(),
   stopPovShots: (tid) => geminiProdHandlers.stopPovShots(tid),
   shortReview,
   viewerReview,
@@ -47890,7 +47891,7 @@ app.post('/api/short-lane-queue/cancel', (req, res) => {
   }
   const id = String(req.body?.id || '').trim();
   if (!id) return res.status(400).json({ ok: false, error: 'Falta id.' });
-  const r = shortLaneQueue.cancel(id);
+  const r = shortLaneQueue.cancel(id, { byRaydel: req.body?.byRaydel === true });
   if (r.ok === false) return res.status(r.statusCode).json({ ok: false, error: r.error });
   return res.json({ ok: true, item: r.item });
 });
@@ -47925,7 +47926,15 @@ app.post('/api/short-lane-queue/pause-lane', (req, res) => {
   if (!isDirectLocalRequest(req)) {
     return res.status(403).json({ ok: false, error: 'Solo peticiones locales directas desde la Mac.' });
   }
-  const r = shortLaneQueue.setLanePaused(String(req.body?.lane || ''), Boolean(req.body?.paused), String(req.body?.reason || ''));
+  const r = shortLaneQueue.setLanePaused(
+    String(req.body?.lane || ''),
+    Boolean(req.body?.paused),
+    String(req.body?.reason || ''),
+    {
+      ...(req.body?.quotaExhausted === true ? { quotaExhausted: true } : {}),
+      ...(Number.isFinite(Number(req.body?.autoResumeAtMs)) ? { autoResumeAtMs: Number(req.body.autoResumeAtMs) } : {}),
+    }
+  );
   if (r.ok === false) return res.status(400).json({ ok: false, error: r.error });
   return res.json(r);
 });

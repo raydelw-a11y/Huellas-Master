@@ -111,6 +111,8 @@ export interface ShortLaneQueueItem {
   enqueuedAt: number;
   startedAt?: number;
   finishedAt?: number;
+  /** Who cancelled this item: only explicit `'raydel'` cancellations block auto-refill for this targetBaseKey. */
+  cancelledBy?: 'raydel' | 'agent' | 'system';
   retryAfterMs?: number;
   lastError?: string;
 }
@@ -402,6 +404,49 @@ export function extractBusyTargets(busyReason: string | null | undefined): Extra
     out.push({ docId, tid, isReview });
   }
   return out;
+}
+
+/**
+ * Computes the exact UTC timestamp (ms) of the next Google Vids monthly quota reset:
+ * 1st of the next calendar month at 00:00:00 America/Los_Angeles (= 03:00 AM America/New_York).
+ */
+export function nextVidsMonthlyResetMs(nowMs: number): number {
+  const safeNow = Number.isFinite(nowMs) ? nowMs : Date.now();
+  const fmt = new Intl.DateTimeFormat('en-US', {
+    timeZone: 'America/Los_Angeles',
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit',
+    hour: '2-digit',
+    minute: '2-digit',
+    hourCycle: 'h23',
+  });
+  const partsOf = (ms: number) => {
+    const map: Record<string, number> = {};
+    for (const p of fmt.formatToParts(new Date(ms))) {
+      if (p.type !== 'literal') map[p.type] = Number(p.value);
+    }
+    return map;
+  };
+  const cur = partsOf(safeNow);
+  const nextYear = cur.month === 12 ? cur.year + 1 : cur.year;
+  const nextMonth = cur.month === 12 ? 1 : cur.month + 1;
+  // 00:00 America/Los_Angeles is either 07:00 UTC (PDT) or 08:00 UTC (PST)
+  for (const utcHour of [7, 8]) {
+    const cand = Date.UTC(nextYear, nextMonth - 1, 1, utcHour, 0, 0, 0);
+    const p = partsOf(cand);
+    if (p.year === nextYear && p.month === nextMonth && p.day === 1 && p.hour === 0) {
+      return cand;
+    }
+  }
+  return Date.UTC(nextYear, nextMonth - 1, 1, 8, 0, 0, 0);
+}
+
+/** Matches Google Vids quota exhaustion messages (monthly or legacy daily wording, plus remaining-seconds exhaustion). */
+export function isVidsQuotaErrorMessage(errorMsg: string): boolean {
+  return /cuota (?:mensual|diaria) de google vids agotada|vids lleg[oó] a su l[ií]mite de uso|vids.*quota|quota.*vids|quedan\s+\d+\s*s\s+y\s+se\s+necesitan\s+\d+\s*s/i.test(
+    String(errorMsg || '')
+  );
 }
 
 /**
@@ -828,7 +873,14 @@ export class ShortLaneQueue {
     const out = new Set<string>();
     for (const it of this.state.items) {
       if (it.what === 'review') continue;
-      if (it.status === 'queued' || it.status === 'running' || it.status === 'needs_attention' || it.status === 'cancelled') {
+      // Despachador (12/31 6:06 PM): system/agent cancellations must NOT permanently block auto-refill;
+      // only active items, `needs_attention`, or explicit manual cancellations by Raydel block this targetBaseKey.
+      if (
+        it.status === 'queued' ||
+        it.status === 'running' ||
+        it.status === 'needs_attention' ||
+        (it.status === 'cancelled' && it.cancelledBy === 'raydel')
+      ) {
         out.add(`${targetKeyOfItem(it)}|${Number(it.baseAt) || 0}`);
       }
     }
@@ -1259,7 +1311,10 @@ export class ShortLaneQueue {
     return { ok: true, item };
   }
 
-  cancel(id: string): { ok: true; item: ShortLaneQueueItem } | { ok: false; statusCode: number; error: string } {
+  cancel(
+    id: string,
+    opts?: { byRaydel?: boolean }
+  ): { ok: true; item: ShortLaneQueueItem } | { ok: false; statusCode: number; error: string } {
     const item = this.state.items.find((x) => x.id === id);
     if (!item) return { ok: false, statusCode: 404, error: `No existe el pedido «${id}».` };
     if (item.status === 'done' || item.status === 'cancelled') {
@@ -1267,14 +1322,17 @@ export class ShortLaneQueue {
     }
     const prevStatus = item.status;
     const prevFinishedAt = item.finishedAt;
+    const prevCancelledBy = item.cancelledBy;
     const wasRunning = prevStatus === 'running';
     item.status = 'cancelled';
     item.finishedAt = this.now();
+    item.cancelledBy = opts?.byRaydel === true ? 'raydel' : 'agent';
     // Skeptic R2 #2: persist cancellation strictly; if disk write fails on a queued item, revert and return 500!
     if (!this.persist()) {
       if (!wasRunning) {
         item.status = prevStatus;
         item.finishedAt = prevFinishedAt;
+        item.cancelledBy = prevCancelledBy;
       } else {
         try {
           this.deps.cancelRunningItem?.(item);
@@ -1423,24 +1481,50 @@ export class ShortLaneQueue {
     }
   }
 
-  setLanePaused(laneRaw: string, paused: boolean, reason = ''): { ok: true; lane: ShortLane; paused: boolean } | { ok: false; error: string } {
+  isVidsQuotaExhausted(): boolean {
+    return Boolean(this.state.pausedLanes.VIDS?.paused && this.state.pausedLanes.VIDS?.quotaExhausted === true);
+  }
+
+  setLanePaused(
+    laneRaw: string,
+    paused: boolean,
+    reason = '',
+    opts?: { quotaExhausted?: boolean; autoResumeAtMs?: number }
+  ): { ok: true; lane: ShortLane; paused: boolean } | { ok: false; error: string } {
     const lane = normalizeLane(laneRaw);
     if (!lane) return { ok: false, error: 'Vía inválida: usa FLOW, VIDS o GEMINI.' };
+    const nowMs = this.now();
     const wasVidsQuota = lane === 'VIDS' && this.state.pausedLanes.VIDS?.quotaExhausted === true;
+    const cleanReason = String(reason || '').trim().slice(0, 200);
+    const markVidsQuota =
+      lane === 'VIDS' && Boolean(paused) && (opts?.quotaExhausted === true || isVidsQuotaErrorMessage(cleanReason));
     this.state.pausedLanes[lane] = {
       paused: Boolean(paused),
-      reason: String(reason || '').trim().slice(0, 200),
-      updatedAt: this.now(),
+      reason:
+        cleanReason ||
+        (markVidsQuota
+          ? 'Cuota mensual de Google Vids agotada (auto-pausa hasta el 1.º del mes, 3:00 AM NY; personas desviadas a Flow/Gemini).'
+          : ''),
+      updatedAt: nowMs,
+      ...(markVidsQuota
+        ? {
+            quotaExhausted: true,
+            autoResumeAtMs:
+              Number.isFinite(Number(opts?.autoResumeAtMs)) && Number(opts?.autoResumeAtMs) > nowMs
+                ? Number(opts?.autoResumeAtMs)
+                : nextVidsMonthlyResetMs(nowMs),
+          }
+        : {}),
     };
     if (paused) {
       this.idleSinceMs[lane] = null;
     }
     // Skeptic R4 #2: whenever VIDS leaves auto-quota state (either unpaused OR switched to manual pause), restore auto-rerouted lanes!
-    if (lane === 'VIDS' && (!paused || wasVidsQuota)) {
+    if (lane === 'VIDS' && (!paused || (wasVidsQuota && !markVidsQuota))) {
       this.restoreAutoVidsQuotaReroutes();
     }
     this.persist();
-    if (!paused) void this.tick();
+    if (!paused || markVidsQuota) void this.tick();
     return { ok: true, lane, paused: Boolean(paused) };
   }
 
@@ -2129,33 +2213,31 @@ export class ShortLaneQueue {
   private handleItemFailure(item: ShortLaneQueueItem, errorMsg: string, retryable: boolean): void {
     const cleanErr = String(errorMsg || 'Fallo desconocido').slice(0, 400);
     item.lastError = cleanErr;
-    // Raydel / Despachador (12/31 10:43 AM): when Google Vids hits its daily quota, auto-pause VIDS and reroute
-    // the item to a free lane FIRST (GEMINI 0 cr for people scenes; GEMINI/FLOW 0 cr for non-people scenes)
-    // without losing its Cola order or auto-spending paid Flow credits!
+    // Raydel & Despachador (12/31 6:06–6:07 PM): Google Vids quota is MONTHLY (resets 1st of month at 00:00 PT / 03:00 ET).
+    // Auto-pause VIDS until the monthly reset and automatically route people scenes to FLOW (Lower Priority 0 cr first,
+    // up to 24 cr cap) or GEMINI (0 cr) without stalling!
     const isVidsQuota =
-      item.assignedLane === 'VIDS' &&
-      item.what !== 'review' &&
-      /cuota diaria de google vids agotada|vids lleg[oó] a su l[ií]mite de uso|vids.*quota|quota.*vids/i.test(cleanErr);
+      item.assignedLane === 'VIDS' && item.what !== 'review' && isVidsQuotaErrorMessage(cleanErr);
     // Skeptic R5 #1: if VIDS was ALREADY manually paused, preserve the manual pause and do NOT activate auto-quota reroute!
     const vidsManuallyPaused = Boolean(this.state.pausedLanes.VIDS?.paused && this.state.pausedLanes.VIDS?.quotaExhausted !== true);
     if (isVidsQuota && !vidsManuallyPaused) {
       const nowMs = this.now();
+      const resetAtMs = nextVidsMonthlyResetMs(nowMs);
       this.state.pausedLanes.VIDS = {
         paused: true,
         quotaExhausted: true,
-        autoResumeAtMs: nowMs + 6 * 3600_000,
-        reason: 'Cuota diaria de Google Vids agotada (auto-pausa temporal 6 h para pasar a vías gratuitas).',
+        autoResumeAtMs: resetAtMs,
+        reason: 'Cuota mensual de Google Vids agotada (auto-pausa hasta el 1.º del mes, 3:00 AM NY; personas desviadas a Flow/Gemini).',
         updatedAt: nowMs,
       };
-      const hadFlowFree = item.allowedLanes.includes('FLOW');
       if (item.laneOverrideSource !== 'vids_quota') {
         item.preQuotaAllowedLanes = [...item.allowedLanes];
         item.preQuotaPreferredLane = item.preferredLane;
         item.preQuotaLaneOverride = item.laneOverride === true ? true : undefined;
         item.preQuotaLaneOverrideSource = item.laneOverrideSource === 'manual' ? 'manual' : undefined;
       }
-      item.allowedLanes = hadFlowFree ? ['GEMINI', 'FLOW'] : ['GEMINI'];
-      item.preferredLane = hadFlowFree ? 'auto' : 'GEMINI';
+      item.allowedLanes = ['FLOW', 'GEMINI'];
+      item.preferredLane = 'FLOW';
       item.laneOverride = true;
       item.laneOverrideSource = 'vids_quota';
       item.status = 'queued';
@@ -2164,13 +2246,13 @@ export class ShortLaneQueue {
       item.retryAfterMs = nowMs + 5_000;
       this.persist();
       this.deps.log?.(
-        `[Cola3Vías] Cuota diaria de VIDS agotada en ${item.id}: auto-pausa de VIDS y desvío a vía gratis (${item.allowedLanes.join('/')}).`
+        `[Cola3Vías] Cuota mensual de VIDS agotada en ${item.id}: auto-pausa hasta ${new Date(resetAtMs).toISOString()} y desvío automático a FLOW/GEMINI.`
       );
       this.pushAlert({
         kind: 'refill_blocked',
         lane: 'VIDS',
         itemId: item.id,
-        message: `Cuota diaria de Google Vids agotada: VIDS en pausa y ${item.id} reasignado a vía gratuita (${item.allowedLanes.join('/')}) respetando el orden de La Cola.`,
+        message: `Cuota mensual de Google Vids agotada: VIDS en pausa hasta el 1.º del mes (3:00 AM NY) y ${item.id} reasignado a FLOW/GEMINI respetando el orden de La Cola.`,
       });
       return;
     }
@@ -2211,6 +2293,8 @@ export class ShortLaneQueue {
             busy,
             paused: Boolean(this.state.pausedLanes[lane]?.paused),
             pauseReason: this.state.pausedLanes[lane]?.reason || '',
+            quotaExhausted: Boolean(this.state.pausedLanes[lane]?.quotaExhausted),
+            autoResumeAtMs: this.state.pausedLanes[lane]?.autoResumeAtMs || null,
             idleMinutes: !busy && idleSince !== null ? Math.floor((nowMs - idleSince) / 60_000) : 0,
           },
         ];
