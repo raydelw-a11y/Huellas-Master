@@ -6,7 +6,7 @@
     "productionType": "DOCUMENTAL_16X9",
     "status": "planificacion",
     "createdAt": "2026-12-19T17:06:14.933Z",
-    "updatedAt": "2026-12-31T15:16:52.207Z",
+    "updatedAt": "2026-12-31T15:23:18.029Z",
     "primaryLanguage": "en",
     "primaryLanguageLocked": true,
     "promptConfig": {
@@ -14508,9 +14508,9 @@
         "reviewedForEditor": false,
         "recreated": true,
         "auditStatus": "ok",
-        "auditReason": "v2 Flow Lower Priority 0 cr (1080p): cámara fija fuera de la reja desde el fotograma 0 (0 barrotes apareciendo); 4 prisioneros distintos con movimiento natural, audio -32.5 dB.",
+        "auditReason": "v3 Flow Lower Priority 0 cr (1080p): imagen inicial nueva Nano Banana 3, reja fija 0-8 s, 4 prisioneros distintos con movimiento continuo natural, audio -26.8 dB.",
         "videoSavedFileName": "349_Clip_Flow_1080p_inside_damp_dim_stone_4K.mp4",
-        "videoSavedAt": 1798704211361,
+        "videoSavedAt": 1798730596276,
         "videoDiscardOverriddenAt": 1798054619346,
         "reframe9x16Mode": "auto_focus",
         "reframeFocusXStart": 19,
@@ -14528,9 +14528,9 @@
         "agentReviews": [
           {
             "by": "Video 36",
-            "atMs": 1798704444575,
-            "note": "v2 Flow Lower Priority 0 cr (1080p): cámara fija tras reja desde f0, 4 prisioneros distintos, audio -32.5 dB.",
-            "versionKey": "file:349_Clip_Flow_1080p_inside_damp_dim_stone_4K.mp4|saved:1798704211361"
+            "atMs": 1798730597861,
+            "note": "v3 Flow Lower Priority 0 cr (1080p) + miniatura al día + audio limpio.",
+            "versionKey": "file:349_Clip_Flow_1080p_inside_damp_dim_stone_4K.mp4|saved:1798730596276"
           }
         ]
       },
@@ -15121,9 +15121,9 @@
         "reviewedForEditor": false,
         "recreated": true,
         "auditStatus": "ok",
-        "auditReason": "v2 Flow Lower Priority 0 cr (1080p): familia colonial 1733 con ropa variada caminando con marcha fluida y natural (0 bastón, 0 tropiezos, 0 trajes iguales), audio -36.2 dB.",
+        "auditReason": "v3 Flow Lower Priority 0 cr (1080p): plano diagonal con avance real (fondo pasa claramente de 0 a 8 s), 3 personas distintas sin bastón ni posar a cámara, audio -32.7 dB.",
         "videoSavedFileName": "365_Clip_Flow_1080p_along_quiet_sunlit_1733_4K.mp4",
-        "videoSavedAt": 1798704211361,
+        "videoSavedAt": 1798730596276,
         "videoDiscardOverriddenAt": 1798057300550,
         "reframe9x16Mode": "auto_focus",
         "reframeFocusXStart": 86,
@@ -15141,9 +15141,9 @@
         "agentReviews": [
           {
             "by": "Video 36",
-            "atMs": 1798704444804,
-            "note": "v2 Flow Lower Priority 0 cr (1080p): familia 1733 con ropa variada caminando fluido sin bastón, audio -36.2 dB.",
-            "versionKey": "file:365_Clip_Flow_1080p_along_quiet_sunlit_1733_4K.mp4|saved:1798704211361"
+            "atMs": 1798730598029,
+            "note": "v3 Flow Lower Priority 0 cr (1080p) + miniatura al día + audio limpio.",
+            "versionKey": "file:365_Clip_Flow_1080p_along_quiet_sunlit_1733_4K.mp4|saved:1798730596276"
           }
         ]
       },
@@ -20124,7 +20124,7 @@
         "at": 1798243626771
       }
     },
-    "rev": 1798729750610
+    "rev": 1798729750613
   },
   {
     "id": "doc-1797317860301-2lxy",
