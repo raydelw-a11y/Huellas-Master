@@ -420,3 +420,161 @@ test('Flow image mode guard: recognizes exact Nano Banana 9:16 x1 trigger and sn
   });
   assert.equal(c1Res.ok, false, 'Composer 1 must fail closed when only Composer 2 has a visible Start chip');
 });
+
+test('Flow Image->Video switch: native CDP fallback opens Settings, switches Video+Frames+x1+Select model family->Lower Priority, and fails closed if still non-LP', async () => {
+  const buildSwitchDrv = (finalAfterCdp: string) => {
+    const clicks: Array<{ x: number; y: number }> = [];
+    const keys: string[] = [];
+    const d: any = Object.create(FlowCdpDriver.prototype);
+    d.sessionId = 'sess-switch';
+    d.sleep = async () => {};
+    d.ensureDeepThinkingOn = async () => {};
+    d.nativeClickPoint = async (x: number, y: number) => {
+      clicks.push({ x, y });
+    };
+    d.cdp = {
+      send: async (method: string, params: any) => {
+        if (method === 'Input.dispatchKeyEvent' && params?.type === 'keyDown') keys.push(String(params.key || ''));
+        return {};
+      },
+    };
+    let panelOpen = false;
+    let modeIsVideo = false;
+    let framesSel = false;
+    let x1Sel = false;
+    let modelMenuOpen = false;
+    let lpSel = false;
+    d.evalJson = async (expr: string) => {
+      if (expr.includes('location.href')) return 'https://flow.google.com/project/abc';
+      if (expr.includes('hasAgent')) return false;
+      if (expr.includes('Direct generation') || expr.includes('return visible(document.querySelector(\'button[aria-label="Settings trigger"]\'))')) return true;
+      // Attempt 1 (DOM synthetic click): simulate Flow staying stuck in Image mode (exact production bug!)
+      if (expr.includes('hm_pre_direct_')) {
+        return {
+          hasSettings: true,
+          modeConfirmed: false,
+          framesConfirmed: false,
+          x1Confirmed: true,
+          lowerSelected: false,
+          finalStTxt: '🍌 Nano Banana 3 crop_9_16 x1',
+          composerHasStartFrameChip: false,
+        };
+      }
+      // Attempt 2 (Native CDP fallback)
+      if (expr.includes('return { hasSettings: true, open: activePanes().length > 0, pt: centerOf(stBtn) }')) {
+        return { hasSettings: true, open: panelOpen, pt: { x: 100, y: 200 } };
+      }
+      if (expr.includes('return activePanes().length > 0;')) {
+        if (keys.includes('Escape')) { panelOpen = false; return false; }
+        if (clicks.some((c) => c.x === 100 && c.y === 200)) panelOpen = true;
+        return panelOpen;
+      }
+      if (expr.includes('allowed.has(raw.toLowerCase())')) {
+        if (clicks.some((c) => c.x === 110 && c.y === 210)) modeIsVideo = true;
+        if (expr.includes('return Boolean(el && isSelected(el))')) return modeIsVideo;
+        return { found: true, selected: modeIsVideo, pt: { x: 110, y: 210 } };
+      }
+      if (expr.includes("=== 'frames'")) {
+        if (clicks.some((c) => c.x === 120 && c.y === 220)) framesSel = true;
+        if (expr.includes('return Boolean(el && isSelected(el))')) return framesSel;
+        return { found: true, selected: framesSel, pt: { x: 120, y: 220 } };
+      }
+      if (expr.includes('Aspect ratio:')) return {};
+      if (expr.includes('countControls: countControls.length')) {
+        return { found: true, countControls: 4, selected: false, pt: { x: 130, y: 230 }, stTxt: '' };
+      }
+      if (expr.includes("const x1El = panelItems().find")) {
+        if (clicks.some((c) => c.x === 130 && c.y === 230)) x1Sel = true;
+        return x1Sel;
+      }
+      if (expr.includes('return { already: false, modelBtnPt: centerOf(modelBtn) }')) {
+        return { already: false, modelBtnPt: { x: 140, y: 240 } };
+      }
+      if (expr.includes('veo.*lite.*lower')) {
+        if (clicks.some((c) => c.x === 140 && c.y === 240)) modelMenuOpen = true;
+        return modelMenuOpen ? { x: 150, y: 250 } : null;
+      }
+      if (expr.includes("if (modelBtn && /lower\\\\s+priority/i.test")) {
+        if (clicks.some((c) => c.x === 150 && c.y === 250)) lpSel = true;
+        return lpSel && /lower\s+priority/i.test(finalAfterCdp);
+      }
+      if (expr.includes('composerHasStartFrameChip: Boolean')) {
+        return { finalStTxt: finalAfterCdp, composerHasStartFrameChip: true };
+      }
+      return {};
+    };
+    return { d, clicks, keys };
+  };
+
+  // Success path: Image -> Video + Frames + x1 + Lower Priority via native CDP clicks
+  const okCase = buildSwitchDrv('Veo 3.1 - Lite [Lower Priority] crop_9_16 8s x1');
+  const okRes = await okCase.d.ensureDirectPromptMode({
+    projectUrl: 'https://flow.google.com/project/abc',
+    mode: 'video',
+    preferLowerPriority: true,
+    aspectRatio: '9:16',
+  });
+  assert.equal(okRes.ok, true);
+  assert.equal(okRes.lowerPrioritySelected, true);
+  assert.deepEqual(
+    okCase.clicks,
+    [
+      { x: 100, y: 200 }, // Settings trigger
+      { x: 110, y: 210 }, // Video
+      { x: 120, y: 220 }, // Frames
+      { x: 130, y: 230 }, // x1
+      { x: 140, y: 240 }, // Select model family
+      { x: 150, y: 250 }, // Veo 3.1 - Lite [Lower Priority]
+    ],
+    'native CDP pass must click every required control in order'
+  );
+  assert.ok(okCase.keys.includes('Escape'), 'native CDP pass must close overlay via Escape');
+
+  // Fail-closed path: if finalStTxt still lacks Lower Priority (e.g. Veo Fast or Omni), MUST return ok:false
+  const fastCase = buildSwitchDrv('Veo 3.1 - Fast crop_9_16 8s x1');
+  const fastRes = await fastCase.d.ensureDirectPromptMode({
+    projectUrl: 'https://flow.google.com/project/abc',
+    mode: 'video',
+    preferLowerPriority: true,
+    aspectRatio: '9:16',
+  });
+  assert.equal(fastRes.ok, false);
+  assert.match(String(fastRes.reason), /Lower Priority/i);
+});
+
+test('attachApprovedOpeningImageDirect retries Start click once if lingering overlay absorbed first click', async (t) => {
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'hm-fd-retry-start-'));
+  t.after(() => fs.rmSync(tmp, { recursive: true, force: true }));
+  const img = path.join(tmp, 'Escena_01.jpg');
+  fs.writeFileSync(img, Buffer.alloc(128, 0xbb));
+
+  let startClicks = 0;
+  let closedOverlays = 0;
+  const d: any = Object.create(FlowCdpDriver.prototype);
+  d.sessionId = 'sess-start-retry';
+  d.sleep = async () => {};
+  d.closeOverlays = async () => { closedOverlays += 1; };
+  d.nativeClickPoint = async (x: number, y: number) => {
+    if (x === 92 && y === 703) startClicks += 1;
+  };
+  d.cdp = {
+    on: () => () => {},
+    send: async () => ({}),
+  };
+  d.evalJson = async (expr: string) => {
+    if (expr.includes('querySelectorAll(\'img[src]\')')) return [];
+    if (expr.includes('startChips')) return { ok: true, x: 92, y: 703 };
+    if (expr.includes('cdk-overlay-backdrop')) return true;
+    if (expr.includes('Upload media')) {
+      // Only appears after the 2nd click on Start!
+      return startClicks >= 2 ? { x: 700, y: 90 } : null;
+    }
+    return undefined;
+  };
+  const res = await d.attachApprovedOpeningImageDirect(img);
+  assert.equal(closedOverlays, 1, 'must dismiss lingering backdrop before clicking Start');
+  assert.equal(startClicks, 2, 'must retry clicking Start once when first click did not open Upload media');
+  // Chooser wasn't triggered in this stub, so it stops cleanly at chooser timeout rather than Upload media missing
+  assert.equal(res.ok, false);
+  assert.match(String((res as any).error), /selector de archivo/i);
+});

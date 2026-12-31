@@ -2512,6 +2512,24 @@ export class FlowCdpDriver {
           const r = el.getBoundingClientRect?.();
           return Boolean(r && r.width >= 4 && r.height >= 4);
         };
+        const clickControl = (el) => {
+          if (!el) return;
+          try {
+            const r = el.getBoundingClientRect?.();
+            const cx = r ? Math.round(r.left + r.width / 2) : 0;
+            const cy = r ? Math.round(r.top + r.height / 2) : 0;
+            const opts = { bubbles: true, cancelable: true, view: window, clientX: cx, clientY: cy, button: 0, buttons: 1 };
+            if (typeof PointerEvent === 'function') {
+              el.dispatchEvent(new PointerEvent('pointerdown', { ...opts, pointerId: 1, pointerType: 'mouse', isPrimary: true }));
+            }
+            el.dispatchEvent(new MouseEvent('mousedown', opts));
+            if (typeof PointerEvent === 'function') {
+              el.dispatchEvent(new PointerEvent('pointerup', { ...opts, buttons: 0, pointerId: 1, pointerType: 'mouse', isPrimary: true }));
+            }
+            el.dispatchEvent(new MouseEvent('mouseup', { ...opts, buttons: 0 }));
+          } catch {}
+          try { el.click(); } catch {}
+        };
         const isForbiddenBtn = (el) => {
           const combined = clean((el.innerText || el.textContent || '') + ' ' + (el.getAttribute?.('aria-label') || ''));
           if (/\\b(?:generate|crear|start\\s+generation|arrow_forward|send|submit|download|delete|settings\\s+trigger)\\b/i.test(combined)) return true;
@@ -2525,7 +2543,7 @@ export class FlowCdpDriver {
             el.hasAttribute?.('aria-checked') ||
             el.hasAttribute?.('aria-pressed') ||
             el.hasAttribute?.('data-state');
-          if (!isRoleSel && !(tag === 'button' && type === 'button' && hasSelAttr)) return true;
+          if (!isRoleSel && !(tag === 'button' && type !== 'submit' && hasSelAttr)) return true;
           return false;
         };
         const isSelected = (el) =>
@@ -2541,9 +2559,11 @@ export class FlowCdpDriver {
         const stBtn = document.querySelector('button[aria-label="Settings trigger"]');
         if (!stBtn || !visible(stBtn)) return { hasSettings: false, modeConfirmed: false, framesConfirmed: false, lowerSelected: false };
         const paneSelector = '.cdk-overlay-pane, [data-radix-popper-content-wrapper], [role="menu"], [role="listbox"], [role="dialog"]';
+        const controlSelector = '[role="tab"], [role="radio"], [role="option"], [role="menuitemradio"], [role="menuitem"], button:not([type="submit"])[aria-selected], button:not([type="submit"])[aria-pressed], button:not([type="submit"])[aria-checked], button:not([type="submit"])[data-state]';
         const isSettingsModePane = (p) => {
           if (!visible(p)) return false;
-          const controls = Array.from(p.querySelectorAll('[role="radio"], [role="tab"], button[type="button"][aria-pressed], button[type="button"][aria-selected], button[type="button"][aria-checked], button[type="button"][data-state]')).filter(visible);
+          if (p.querySelector?.('button[aria-label="Select model family"]')) return true;
+          const controls = Array.from(p.querySelectorAll(controlSelector)).filter(visible);
           return controls.some((r) => /\\b(?:image|imagen|video)\\b/i.test(clean(r.innerText || r.textContent || '')));
         };
         // If Settings trigger panel is already open, NEVER click stBtn (clicking toggles it closed in Angular CDK!).
@@ -2553,7 +2573,7 @@ export class FlowCdpDriver {
           for (const pane of document.querySelectorAll(paneSelector)) {
             pane.setAttribute('data-hm-pre-direct', preTag);
           }
-          stBtn.click();
+          clickControl(stBtn);
           for (let i = 0; i < 8; i += 1) {
             await new Promise(r => setTimeout(r, 150));
             const found = Array.from(document.querySelectorAll(paneSelector))
@@ -2567,7 +2587,7 @@ export class FlowCdpDriver {
         const panelItems = () => {
           const out = [];
           for (const p of activePanes()) {
-            for (const el of p.querySelectorAll('[role="tab"], [role="radio"], [role="option"], [role="menuitemradio"], [role="menuitem"], button[type="button"][aria-selected], button[type="button"][aria-pressed], button[type="button"][aria-checked], button[type="button"][data-state]')) {
+            for (const el of p.querySelectorAll(controlSelector)) {
               if (visible(el) && !el.disabled && !isForbiddenBtn(el)) out.push(el);
             }
           }
@@ -2588,8 +2608,12 @@ export class FlowCdpDriver {
         const modeEl = panelItems().find((e) => isTargetMode(clean(e.innerText || e.textContent || '')));
         if (modeEl) {
           if (!isSelected(modeEl)) {
-            modeEl.click();
-            await new Promise(r => setTimeout(r, 250));
+            clickControl(modeEl);
+            for (let w = 0; w < 6; w += 1) {
+              await new Promise(r => setTimeout(r, 150));
+              const re = panelItems().find((e) => isTargetMode(clean(e.innerText || e.textContent || '')));
+              if ((re && isSelected(re)) || isSelected(modeEl)) break;
+            }
           }
           const recheck = panelItems().find((e) => isTargetMode(clean(e.innerText || e.textContent || '')));
           modeConfirmed = Boolean((recheck && isSelected(recheck)) || isSelected(modeEl));
@@ -2597,10 +2621,17 @@ export class FlowCdpDriver {
         let framesConfirmed = ${opts.mode !== 'video'};
         if (${opts.mode === 'video'}) {
           // Skeptic #4: MUST confirm "Frames" (e.g. "crop_free Frames") is actually selected before allowing paid video!
-          const framesEl = panelItems().find((e) => stripIcon(e.innerText || e.textContent || '').toLowerCase() === 'frames');
+          let framesEl = panelItems().find((e) => stripIcon(e.innerText || e.textContent || '').toLowerCase() === 'frames');
+          if (!framesEl) {
+            for (let w = 0; w < 4; w += 1) {
+              await new Promise(r => setTimeout(r, 150));
+              framesEl = panelItems().find((e) => stripIcon(e.innerText || e.textContent || '').toLowerCase() === 'frames');
+              if (framesEl) break;
+            }
+          }
           if (framesEl) {
             if (!isSelected(framesEl)) {
-              framesEl.click();
+              clickControl(framesEl);
               await new Promise(r => setTimeout(r, 250));
             }
             const recheckFrames = panelItems().find((e) => stripIcon(e.innerText || e.textContent || '').toLowerCase() === 'frames');
@@ -2611,17 +2642,17 @@ export class FlowCdpDriver {
           const wantedAr = ${JSON.stringify(opts.aspectRatio || '')};
           const arEl = panelItems().find((e) => clean(e.innerText || '').includes(wantedAr));
           if (arEl) {
-            if (!isSelected(arEl)) { arEl.click(); await new Promise(r => setTimeout(r, 200)); }
+            if (!isSelected(arEl)) { clickControl(arEl); await new Promise(r => setTimeout(r, 200)); }
           } else {
             // Image mode uses a dropdown button[aria-label^="Aspect ratio:"]
             for (const p of activePanes()) {
               const arBtn = p.querySelector('button[aria-label^="Aspect ratio:"]');
               if (arBtn && visible(arBtn) && !clean(arBtn.getAttribute('aria-label') || '').includes(wantedAr)) {
-                arBtn.click();
+                clickControl(arBtn);
                 await new Promise(r => setTimeout(r, 250));
-                const arOpt = Array.from(document.querySelectorAll('.cdk-overlay-pane [role="option"], .cdk-overlay-pane [role="menuitem"], .cdk-overlay-pane button'))
+                const arOpt = Array.from(document.querySelectorAll('.cdk-overlay-pane [role="option"], .cdk-overlay-pane [role="menuitem"], .cdk-overlay-pane button, [data-radix-popper-content-wrapper] [role="option"], [data-radix-popper-content-wrapper] [role="menuitem"]'))
                   .find((el) => visible(el) && clean(el.innerText || '').includes(wantedAr) && !isForbiddenBtn(el));
-                if (arOpt) { arOpt.click(); await new Promise(r => setTimeout(r, 200)); }
+                if (arOpt) { clickControl(arOpt); await new Promise(r => setTimeout(r, 200)); }
                 break;
               }
             }
@@ -2633,7 +2664,7 @@ export class FlowCdpDriver {
         let x1Confirmed = false;
         if (x1El) {
           if (!isSelected(x1El)) {
-            x1El.click();
+            clickControl(x1El);
             await new Promise(r => setTimeout(r, 250));
           }
           const recheckX1 = panelItems().find((e) => /^x\\s*1$/i.test(clean(e.innerText || e.textContent || '')));
@@ -2645,19 +2676,39 @@ export class FlowCdpDriver {
         }
         let lowerSelected = false;
         if (${Boolean(opts.preferLowerPriority)}) {
-          const lpEl = panelItems().find((e) => /lower\\s+priority/i.test(clean(e.innerText || e.textContent || '')));
+          const lpEl = panelItems().find((e) => {
+            const t = clean(e.innerText || e.textContent || '');
+            return /lower\\s+priority/i.test(t) && !/\\bomni\\b/i.test(t);
+          });
           if (lpEl) {
-            lpEl.click();
+            clickControl(lpEl);
             lowerSelected = true;
             await new Promise(r => setTimeout(r, 250));
           } else {
-            // Live Flow DOM: model selector is a button[aria-label="Select model family"] showing "Veo 3.1 - Lite [Lower Priority] arrow_drop_down"
+            // Live Flow DOM: model selector is a button[aria-label="Select model family"] showing e.g. "Veo 3.1 - Fast arrow_drop_down"
             for (const p of activePanes()) {
               const modelBtn = p.querySelector('button[aria-label="Select model family"]');
-              if (modelBtn && /lower\\s+priority/i.test(clean(modelBtn.innerText || ''))) {
+              if (!modelBtn || !visible(modelBtn)) continue;
+              if (/lower\\s+priority/i.test(clean(modelBtn.innerText || ''))) {
                 lowerSelected = true;
                 break;
               }
+              clickControl(modelBtn);
+              for (let m = 0; m < 8; m += 1) {
+                await new Promise(r => setTimeout(r, 150));
+                const menuOpts = Array.from(document.querySelectorAll('.cdk-overlay-pane [role="menuitem"], .cdk-overlay-pane [role="option"], .cdk-overlay-pane [role="menuitemradio"], .flow-model-picker-panel button, [data-radix-popper-content-wrapper] [role="menuitem"], [data-radix-popper-content-wrapper] [role="option"], [role="menu"] [role="menuitem"], [role="listbox"] [role="option"]'))
+                  .filter((el) => visible(el) && !el.disabled && !isForbiddenBtn(el));
+                const lpOpt =
+                  menuOpts.find((el) => /veo.*lite.*lower\\s+priority/i.test(clean(el.innerText || el.textContent || '')) && !/\\bomni\\b/i.test(clean(el.innerText || el.textContent || ''))) ||
+                  menuOpts.find((el) => /lower\\s+priority/i.test(clean(el.innerText || el.textContent || '')) && !/\\bomni\\b/i.test(clean(el.innerText || el.textContent || '')));
+                if (lpOpt) {
+                  clickControl(lpOpt);
+                  await new Promise(r => setTimeout(r, 250));
+                  lowerSelected = /lower\\s+priority/i.test(clean(modelBtn.innerText || ''));
+                  break;
+                }
+              }
+              break;
             }
           }
         }
@@ -2695,6 +2746,319 @@ export class FlowCdpDriver {
         const composerHasStartFrameChip = Boolean(composerRoot && startChips.length === 1);
         return { hasSettings: true, modeConfirmed, framesConfirmed, x1Confirmed, lowerSelected, finalStTxt, composerHasStartFrameChip };
       })()`);
+      const runNativeCdpConfigureAttempt = async (): Promise<{ hasSettings: boolean; modeConfirmed: boolean; framesConfirmed: boolean; x1Confirmed: boolean; lowerSelected: boolean; finalStTxt: string; composerHasStartFrameChip?: boolean }> => {
+        const sendEscape = async () => {
+          await this.cdp
+            .send('Input.dispatchKeyEvent', { type: 'keyDown', key: 'Escape', code: 'Escape', windowsVirtualKeyCode: 27 }, this.sessionId)
+            .catch(() => {});
+          await this.cdp
+            .send('Input.dispatchKeyEvent', { type: 'keyUp', key: 'Escape', code: 'Escape', windowsVirtualKeyCode: 27 }, this.sessionId)
+            .catch(() => {});
+        };
+        const allowedModeLabelsJson = JSON.stringify(
+          opts.mode === 'image'
+            ? [...ALLOWED_DIRECT_IMAGE_MODE_LABELS]
+            : [...ALLOWED_DIRECT_VIDEO_MODE_LABELS]
+        );
+        const wantedArJson = JSON.stringify(opts.aspectRatio || '');
+        const sharedHelpersJs = `
+          const clean = (s) => String(s || '').replace(/\\s+/g, ' ').trim();
+          const visible = (el) => {
+            if (!el || !el.isConnected) return false;
+            const cs = getComputedStyle(el);
+            if (!cs || cs.display === 'none' || cs.visibility === 'hidden' || parseFloat(cs.opacity) <= 0) return false;
+            const r = el.getBoundingClientRect?.();
+            return Boolean(r && r.width >= 4 && r.height >= 4);
+          };
+          const centerOf = (el) => {
+            const r = el.getBoundingClientRect();
+            return { x: Math.round(r.left + r.width / 2), y: Math.round(r.top + r.height / 2) };
+          };
+          const isForbiddenBtn = (el) => {
+            const combined = clean((el.innerText || el.textContent || '') + ' ' + (el.getAttribute?.('aria-label') || ''));
+            if (/\\b(?:generate|crear|start\\s+generation|arrow_forward|send|submit|download|delete|settings\\s+trigger)\\b/i.test(combined)) return true;
+            const tag = String(el.tagName || '').toLowerCase();
+            const type = String(el.getAttribute?.('type') || '').toLowerCase();
+            if (type === 'submit') return true;
+            const role = String(el.getAttribute?.('role') || '').toLowerCase();
+            const isRoleSel = role === 'tab' || role === 'radio' || role === 'option' || role === 'menuitemradio' || role === 'menuitem';
+            const hasSelAttr =
+              el.hasAttribute?.('aria-selected') ||
+              el.hasAttribute?.('aria-checked') ||
+              el.hasAttribute?.('aria-pressed') ||
+              el.hasAttribute?.('data-state');
+            if (!isRoleSel && !(tag === 'button' && type !== 'submit' && hasSelAttr)) return true;
+            return false;
+          };
+          const isSelected = (el) =>
+            el.getAttribute?.('aria-selected') === 'true' ||
+            el.getAttribute?.('aria-checked') === 'true' ||
+            el.getAttribute?.('aria-pressed') === 'true' ||
+            el.getAttribute?.('aria-current') === 'true' ||
+            el.getAttribute?.('data-state') === 'active' ||
+            el.getAttribute?.('data-state') === 'checked' ||
+            el.getAttribute?.('data-state') === 'on' ||
+            el.classList?.contains?.('mdc-tab--active') ||
+            el.classList?.contains?.('mat-button-toggle-checked');
+          const paneSelector = '.cdk-overlay-pane, [data-radix-popper-content-wrapper], [role="menu"], [role="listbox"], [role="dialog"]';
+          const controlSelector = '[role="tab"], [role="radio"], [role="option"], [role="menuitemradio"], [role="menuitem"], button:not([type="submit"])[aria-selected], button:not([type="submit"])[aria-pressed], button:not([type="submit"])[aria-checked], button:not([type="submit"])[data-state]';
+          const isSettingsModePane = (p) => {
+            if (!visible(p)) return false;
+            if (p.querySelector?.('button[aria-label="Select model family"]')) return true;
+            const controls = Array.from(p.querySelectorAll(controlSelector)).filter(visible);
+            return controls.some((r) => /\\b(?:image|imagen|video)\\b/i.test(clean(r.innerText || r.textContent || '')));
+          };
+          const activePanes = () => Array.from(document.querySelectorAll(paneSelector)).filter(isSettingsModePane);
+          const panelItems = () => {
+            const out = [];
+            for (const p of activePanes()) {
+              for (const el of p.querySelectorAll(controlSelector)) {
+                if (visible(el) && !el.disabled && !isForbiddenBtn(el)) out.push(el);
+              }
+            }
+            return out;
+          };
+          const stripIcon = (t) => clean(t).replace(/^(?:image|videocam|photo|photo_library|add_photo_alternate|image_search|collections|movie|movie_creation|smart_display|crop_free|crop_16_9|crop_9_16|crop_portrait|crop_landscape|aspect_ratio|chrome_extension)\\s+(?=\\S)/i, '').trim();
+        `;
+        // 1) Ensure Settings trigger panel is open via trusted CDP click
+        const trigInfo = await this.evalJson<{ hasSettings: boolean; open: boolean; pt?: { x: number; y: number } }>(`(() => {
+          ${sharedHelpersJs}
+          const stBtn = document.querySelector('button[aria-label="Settings trigger"]');
+          if (!stBtn || !visible(stBtn)) return { hasSettings: false, open: false };
+          return { hasSettings: true, open: activePanes().length > 0, pt: centerOf(stBtn) };
+        })()`);
+        if (!trigInfo?.hasSettings) {
+          return { hasSettings: false, modeConfirmed: false, framesConfirmed: false, x1Confirmed: false, lowerSelected: false, finalStTxt: '' };
+        }
+        if (!trigInfo.open && trigInfo.pt) {
+          await this.nativeClickPoint(trigInfo.pt.x, trigInfo.pt.y);
+          for (let i = 0; i < 10; i += 1) {
+            await this.sleep(150);
+            const opened = await this.evalJson<boolean>(`(() => { ${sharedHelpersJs}; return activePanes().length > 0; })()`).catch(() => false);
+            if (opened) break;
+          }
+        }
+        // 2) Select target mode (Video / Image) via trusted CDP click
+        let modeConfirmed = false;
+        const modeInfo = await this.evalJson<{ found: boolean; selected: boolean; pt?: { x: number; y: number } }>(`(() => {
+          ${sharedHelpersJs}
+          const allowed = new Set(${allowedModeLabelsJson});
+          const el = panelItems().find((e) => {
+            const raw = clean(e.innerText || e.textContent || '');
+            return allowed.has(raw.toLowerCase()) || allowed.has(stripIcon(raw).toLowerCase());
+          });
+          if (!el) return { found: false, selected: false };
+          return { found: true, selected: isSelected(el), pt: centerOf(el) };
+        })()`);
+        if (modeInfo?.found) {
+          if (!modeInfo.selected && modeInfo.pt) {
+            await this.nativeClickPoint(modeInfo.pt.x, modeInfo.pt.y);
+            for (let w = 0; w < 10; w += 1) {
+              await this.sleep(150);
+              const sel = await this.evalJson<boolean>(`(() => {
+                ${sharedHelpersJs}
+                const allowed = new Set(${allowedModeLabelsJson});
+                const el = panelItems().find((e) => {
+                  const raw = clean(e.innerText || e.textContent || '');
+                  return allowed.has(raw.toLowerCase()) || allowed.has(stripIcon(raw).toLowerCase());
+                });
+                return Boolean(el && isSelected(el));
+              })()`).catch(() => false);
+              if (sel) { modeConfirmed = true; break; }
+            }
+          } else {
+            modeConfirmed = true;
+          }
+        }
+        // 3) Confirm Frames in video mode via trusted CDP click
+        let framesConfirmed = opts.mode !== 'video';
+        if (opts.mode === 'video') {
+          let framesInfo: { found: boolean; selected: boolean; pt?: { x: number; y: number } } = { found: false, selected: false };
+          for (let w = 0; w < 6; w += 1) {
+            framesInfo = await this.evalJson<{ found: boolean; selected: boolean; pt?: { x: number; y: number } }>(`(() => {
+              ${sharedHelpersJs}
+              const el = panelItems().find((e) => stripIcon(e.innerText || e.textContent || '').toLowerCase() === 'frames');
+              if (!el) return { found: false, selected: false };
+              return { found: true, selected: isSelected(el), pt: centerOf(el) };
+            })()`);
+            if (framesInfo?.found) break;
+            await this.sleep(150);
+          }
+          if (framesInfo?.found) {
+            if (!framesInfo.selected && framesInfo.pt) {
+              await this.nativeClickPoint(framesInfo.pt.x, framesInfo.pt.y);
+              await this.sleep(250);
+              framesConfirmed = await this.evalJson<boolean>(`(() => {
+                ${sharedHelpersJs}
+                const el = panelItems().find((e) => stripIcon(e.innerText || e.textContent || '').toLowerCase() === 'frames');
+                return Boolean(el && isSelected(el));
+              })()`).catch(() => false);
+            } else {
+              framesConfirmed = true;
+            }
+          }
+        }
+        // 4) Select Aspect Ratio via trusted CDP click
+        if (opts.aspectRatio) {
+          const arInfo = await this.evalJson<{ direct?: { selected: boolean; pt: { x: number; y: number } }; dropdownPt?: { x: number; y: number } }>(`(() => {
+            ${sharedHelpersJs}
+            const wantedAr = ${wantedArJson};
+            const arEl = panelItems().find((e) => clean(e.innerText || '').includes(wantedAr));
+            if (arEl) return { direct: { selected: isSelected(arEl), pt: centerOf(arEl) } };
+            for (const p of activePanes()) {
+              const arBtn = p.querySelector('button[aria-label^="Aspect ratio:"]');
+              if (arBtn && visible(arBtn) && !clean(arBtn.getAttribute('aria-label') || '').includes(wantedAr)) {
+                return { dropdownPt: centerOf(arBtn) };
+              }
+            }
+            return {};
+          })()`);
+          if (arInfo?.direct && !arInfo.direct.selected) {
+            await this.nativeClickPoint(arInfo.direct.pt.x, arInfo.direct.pt.y);
+            await this.sleep(200);
+          } else if (arInfo?.dropdownPt) {
+            await this.nativeClickPoint(arInfo.dropdownPt.x, arInfo.dropdownPt.y);
+            for (let w = 0; w < 8; w += 1) {
+              await this.sleep(150);
+              const optPt = await this.evalJson<{ x: number; y: number } | null>(`(() => {
+                ${sharedHelpersJs}
+                const wantedAr = ${wantedArJson};
+                const arOpt = Array.from(document.querySelectorAll('.cdk-overlay-pane [role="option"], .cdk-overlay-pane [role="menuitem"], .cdk-overlay-pane button, [data-radix-popper-content-wrapper] [role="option"], [data-radix-popper-content-wrapper] [role="menuitem"]'))
+                  .find((el) => visible(el) && clean(el.innerText || '').includes(wantedAr) && !isForbiddenBtn(el));
+                return arOpt ? centerOf(arOpt) : null;
+              })()`).catch(() => null);
+              if (optPt) {
+                await this.nativeClickPoint(optPt.x, optPt.y);
+                await this.sleep(200);
+                break;
+              }
+            }
+          }
+        }
+        // 5) Enforce x1 via trusted CDP click
+        let x1Confirmed = false;
+        const x1Info = await this.evalJson<{ found: boolean; countControls: number; selected: boolean; pt?: { x: number; y: number }; stTxt: string }>(`(() => {
+          ${sharedHelpersJs}
+          const stBtn = document.querySelector('button[aria-label="Settings trigger"]');
+          const stTxt = stBtn && visible(stBtn) ? clean(stBtn.innerText || stBtn.textContent || '') : '';
+          const countControls = panelItems().filter((e) => /^x\\s*[1-4]$/i.test(clean(e.innerText || e.textContent || '')));
+          const x1El = countControls.find((e) => /^x\\s*1$/i.test(clean(e.innerText || e.textContent || '')));
+          if (!x1El) return { found: false, countControls: countControls.length, selected: false, stTxt };
+          return { found: true, countControls: countControls.length, selected: isSelected(x1El), pt: centerOf(x1El), stTxt };
+        })()`);
+        if (x1Info?.found) {
+          if (!x1Info.selected && x1Info.pt) {
+            await this.nativeClickPoint(x1Info.pt.x, x1Info.pt.y);
+            await this.sleep(250);
+            x1Confirmed = await this.evalJson<boolean>(`(() => {
+              ${sharedHelpersJs}
+              const x1El = panelItems().find((e) => /^x\\s*1$/i.test(clean(e.innerText || e.textContent || '')));
+              return Boolean(x1El && isSelected(x1El));
+            })()`).catch(() => false);
+          } else {
+            x1Confirmed = true;
+          }
+        } else if (x1Info && x1Info.countControls === 0) {
+          x1Confirmed = /\bx\s*1\b/i.test(x1Info.stTxt) && !/\bx\s*[2-9]\b/i.test(x1Info.stTxt);
+        }
+        // 6) Select Lower Priority (0 cr) via trusted CDP click — including opening `Select model family` dropdown
+        let lowerSelected = false;
+        if (opts.preferLowerPriority) {
+          const lpInfo = await this.evalJson<{ already: boolean; inlinePt?: { x: number; y: number }; modelBtnPt?: { x: number; y: number } }>(`(() => {
+            ${sharedHelpersJs}
+            const lpEl = panelItems().find((e) => {
+              const t = clean(e.innerText || e.textContent || '');
+              return /lower\\s+priority/i.test(t) && !/\\bomni\\b/i.test(t);
+            });
+            if (lpEl) return { already: isSelected(lpEl), inlinePt: centerOf(lpEl) };
+            for (const p of activePanes()) {
+              const modelBtn = p.querySelector('button[aria-label="Select model family"]');
+              if (!modelBtn || !visible(modelBtn)) continue;
+              if (/lower\\s+priority/i.test(clean(modelBtn.innerText || ''))) return { already: true };
+              return { already: false, modelBtnPt: centerOf(modelBtn) };
+            }
+            return { already: false };
+          })()`);
+          if (lpInfo?.already) {
+            lowerSelected = true;
+          } else if (lpInfo?.inlinePt) {
+            await this.nativeClickPoint(lpInfo.inlinePt.x, lpInfo.inlinePt.y);
+            await this.sleep(250);
+            lowerSelected = true;
+          } else if (lpInfo?.modelBtnPt) {
+            await this.nativeClickPoint(lpInfo.modelBtnPt.x, lpInfo.modelBtnPt.y);
+            for (let m = 0; m < 10; m += 1) {
+              await this.sleep(150);
+              const optPt = await this.evalJson<{ x: number; y: number } | null>(`(() => {
+                ${sharedHelpersJs}
+                const menuOpts = Array.from(document.querySelectorAll('.cdk-overlay-pane [role="menuitem"], .cdk-overlay-pane [role="option"], .cdk-overlay-pane [role="menuitemradio"], .flow-model-picker-panel button, [data-radix-popper-content-wrapper] [role="menuitem"], [data-radix-popper-content-wrapper] [role="option"], [role="menu"] [role="menuitem"], [role="listbox"] [role="option"]'))
+                  .filter((el) => visible(el) && !el.disabled && !isForbiddenBtn(el));
+                const lpOpt =
+                  menuOpts.find((el) => /veo.*lite.*lower\\s+priority/i.test(clean(el.innerText || el.textContent || '')) && !/\\bomni\\b/i.test(clean(el.innerText || el.textContent || ''))) ||
+                  menuOpts.find((el) => /lower\\s+priority/i.test(clean(el.innerText || el.textContent || '')) && !/\\bomni\\b/i.test(clean(el.innerText || el.textContent || '')));
+                return lpOpt ? centerOf(lpOpt) : null;
+              })()`).catch(() => null);
+              if (optPt) {
+                await this.nativeClickPoint(optPt.x, optPt.y);
+                await this.sleep(300);
+                lowerSelected = await this.evalJson<boolean>(`(() => {
+                  ${sharedHelpersJs}
+                  for (const p of activePanes()) {
+                    const modelBtn = p.querySelector('button[aria-label="Select model family"]');
+                    if (modelBtn && /lower\\s+priority/i.test(clean(modelBtn.innerText || ''))) return true;
+                  }
+                  const stBtn = document.querySelector('button[aria-label="Settings trigger"]');
+                  return Boolean(stBtn && /lower\\s+priority/i.test(clean(stBtn.innerText || '')));
+                })()`).catch(() => false);
+                break;
+              }
+            }
+          }
+        }
+        // 7) Close Settings overlay cleanly via CDP Escape (up to 2 attempts)
+        for (let attempt = 0; attempt < 2; attempt += 1) {
+          await sendEscape();
+          await this.sleep(200);
+          const stillOpen = await this.evalJson<boolean>(`(() => { ${sharedHelpersJs}; return activePanes().length > 0; })()`).catch(() => false);
+          if (!stillOpen) break;
+        }
+        // 8) Read final visible Settings trigger text & strict composer Start frame chip
+        const finalState = await this.evalJson<{ finalStTxt: string; composerHasStartFrameChip: boolean }>(`(() => {
+          ${sharedHelpersJs}
+          const freshStBtn = document.querySelector('button[aria-label="Settings trigger"]');
+          const finalStTxt = freshStBtn && visible(freshStBtn) ? clean(freshStBtn.innerText || freshStBtn.textContent || '') : '';
+          const findComposerRoot = (anchor) => {
+            let cur = anchor && anchor.parentElement;
+            for (let d = 0; cur && d < 8; d += 1, cur = cur.parentElement) {
+              const triggers = cur.querySelectorAll('button[aria-label="Settings trigger"]');
+              if (triggers.length > 1) return null;
+              const allBoxes = cur.querySelectorAll('[role="textbox"], [data-slate-editor="true"]');
+              if (allBoxes.length > 1) return null;
+              if (allBoxes.length === 1) {
+                return visible(allBoxes[0]) ? cur : null;
+              }
+            }
+            return null;
+          };
+          const composerRoot = freshStBtn ? findComposerRoot(freshStBtn) : null;
+          const startChips = composerRoot
+            ? Array.from(composerRoot.querySelectorAll('button[type="button"].empty-chip'))
+                .filter((b) => visible(b) && !b.disabled && clean(b.innerText || '') === 'Start')
+            : [];
+          return { finalStTxt, composerHasStartFrameChip: Boolean(composerRoot && startChips.length === 1) };
+        })()`);
+        const finalStTxt = String(finalState?.finalStTxt || '');
+        if (/\bx\s*[2-9]\b/i.test(finalStTxt)) x1Confirmed = false;
+        return {
+          hasSettings: true,
+          modeConfirmed,
+          framesConfirmed,
+          x1Confirmed,
+          lowerSelected,
+          finalStTxt,
+          composerHasStartFrameChip: Boolean(finalState?.composerHasStartFrameChip),
+        };
+      };
       let cfg = await runConfigureAttempt();
       const triggerMatchesMode = (c: typeof cfg) =>
         Boolean(c?.finalStTxt) && doesFlowSettingsTriggerMatchMode(c.finalStTxt, opts.mode);
@@ -2717,7 +3081,7 @@ export class FlowCdpDriver {
             (!cfg.modeConfirmed || !triggerMatchesMode(cfg) || cfg.x1Confirmed !== true || (opts.mode === 'video' && !cfg.framesConfirmed))))
       ) {
         await this.sleep(400);
-        cfg = await runConfigureAttempt();
+        cfg = this.cdp ? await runNativeCdpConfigureAttempt() : await runConfigureAttempt();
       }
       const aspectContradicts = hasAspectContradiction(cfg);
       const lpMissing = missingRequiredLowerPriority(cfg);
@@ -3630,25 +3994,62 @@ export class FlowCdpDriver {
         if (!startBtnPos?.ok || typeof startBtnPos.x !== 'number' || typeof startBtnPos.y !== 'number') {
           return { ok: false, error: startBtnPos?.error || 'No se encontró el control Start en Flow.' };
         }
+        // Dismiss any lingering backdrop/overlay before clicking Start so the click isn't eaten by a stale popup
+        const hasLingeringBackdrop = await this.evalJson<boolean>(`(() => {
+          const bd = document.querySelector('.cdk-overlay-backdrop');
+          if (!bd) return false;
+          const cs = getComputedStyle(bd);
+          return cs && cs.display !== 'none' && cs.visibility !== 'hidden' && parseFloat(cs.opacity) > 0;
+        })()`).catch(() => false);
+        if (hasLingeringBackdrop) {
+          await this.closeOverlays().catch(() => {});
+          await this.sleep(200);
+        }
+        const findUploadBtn = () => this.evalJson<{ x: number; y: number } | null>(`(() => {
+          const clean = (s) => String(s || '').replace(/\\s+/g, ' ').trim();
+          const visible = (el) => {
+            if (!el || !el.isConnected) return false;
+            const cs = getComputedStyle(el);
+            if (!cs || cs.display === 'none' || cs.visibility === 'hidden' || parseFloat(cs.opacity) <= 0) return false;
+            const r = el.getBoundingClientRect?.();
+            return Boolean(r && r.width >= 4 && r.height >= 4);
+          };
+          const scopes = '.cdk-overlay-pane, .cdk-overlay-container, [data-radix-popper-content-wrapper], [role="dialog"]';
+          const exact = document.querySelector('.cdk-overlay-pane button[aria-label="Upload media"], .cdk-overlay-container button[aria-label="Upload media"], [data-radix-popper-content-wrapper] button[aria-label="Upload media"], [role="dialog"] button[aria-label="Upload media"]');
+          let b = exact && visible(exact) ? exact : null;
+          if (!b) {
+            for (const pane of document.querySelectorAll(scopes)) {
+              if (!visible(pane)) continue;
+              const cand = Array.from(pane.querySelectorAll('button')).find((el) => {
+                if (!visible(el) || el.disabled) return false;
+                const aria = clean(el.getAttribute('aria-label') || '');
+                const txt = clean(el.innerText || el.textContent || '').replace(/^(?:upload|upload_file|cloud_upload|add_photo_alternate)\\s+/i, '');
+                return /^(?:upload(?:\\s+media)?|subir(?:\\s+(?:medios?|archivo|imagen))?)$/i.test(aria) ||
+                  /^(?:upload(?:\\s+media)?|subir(?:\\s+(?:medios?|archivo|imagen))?)$/i.test(txt);
+              });
+              if (cand) { b = cand; break; }
+            }
+          }
+          if (!b) return null;
+          const r = b.getBoundingClientRect();
+          return { x: Math.round(r.x + r.width / 2), y: Math.round(r.y + r.height / 2) };
+        })()`).catch(() => null);
         await this.nativeClickPoint(startBtnPos.x, startBtnPos.y);
         pickerAttempted = true;
         let uploadBtnPt: { x: number; y: number } | null = null;
-        for (let i = 0; i < 10; i += 1) {
+        for (let i = 0; i < 6; i += 1) {
           await this.sleep(200);
-          uploadBtnPt = await this.evalJson<{ x: number; y: number } | null>(`(() => {
-            const visible = (el) => {
-              if (!el || !el.isConnected) return false;
-              const cs = getComputedStyle(el);
-              if (!cs || cs.display === 'none' || cs.visibility === 'hidden' || parseFloat(cs.opacity) <= 0) return false;
-              const r = el.getBoundingClientRect?.();
-              return Boolean(r && r.width >= 4 && r.height >= 4);
-            };
-            const b = document.querySelector('.cdk-overlay-pane button[aria-label="Upload media"], .cdk-overlay-container button[aria-label="Upload media"]');
-            if (!b || !visible(b)) return null;
-            const r = b.getBoundingClientRect();
-            return { x: Math.round(r.x + r.width / 2), y: Math.round(r.y + r.height / 2) };
-          })()`).catch(() => null);
+          uploadBtnPt = await findUploadBtn();
           if (uploadBtnPt) break;
+        }
+        if (!uploadBtnPt) {
+          // Retry clicking Start once in case a lingering tooltip/overlay absorbed the first click
+          await this.nativeClickPoint(startBtnPos.x, startBtnPos.y);
+          for (let i = 0; i < 6; i += 1) {
+            await this.sleep(200);
+            uploadBtnPt = await findUploadBtn();
+            if (uploadBtnPt) break;
+          }
         }
         if (!uploadBtnPt) {
           return { ok: false, error: 'No apareció el botón «Upload media» dentro del selector Start de Flow: se detiene sin pagar.' };
