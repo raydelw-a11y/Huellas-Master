@@ -83,14 +83,19 @@ test('huellasVidsSettingsQuotaInfo detects live Vids quota exhaustion without fa
   assert.equal(exhausted.quotaExceeded, true);
   assert.equal(exhausted.remainingSec, 1);
 
-  // When 10s left: ×2 still shows "Exceeds your remaining quota" (16s > 10s), but ×1 8s FITS (slider enabled) -> MUST NOT trigger!
-  const enoughForOne = sb.huellasVidsSettingsQuotaInfo(
+  // When 10s left: ×2 still shows "Exceeds your remaining quota", EVEN if slider is temporarily disabled at 3s -> MUST NOT trigger rateLimited!
+  const enoughForOneDisabled = sb.huellasVidsSettingsQuotaInfo(
     'Number of variations ×1 ×2 Exceeds your remaining quota Video duration 3s You have 10s left',
-    { value: 3, min: 3, max: 15, disabled: false },
+    { value: 3, min: 3, max: 15, disabled: true },
     8
   );
-  assert.equal(enoughForOne.quotaExceeded, false);
-  assert.equal(enoughForOne.remainingSec, 10);
+  assert.equal(enoughForOneDisabled.quotaExceeded, false);
+  assert.equal(enoughForOneDisabled.remainingSec, 10);
+
+  // Spanish singular: «Te queda 1 segundo» -> quotaExceeded: true
+  const esSingular = sb.huellasVidsSettingsQuotaInfo('Te queda 1 segundo', { value: 3, min: 3, max: 15, disabled: true }, 8);
+  assert.equal(esSingular.quotaExceeded, true);
+  assert.equal(esSingular.remainingSec, 1);
 
   // Even without "You have Xs left", Exceeds + disabled slider at 3s (want 8s) -> quotaExceeded: true
   const disabledQuota = sb.huellasVidsSettingsQuotaInfo(

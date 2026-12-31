@@ -62,25 +62,28 @@ function huellasVidsSettingsQuotaInfo(dialogText, slider, wantedSeconds) {
   const want = Math.max(1, Number(wantedSeconds) || 8);
   const remMatch =
     txt.match(/\byou have\s+(\d+(?:\.\d+)?)\s*(?:s|sec|seconds?)\s+left\b/i) ||
-    txt.match(/\bte quedan\s+(\d+(?:\.\d+)?)\s*(?:s|seg|segundos?)\b/i);
+    txt.match(/\bte queda(?:n)?\s+(\d+(?:\.\d+)?)\s*(?:s|seg|segundos?)\b/i);
   const remainingSec = remMatch ? Number(remMatch[1]) : null;
   const hasExceeds =
     /exceeds your remaining quota|excede tu cuota restante|out of (?:credits|quota)|no remaining quota/i.test(txt);
-  if (remainingSec !== null && Number.isFinite(remainingSec) && remainingSec < want) {
-    return {
-      quotaExceeded: true,
-      remainingSec,
-      reason: `Cuota diaria de Google Vids agotada (quedan ${remainingSec} s y se necesitan ${want} s).`,
-    };
+  if (remainingSec !== null && Number.isFinite(remainingSec)) {
+    if (remainingSec < want) {
+      return {
+        quotaExceeded: true,
+        remainingSec,
+        reason: `Cuota diaria de Google Vids agotada (quedan ${remainingSec} s y se necesitan ${want} s).`,
+      };
+    }
+    return { quotaExceeded: false, remainingSec, reason: '' };
   }
   if (hasExceeds && slider && slider.disabled && Number(slider.value) !== want) {
     return {
       quotaExceeded: true,
-      remainingSec,
+      remainingSec: null,
       reason: `Cuota diaria de Google Vids agotada (duración bloqueada en ${slider.value} s y se necesitan ${want} s).`,
     };
   }
-  return { quotaExceeded: false, remainingSec, reason: '' };
+  return { quotaExceeded: false, remainingSec: null, reason: '' };
 }
 
 // Computes the exact click coordinates along a duration slider track for `targetSeconds` (used before Arrow keys only
@@ -804,7 +807,7 @@ function huellasVidsPage(q) {
       const d = dialog();
       if (!d) return { dialogText: '', quotaLabel: '' };
       const quotaBtn = Array.from(d.querySelectorAll('button,[role=button],[aria-label]')).find((e) =>
-        /\byou have\s+\d+(?:\.\d+)?\s*(?:s|sec|seconds?)\s+left\b|\bte quedan\s+\d+(?:\.\d+)?\s*(?:s|seg|segundos?)\b/i.test(
+        /\byou have\s+\d+(?:\.\d+)?\s*(?:s|sec|seconds?)\s+left\b|\bte queda(?:n)?\s+\d+(?:\.\d+)?\s*(?:s|seg|segundos?)\b/i.test(
           label(e)
         )
       );
@@ -1621,7 +1624,7 @@ async function huellasVidsMakeClip(cmd, ctx = {}, opts = {}) {
         seconds
       );
       if (qInfo.quotaExceeded) {
-        await huellasVidsKey(tabId, 'Escape', 'Escape', 27);
+        await huellasVidsKey(tabId, 'Escape', 'Escape', 27).catch(() => {});
         await sleep(300);
         step('settings-quota-exceeded', {
           wantSeconds: seconds,
