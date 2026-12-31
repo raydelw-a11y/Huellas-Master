@@ -50,6 +50,7 @@ function loadExtensionManager(
   const focusRestores: number[] = [];
   const removedTabs: number[] = [];
   const removedWindows: number[] = [];
+  const mutedTabs: number[] = [];
   const logs: Array<{ ev: string; data: any }> = [];
 
   // Raydel's own browser window (must never be touched or focused away)
@@ -121,6 +122,17 @@ function loadExtensionManager(
       w.tabs.push(tab);
       return { ...tab };
     },
+    muteTab: async (tabId: number) => {
+      mutedTabs.push(tabId);
+      for (const w of windows.values()) {
+        const t = w.tabs.find((x: any) => x.id === tabId);
+        if (t) {
+          t.mutedInfo = { muted: true };
+          return { ...t };
+        }
+      }
+      return null;
+    },
     removeTab: async (tabId: number) => {
       removedTabs.push(tabId);
       for (const [wid, w] of windows.entries()) {
@@ -147,7 +159,7 @@ function loadExtensionManager(
     geminiWorkWindowId: () => opts.geminiWorkWindowId ?? null,
   });
 
-  return { ctx, mgr, windows, storage, createWindowCalls, createTabCalls, focusRestores, removedTabs, removedWindows, logs };
+  return { ctx, mgr, windows, storage, createWindowCalls, createTabCalls, focusRestores, removedTabs, removedWindows, mutedTabs, logs };
 }
 
 test('sessionWorkWindow: validación de owner y URL (permite https/localhost y bloquea Flow y esquemas peligrosos)', () => {
@@ -619,4 +631,28 @@ test('work-tabs.js bloquea focused: true y drawAttention: true en ventanas de se
   await ctx.chrome.windows.update(200, { focused: true });
   assert.equal(rawUpdates.length, 3);
   assert.deepEqual(rawUpdates[2], { id: 200, props: { focused: true } });
+});
+
+test('session-work-window.js: auto-mutes tabs on open/reuse and supports explicit MUTE action without touching app tabs', async () => {
+  const env = loadExtensionManager();
+  const r1 = await env.mgr.openTab({ owner: 'smm', url: 'https://rumble.com/upload.php' });
+  const r2 = await env.mgr.openTab({ owner: 'smm', url: 'https://www.tiktok.com/tiktokstudio/upload' });
+  assert.equal(r1.ok, true);
+  assert.equal(r2.ok, true);
+  assert.equal(env.mutedTabs.includes(r1.tabId), true, 'first window tab must be muted automatically on open');
+  assert.equal(env.mutedTabs.includes(r2.tabId), true, 'subsequent tab must be muted automatically on open');
+  assert.equal(r2.tabs.every((t: any) => t.muted === true), true);
+
+  // Unmute tab 1 manually and verify MUTE action re-mutes it cleanly
+  const win = env.windows.get(r1.windowId);
+  win.tabs[0].mutedInfo = { muted: false };
+  const muteRes = await env.mgr.runTask({ action: 'MUTE', owner: 'smm' });
+  assert.equal(muteRes.ok, true);
+  assert.equal(muteRes.mutedCount, 2);
+  assert.equal(win.tabs[0].mutedInfo.muted, true);
+
+  // Rejects muting foreign tabId (Raydel's app tab 10)
+  const foreignMute = await env.mgr.runTask({ action: 'MUTE', owner: 'smm', tabId: 10 });
+  assert.equal(foreignMute.ok, false);
+  assert.equal(env.mutedTabs.includes(10), false);
 });

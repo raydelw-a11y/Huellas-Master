@@ -13,13 +13,14 @@ export const SESSION_WORK_WINDOW_MAX_TIMEOUT_MS = 90_000;
 const OWNER_RE = /^[a-z0-9][a-z0-9_-]{0,39}$/;
 const FLOW_URL_RE = /^https:\/\/(?:[a-z0-9-]+\.)?flow\.google\.com(?:\/|$)|^https:\/\/labs\.google(?:\/|$)/i;
 
-export type SessionWorkWindowAction = 'OPEN' | 'CLOSE' | 'STATUS';
+export type SessionWorkWindowAction = 'OPEN' | 'CLOSE' | 'STATUS' | 'MUTE';
 
 export interface SessionWorkWindowTabInfo {
   tabId: number;
   url: string;
   title: string;
   active: boolean;
+  muted?: boolean;
 }
 
 export interface SessionWorkWindowOutcome {
@@ -35,6 +36,8 @@ export interface SessionWorkWindowOutcome {
   closed?: boolean;
   alreadyClosed?: boolean;
   remainingTabs?: number;
+  mutedCount?: number;
+  mutedTabIds?: number[];
   tabs?: SessionWorkWindowTabInfo[];
   windows?: Record<string, { open: boolean; windowId: number | null; tabs: SessionWorkWindowTabInfo[] }>;
   error?: string;
@@ -45,6 +48,7 @@ export interface SessionWorkWindowTaskPayload {
   action: SessionWorkWindowAction;
   owner: string;
   url?: string;
+  urlPrefix?: string;
   active?: boolean;
   reuseUrl?: boolean;
   tabId?: number;
@@ -109,6 +113,7 @@ export function createSessionWorkWindowQueue(deps: SessionWorkWindowQueueDeps = 
     action: SessionWorkWindowAction;
     owner: string;
     url?: string;
+    urlPrefix?: string;
     active?: boolean;
     reuseUrl?: boolean;
     tabId?: number;
@@ -154,6 +159,7 @@ export function createSessionWorkWindowQueue(deps: SessionWorkWindowQueueDeps = 
         action: spec.action,
         owner: spec.owner,
         ...(spec.url !== undefined ? { url: spec.url } : {}),
+        ...(spec.urlPrefix !== undefined ? { urlPrefix: spec.urlPrefix } : {}),
         ...(spec.active !== undefined ? { active: Boolean(spec.active) } : {}),
         ...(spec.reuseUrl !== undefined ? { reuseUrl: Boolean(spec.reuseUrl) } : {}),
         ...(spec.tabId !== undefined ? { tabId: spec.tabId } : {}),
@@ -197,6 +203,7 @@ export function createSessionWorkWindowQueue(deps: SessionWorkWindowQueueDeps = 
           action: item.action,
           owner: item.owner,
           ...(item.url !== undefined ? { url: item.url } : {}),
+          ...(item.urlPrefix !== undefined ? { urlPrefix: item.urlPrefix } : {}),
           ...(item.active !== undefined ? { active: item.active } : {}),
           ...(item.reuseUrl !== undefined ? { reuseUrl: item.reuseUrl } : {}),
           ...(item.tabId !== undefined ? { tabId: item.tabId } : {}),
@@ -234,7 +241,11 @@ export function createSessionWorkWindowQueue(deps: SessionWorkWindowQueueDeps = 
             url: String(t.url || ''),
             title: String(t.title || ''),
             active: Boolean(t.active),
+            ...(t.muted !== undefined ? { muted: Boolean(t.muted) } : {}),
           }))
+      : undefined;
+    const mutedTabIds: number[] | undefined = Array.isArray(body?.mutedTabIds)
+      ? body.mutedTabIds.map((x: any) => Number(x)).filter((n: number) => Number.isInteger(n) && n > 0)
       : undefined;
     item.resolve({
       ok: Boolean(body?.ok !== false),
@@ -249,6 +260,8 @@ export function createSessionWorkWindowQueue(deps: SessionWorkWindowQueueDeps = 
       ...(body?.closed !== undefined ? { closed: Boolean(body.closed) } : {}),
       ...(body?.alreadyClosed !== undefined ? { alreadyClosed: Boolean(body.alreadyClosed) } : {}),
       ...(typeof body?.remainingTabs === 'number' ? { remainingTabs: body.remainingTabs } : {}),
+      ...(typeof body?.mutedCount === 'number' ? { mutedCount: body.mutedCount } : {}),
+      ...(mutedTabIds ? { mutedTabIds } : {}),
       ...(tabs ? { tabs } : {}),
       ...(body?.windows && typeof body.windows === 'object' ? { windows: body.windows } : {}),
       ...(body?.error ? { error: String(body.error).slice(0, 300) } : {}),
@@ -365,6 +378,40 @@ export function registerSessionWorkWindowRoutes(app: any, deps: SessionWorkWindo
       action: 'CLOSE',
       owner,
       ...(tabId !== undefined ? { tabId } : {}),
+      timeoutMs: req.body?.timeoutMs,
+    });
+    res.on?.('close', () => {
+      if (!res.writableEnded) task.abort();
+    });
+    const outcome = await task.promise;
+    res.status(outcome.ok ? 200 : 504).json(outcome);
+  });
+
+  // Mutes all tabs in `owner`'s dedicated session window (or a specific `tabId`, or background agent tabs matching `urlPrefix`).
+  app.post('/api/extension/work-window/mute', async (req: any, res: any) => {
+    if (!localOnly(req, res)) return;
+    const owner = normalizeSessionWindowOwner(req.body?.owner);
+    if (!owner) {
+      return res.status(400).json({ ok: false, error: 'owner inválido (usa letras, números, guiones o _).' });
+    }
+    const rawTabId = req.body?.tabId;
+    const tabId = rawTabId !== undefined && rawTabId !== null && rawTabId !== '' ? Number(rawTabId) : undefined;
+    if (tabId !== undefined && (!Number.isInteger(tabId) || tabId <= 0)) {
+      return res.status(400).json({ ok: false, error: 'tabId inválido.' });
+    }
+    let urlPrefix: string | undefined;
+    if (req.body?.urlPrefix !== undefined && req.body?.urlPrefix !== null && String(req.body.urlPrefix).trim() !== '') {
+      const check = isAllowedSessionWindowUrl(req.body.urlPrefix);
+      if (!check.ok || !check.url || /^about:blank$/i.test(check.url)) {
+        return res.status(400).json({ ok: false, error: check.error || 'urlPrefix inválido.' });
+      }
+      urlPrefix = check.url;
+    }
+    const task = deps.queue.enqueue({
+      action: 'MUTE',
+      owner,
+      ...(tabId !== undefined ? { tabId } : {}),
+      ...(urlPrefix ? { urlPrefix } : {}),
       timeoutMs: req.body?.timeoutMs,
     });
     res.on?.('close', () => {

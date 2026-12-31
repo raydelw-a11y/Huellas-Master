@@ -121,7 +121,24 @@ function huellasCreateSessionWorkWindowManager(world) {
         url: String(t.pendingUrl || t.url || ''),
         title: String(t.title || ''),
         active: Boolean(t.active),
+        muted: Boolean(t.mutedInfo && t.mutedInfo.muted),
       }));
+
+  const isTabProtectedFromMute = (t) => {
+    if (!t || typeof t.id !== 'number') return true;
+    if (t.incognito || t.pinned) return true;
+    if (typeof t.groupId === 'number' && t.groupId !== -1) return true;
+    if (world.isAppTabUrl(t.url || '') || world.isAppTabUrl(t.pendingUrl || '')) return true;
+    return false;
+  };
+
+  const muteSafeTab = async (t) => {
+    if (typeof world.muteTab !== 'function') return false;
+    if (isTabProtectedFromMute(t)) return false;
+    if (t.mutedInfo && t.mutedInfo.muted === true) return true;
+    const updated = await Promise.resolve(world.muteTab(t.id)).catch(() => null);
+    return updated !== null;
+  };
 
   const save = async () => {
     const obj = {};
@@ -163,7 +180,7 @@ function huellasCreateSessionWorkWindowManager(world) {
     if (typeof world.geminiWorkWindowId === 'function' && w.id === world.geminiWorkWindowId()) return false;
     const tabs = Array.isArray(w.tabs) ? w.tabs : [];
     // Never hijack or close a window if Raydel dragged Huellas Master into it
-    if (tabs.some((t) => world.isAppTabUrl(t && (t.pendingUrl || t.url)))) return false;
+    if (tabs.some((t) => t && (world.isAppTabUrl(t.url || '') || world.isAppTabUrl(t.pendingUrl || '')))) return false;
     return true;
   };
 
@@ -247,8 +264,10 @@ function huellasCreateSessionWorkWindowManager(world) {
         if (task && task.reuseUrl === true) {
           const match = tabsNow.find((t) => String(t && (t.pendingUrl || t.url || '')) === url);
           if (match && typeof match.id === 'number') {
+            await muteSafeTab(match);
             windowsByOwner.set(owner, { windowId: existing.id, updatedAt: world.now() });
             await save();
+            const refreshedReuse = await world.getWindow(existing.id).catch(() => existing);
             return {
               ok: true,
               owner,
@@ -257,7 +276,7 @@ function huellasCreateSessionWorkWindowManager(world) {
               url: String(match.pendingUrl || match.url || url),
               createdWindow: false,
               reusedTab: true,
-              tabs: formatTabs(tabsNow),
+              tabs: formatTabs(refreshedReuse && refreshedReuse.tabs),
             };
           }
         }
@@ -269,6 +288,7 @@ function huellasCreateSessionWorkWindowManager(world) {
         if (!tab || typeof tab.id !== 'number') {
           return { ok: false, owner, windowId: existing.id, error: 'No se pudo crear la pestaña en la ventana de trabajo.' };
         }
+        await muteSafeTab(tab);
         windowsByOwner.set(owner, { windowId: existing.id, updatedAt: world.now() });
         await save();
         const refreshed = await world.getWindow(existing.id).catch(() => existing);
@@ -327,7 +347,10 @@ function huellasCreateSessionWorkWindowManager(world) {
         await world.restoreWindowFocus(before.id).catch(() => {});
       }
       const tabs = Array.isArray(created.tabs) ? created.tabs : [];
+      for (const t of tabs) await muteSafeTab(t);
       const firstTab = tabs[0] || null;
+      const refreshedCreated = await world.getWindow(created.id).catch(() => created);
+      const tabsAfterMute = Array.isArray(refreshedCreated && refreshedCreated.tabs) ? refreshedCreated.tabs : tabs;
       world.log('window-opened', {
         owner,
         windowId: created.id,
@@ -345,7 +368,7 @@ function huellasCreateSessionWorkWindowManager(world) {
         url,
         createdWindow: true,
         reusedTab: false,
-        tabs: formatTabs(tabs),
+        tabs: formatTabs(tabsAfterMute),
       };
     });
   };
@@ -444,11 +467,76 @@ function huellasCreateSessionWorkWindowManager(world) {
     };
   };
 
+  const matchesUrlPrefix = (url, prefix) => {
+    const u = String(url || '').trim();
+    const p = String(prefix || '').trim();
+    if (!u || !p || !u.startsWith(p)) return false;
+    if (u.length === p.length || p.endsWith('/')) return true;
+    const next = u.charAt(p.length);
+    return next === '/' || next === '?' || next === '#';
+  };
+
+  const muteWindowOrTab = (task) => {
+    const owner = normalizeOwner(task && task.owner);
+    return serializeOwner(owner, async () => {
+      const reqTabId = task && typeof task.tabId === 'number' ? task.tabId : null;
+      const urlPrefix = task && typeof task.urlPrefix === 'string' ? task.urlPrefix.trim() : '';
+      const mutedIds = new Set();
+      const w = await getAliveWindow(owner);
+      if (w) {
+        const tabs = Array.isArray(w.tabs) ? w.tabs : [];
+        if (reqTabId !== null) {
+          const target = tabs.find((t) => t && t.id === reqTabId);
+          if (!target) {
+            return {
+              ok: false,
+              owner,
+              windowId: w.id,
+              tabId: reqTabId,
+              error: 'Esa pestaña no pertenece a la ventana de trabajo de esta sesión.',
+            };
+          }
+          if (await muteSafeTab(target)) mutedIds.add(target.id);
+        } else {
+          for (const t of tabs) {
+            if (!t || typeof t.id !== 'number') continue;
+            if (urlPrefix && !matchesUrlPrefix(t.pendingUrl || t.url || '', urlPrefix)) continue;
+            if (await muteSafeTab(t)) mutedIds.add(t.id);
+          }
+        }
+      } else if (reqTabId !== null) {
+        return {
+          ok: false,
+          owner,
+          windowId: null,
+          tabId: reqTabId,
+          error: 'No hay ventana de trabajo abierta para esta sesión.',
+        };
+      }
+      if (reqTabId === null && urlPrefix && typeof world.muteMatchingTabs === 'function') {
+        const extraIds = await Promise.resolve(world.muteMatchingTabs({ urlPrefix })).catch(() => []);
+        if (Array.isArray(extraIds)) {
+          for (const id of extraIds) if (typeof id === 'number') mutedIds.add(id);
+        }
+      }
+      const mutedTabIds = Array.from(mutedIds);
+      world.log('tabs-muted', { owner, windowId: w ? w.id : null, mutedCount: mutedTabIds.length, urlPrefix: urlPrefix.slice(0, 80) });
+      return {
+        ok: true,
+        owner,
+        windowId: w ? w.id : null,
+        mutedCount: mutedTabIds.length,
+        mutedTabIds,
+      };
+    });
+  };
+
   const runTask = async (task) => {
     const action = String((task && task.action) || '').toUpperCase();
     if (action === 'OPEN') return openTab(task);
     if (action === 'CLOSE') return closeWindowOrTab(task);
     if (action === 'STATUS') return statusOf(task);
+    if (action === 'MUTE') return muteWindowOrTab(task);
     return { ok: false, owner: normalizeOwner(task && task.owner), error: `Acción no soportada: ${action}` };
   };
 
@@ -456,6 +544,7 @@ function huellasCreateSessionWorkWindowManager(world) {
     loaded,
     openTab,
     closeWindowOrTab,
+    muteWindowOrTab,
     statusOf,
     runTask,
     isSessionWindowId,
@@ -515,6 +604,8 @@ if (typeof chrome !== 'undefined' && chrome.windows && chrome.tabs && chrome.sto
     typeof huellasOrigWindowsUpdate === 'function'
       ? huellasOrigWindowsUpdate
       : chrome.windows.update.bind(chrome.windows);
+  const rawUpdateTab =
+    typeof huellasOrigTabsUpdate === 'function' ? huellasOrigTabsUpdate : chrome.tabs.update.bind(chrome.tabs);
 
   huellasSessionWorkWindowMgr = huellasCreateSessionWorkWindowManager({
     now: () => Date.now(),
@@ -534,6 +625,9 @@ if (typeof chrome !== 'undefined' && chrome.windows && chrome.tabs && chrome.sto
     getWorkBounds: (ctx) => huellasSessionWorkWindowBounds(ctx),
     createWindow: (props) => rawCreateWindow(props),
     createTab: (props) => rawCreateTab(props),
+    muteTab: (tabId) => rawUpdateTab(tabId, { muted: true }),
+    muteMatchingTabs: (opts) =>
+      typeof huellasMuteMatchingAgentTabs === 'function' ? huellasMuteMatchingAgentTabs(opts) : [],
     removeTab: (tabId) => chrome.tabs.remove(tabId),
     removeWindow: (windowId) => chrome.windows.remove(windowId),
     restoreWindowFocus: (windowId) => rawUpdateWindow(windowId, { focused: true }),
