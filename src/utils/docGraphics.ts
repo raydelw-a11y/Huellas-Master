@@ -1561,7 +1561,13 @@ export function layoutSourceCredit(
 ): SourceCreditLayout {
   const isV = stageW < stageH;
   const font: DocGraphicFontName = 'Courier New';
-  const maxBoxW = stageW * (isV ? 0.66 : 0.46);
+  // Canonical 9:16 vertical safe zones (top >= 15%, right >= 14%, left >= 4%) including border stroke;
+  // 16:9 stays cleanly in the top-right corner (top 3.5%, right 3%).
+  const borderPad = Math.max(1.5, stageH * 0.0016);
+  const leftMin = stageW * (isV ? 0.04 : 0.02) + borderPad;
+  const rightMargin = stageW * (isV ? 0.14 : 0.03) + borderPad;
+  const topMargin = stageH * (isV ? 0.15 : 0.035) + borderPad;
+  const maxBoxW = Math.min(stageW * (isV ? 0.66 : 0.46), Math.max(100, stageW - leftMin - rightMargin));
   let text = String(g.text || '').replace(/\s+/g, ' ').trim();
   let fontPx = stageH * 0.029;
   let padX = fontPx * 0.55;
@@ -1582,12 +1588,10 @@ export function layoutSourceCredit(
   }
   const w = measure(text, font, fontPx);
   const padY = fontPx * 0.34;
-  const boxW = w + padX * 2;
+  const boxW = Math.min(maxBoxW, w + padX * 2);
   const boxH = fontPx * 1.2 + padY * 2;
-  const right = stageW * (isV ? 0.04 : 0.03);
-  const top = stageH * (isV ? 0.12 : 0.035);
-  const boxX = Math.max(stageW * 0.02, stageW - right - boxW);
-  const boxY = top;
+  const boxX = Math.max(leftMin, stageW - rightMargin - boxW);
+  const boxY = topMargin;
   return {
     row: {
       text,

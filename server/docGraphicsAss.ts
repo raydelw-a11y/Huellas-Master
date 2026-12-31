@@ -433,14 +433,25 @@ export function buildDocGraphicsAssEvents(input: BuildDocGraphicsInput): Graphic
         }
       });
     } else if (g.kind === 'source_credit') {
-      // Archive credit: dark high-contrast pill + crisp white text in the top-right corner for legibility over bright or dark frames
+      // Archive credit: dark high-contrast rounded pill + crisp white text in the top-right corner for legibility over bright or dark frames
       const C = layoutSourceCredit(g, stageW, stageH, measure);
       const bx = C.box;
+      const rx = bx.x * k;
+      const ry = bx.y * k;
+      const rw = bx.w * k;
+      const rh = bx.h * k;
+      const rr = Math.min(bx.r * k, rw / 2, rh / 2);
+      const kc = rr * 0.55228475;
+      const f = (v: number) => Math.round(v);
+      const roundedPill =
+        rr >= 1
+          ? `m ${f(rx + rr)} ${f(ry)} l ${f(rx + rw - rr)} ${f(ry)} b ${f(rx + rw - rr + kc)} ${f(ry)} ${f(rx + rw)} ${f(ry + rr - kc)} ${f(rx + rw)} ${f(ry + rr)} l ${f(rx + rw)} ${f(ry + rh - rr)} b ${f(rx + rw)} ${f(ry + rh - rr + kc)} ${f(rx + rw - rr + kc)} ${f(ry + rh)} ${f(rx + rw - rr)} ${f(ry + rh)} l ${f(rx + rr)} ${f(ry + rh)} b ${f(rx + rr - kc)} ${f(ry + rh)} ${f(rx)} ${f(ry + rh - rr + kc)} ${f(rx)} ${f(ry + rh - rr)} l ${f(rx)} ${f(ry + rr)} b ${f(rx)} ${f(ry + rr - kc)} ${f(rx + rr - kc)} ${f(ry)} ${f(rx + rr)} ${f(ry)}`
+          : rectDrawing(rx, ry, rw, rh);
       push(
         gStart,
         gEnd,
         layer,
-        `{\\an7\\pos(0,0)\\bord${(1.2 * k).toFixed(1)}\\3c&HFFFFFF&\\3a${assAlpha(0.28)}\\shad0\\blur${(0.4 * k).toFixed(1)}\\1c${assHex('#090d14')}\\1a${assAlpha(0.86)}\\p1}${rectDrawing(bx.x * k, bx.y * k, bx.w * k, bx.h * k)}{\\p0}`
+        `{\\an7\\pos(0,0)\\bord${(1.2 * k).toFixed(1)}\\3c&HFFFFFF&\\3a${assAlpha(0.28)}\\shad0\\blur${(0.4 * k).toFixed(1)}\\1c${assHex('#090d14')}\\1a${assAlpha(0.86)}\\p1}${roundedPill}{\\p0}`
       );
       textRowEvents(C.row, gStart, gEnd, layer + 1, { opacity: C.opacity });
     }

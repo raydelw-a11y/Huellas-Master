@@ -38,8 +38,14 @@ test('source_credit: high-contrast dark pill backdrop + crisp larger white text 
   assert.ok(lay916.row.fontPx >= 1920 * 0.02 - 0.01);
   assert.ok(lay916.row.text.endsWith('· 1715'), 'truncation must preserve year');
   assert.ok(lay916.box.w <= 1080 * 0.66 + 1, '9:16 box must respect max width');
+  // Skeptic R1 #1/#3: all 4 edges (including border stroke) MUST stay inside canonical 9:16 vertical safe zones (top>=15%, right>=14%, left>=4%, bottom<=72%)
+  const stroke916 = Math.max(1.5, 1920 * 0.0016);
+  assert.ok(lay916.box.x - stroke916 >= 1080 * 0.04 - 0.1, '9:16 left edge inside >=4% safe margin');
+  assert.ok(lay916.box.x + lay916.box.w + stroke916 <= 1080 * 0.86 + 0.1, '9:16 right edge inside >=14% safe margin');
+  assert.ok(lay916.box.y - stroke916 >= 1920 * 0.15 - 0.1, '9:16 top edge inside >=15% safe margin');
+  assert.ok(lay916.box.y + lay916.box.h + stroke916 <= 1920 * 0.72, '9:16 bottom edge above 72% safe margin');
 
-  // ASS export emits dark pill backdrop event at lower layer + white text event above it, both shifted cleanly
+  // ASS export emits rounded dark pill backdrop event at lower layer + white text event above it, both shifted cleanly
   const events = buildDocGraphicsAssEvents({
     graphics: [g16],
     aspect: '16:9',
@@ -51,6 +57,7 @@ test('source_credit: high-contrast dark pill backdrop + crisp larger white text 
   const boxEv = events.find((e) => e.text.includes('\\p1') && e.text.includes('\\p0'));
   const txtEv = events.find((e) => e.text.includes('Library of Congress'));
   assert.ok(boxEv, 'must emit vector dark backdrop box');
+  assert.ok(boxEv?.text.includes(' b '), 'backdrop box in ASS must use rounded bezier corners matching SVG rx');
   assert.ok(txtEv, 'must emit credit text');
   assert.ok((boxEv?.layer ?? 0) < (txtEv?.layer ?? 0), 'backdrop box must render underneath text');
 
