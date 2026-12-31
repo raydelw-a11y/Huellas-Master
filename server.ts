@@ -47534,6 +47534,9 @@ const shortLaneQueue = new ShortLaneQueue({
       return { ok: true };
     }
     if (item.clipId === POV_CONTEMPLATIVE_QUEUE_CLIP_ID) {
+      if (item.what === 'review') {
+        return { ok: false, reason: 'POV Contemplativo no admite what=review desde la cola automática.' };
+      }
       const povc = povContemplativeCtrl.inspectForQueue(item.docId);
       if (!povc) return { ok: false, reason: `No existe receta de POV Contemplativo para ${item.docId}.` };
       if (povc.notReadyReason) return { ok: false, reason: povc.notReadyReason };
@@ -47595,7 +47598,10 @@ const shortLaneQueue = new ShortLaneQueue({
   dispatchToLane: async (item, lane, ctx) => {
     try {
       if (item.clipId === POV_CONTEMPLATIVE_QUEUE_CLIP_ID) {
-        const res = povContemplativeCtrl.launchScenesForQueue(item.docId, lane, item.baseAt);
+        const res = povContemplativeCtrl.launchScenesForQueue(item.docId, lane, item.baseAt, {
+          ...(item.only ? { only: item.only } : {}),
+          ...(item.what ? { what: item.what } : {}),
+        });
         if (!res.ok) {
           return { ok: false, error: 'error' in res ? res.error : 'Error arrancando POV Contemplativo.', retryable: Boolean('retryable' in res && res.retryable) };
         }

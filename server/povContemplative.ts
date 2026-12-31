@@ -1145,7 +1145,8 @@ export interface PovContemplativeQueueController {
   launchScenesForQueue: (
     docId: string,
     engine: PovContemplativeEngine,
-    baseAt: number
+    baseAt: number,
+    opts?: { only?: number[]; what?: 'review' }
   ) =>
     | { ok: true; waitCompletion: Promise<{ ok: boolean; error?: string; nonRetryable?: boolean }> }
     | { ok: false; error: string; retryable?: boolean };
@@ -1955,15 +1956,22 @@ export function registerPovContemplativeRoutes(app: any, deps: PovContemplativeR
     fs.createReadStream(target).pipe(res);
   });
 
+  // Skeptic R1 #1 (pov-queue): auto-refill requires a clean `ok` group review (NEVER silently reuse a prior `groupWarnOverride`!)
   const isQueueGroupApproved = (state: PovContemplativeState, currentMarks: Record<string, string>): boolean => {
     if (!state.recipe || !state.groupReview) return false;
-    if (isGroupReviewValidFor(state.groupReview, state.recipe, currentMarks)) return true;
-    return Boolean(
-      isGroupReviewWarnEligibleFor(state.groupReview, state.recipe, currentMarks) &&
-        state.groupWarnOverride &&
-        state.groupWarnOverride.reviewAt === state.groupReview.at &&
-        state.groupWarnOverride.recipeVersion === state.recipe.version
-    );
+    return isGroupReviewValidFor(state.groupReview, state.recipe, currentMarks);
+  };
+
+  // Skeptic R1 #3: a 0-byte or truncated MP4 (< 8 KB) is NOT a completed scene video
+  const hasValidSceneVideoOnDisk = (dir: string, sceneN: number): boolean => {
+    if (!dir) return false;
+    const vidPath = path.join(dir, sceneVideoFileName(sceneN));
+    try {
+      const st = fs.statSync(vidPath);
+      return st.isFile() && st.size >= 8192;
+    } catch {
+      return false;
+    }
   };
 
   const inspectForQueue = (docId: string): PovContemplativeQueueCandidate | null => {
@@ -1979,8 +1987,7 @@ export function registerPovContemplativeRoutes(app: any, deps: PovContemplativeR
     const missingVideos: PovContemplativeScene[] = [];
     for (const s of state.recipe.scenes) {
       if (!currentMarks[String(s.n)]) missingImages.push(s.n);
-      const vidPath = dir ? path.join(dir, sceneVideoFileName(s.n)) : '';
-      if (!vidPath || !fs.existsSync(vidPath)) missingVideos.push(s);
+      if (!hasValidSceneVideoOnDisk(dir, s.n)) missingVideos.push(s);
     }
     const isRunning = jobs.get(docId)?.status === 'running' || renderingDocId === docId;
     const alreadyMountedForBaseAt = Boolean(
@@ -1990,7 +1997,10 @@ export function registerPovContemplativeRoutes(app: any, deps: PovContemplativeR
     if (missingImages.length > 0) {
       notReadyReason = `Faltan imágenes iniciales (${missingImages.join(', ')}) en POV Contemplativo.`;
     } else if (!isQueueGroupApproved(state, currentMarks)) {
-      notReadyReason = 'Falta aprobar «Revisar las 7 imágenes juntas» en la pestaña POV Contemplativo.';
+      notReadyReason =
+        state.groupReview?.verdict === 'warn'
+          ? 'La revisión conjunta de POV Contemplativo dio «warn»: requiere confirmación manual explícita desde su pestaña.'
+          : 'Falta aprobar «Revisar las 7 imágenes juntas» en la pestaña POV Contemplativo.';
     }
     return {
       docId,
@@ -2005,8 +2015,12 @@ export function registerPovContemplativeRoutes(app: any, deps: PovContemplativeR
     };
   };
 
-  const launchScenesForQueue: PovContemplativeQueueController['launchScenesForQueue'] = (docId, engine, baseAt) => {
+  const launchScenesForQueue: PovContemplativeQueueController['launchScenesForQueue'] = (docId, engine, baseAt, opts) => {
     if (!isSafeDocId(docId)) return { ok: false, error: 'docId inválido.', retryable: false };
+    // Skeptic R1 #2: explicitly reject `what === 'review'` instead of launching scene generation!
+    if (opts?.what === 'review') {
+      return { ok: false, error: 'POV Contemplativo no admite what=review desde la cola automática.', retryable: false };
+    }
     const state = loadState(docId);
     if (!state.recipe) return { ok: false, error: 'No hay receta en POV Contemplativo.', retryable: false };
     const liveBaseAt = Number(state.recipe.updatedAt) || Number(state.updatedAt) || 0;
@@ -2025,11 +2039,22 @@ export function registerPovContemplativeRoutes(app: any, deps: PovContemplativeR
       }
     }
     if (!isQueueGroupApproved(state, currentMarks)) {
-      return { ok: false, error: 'La revisión conjunta de POV Contemplativo no está aprobada para las imágenes actuales.', retryable: false };
+      return { ok: false, error: 'La revisión conjunta de POV Contemplativo requiere aprobación limpia (ok) para las imágenes actuales.', retryable: false };
     }
-    const pendingScenes = state.recipe.scenes.filter((s) => !fs.existsSync(path.join(dirs.dir, sceneVideoFileName(s.n))));
+    const onlySet = Array.isArray(opts?.only) && opts!.only.length > 0 ? new Set(opts!.only.map(Number)) : null;
+    const pendingScenes = state.recipe.scenes.filter(
+      (s) => (!onlySet || onlySet.has(s.n)) && !hasValidSceneVideoOnDisk(dirs.dir, s.n)
+    );
     if (!pendingScenes.length) {
-      return { ok: false, error: 'Todas las escenas de POV Contemplativo ya están animadas.', retryable: false };
+      return { ok: false, error: 'Todas las escenas solicitadas de POV Contemplativo ya tienen video válido.', retryable: false };
+    }
+    // Skeptic R1 #4: re-validate people-on-VIDS restriction immediately before launching!
+    if (engine !== 'VIDS' && pendingScenes.some((s) => Boolean(s.hasPeople))) {
+      return {
+        ok: false,
+        error: `Hay escenas pendientes con personas en POV Contemplativo y la vía elegida es ${engine} (se requiere VIDS).`,
+        retryable: false,
+      };
     }
     const ordered = orderScenesRiskyFirst(pendingScenes, state.recipe.riskyFirst);
     const tid = `povc-${docId}`;
@@ -2074,13 +2099,23 @@ export function registerPovContemplativeRoutes(app: any, deps: PovContemplativeR
       )
       .then((r: { ok: boolean; error?: string; warnings?: string[] }) => {
         job.finishedAt = nowFn();
-        job.status = r.ok ? 'done' : 'error';
-        if (r.error) job.error = r.error;
-        else {
-          job.pct = 100;
-          job.step = r.warnings?.length ? `Escenas listas con avisos: ${r.warnings.join(' ')}`.slice(0, 400) : '7 escenas animadas';
+        // Skeptic R1 #3: verify all requested scenes actually produced valid non-empty MP4s on disk!
+        const stillMissing = ordered.filter((s) => !hasValidSceneVideoOnDisk(dirs.dir, s.n)).map((s) => s.n);
+        if (!r.ok || stillMissing.length > 0) {
+          const errMsg = r.error || `Escenas sin video válido tras generar: ${stillMissing.join(', ')}.`;
+          job.status = 'error';
+          job.error = errMsg;
+          return { ok: false, error: errMsg };
         }
-        return { ok: r.ok, ...(r.error ? { error: r.error } : {}) };
+        job.status = 'done';
+        job.pct = 100;
+        const all7Done = state.recipe!.scenes.every((s) => hasValidSceneVideoOnDisk(dirs.dir, s.n));
+        job.step = r.warnings?.length
+          ? `Escenas listas con avisos: ${r.warnings.join(' ')}`.slice(0, 400)
+          : all7Done
+            ? '7 escenas animadas'
+            : `${ordered.length} escena(s) animada(s)`;
+        return { ok: true };
       });
     return { ok: true, waitCompletion };
   };
