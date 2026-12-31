@@ -8,6 +8,8 @@
  * NEVER invents reviews: only displays entries actually recorded in `clip.agentReviews`.
  */
 
+import { isClipEffectivelyReviewed } from './clipReviewFilter';
+
 export interface ClipAgentReview {
   /** Reviewer name (e.g. "Historiador", "Video 36", "Video Auditor", "Gemini web", "Página"). */
   by: string;
@@ -229,6 +231,10 @@ export function getClipReviewBadgeState(
   clip:
     | {
         reviewedForEditor?: boolean;
+        reviewedUpdatedAt?: number;
+        videoAuditStatus?: string;
+        auditStatus?: string;
+        videoAuditIssues?: unknown[];
         agentReviews?: ClipAgentReview[];
         agentReviewsClearedAt?: number;
         videoSavedFileName?: string;
@@ -238,7 +244,8 @@ export function getClipReviewBadgeState(
       }
     | null
     | undefined,
-  timeZone = 'America/New_York'
+  timeZone = 'America/New_York',
+  isIssue = false
 ): ClipReviewBadgeState {
   const expectedVersionKey = getClipReviewVersionKey(clip);
   const clearedAt = Number(clip?.agentReviewsClearedAt || 0);
@@ -248,7 +255,7 @@ export function getClipReviewBadgeState(
     return `${r.by} (${when})${r.note ? `: ${r.note}` : ''}`;
   });
 
-  if (clip?.reviewedForEditor) {
+  if (isClipEffectivelyReviewed(clip, isIssue)) {
     return {
       kind: 'approved',
       label: '☑️ Revisado',

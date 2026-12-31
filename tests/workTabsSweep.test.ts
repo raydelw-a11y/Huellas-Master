@@ -358,3 +358,53 @@ test('work-tabs auto-mute: mutes ONLY verified work/session windows and tracked 
   assert.equal(mutedCalls.length, beforeRaceLen, 'Tab moved out of managed window during async query must NEVER be muted');
   assert.equal(tabs.get(601)!.mutedInfo.muted, false);
 });
+
+test('Suno / Flow Music finished tabs close at 15s in dedicated/session work windows while protecting active, error, reused, and user-window tabs', async () => {
+  const now = Date.now();
+  const { sandbox, removed } = loadWorkTabsSandbox(
+    [
+      // 801: Finished song in dedicated work window 20 (20s ago) -> MUST close
+      { id: 801, windowId: 20, active: true, url: 'https://suno.com/create' },
+      // 802: Finished song in session work window 30 (20s ago) -> MUST close
+      { id: 802, windowId: 30, active: true, url: 'https://www.flowmusic.app/session' },
+      // 803: Active song still generating in dedicated work window 20 -> MUST stay open
+      { id: 803, windowId: 20, active: false, url: 'https://suno.com/create' },
+      // 804: Failed song in session work window 30 (60s ago) -> MUST stay open (< 10m error grace)
+      { id: 804, windowId: 30, active: false, url: 'https://suno.com/create' },
+      // 805: Failed song in session work window 30 (11m ago) -> MUST close (> 10m error grace, Skeptic R2 #3)
+      { id: 805, windowId: 30, active: false, url: 'https://suno.com/create' },
+      // 806: Reused Suno tab (usedAt > endedAt, 10s ago) -> MUST stay open
+      { id: 806, windowId: 20, active: false, url: 'https://suno.com/create' },
+      // 807: Finished Suno tab moved to Raydel's own focused window 10 (60s ago) -> MUST stay open!
+      { id: 807, windowId: 10, active: true, url: 'https://suno.com/create' },
+    ],
+    20
+  );
+  sandbox.huellasIsSessionWorkWindowId = (winId: number) => winId === 30;
+  sandbox.chrome.windows.getLastFocused = async () => ({ id: 10, focused: true });
+
+  // Register all 7 tabs as extension-opened music work tabs
+  const setRec = (id: number, patch: Record<string, any>) => {
+    sandbox.huellasWorkTabOpened(id, 'music', 'tab');
+    const full = { openedAt: now - 15 * 60_000, usedAt: now - 14 * 60_000, touchedAt: 0, busyAt: 0, ...patch };
+    vm.runInContext(`Object.assign(huellasWorkTabs.get(${id}), ${JSON.stringify(full)});`, sandbox);
+  };
+  setRec(801, { endedAt: now - 20_000, endedWithError: false });
+  setRec(802, { endedAt: now - 20_000, endedWithError: false });
+  setRec(803, { endedAt: now - 20_000, endedWithError: false });
+  sandbox.huellasSunoDrawOrders.set(803, { until: now + 60_000 }); // active song!
+  setRec(804, { endedAt: now - 60_000, endedWithError: true });
+  setRec(805, { endedAt: now - 11 * 60_000, endedWithError: true });
+  setRec(806, { endedAt: now - 30_000, usedAt: now - 10_000, endedWithError: false }); // reused!
+  setRec(807, { endedAt: now - 60_000, endedWithError: false });
+
+  await sandbox.huellasCloseFinishedWorkTabs(now, { id: 10, focused: true });
+
+  assert.ok(removed.includes(801), 'finished Suno tab in dedicated work window must close after 15s');
+  assert.ok(removed.includes(802), 'finished Flow Music tab in session work window must close after 15s');
+  assert.ok(!removed.includes(803), 'active Suno generation must stay open');
+  assert.ok(!removed.includes(804), 'failed Suno tab in session work window must keep 10m error grace');
+  assert.ok(removed.includes(805), 'failed Suno tab in session work window must close after 10m error grace');
+  assert.ok(!removed.includes(806), 'reused Suno tab must stay open');
+  assert.ok(!removed.includes(807), 'Suno tab moved to Raydel focused window must stay open');
+});

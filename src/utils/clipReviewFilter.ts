@@ -38,8 +38,12 @@ export function wasClipReplacedAfterReview(c: ClipReviewFilterLike | null | unde
   return revAt > 0 && savedAt > revAt;
 }
 
-export function isClipEffectivelyReviewed(c: ClipReviewFilterLike | null | undefined): boolean {
+export function isClipEffectivelyReviewed(
+  c: ClipReviewFilterLike | null | undefined,
+  isIssue = false
+): boolean {
   if (!c || !c.reviewedForEditor) return false;
+  if (isIssue) return false;
   if (hasClipReviewProblem(c)) return false;
   if (wasClipReplacedAfterReview(c)) return false;
   return true;
@@ -51,6 +55,6 @@ export function matchesPorRevisarFilter(
   isIssue: boolean
 ): boolean {
   if (!c) return false;
-  if (isClipEffectivelyReviewed(c)) return false;
+  if (isClipEffectivelyReviewed(c, isIssue)) return false;
   return Boolean(isCreated || isIssue || hasClipReviewProblem(c));
 }

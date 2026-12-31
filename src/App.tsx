@@ -11906,7 +11906,7 @@ Explora cómo el idioma, la comida, el fútbol y la identidad argentina fueron m
             ) : null}
           </div>
           <div className="flex items-center gap-1 flex-wrap">
-            {inUse && !clip.reviewedForEditor && (
+            {inUse && !isClipEffectivelyReviewed(clip) && (
               <button
                 type="button"
                 disabled={Boolean(busy)}
@@ -27763,7 +27763,7 @@ Explora cómo el idioma, la comida, el fútbol y la identidad argentina fueron m
                         case 'RECREADO':
                           return isClipRecreated(c);
                         case 'REVISADO':
-                          return isClipEffectivelyReviewed(c);
+                          return isClipEffectivelyReviewed(c, isClipIssue(c));
                         case 'SIN_REVISAR':
                           return matchesPorRevisarFilter(c, isClipCreated(c), isClipIssue(c));
                         case 'STATIC_BROLL':
@@ -27846,7 +27846,7 @@ Explora cómo el idioma, la comida, el fútbol y la identidad argentina fueron m
                       {
                         key: 'REVISADO',
                         label: '☑️ Revisado',
-                        count: allClipsList.filter((c) => isClipEffectivelyReviewed(c)).length,
+                        count: allClipsList.filter((c) => isClipEffectivelyReviewed(c, isClipIssue(c))).length,
                         activeClass: 'bg-emerald-500 text-slate-950 border-emerald-300 shadow',
                         idleClass:
                           'bg-emerald-950/40 text-emerald-200 border-emerald-500/40 hover:bg-emerald-950/60',

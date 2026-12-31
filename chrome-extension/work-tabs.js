@@ -923,10 +923,12 @@ async function huellasCloseFinishedWorkTabs(now, focusedWin) {
     const isSessionWorkWin =
       typeof huellasIsSessionWorkWindowId === 'function' && huellasIsSessionWorkWindowId(t.windowId);
     const isManagedWorkWin = isDedicatedWorkWin || isSessionWorkWin;
-    // Skeptic R1 #1/#2: fast 15s close applies ONLY to successfully finished music work tabs that remain
-    // inside a managed work window (never failed jobs, which keep 10m error grace, and never tabs Raydel moved to his window).
-    const musicJobSucceeded = rec.svc === 'music' && Number(rec.endedAt) > 0 && !rec.endedWithError;
-    if (isSessionWorkWin && !musicJobSucceeded) {
+    // Skeptic R1/R2 #1-#3: fast 15s close applies ONLY to successfully finished music work tabs that remain
+    // inside a managed work window; failed music jobs keep the 10m error grace (and still expire in session work windows),
+    // while active generations and tabs Raydel moved to his own window stay protected.
+    const musicJobEnded = rec.svc === 'music' && Number(rec.endedAt) > 0;
+    const musicJobSucceeded = musicJobEnded && !rec.endedWithError;
+    if (isSessionWorkWin && !musicJobEnded) {
       continue;
     }
     const busy = await huellasWorkTabBusyReason(t, rec, now).catch(() => 'check-failed');
