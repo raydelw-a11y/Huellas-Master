@@ -39,6 +39,7 @@ import { viralLangFromFile, type QuestionFor, type ShortQuestion } from './short
 import {
   checkCaptionVoiceDrift,
   checkSplitCaptionBreaks,
+  loadAlignedVoiceWordsFromDir,
   runMusicBedCheck,
   runMusicTailCheck,
   runTrailingBlackCheck,
@@ -1279,28 +1280,15 @@ export function createShortReview(deps: ShortReviewDeps) {
       const captionSplitCheck = Array.isArray(captionCheck.raw?.captionCues)
         ? checkSplitCaptionBreaks(captionCheck.raw.captionCues)
         : { ok: true, flagged: false, cueCount: 0, affectedCueCount: 0, issueCount: 0, issues: [], warnings: [] as string[] };
-      // Raydel 12/31 10:22 AM: advisory pre-OK check flagging subtitle-to-voice drift > 0.3 s when word alignment exists
-      let voiceWordsForDrift = Array.isArray(piece.voiceWords) && piece.voiceWords.length > 0 ? piece.voiceWords : null;
-      if (!voiceWordsForDrift && piece.file) {
-        const pieceDir = path.dirname(piece.file);
-        for (const cand of [
-          path.join(pieceDir, 'audio', 'words.json'),
-          path.join(pieceDir, 'voice_align.json'),
-          path.join(pieceDir, 'words.json'),
-        ]) {
-          try {
-            if (!fs.existsSync(cand)) continue;
-            const raw = JSON.parse(fs.readFileSync(cand, 'utf8'));
-            const arr = Array.isArray(raw) ? raw : Array.isArray(raw?.words) ? raw.words : [];
-            if (arr.length > 0) {
-              voiceWordsForDrift = arr;
-              break;
-            }
-          } catch {}
-        }
-      }
+      // Raydel 12/31 10:22 AM + Skeptic R1 #3: shared voice word-alignment loader (checks MP4 dir + parent run dir when in output/)
+      const voiceWordsForDrift =
+        Array.isArray(piece.voiceWords) && piece.voiceWords.length > 0
+          ? piece.voiceWords
+          : piece.file
+            ? loadAlignedVoiceWordsFromDir(path.dirname(piece.file))
+            : [];
       const captionDriftCheck =
-        Array.isArray(captionCheck.raw?.captionCues) && voiceWordsForDrift
+        Array.isArray(captionCheck.raw?.captionCues) && voiceWordsForDrift.length > 0
           ? checkCaptionVoiceDrift(captionCheck.raw.captionCues, voiceWordsForDrift, { maxDriftSec: 0.3 })
           : { ok: true, flagged: false, maxAllowedDriftSec: 0.3, maxObservedDriftSec: 0, checkedCueCount: 0, driftedCount: 0, issues: [], warnings: [] as string[] };
       if (expectedSha && sha256OfFile(piece.file) !== expectedSha) {

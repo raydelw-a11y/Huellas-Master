@@ -265,6 +265,7 @@ export function deriveSubtitleCuesFromBeats(
   const maxWords = Math.max(3, Math.min(10, Math.round(opts.maxWordsPerCue ?? 6)));
   const maxCharsPerLine = opts.maxCharsPerLine ?? 22;
   const globalAligned = normalizeAlignedWords(opts.alignedWords);
+  let globalWordCursor = 0;
   const cues: SubtitleCue[] = [];
   for (const b of beats || []) {
     const line = String(b?.line ?? '').replace(/\s+/g, ' ').trim();
@@ -275,20 +276,40 @@ export function deriveSubtitleCuesFromBeats(
     const speaker: SubtitleSpeaker = String(b.voice || '').toUpperCase() === 'VOICE_B' ? 'VOICE_B' : 'VOICE_A';
     const topRatio = layoutToTopRatio(b.layout || b.splitRatio);
     const yPct = topRatio >= 0.99 ? 0.74 : 0.81;
+    const approvedWords = line.split(' ');
 
-    // Prefer real voice-aligned word timestamps (beat-local or global timeline slice) over character-count division
+    // Skeptic R1 #2: prefer real voice-aligned word timestamps ONLY when they cover the approved line completely
+    // (same word count), consume globalAligned monotonically so a word is NEVER duplicated across consecutive beats,
+    // and ALWAYS preserve the approved `beat.line` text!
     const beatWords = normalizeAlignedWords(b.words);
-    const aligned =
-      beatWords.length > 0
-        ? beatWords
-        : globalAligned.filter((w) => w.startSec >= t0 - 0.25 && w.endSec <= t1 + 0.25);
+    let aligned: Array<{ word: string; startSec: number; endSec: number }> = [];
+    if (beatWords.length === approvedWords.length) {
+      aligned = beatWords;
+    } else if (globalAligned.length > 0) {
+      const sliced: Array<{ word: string; startSec: number; endSec: number }> = [];
+      let nextCursor = globalWordCursor;
+      while (nextCursor < globalAligned.length && globalAligned[nextCursor].endSec <= t0 - 0.15) {
+        nextCursor += 1;
+      }
+      const startCursor = nextCursor;
+      while (nextCursor < globalAligned.length && globalAligned[nextCursor].startSec < t1 + 0.15 && sliced.length < approvedWords.length) {
+        sliced.push(globalAligned[nextCursor]);
+        nextCursor += 1;
+      }
+      if (sliced.length === approvedWords.length) {
+        aligned = sliced;
+        globalWordCursor = nextCursor;
+      } else {
+        globalWordCursor = startCursor;
+      }
+    }
 
-    if (aligned.length > 0) {
-      for (let i = 0; i < aligned.length; i += maxWords) {
-        const group = aligned.slice(i, i + maxWords);
-        const text = group.map((g) => g.word).join(' ').trim();
-        const startSec = Number(Math.max(0, group[0].startSec).toFixed(3));
-        const endSec = Number(Math.max(startSec + 0.15, group[group.length - 1].endSec).toFixed(3));
+    if (aligned.length === approvedWords.length && approvedWords.length > 0) {
+      for (let i = 0; i < approvedWords.length; i += maxWords) {
+        const text = approvedWords.slice(i, i + maxWords).join(' ').trim();
+        const groupTiming = aligned.slice(i, i + maxWords);
+        const startSec = Number(Math.max(0, groupTiming[0].startSec).toFixed(3));
+        const endSec = Number(Math.max(startSec + 0.15, groupTiming[groupTiming.length - 1].endSec).toFixed(3));
         if (text && endSec > startSec) {
           cues.push({ text, startSec, endSec, speaker, yPct, maxCharsPerLine });
         }
@@ -296,7 +317,7 @@ export function deriveSubtitleCuesFromBeats(
       continue;
     }
 
-    const words = line.split(' ');
+    const words = approvedWords;
     const chunks: string[] = [];
     for (let i = 0; i < words.length; i += maxWords) {
       chunks.push(words.slice(i, i + maxWords).join(' '));

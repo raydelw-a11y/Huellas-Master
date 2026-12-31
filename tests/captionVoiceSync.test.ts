@@ -79,4 +79,23 @@ test('checkCaptionVoiceDrift: flags >0.3s drift and passes tightly aligned subti
   assert.ok(bad.maxObservedDriftSec >= 0.79);
   assert.equal(bad.warnings.length, 1);
   assert.match(bad.warnings[0], /desfase voz-subtítulos/i);
+
+  // Skeptic R1 #1 & #5: string format "[0:12.5] Text" from vertical_caption_check.py + 1-letter leading word "I"
+  const strWords = [
+    { word: 'I', start: 12.1, end: 12.3 },
+    { word: 'saw', start: 12.3, end: 12.6 },
+    { word: 'the', start: 12.6, end: 12.8 },
+    { word: 'ship', start: 12.8, end: 13.2 },
+  ];
+  const strDrift = checkCaptionVoiceDrift(['[0:12.9] I saw the ship'], strWords, { maxDriftSec: 0.3 });
+  assert.equal(strDrift.checkedCueCount, 1);
+  assert.equal(strDrift.flagged, true);
+  assert.ok(strDrift.maxObservedDriftSec >= 0.79);
+
+  // Skeptic R1 #1: zero matched cues MUST return skipped: true with explicit warning (never clean pass)
+  const unmatched = checkCaptionVoiceDrift(['[0:02.0] Completely different words'], strWords, { maxDriftSec: 0.3 });
+  assert.equal(unmatched.skipped, true);
+  assert.equal(unmatched.checkedCueCount, 0);
+  assert.equal(unmatched.warnings.length, 1);
+  assert.match(unmatched.warnings[0], /sin comprobar/i);
 });

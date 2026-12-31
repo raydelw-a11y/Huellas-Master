@@ -15,6 +15,7 @@ import crypto from 'node:crypto';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
+import { loadAlignedVoiceWordsFromDir } from './verticalQualityChecks';
 import {
   ALLOWED_AUDIO_EXTENSIONS,
   ALLOWED_IMAGE_EXTENSIONS,
@@ -118,25 +119,7 @@ function listDirSafe(dirPath: string, allowedExts?: Set<string>): string[] {
   }
 }
 
-function loadRunAlignedWords(
-  runDir: string
-): Array<{ word: string; startSec: number; endSec: number }> {
-  const candidates = [
-    path.join(runDir, 'audio', 'words.json'),
-    path.join(runDir, 'audio', 'voice_align.json'),
-    path.join(runDir, 'voice_align.json'),
-    path.join(runDir, 'words.json'),
-  ];
-  for (const p of candidates) {
-    try {
-      if (!fs.existsSync(p)) continue;
-      const raw = JSON.parse(fs.readFileSync(p, 'utf8'));
-      const arr = Array.isArray(raw) ? raw : Array.isArray(raw?.words) ? raw.words : [];
-      if (arr.length > 0) return arr;
-    } catch {}
-  }
-  return [];
-}
+const loadRunAlignedWords = (runDir: string) => loadAlignedVoiceWordsFromDir(runDir);
 
 function findMediaFile(
   roots: string[],

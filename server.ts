@@ -39764,6 +39764,9 @@ function viralOriginalSongFor(doc: any, recipe: Pick<ViralOriginalRecipe, 'origi
 function storeViralOriginalSong(doc: any, recipe: ViralOriginalRecipe, data: Buffer, ext: string): string {
   const dir = viralOriginalSongDir(doc);
   if (!dir) throw new Error('No se encontró la carpeta del documental en esta Mac.');
+  if (!(Number(recipe.originalAt) > 0)) {
+    throw new Error('La receta del viral no tiene marca de versión (originalAt): guárdala de nuevo antes de subir la canción.');
+  }
   fs.mkdirSync(dir, { recursive: true });
   const old = viralOriginalSongFor(doc, recipe);
   // (the very same song delivered twice is one song, not one already used)
@@ -40830,6 +40833,10 @@ app.post('/api/viral-clips/original/music', async (req, res) => {
     if ('late' in order) {
       const kept = keepUnusedSong(viralOriginalSongDir(doc), data, ext);
       return res.status(409).json({ ok: false, late: true, error: `${order.late}${kept ? ' Está guardada en «Canciones_Virales/sin_usar».' : ''}` });
+    }
+    if (!(Number(saved.recipe.originalAt) > 0) && Number(saved.at) > 0) {
+      saved.recipe.originalAt = Number(saved.at);
+      writeViralOriginal(docId, clipId, saved);
     }
     const file = storeViralOriginalSong(doc, saved.recipe, data, ext);
     if (order.waiting) viralTrailerSongOrders.delete(id);
