@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { FlowCdpDriver, findFlowComposerRootForSettingsTrigger, isFlowTriggerAlreadyExactForImage, isFlowTriggerAlreadyExactForVideo, isSafeDirectModeOption, isSafeFlowSettingsControl } from '../server/flowCdpDriver';
+import { FlowCdpDriver, findFlowComposerRootForSettingsTrigger, isFlowTriggerAlreadyExactForImage, isFlowTriggerAlreadyExactForVideo, isSafeDirectModeOption, isSafeFlowSettingsControl, resolveUniqueStartPickerUploadCandidate } from '../server/flowCdpDriver';
 
 test('Skeptic R2 #1: ensureDirectPromptMode from Agent /chat/ URL navigates cleanly in Node without ReferenceError', async () => {
   const navCalls: string[] = [];
@@ -725,4 +725,19 @@ test('attachApprovedOpeningImageDirect waits for slow Start picker without doubl
   assert.deepEqual(retryClicks.slice(0, 2), [{ x: 92, y: 703 }, { x: 96, y: 710 }], 'retry must click the recomputed Start coordinates');
   assert.equal(res.ok, false);
   assert.match(String((res as any).error), /selector de archivo/i);
+
+  // Case C (Skeptic R3 #1 & #2): nested .cdk-overlay-pane > [role="dialog"] with 1 Upload button is allowed;
+  // 2 sibling new overlays (Start loading + unrelated dialog with Upload button) MUST fail closed as ambiguous!
+  const uploadBtn = { id: 'upload-1' };
+  const innerDialog = { id: 'dialog-1', contains: () => false };
+  const outerCdkPane = { id: 'cdk-1', contains: (other: any) => other === innerDialog };
+  const nestedRes = resolveUniqueStartPickerUploadCandidate([outerCdkPane, innerDialog], () => [uploadBtn]);
+  assert.deepEqual(nestedRes, { pickerOpen: true, ambiguous: false, button: uploadBtn }, 'nested overlay pane + dialog with 1 upload button MUST succeed');
+
+  const startLoadingPane = { id: 'start-loading', contains: () => false };
+  const unrelatedDialog = { id: 'other-dialog', contains: () => false };
+  const dualRes = resolveUniqueStartPickerUploadCandidate([startLoadingPane, unrelatedDialog], (p) =>
+    p === unrelatedDialog ? [uploadBtn] : []
+  );
+  assert.deepEqual(dualRes, { pickerOpen: true, ambiguous: true, button: null }, 'Start loading alongside unrelated dialog with Upload button MUST fail closed');
 });

@@ -1308,6 +1308,27 @@ function stripMaterialIconPrefix(raw: string): string {
 }
 
 /**
+ * Pure helper for Flow Start picker resolution: deduplicates nested overlays (e.g. `.cdk-overlay-pane` wrapping
+ * `[role="dialog"]`) into top-level new panes, fails closed if >1 distinct new top-level overlay is open, and
+ * deduplicates upload button candidates across all panes using a single `Set`.
+ */
+export function resolveUniqueStartPickerUploadCandidate<TPane extends { contains?: (other: any) => boolean }, TBtn>(
+  newPanes: TPane[],
+  findUploadButtonsInPane: (pane: TPane) => TBtn[]
+): { pickerOpen: boolean; ambiguous: boolean; button: TBtn | null } {
+  const topPanes = newPanes.filter(
+    (p, idx) => !newPanes.some((other, j) => j !== idx && typeof other?.contains === 'function' && other.contains(p))
+  );
+  if (topPanes.length === 0) return { pickerOpen: false, ambiguous: false, button: null };
+  if (topPanes.length > 1) return { pickerOpen: true, ambiguous: true, button: null };
+  const uniqueBtns = new Set<TBtn>();
+  for (const btn of findUploadButtonsInPane(topPanes[0])) uniqueBtns.add(btn);
+  if (uniqueBtns.size > 1) return { pickerOpen: true, ambiguous: true, button: null };
+  if (uniqueBtns.size === 0) return { pickerOpen: true, ambiguous: false, button: null };
+  return { pickerOpen: true, ambiguous: false, button: [...uniqueBtns][0] };
+}
+
+/**
  * Pure guard for Flow Settings controls: rejects submit/reset buttons (including untyped `<button>` whose
  * effective `.type` defaults to `'submit'` inside a `<form>`), action buttons, and non-selector controls.
  */
@@ -4078,36 +4099,36 @@ export class FlowCdpDriver {
           const pre = ${JSON.stringify(preStartTag)};
           // Skeptic R2 #3: identify Start picker strictly among newly opened overlays (ignoring tooltips/unrelated dialogs)
           // and fail closed if >1 compatible Upload media candidate appears across open overlays!
-          const newPanes = Array.from(document.querySelectorAll('.cdk-overlay-pane, [data-radix-popper-content-wrapper], [role="dialog"]'))
+          const rawNewPanes = Array.from(document.querySelectorAll('.cdk-overlay-pane, [data-radix-popper-content-wrapper], [role="dialog"]'))
             .filter((p) => {
               if (!visible(p) || p.getAttribute('data-hm-pre-start') === pre) return false;
               if (p.querySelector?.('[role="tooltip"], .credit-cost-tooltip, .mdc-tooltip--shown')) return false;
               if (p.querySelector?.('button[aria-label="Select model family"]')) return false;
               return true;
             });
-          if (newPanes.length === 0) return { pickerOpen: false, uploadPt: null };
-          const uploadCandidates = [];
-          for (const pane of newPanes) {
-            const seenInPane = new Set();
-            const exact = pane.querySelector('button[aria-label="Upload media"]');
-            if (exact && visible(exact) && !exact.disabled) {
-              uploadCandidates.push(exact);
-              seenInPane.add(exact);
-            }
-            for (const el of pane.querySelectorAll('button')) {
-              if (seenInPane.has(el) || !visible(el) || el.disabled) continue;
-              const aria = clean(el.getAttribute('aria-label') || '');
-              const txt = clean(el.innerText || el.textContent || '').replace(/^(?:upload|upload_file|cloud_upload|add_photo_alternate)\\s+/i, '');
-              if (/^(?:upload(?:\\s+media)?|subir(?:\\s+(?:medios?|archivo|imagen))?)$/i.test(aria) ||
-                  /^(?:upload(?:\\s+media)?|subir(?:\\s+(?:medios?|archivo|imagen))?)$/i.test(txt)) {
-                uploadCandidates.push(el);
-                seenInPane.add(el);
-              }
+          // Deduplicate nested panes (e.g. .cdk-overlay-pane wrapping [role="dialog"]) so a single Start picker is 1 pane,
+          // and fail closed if >1 distinct top-level new overlay is open simultaneously (cannot guarantee which belongs to Start).
+          const topNewPanes = rawNewPanes.filter(
+            (p, idx) => !rawNewPanes.some((other, j) => j !== idx && typeof other.contains === 'function' && other.contains(p))
+          );
+          if (topNewPanes.length === 0) return { pickerOpen: false, uploadPt: null };
+          if (topNewPanes.length > 1) return { pickerOpen: true, uploadPt: null, ambiguous: true };
+          const uniqueBtns = new Set();
+          const pane = topNewPanes[0];
+          const exact = pane.querySelector('button[aria-label="Upload media"]');
+          if (exact && visible(exact) && !exact.disabled) uniqueBtns.add(exact);
+          for (const el of pane.querySelectorAll('button')) {
+            if (uniqueBtns.has(el) || !visible(el) || el.disabled) continue;
+            const aria = clean(el.getAttribute('aria-label') || '');
+            const txt = clean(el.innerText || el.textContent || '').replace(/^(?:upload|upload_file|cloud_upload|add_photo_alternate)\\s+/i, '');
+            if (/^(?:upload(?:\\s+media)?|subir(?:\\s+(?:medios?|archivo|imagen))?)$/i.test(aria) ||
+                /^(?:upload(?:\\s+media)?|subir(?:\\s+(?:medios?|archivo|imagen))?)$/i.test(txt)) {
+              uniqueBtns.add(el);
             }
           }
-          if (uploadCandidates.length > 1) return { pickerOpen: true, uploadPt: null, ambiguous: true };
-          if (uploadCandidates.length === 0) return { pickerOpen: true, uploadPt: null };
-          const b = uploadCandidates[0];
+          if (uniqueBtns.size > 1) return { pickerOpen: true, uploadPt: null, ambiguous: true };
+          if (uniqueBtns.size === 0) return { pickerOpen: true, uploadPt: null };
+          const b = Array.from(uniqueBtns)[0];
           const r = b.getBoundingClientRect();
           const x = Math.round(r.x + r.width / 2);
           const y = Math.round(r.y + r.height / 2);
