@@ -35,20 +35,20 @@ export function verifySavedVoiceFileFingerprint(o: {
   try {
     const st = fs.statSync(o.savedVoicePath);
     if (!st.isFile() || st.size <= 0) return { ok: false, reason: 'El archivo de voz guardado está vacío.' };
-    if (o.cachedSha256) {
-      const actual = fileSha256Hex(o.savedVoicePath);
-      if (actual !== o.cachedSha256) {
-        return {
-          ok: false,
-          reason:
-            'El archivo de voz en disco cambió después de su última verificación (huella distinta): vuelve a verificar o regenerar la pista antes de exportar.',
-        };
-      }
-    } else if (Number(o.cachedAtMs || 0) > 0 && st.mtimeMs > Number(o.cachedAtMs) + 15000) {
+    const expectedSha = String(o.cachedSha256 || '').trim().toLowerCase();
+    if (!expectedSha) {
       return {
         ok: false,
         reason:
-          'El archivo de voz en disco fue modificado después de generarse en la página: vuelve a verificar o regenerar la pista antes de exportar.',
+          'La pista de voz guardada no tiene huella digital verificada (pista antigua): vuelve a verificar o regenerar la pista antes de exportar.',
+      };
+    }
+    const actual = fileSha256Hex(o.savedVoicePath);
+    if (actual !== expectedSha) {
+      return {
+        ok: false,
+        reason:
+          'El archivo de voz en disco cambió después de su última verificación (huella distinta): vuelve a verificar o regenerar la pista antes de exportar.',
       };
     }
     return { ok: true };

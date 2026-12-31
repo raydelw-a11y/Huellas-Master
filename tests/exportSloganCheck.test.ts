@@ -180,6 +180,25 @@ test('verifySavedVoiceFileFingerprint validates real files on disk and detects s
   });
   assert.equal(diffPath.ok, false);
 
+  // Legacy track without cachedSha256 (with or without cachedAtMs, Skeptic R6 #1) -> MUST fail closed!
+  assert.equal(
+    verifySavedVoiceFileFingerprint({
+      savedVoicePath: savedVoice,
+      expectedVoiceFilePath: savedVoice,
+      cachedAtMs: Date.now(),
+    }).ok,
+    false,
+    'legacy track without cachedSha256 (even within mtime window) MUST fail closed'
+  );
+  assert.equal(
+    verifySavedVoiceFileFingerprint({
+      savedVoicePath: savedVoice,
+      expectedVoiceFilePath: savedVoice,
+    }).ok,
+    false,
+    'legacy track without cachedSha256 or cachedAtMs MUST fail closed'
+  );
+
   // Same filename overwritten with different bytes (Skeptic R5 #1) -> ok: false!
   fs.writeFileSync(savedVoice, Buffer.from('REPLACED-SAME-NAME-AUDIO'));
   const replaced = verifySavedVoiceFileFingerprint({
