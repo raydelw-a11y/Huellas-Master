@@ -1,6 +1,6 @@
 {
   "docId": "doc-1797190220439-beac",
-  "savedAt": 1798395820852,
+  "savedAt": 1798696406848,
   "selectedClipId": "vc-1797445877403-1",
   "selectedClipAt": 1797445877442,
   "youtubeUrl": "https://youtu.be/FPvbJ3RdC38",
@@ -217,6 +217,12 @@
       "focusX": 50,
       "captionStyle": "yellow_white",
       "origin": "gemini",
+      "published": true,
+      "publishedAt": "12/31/2026 12:53 AM",
+      "publishedNetworks": [
+        "rumble"
+      ],
+      "publishedChangedAt": 1798696406848,
       "originalVideo": {
         "title": "Krakatoa 1883: The Sight That Hid a Geological Trap",
         "durationSec": 79.667,
