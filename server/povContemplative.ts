@@ -2091,18 +2091,20 @@ export function registerPovContemplativeRoutes(app: any, deps: PovContemplativeR
     for (const s of state.recipe!.scenes) {
       if (!currentMarks[String(s.n)]) missingImages.push(s.n);
     }
-    // Skeptic R1 #1: any scene missing its opening image OR whose opening image changed since it was animated
-    // must be re-animated from the newly approved opening image.
+    const alreadyApproved = isQueueGroupApproved(state, currentMarks);
+    // Skeptic R1 #1 + R2 #2: a scene video is valid for its opening image ONLY when its opening image exists AND
+    // either `animatedImageMarks[n]` matches `currentMarks[n]` OR (legacy pre-tracking) the group review was already approved.
     const effectiveMissingVideos = state.recipe!.scenes.filter((s) => {
       if (missingVideos.some((m) => m.n === s.n)) return true;
       const curMark = currentMarks[String(s.n)];
       if (!curMark) return true;
       const prevAnimMark = state.animatedImageMarks?.[String(s.n)];
-      return Boolean(prevAnimMark && prevAnimMark !== curMark);
+      if (prevAnimMark) return prevAnimMark !== curMark;
+      return !alreadyApproved;
     });
     let notReadyReason: string | undefined;
     let needsAutoGroupReview = false;
-    if (missingImages.length === 0 && !isQueueGroupApproved(state, currentMarks)) {
+    if (missingImages.length === 0 && !alreadyApproved) {
       if (hasUnapprovedGroupReviewForCurrentImages(state.groupReview, state.recipe!, currentMarks)) {
         notReadyReason =
           state.groupReview?.verdict === 'warn'
@@ -2112,12 +2114,15 @@ export function registerPovContemplativeRoutes(app: any, deps: PovContemplativeR
         needsAutoGroupReview = true;
       }
     }
+    // Skeptic R2 #1: when only group review is pending (all 7 videos match their animatedImageMarks),
+    // keep pendingCount >= 1 so colaOrderRefill treats it as executable work rather than `unavailable`.
+    const pendingCount = effectiveMissingVideos.length > 0 ? effectiveMissingVideos.length : needsAutoGroupReview ? 1 : 0;
     return {
       docId,
       baseAt,
       recipeVersion: state.recipe!.version,
       label: `POV Contemplativo · ${String(state.recipe!.place || docId).slice(0, 80)}`,
-      pendingCount: effectiveMissingVideos.length,
+      pendingCount,
       hasPeoplePending: effectiveMissingVideos.some((s) => Boolean(s.hasPeople)),
       isRunning,
       alreadyMountedForBaseAt,
@@ -2189,18 +2194,19 @@ export function registerPovContemplativeRoutes(app: any, deps: PovContemplativeR
     }
     const onlySet = Array.isArray(opts?.only) && opts!.only.length > 0 ? new Set(opts!.only.map(Number)) : null;
     const initialMarks = readImageMarks(dirs.dir);
+    const approvedBeforeRun = isQueueGroupApproved(state, initialMarks);
     const pendingScenes: PovContemplativeScene[] = [];
     for (const s of state.recipe.scenes) {
       if (onlySet && !onlySet.has(s.n)) continue;
       const curMark = initialMarks[String(s.n)];
       const prevAnimMark = state.animatedImageMarks?.[String(s.n)];
-      const imageMissingOrChanged = !curMark || Boolean(prevAnimMark && prevAnimMark !== curMark);
-      if (imageMissingOrChanged || !(await hasValidSceneVideoOnDiskAsync(dirs.dir, s.n))) {
+      const imageUnverifiedOrChanged = !curMark || (prevAnimMark ? prevAnimMark !== curMark : !approvedBeforeRun);
+      if (imageUnverifiedOrChanged || !(await hasValidSceneVideoOnDiskAsync(dirs.dir, s.n))) {
         pendingScenes.push(s);
       }
     }
     const initialMissingImages = state.recipe.scenes.filter((s) => !initialMarks[String(s.n)]);
-    const needsPrepOnly = pendingScenes.length === 0 && (initialMissingImages.length > 0 || !isQueueGroupApproved(state, initialMarks));
+    const needsPrepOnly = pendingScenes.length === 0 && (initialMissingImages.length > 0 || !approvedBeforeRun);
     if (!pendingScenes.length && !needsPrepOnly) {
       return { ok: false, error: 'Todas las escenas solicitadas de POV Contemplativo ya tienen video válido.', retryable: false };
     }
@@ -2384,45 +2390,36 @@ export function registerPovContemplativeRoutes(app: any, deps: PovContemplativeR
           return failJob('Las imágenes aprobadas de POV Contemplativo cambiaron antes de animar.');
         }
 
-        // Skeptic R1 #1: re-compute scenes to animate including any scene whose opening image was just generated
-        // or whose recorded animatedImageMarks differs from the newly approved opening image.
+        // Skeptic R1 #1 + R2 #2: re-compute scenes to animate including any scene whose opening image was generated
+        // in Phase A, whose recorded animatedImageMarks differs from the approved image, or (unverified legacy MP4)
+        // that lacked both animatedImageMarks and a pre-existing approved groupReview.
         const scenesToAnimate: PovContemplativeScene[] = [];
+        const staleSceneNums = new Set<number>();
         for (const s of animState.recipe.scenes) {
           if (onlySet && !onlySet.has(s.n)) continue;
           const prevAnimMark = animState.animatedImageMarks?.[String(s.n)];
           const staleImage =
-            generatedImageNums.has(s.n) || Boolean(prevAnimMark && prevAnimMark !== animMarks[String(s.n)]);
+            generatedImageNums.has(s.n) ||
+            (prevAnimMark ? prevAnimMark !== animMarks[String(s.n)] : !approvedBeforeRun);
           if (staleImage) {
-            // Archive any stale MP4 so runPovShots generates a fresh video from the approved opening image
-            const staleVid = path.join(dirs.dir, sceneVideoFileName(s.n));
-            if (fs.existsSync(staleVid)) {
-              const bakDir = path.join(dirs.dir, '_reemplazados');
-              fs.mkdirSync(bakDir, { recursive: true });
-              fs.renameSync(staleVid, path.join(bakDir, `${path.basename(staleVid, '.mp4')}_${nowFn()}.mp4`));
-              clipProbeCache.delete(staleVid);
-            }
+            staleSceneNums.add(s.n);
             scenesToAnimate.push(s);
           } else if (!(await hasValidSceneVideoOnDiskAsync(dirs.dir, s.n))) {
             scenesToAnimate.push(s);
           }
         }
 
-        // Skeptic R1 #2: if all 7 valid videos already matched their opening images and we only needed group review, done!
+        // Skeptic R1 #2 + R2 #2: if all requested videos already match their verified opening images
+        // and we only needed group review, finish cleanly WITHOUT stamping un-animated scenes.
         if (scenesToAnimate.length === 0) {
-          const latest = loadState(docId);
-          latest.animatedImageMarks = { ...(latest.animatedImageMarks || {}) };
-          for (const s of animState.recipe.scenes) {
-            if (animMarks[String(s.n)]) latest.animatedImageMarks[String(s.n)] = animMarks[String(s.n)];
-          }
-          saveState(latest);
           job.finishedAt = nowFn();
           job.status = 'done';
           job.pct = 100;
-          job.step = '7 imágenes aprobadas y 7 escenas válidas';
+          job.step = '7 imágenes aprobadas y escenas verificadas';
           return { ok: true };
         }
 
-        // Re-check people-on-VIDS guard in case Phase A added a stale scene with people
+        // Skeptic R2 #4: check people-on-VIDS guard BEFORE touching any existing MP4 files on disk!
         if (
           engine !== 'VIDS' &&
           !allowFreeGeminiPeople &&
@@ -2432,6 +2429,22 @@ export function registerPovContemplativeRoutes(app: any, deps: PovContemplativeR
           return failJob(
             `Hay escenas con personas pendientes de animar en POV Contemplativo y la vía elegida es ${engine} (se requiere VIDS).`
           );
+        }
+
+        // Skeptic R2 #4: move stale MP4s aside into a recoverable backup BEFORE generating replacements,
+        // and restore any failed scene's original MP4 if its replacement does not validate!
+        const staleBackups = new Map<number, { origPath: string; bakPath: string }>();
+        for (const s of scenesToAnimate) {
+          if (!staleSceneNums.has(s.n)) continue;
+          const staleVid = path.join(dirs.dir, sceneVideoFileName(s.n));
+          if (fs.existsSync(staleVid)) {
+            const bakDir = path.join(dirs.dir, '_reemplazados');
+            fs.mkdirSync(bakDir, { recursive: true });
+            const bakPath = path.join(bakDir, `${path.basename(staleVid, '.mp4')}_${nowFn()}.mp4`);
+            fs.renameSync(staleVid, bakPath);
+            clipProbeCache.delete(staleVid);
+            staleBackups.set(s.n, { origPath: staleVid, bakPath });
+          }
         }
 
         const orderedToAnimate = orderScenesRiskyFirst(scenesToAnimate, animState.recipe.riskyFirst);
@@ -2470,10 +2483,33 @@ export function registerPovContemplativeRoutes(app: any, deps: PovContemplativeR
           );
 
         job.finishedAt = nowFn();
-        // Skeptic R1 #3 + R2 #1: probe EVERY requested scene with probeContemplativeClip + validateContemplativeClip!
+        // Skeptic R1 #3 + R2 #1 + R2 #3: probe EVERY requested scene; record animatedImageMarks for EVERY scene
+        // that validated cleanly (even on partial batch failure so retries never repeat succeeded scenes),
+        // and restore backed-up MP4s for any scene that failed to produce a valid replacement!
+        const succeededNums: number[] = [];
         const stillMissing: number[] = [];
         for (const s of orderedToAnimate) {
-          if (!(await hasValidSceneVideoOnDiskAsync(dirs.dir, s.n))) stillMissing.push(s.n);
+          if (await hasValidSceneVideoOnDiskAsync(dirs.dir, s.n)) {
+            succeededNums.push(s.n);
+          } else {
+            stillMissing.push(s.n);
+            const bak = staleBackups.get(s.n);
+            if (bak && fs.existsSync(bak.bakPath)) {
+              try {
+                if (fs.existsSync(bak.origPath)) fs.unlinkSync(bak.origPath);
+                fs.renameSync(bak.bakPath, bak.origPath);
+                clipProbeCache.delete(bak.origPath);
+              } catch {}
+            }
+          }
+        }
+        if (succeededNums.length > 0) {
+          const afterAnimState = loadState(docId);
+          afterAnimState.animatedImageMarks = { ...(afterAnimState.animatedImageMarks || {}) };
+          for (const n of succeededNums) {
+            if (animMarks[String(n)]) afterAnimState.animatedImageMarks[String(n)] = animMarks[String(n)];
+          }
+          saveState(afterAnimState);
         }
         if (!r.ok || stillMissing.length > 0) {
           const errMsg = r.error || `Escenas sin video válido tras generar: ${stillMissing.join(', ')}.`;
@@ -2481,13 +2517,6 @@ export function registerPovContemplativeRoutes(app: any, deps: PovContemplativeR
           job.error = errMsg;
           return { ok: false, error: errMsg };
         }
-        // Record exact opening image marks used for every newly animated scene
-        const afterAnimState = loadState(docId);
-        afterAnimState.animatedImageMarks = { ...(afterAnimState.animatedImageMarks || {}) };
-        for (const s of orderedToAnimate) {
-          if (animMarks[String(s.n)]) afterAnimState.animatedImageMarks[String(s.n)] = animMarks[String(s.n)];
-        }
-        saveState(afterAnimState);
 
         job.status = 'done';
         job.pct = 100;

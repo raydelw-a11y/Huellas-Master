@@ -341,11 +341,14 @@ test('Skeptic R1 #1: re-animates scene 3 when its opening image was missing even
     { stdio: 'ignore' }
   );
 
-  // All 7 valid MP4s already exist on disk, AND images 1,2,4,5,6,7 exist, but image 3 is missing!
+  // All 7 valid MP4s already exist on disk, AND images 1,2,4,5,6,7 exist with matching animatedImageMarks, but image 3 is missing!
+  const animatedImageMarks: Record<string, string> = {};
   for (let n = 1; n <= 7; n++) {
     fs.copyFileSync(sampleMp4, path.join(povMediaDir, `Escena_${String(n).padStart(2, '0')}.mp4`));
     if (n !== 3) {
-      fs.writeFileSync(path.join(povMediaDir, `Escena_${String(n).padStart(2, '0')}_Imagen.jpg`), Buffer.alloc(64, n));
+      const f = path.join(povMediaDir, `Escena_${String(n).padStart(2, '0')}_Imagen.jpg`);
+      fs.writeFileSync(f, Buffer.alloc(64, n));
+      animatedImageMarks[String(n)] = sceneFileMark(f);
     }
   }
   const baseAt = 1798750010000;
@@ -355,6 +358,7 @@ test('Skeptic R1 #1: re-animates scene 3 when its opening image was missing even
       docId,
       updatedAt: baseAt,
       recipe: { version: 1, updatedAt: baseAt, place: 'Lisbon 1755', scenes: makeRecipeScenes(), riskyFirst: false },
+      animatedImageMarks,
       groupReview: null,
     })
   );
@@ -421,9 +425,12 @@ test('Skeptic R1 #2: when all 7 valid MP4s and 7 images exist without groupRevie
     ['-hide_banner', '-y', '-f', 'lavfi', '-i', 'testsrc2=size=180x320:duration=10:rate=10', '-c:v', 'libx264', '-preset', 'ultrafast', '-pix_fmt', 'yuv420p', sampleMp4],
     { stdio: 'ignore' }
   );
+  const animatedImageMarks: Record<string, string> = {};
   for (let n = 1; n <= 7; n++) {
     fs.copyFileSync(sampleMp4, path.join(povMediaDir, `Escena_${String(n).padStart(2, '0')}.mp4`));
-    fs.writeFileSync(path.join(povMediaDir, `Escena_${String(n).padStart(2, '0')}_Imagen.jpg`), Buffer.alloc(64, n));
+    const f = path.join(povMediaDir, `Escena_${String(n).padStart(2, '0')}_Imagen.jpg`);
+    fs.writeFileSync(f, Buffer.alloc(64, n));
+    animatedImageMarks[String(n)] = sceneFileMark(f);
   }
   const baseAt = 1798750020000;
   fs.writeFileSync(
@@ -432,6 +439,7 @@ test('Skeptic R1 #2: when all 7 valid MP4s and 7 images exist without groupRevie
       docId,
       updatedAt: baseAt,
       recipe: { version: 1, updatedAt: baseAt, place: 'Venice 1630', scenes: makeRecipeScenes(), riskyFirst: false },
+      animatedImageMarks,
       groupReview: null,
     })
   );
@@ -461,7 +469,7 @@ test('Skeptic R1 #2: when all 7 valid MP4s and 7 images exist without groupRevie
 
   const cand = await ctrl.inspectForQueue(docId);
   assert.ok(cand);
-  assert.equal(cand!.pendingCount, 0);
+  assert.equal(cand!.pendingCount, 1, 'review-only candidate must expose pendingCount >= 1 for colaOrderRefill');
   assert.equal(cand!.needsAutoGroupReview, true, 'must flag needsAutoGroupReview so allScenesGenerated stays false');
 
   const launch = await ctrl.launchScenesForQueue(docId, 'FLOW', baseAt);
@@ -470,6 +478,103 @@ test('Skeptic R1 #2: when all 7 valid MP4s and 7 images exist without groupRevie
   assert.equal(done.ok, true, `expected review-only ok, got: ${done.error}`);
   assert.equal(geminiCalls, 1);
   assert.equal(runPovCalls, 0, 'must NOT re-generate images or videos when all 7 already exist and match');
+});
+
+test('Skeptic R2 #3 & #4: partial failure persists succeeded animatedImageMarks and restores failed stale MP4', async (t) => {
+  const storeDir = fs.mkdtempSync(path.join(os.tmpdir(), 'hm-pov-r2-34-'));
+  const docRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'hm-pov-r2-34-doc-'));
+  t.after(() => {
+    fs.rmSync(storeDir, { recursive: true, force: true });
+    fs.rmSync(docRoot, { recursive: true, force: true });
+  });
+  const docId = 'doc-pov-r2-34';
+  const povStateDir = path.join(storeDir, 'pov-contemplative', docId);
+  fs.mkdirSync(povStateDir, { recursive: true });
+  const povMediaDir = path.join(docRoot, '07_Viral_Clips', 'POV_Contemplativo');
+  fs.mkdirSync(povMediaDir, { recursive: true });
+
+  const sampleMp4 = path.join(storeDir, 'sample_vertical_10s.mp4');
+  execFileSync(
+    resolveContemplativeFfmpegBin(),
+    ['-hide_banner', '-y', '-f', 'lavfi', '-i', 'testsrc2=size=180x320:duration=10:rate=10', '-c:v', 'libx264', '-preset', 'ultrafast', '-pix_fmt', 'yuv420p', sampleMp4],
+    { stdio: 'ignore' }
+  );
+
+  // All 7 images exist + clean groupReview, scenes 4..7 already match, scenes 1..3 have OLD animatedImageMarks (need re-animation)
+  const imageMarks: Record<string, string> = {};
+  const animatedImageMarks: Record<string, string> = {};
+  for (let n = 1; n <= 7; n++) {
+    const imgF = path.join(povMediaDir, `Escena_${String(n).padStart(2, '0')}_Imagen.jpg`);
+    fs.writeFileSync(imgF, Buffer.alloc(64, n));
+    imageMarks[String(n)] = sceneFileMark(imgF);
+    fs.copyFileSync(sampleMp4, path.join(povMediaDir, `Escena_${String(n).padStart(2, '0')}.mp4`));
+    animatedImageMarks[String(n)] = n <= 3 ? `stale-old-mark-${n}` : imageMarks[String(n)];
+  }
+  const baseAt = 1798750050000;
+  fs.writeFileSync(
+    path.join(povStateDir, 'state.json'),
+    JSON.stringify({
+      docId,
+      updatedAt: baseAt,
+      recipe: { version: 1, updatedAt: baseAt, place: 'Athens 450 BC', scenes: makeRecipeScenes(), riskyFirst: false },
+      animatedImageMarks,
+      groupReview: {
+        ok: true,
+        verdict: 'ok',
+        inconsistentScenes: [],
+        imagesSeen: [1, 2, 3, 4, 5, 6, 7],
+        recipeVersion: 1,
+        imageMarks,
+        at: baseAt + 500,
+      },
+    })
+  );
+
+  let attempt = 0;
+  const animatedPerAttempt: number[][] = [];
+  const fakeApp: any = { get: () => {}, post: () => {}, put: () => {}, delete: () => {} };
+  const ctrl = registerPovContemplativeRoutes(fakeApp, {
+    storeDir,
+    authorize: () => true,
+    getDoc: () => ({ id: docId, title: 'Video 35' }),
+    docFolderOf: () => docRoot,
+    docNarrationOf: () => '',
+    askGemini: async () => ({ ok: true, response: OK_GROUP_REVIEW_TEXT }),
+    runPovShots: async (spec) => {
+      attempt += 1;
+      animatedPerAttempt.push(spec.shots.map((s) => s.n));
+      if (attempt === 1) {
+        // Scenes 1 and 2 succeed; scene 3 fails!
+        for (const s of spec.shots) {
+          if (s.n <= 2) fs.copyFileSync(sampleMp4, path.join(spec.outDir, `Escena_${String(s.n).padStart(2, '0')}.mp4`));
+        }
+        return { ok: false, error: 'Escena 3 falló temporalmente.' };
+      }
+      for (const s of spec.shots) {
+        fs.copyFileSync(sampleMp4, path.join(spec.outDir, `Escena_${String(s.n).padStart(2, '0')}.mp4`));
+      }
+      return { ok: true, files: {} };
+    },
+    stopPovShots: () => {},
+    shortReview: {} as any,
+    viewerReview: {} as any,
+    ffmpegBin: () => resolveContemplativeFfmpegBin(),
+  });
+
+  // First attempt: scenes 1 & 2 succeed, scene 3 fails
+  const first = await ctrl.launchScenesForQueue(docId, 'FLOW', baseAt);
+  assert.equal(first.ok, true);
+  const firstDone = await (first as any).waitCompletion;
+  assert.equal(firstDone.ok, false);
+  // Scene 3's original MP4 MUST have been restored!
+  assert.equal(fs.existsSync(path.join(povMediaDir, 'Escena_03.mp4')), true, 'failed scene 3 must restore its original MP4');
+  // Scenes 1 & 2 MUST have saved their new animatedImageMarks so retry ONLY animates scene 3!
+  const second = await ctrl.launchScenesForQueue(docId, 'FLOW', baseAt);
+  assert.equal(second.ok, true);
+  const secondDone = await (second as any).waitCompletion;
+  assert.equal(secondDone.ok, true, `expected retry ok, got: ${secondDone.error}`);
+  assert.deepEqual(animatedPerAttempt[0], [1, 2, 3]);
+  assert.deepEqual(animatedPerAttempt[1], [3], 'retry MUST NOT re-animate already-succeeded scenes 1 & 2');
 });
 
 test('Skeptic R1 #3: forwards vidsQuotaExhausted and manualFlowPeopleOverride to BOTH Phase A and Phase C', async (t) => {
