@@ -524,6 +524,30 @@ test('Skeptic R2 #1/#2/#3: forbids 2nd paid click with unresolved reservation, r
     assert.equal(paidVideoSends, 1, 'no second paid video send allowed for Scene 1');
     const stEdit = JSON.parse(fs.readFileSync(path.join(dir2, 'state.json'), 'utf8'));
     assert.equal(stEdit.flowShotCredits['1'], 24);
+
+    // Skeptic head-flow-reroute R1 #1: people scene with 0 prior attempts under manualFlowPeopleOverride MUST enforce 0 cr (Lower Priority only)
+    // and block if Flow displays 24 credits (0 paid sends, 0 credits spent)!
+    const dir3 = path.join(root, 'people-early-24cr');
+    fs.mkdirSync(dir3, { recursive: true });
+    const paidBeforePeople = paidVideoSends;
+    const earlyPeopleRun = await handlers.runPovShots({
+      tid: 'tid-r1-people-early-24cr',
+      docId: 'doc-prueba',
+      outDir: dir3,
+      stateFile: path.join(dir3, 'state.json'),
+      person: '',
+      refPrompt: '',
+      engine: 'FLOW',
+      vidsQuotaExhausted: true,
+      manualFlowPeopleOverride: true,
+      own: { label: 'R1-People', about: 'R1-People' },
+      shots: [{ n: 1, seconds: 8, hasPeople: true, imagePrompt: 'Worker on beam', videoPrompt: 'Worker walks carefully' }],
+      cancelled: () => false,
+      progress: () => {},
+    });
+    assert.equal(earlyPeopleRun.ok, false, 'people scene on attempt 1 via manualFlowPeopleOverride MUST block when Flow shows 24 credits');
+    assert.equal(paidVideoSends, paidBeforePeople, 'ZERO paid video sends allowed on attempt 1-2 of people scene');
+    assert.equal(earlyPeopleRun.flowCreditsSpent ?? 0, 0, 'ZERO credits spent when Flow shows 24 cr on early people attempt');
   } finally {
     fs.rmSync(root, { recursive: true, force: true });
   }

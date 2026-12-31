@@ -8228,10 +8228,14 @@ export function registerGeminiProductionRoutes(app: any, deps: GeminiProdDeps) {
           const fresh = path.join(outDir, `${base}.nuevo.mp4`);
           if (own && shotEngine === 'FLOW') {
             // Skeptic #1 & R2 #3: cap is 24 cr PER CLIP INCLUDING ALL RETRIES & PROMPT EDITS — read from persistent flowShotCredits ledger!
+            // Skeptic head-flow-reroute R1 #1: for people scenes on attempts 1-2 via manual FLOW reroute, enforce strictly 0 cr
+            // (Lower Priority only); paid Omni (<= 24 cr) remains reserved for attempt 3+ (attemptsDone >= 2)!
             const spentOnShot = getShotSpentCredits(shot.n);
             const remainingShotBudget = Math.max(0, FLOW_OMNI_EXPECTED_CREDITS_PER_VIDEO - spentOnShot);
+            const enforceZeroCrEarlyPeople = Boolean(shot.hasPeople && spec.manualFlowPeopleOverride === true && s2.attempts - 1 < 2);
+            const effectiveShotBudget = enforceZeroCrEarlyPeople ? 0 : remainingShotBudget;
             spec.progress(
-              `${label} · escena ${i + 1} de ${total}: Flow (9:16 · Lower Priority primero, saldo clip ${remainingShotBudget}/${FLOW_OMNI_EXPECTED_CREDITS_PER_VIDEO} cr) crea el video (intento ${s2.attempts})…`,
+              `${label} · escena ${i + 1} de ${total}: Flow (9:16 · Lower Priority primero, saldo clip ${effectiveShotBudget}/${FLOW_OMNI_EXPECTED_CREDITS_PER_VIDEO} cr) crea el video (intento ${s2.attempts})…`,
               pctBase + 1
             );
             const fReady = await ensureOwnFlow();
@@ -8263,12 +8267,12 @@ export function registerGeminiProductionRoutes(app: any, deps: GeminiProdDeps) {
               typeof drv.verifyCreditsDisplayed === 'function'
                 ? drv.verifyCreditsDisplayed({
                     maxCredits: maxAllowed,
-                    requireLowerPriority: false,
+                    requireLowerPriority: enforceZeroCrEarlyPeople,
                     requireVideoMode: true,
                     ...extra,
                   })
                 : drv.verifyZeroCreditsDisplayed({ requireLowerPriority: true, ...extra });
-            const vidBudget = await checkVidBudget(remainingShotBudget, { allowDisabledWhenEmpty: true });
+            const vidBudget = await checkVidBudget(effectiveShotBudget, { allowDisabledWhenEmpty: true });
             if ('reason' in vidBudget) {
               s2.attempts -= 1;
               save();
@@ -8327,18 +8331,18 @@ export function registerGeminiProductionRoutes(app: any, deps: GeminiProdDeps) {
               ? motion
               : observedPreCredits === 0
                 ? `Generate 1 vertical 9:16 video using Veo 3.1 - Lite [Lower Priority] (0 credits, Deep Thinking ON)${flowImgName ? ` using ${flowImgName} as the exact opening frame` : ''}. Exact media name: ${flowVidName}\n${motion}`
-                : `Generate 1 vertical 9:16 video (Deep Thinking ON, max ${remainingShotBudget} credits)${flowImgName ? ` using ${flowImgName} as the exact opening frame` : ''}. Exact media name: ${flowVidName}\n${motion}`;
+                : `Generate 1 vertical 9:16 video (Deep Thinking ON, max ${effectiveShotBudget} credits)${flowImgName ? ` using ${flowImgName} as the exact opening frame` : ''}. Exact media name: ${flowVidName}\n${motion}`;
             // Skeptic #2 & R2 #1: reserve & persist credit spend BEFORE the click; recalculate remaining budget BEFORE EVERY click and FORBID a 2nd paid click while a reservation is unresolved!
             let reservedCredits = 0;
             const prevRefuseCredits = drv.refuseCredits;
             let sendVid: Awaited<ReturnType<typeof drv.sendPromptAndWait>>;
             try {
-              drv.refuseCredits = remainingShotBudget <= 0;
+              drv.refuseCredits = effectiveShotBudget <= 0;
               sendVid = await drv.sendPromptAndWait(vidOrder, {
                 timeoutMs: 10 * 60 * 1000,
                 shouldStop: spec.cancelled,
-                maxTotalCredits: remainingShotBudget,
-                maxCreditsPerItem: remainingShotBudget,
+                maxTotalCredits: effectiveShotBudget,
+                maxCreditsPerItem: effectiveShotBudget,
                 preferDirectMode: true,
                 beforeClickCheck: async (pt) => {
                   if (reservedCredits > 0) {
@@ -8348,7 +8352,9 @@ export function registerGeminiProductionRoutes(app: any, deps: GeminiProdDeps) {
                       reason: `Ya existe una reserva sin resolver de ${reservedCredits} créditos para la escena ${shot.n}: se prohíbe un segundo clic de pago.`,
                     };
                   }
-                  const liveRemaining = Math.max(0, FLOW_OMNI_EXPECTED_CREDITS_PER_VIDEO - getShotSpentCredits(shot.n));
+                  const liveRemaining = enforceZeroCrEarlyPeople
+                    ? 0
+                    : Math.max(0, FLOW_OMNI_EXPECTED_CREDITS_PER_VIDEO - getShotSpentCredits(shot.n));
                   const res = await checkVidBudget(liveRemaining, pt ? { point: pt } : {});
                   if (res.ok && typeof res.credits === 'number' && res.credits > 0) {
                     reservedCredits = res.credits;

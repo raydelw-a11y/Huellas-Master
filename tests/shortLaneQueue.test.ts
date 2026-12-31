@@ -869,16 +869,104 @@ test('head-flow-reroute: sets manualFlowPeopleOverride ONLY for head Cola slot m
     assert.notEqual(d20.manualFlowPeopleOverride, true, 'non-head slot #20 MUST NEVER receive manualFlowPeopleOverride while #19 is ahead');
   }
 
-  // 2) Reroute HEAD slot #19 to FLOW while VIDS quota is exhausted -> MUST receive manualFlowPeopleOverride: true!
+  // 1b) Skeptic R1 #2: Head slot #19 rerouted with preferredLane='GEMINI' and FLOW only as fallback -> MUST NOT grant manualFlowPeopleOverride!
   dispatches.length = 0;
-  const r19 = q.rerouteItem('slot-19', { allowedLanes: ['FLOW'], preferredLane: 'FLOW' });
-  assert.equal(r19.ok, true);
+  const r19Fallback = q.rerouteItem('slot-19', { allowedLanes: ['GEMINI', 'FLOW'], preferredLane: 'GEMINI' });
+  assert.equal(r19Fallback.ok, true);
   await q.tick();
-  const d19 = dispatches.find((d) => d.id === 'slot-19');
+  const d19Fb = dispatches.find((d) => d.id === 'slot-19');
+  assert.ok(d19Fb, 'head slot #19 can still dispatch to FLOW if allowed');
+  assert.notEqual(d19Fb?.manualFlowPeopleOverride, true, 'preferredLane=GEMINI with FLOW as fallback MUST NOT grant manualFlowPeopleOverride');
+  q.cancel('slot-19');
+
+  // 1c) Skeptic R1 #3: Head slot #19 RUNNING on GEMINI while #20 is rerouted to FLOW -> #20 MUST NOT receive manualFlowPeopleOverride!
+  const dirRun = makeTmpDir('hm-slq-runhead-');
+  const qFileRun = path.join(dirRun, 'queue.json');
+  const onFileRun = path.join(dirRun, 'on');
+  const killFileRun = path.join(dirRun, 'kill');
+  fs.writeFileSync(
+    qFileRun,
+    JSON.stringify({
+      version: 1,
+      pausedLanes: {
+        FLOW: { paused: false, reason: '', updatedAt: 0 },
+        VIDS: { paused: true, quotaExhausted: true, autoResumeAtMs: nowMs + 3600_000, reason: 'Cuota diaria de Google Vids agotada', updatedAt: nowMs },
+        GEMINI: { paused: false, reason: '', updatedAt: 0 },
+      },
+      wheel: { nextIndex: 0, nextTrailerSlot: 1, docOrder: ['doc-19', 'doc-20'], docsUsedInCycle: [], nextDocIndex: 0, countedTargets: [] },
+      items: [],
+      alerts: [],
+    })
+  );
+  const dispatchesRun: Array<{ id: string; lane: string; manualFlowPeopleOverride?: boolean }> = [];
+  const qRun = new ShortLaneQueue({
+    queueFile: qFileRun,
+    enableSwitchPath: onFileRun,
+    killSwitchPath: killFileRun,
+    now: () => nowMs,
+    getLaneBusy: (l) => (l === 'VIDS' ? 'paused' : null),
+    checkMacLoad: () => ({ ok: true }),
+    dispatchToLane: async (item, lane, ctx) => {
+      dispatchesRun.push({ id: item.id, lane, manualFlowPeopleOverride: ctx.manualFlowPeopleOverride });
+      return { ok: true, waitCompletion: new Promise(() => {}) };
+    },
+  });
+  qRun.enqueue({ id: 'slot-19-run', docId: 'doc-19', clipId: 'dyk-1', pieceKind: 'did_you_know', colaId: 'c19', colaOrder: 19, baseAt: 100, allowedLanes: ['GEMINI'], preferredLane: 'GEMINI', authorized: true, authorizedBy: 'Raydel' });
+  qRun.enqueue({ id: 'slot-20-run', docId: 'doc-20', clipId: 'vc-20', pieceKind: 'viral_clip', colaId: 'c20', colaOrder: 20, baseAt: 100, allowedLanes: ['GEMINI'], preferredLane: 'GEMINI', authorized: true, authorizedBy: 'Raydel' });
+  qRun.rerouteItem('slot-20-run', { allowedLanes: ['FLOW'], preferredLane: 'FLOW' });
+  fs.writeFileSync(onFileRun, '1');
+  await qRun.tick();
+  const d19Run = dispatchesRun.find((d) => d.id === 'slot-19-run');
+  const d20Run = dispatchesRun.find((d) => d.id === 'slot-20-run');
+  assert.equal(d19Run?.lane, 'GEMINI', '#19 should be running on GEMINI');
+  if (d20Run) {
+    assert.notEqual(d20Run.manualFlowPeopleOverride, true, '#20 MUST NOT receive manualFlowPeopleOverride while #19 is running ahead');
+  }
+  fs.rmSync(dirRun, { recursive: true, force: true });
+
+  // 2) Reroute HEAD slot #19 explicitly to FLOW (`preferredLane: 'FLOW'`) while VIDS quota is exhausted -> MUST receive manualFlowPeopleOverride: true!
+  const dirHead = makeTmpDir('hm-slq-headok-');
+  const qFileHead = path.join(dirHead, 'queue.json');
+  const onFileHead = path.join(dirHead, 'on');
+  const killFileHead = path.join(dirHead, 'kill');
+  fs.writeFileSync(
+    qFileHead,
+    JSON.stringify({
+      version: 1,
+      pausedLanes: {
+        FLOW: { paused: false, reason: '', updatedAt: 0 },
+        VIDS: { paused: true, quotaExhausted: true, autoResumeAtMs: nowMs + 3600_000, reason: 'Cuota diaria de Google Vids agotada', updatedAt: nowMs },
+        GEMINI: { paused: false, reason: '', updatedAt: 0 },
+      },
+      wheel: { nextIndex: 0, nextTrailerSlot: 1, docOrder: ['doc-19', 'doc-20'], docsUsedInCycle: [], nextDocIndex: 0, countedTargets: [] },
+      items: [],
+      alerts: [],
+    })
+  );
+  const dispatchesHead: Array<{ id: string; lane: string; vidsQuotaExhausted?: boolean; manualFlowPeopleOverride?: boolean }> = [];
+  const qHead = new ShortLaneQueue({
+    queueFile: qFileHead,
+    enableSwitchPath: onFileHead,
+    killSwitchPath: killFileHead,
+    now: () => nowMs,
+    getLaneBusy: (l) => (l === 'FLOW' ? null : 'busy-other'),
+    checkMacLoad: () => ({ ok: true }),
+    dispatchToLane: async (item, lane, ctx) => {
+      dispatchesHead.push({ id: item.id, lane, vidsQuotaExhausted: ctx.vidsQuotaExhausted, manualFlowPeopleOverride: ctx.manualFlowPeopleOverride });
+      return { ok: true, waitCompletion: new Promise(() => {}) };
+    },
+  });
+  qHead.enqueue({ id: 'slot-19-head', docId: 'doc-19', clipId: 'dyk-1b', pieceKind: 'did_you_know', colaId: 'c19', colaOrder: 19, baseAt: 101, allowedLanes: ['GEMINI'], preferredLane: 'GEMINI', authorized: true, authorizedBy: 'Raydel' });
+  const r19 = qHead.rerouteItem('slot-19-head', { allowedLanes: ['FLOW'], preferredLane: 'FLOW' });
+  assert.equal(r19.ok, true);
+  fs.writeFileSync(onFileHead, '1');
+  await qHead.tick();
+  const d19 = dispatchesHead.find((d) => d.id === 'slot-19-head');
   assert.ok(d19, 'head slot #19 should dispatch to FLOW');
   assert.equal(d19?.lane, 'FLOW');
   assert.equal(d19?.vidsQuotaExhausted, true);
-  assert.equal(d19?.manualFlowPeopleOverride, true, 'head slot manually rerouted to FLOW under VIDS quota exhaustion MUST receive manualFlowPeopleOverride: true');
+  assert.equal(d19?.manualFlowPeopleOverride, true, 'head slot explicitly rerouted to FLOW under VIDS quota exhaustion MUST receive manualFlowPeopleOverride: true');
+  fs.rmSync(dirHead, { recursive: true, force: true });
 
   // 3) Manual VIDS pause (NOT quota exhaustion) MUST NEVER grant manualFlowPeopleOverride!
   const dir2 = makeTmpDir('hm-slq-manpause-');

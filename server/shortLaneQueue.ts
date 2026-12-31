@@ -92,6 +92,8 @@ export interface ShortLaneQueueItem {
   laneOverride?: boolean;
   /** Distinguishes manual reroutes from temporary automatic VIDS-quota reroutes so auto-reroutes restore when VIDS unpauses. */
   laneOverrideSource?: 'manual' | 'vids_quota';
+  /** Timestamp of the active VIDS quota-exhaustion window when a manual FLOW reroute was authorized. */
+  manualOverrideVidsQuotaUpdatedAt?: number;
   preQuotaAllowedLanes?: ShortLane[];
   preQuotaPreferredLane?: 'auto' | ShortLane;
   preQuotaLaneOverride?: boolean;
@@ -1370,6 +1372,11 @@ export class ShortLaneQueue {
     item.preferredLane = preferredLane;
     item.laneOverride = true;
     item.laneOverrideSource = 'manual';
+    const vidsPause = this.state.pausedLanes.VIDS;
+    item.manualOverrideVidsQuotaUpdatedAt =
+      preferredLane === 'FLOW' && vidsPause?.paused && vidsPause?.quotaExhausted === true
+        ? Number(vidsPause.updatedAt || 0)
+        : undefined;
     item.preQuotaAllowedLanes = undefined;
     item.preQuotaPreferredLane = undefined;
     item.preQuotaLaneOverride = undefined;
@@ -2013,10 +2020,11 @@ export class ShortLaneQueue {
           GEMINI: Boolean(this.state.pausedLanes.GEMINI?.paused),
         };
         const vidsQuotaExhausted = Boolean(this.state.pausedLanes.VIDS?.paused && this.state.pausedLanes.VIDS?.quotaExhausted === true);
+        const vidsQuotaUpdatedAt = vidsQuotaExhausted ? Number(this.state.pausedLanes.VIDS?.updatedAt || 0) : 0;
         // Allow manual reroute to FLOW for people scenes ONLY when:
         // 1) VIDS is auto-paused due to daily quota exhaustion (never manual pause),
-        // 2) This item was explicitly manually rerouted to FLOW (`laneOverrideSource === 'manual'`), AND
-        // 3) This item is strictly the head Cola slot (no active/pending lower colaOrder ahead of it).
+        // 2) This item was explicitly manually rerouted with `preferredLane === 'FLOW'` during THIS quota window, AND
+        // 3) This item is strictly the head Cola slot (no earlier queued, needs_attention, running, or blocked Cola slot ahead of it).
         const itemOrder = Number(item.colaOrder);
         const hasValidColaOrder = Number.isInteger(itemOrder) && itemOrder > 0;
         const hasEarlierActiveColaItem = hasValidColaOrder
@@ -2024,7 +2032,7 @@ export class ShortLaneQueue {
               (other) =>
                 other.id !== item.id &&
                 other.what !== 'review' &&
-                (other.status === 'queued' || other.status === 'needs_attention') &&
+                (other.status === 'queued' || other.status === 'needs_attention' || other.status === 'running') &&
                 Number.isInteger(Number(other.colaOrder)) &&
                 Number(other.colaOrder) > 0 &&
                 Number(other.colaOrder) < itemOrder
@@ -2036,10 +2044,13 @@ export class ShortLaneQueue {
         const manualFlowPeopleOverride = Boolean(
           lane === 'FLOW' &&
             vidsQuotaExhausted &&
+            vidsQuotaUpdatedAt > 0 &&
             item.what !== 'review' &&
             item.laneOverride === true &&
             item.laneOverrideSource === 'manual' &&
+            item.preferredLane === 'FLOW' &&
             item.allowedLanes.includes('FLOW') &&
+            Number(item.manualOverrideVidsQuotaUpdatedAt || 0) === vidsQuotaUpdatedAt &&
             isHeadColaSlot
         );
         let launchRes: Awaited<ReturnType<ShortLaneQueueDeps['dispatchToLane']>>;
