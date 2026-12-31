@@ -6,7 +6,7 @@
     "productionType": "DOCUMENTAL_16X9",
     "status": "planificacion",
     "createdAt": "2026-12-19T17:06:14.933Z",
-    "updatedAt": "2026-12-31T23:09:50.389Z",
+    "updatedAt": "2026-12-31T23:09:52.997Z",
     "primaryLanguage": "en",
     "primaryLanguageLocked": true,
     "promptConfig": {
@@ -3444,7 +3444,7 @@
         "reviewedForEditor": false,
         "recreated": true,
         "auditStatus": "ok",
-        "auditReason": "Sincronizado con el tramo de voz narrativa.",
+        "auditReason": "v2 0 cr (Flow Veo 3.1 Lite LP + Inicial_22_v2 Nano Banana 3): recorrido suave por el muelle con olas y espuma real, nubes avanzando, barco meciéndose; sin bandera, sin aves ni personas; audio limpio atenuado -10 dB, miniatura actualizada, reviewedForEditor=false.",
         "videoSavedFileName": "22_Clip_Flow_1080p_empty_colonial_British_Caribbean_4K.mp4",
         "videoSavedAt": 1798758585000,
         "videoDiscardOverriddenAt": 1797874686668,
@@ -3457,7 +3457,15 @@
         "reframeFocusY": 50,
         "reframeConfidence": 0.8,
         "reframeReason": "Plano sin personas: encuadre central fijo (50%), sin paneo ni enfoque lateral",
-        "reviewedUpdatedAt": 1798348546328
+        "reviewedUpdatedAt": 1798348546328,
+        "agentReviews": [
+          {
+            "by": "Video 36",
+            "atMs": 1798758592997,
+            "note": "v2 0 cr (Flow Veo 3.1 Lite LP + Inicial_22_v2): cámara avanzando por el muelle, olas y espuma reales, nubes moviéndose, 0 banderas/aves/personas, audio de olas atenuado -10 dB. Miniatura refrescada.",
+            "versionKey": "file:22_Clip_Flow_1080p_empty_colonial_British_Caribbean_4K.mp4|saved:1798758585000"
+          }
+        ]
       },
       {
         "id": "clip-23-1797829971184-23",
@@ -20315,7 +20323,7 @@
         "at": 1798243626771
       }
     },
-    "rev": 1798757572166
+    "rev": 1798757572168
   },
   {
     "id": "doc-1797317860301-2lxy",
