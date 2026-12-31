@@ -4,6 +4,7 @@ import crypto from 'crypto';
 import { hookDurationSec, hookScoreSections, hookVideoStarts, type HookAudioPiece, type HookBlock, type HookMusicSilence } from '../src/utils/hookBlock';
 import { renderTrailerSound, writeStereoWav, writeTrailerMusicStem, TRAILER_SR, type TrailerSfxEvent } from './trailerSound';
 import { docGraphicsFontById } from '../src/utils/docGraphicsDesign';
+import { hasSlogan } from '../src/utils/officialSlogan';
 
 // Gancho (Opción C del Intro): the sound and the ffmpeg graph of the short trailer that opens a documentary.
 // The pieces and their plan are in src/utils/hookBlock.ts; the voice, the files and the routes live in
@@ -154,6 +155,46 @@ export function measureHookSilenceDropDb(
       (coreDb !== null && coreDb < -34) ||
       core.rms <= 1e-7);
   return { coreDb, aroundDb, alreadyDropDb, alreadyQuiet };
+}
+
+/**
+ * Raydel (12/31 5:52 PM): music and SFX MUST keep playing (ducked gently under the voice) during the channel slogan,
+ * never paused or cut. Subtracts protected slogan intervals from any `musicSilences` windows.
+ */
+export function trimMusicSilencesExcludingRanges(
+  silences: HookMusicSilence[] | undefined,
+  excludeRanges: ReadonlyArray<{ startSec: number; endSec: number }>
+): HookMusicSilence[] {
+  const list = Array.isArray(silences) ? silences : [];
+  const ex = (Array.isArray(excludeRanges) ? excludeRanges : [])
+    .filter((r) => Number.isFinite(r.startSec) && Number.isFinite(r.endSec) && r.endSec > r.startSec)
+    .sort((a, b) => a.startSec - b.startSec);
+  if (list.length === 0 || ex.length === 0) return list;
+
+  const out: HookMusicSilence[] = [];
+  for (const w of list) {
+    let pieces: Array<{ fromSec: number; toSec: number }> = [
+      { fromSec: Number(w.fromSec) || 0, toSec: Number(w.toSec) || 0 },
+    ];
+    for (const r of ex) {
+      const next: Array<{ fromSec: number; toSec: number }> = [];
+      for (const p of pieces) {
+        if (r.endSec <= p.fromSec || r.startSec >= p.toSec) {
+          next.push(p);
+        } else {
+          if (r.startSec > p.fromSec + 0.25) next.push({ fromSec: p.fromSec, toSec: r.startSec });
+          if (r.endSec < p.toSec - 0.25) next.push({ fromSec: r.endSec, toSec: p.toSec });
+        }
+      }
+      pieces = next;
+    }
+    for (const p of pieces) {
+      if (p.toSec - p.fromSec > 0.25) {
+        out.push({ ...w, fromSec: Number(p.fromSec.toFixed(3)), toSec: Number(p.toSec.toFixed(3)) });
+      }
+    }
+  }
+  return out;
 }
 
 /**
@@ -363,7 +404,11 @@ export async function buildHookSoundStems(opts: {
       } catch {}
     }
   }
-  const silenceReport = applyHookMusicSilences(music, TRAILER_SR, hook.musicSilences);
+  const sloganRanges = hook.audio
+    .filter((p) => p.kind === 'voice' && (p.durSec || 0) > 0.05 && hasSlogan(p.text))
+    .map((p) => ({ startSec: Math.max(0, p.startSec), endSec: Math.max(0, p.startSec + (p.durSec || 0)) }));
+  const effectiveSilences = trimMusicSilencesExcludingRanges(hook.musicSilences, sloganRanges);
+  const silenceReport = applyHookMusicSilences(music, TRAILER_SR, effectiveSilences);
   writeStereoWav(musicFile, music);
   return { voiceFile, sfxFile, musicFile, totalSec, missingVoice, silenceReport };
 }

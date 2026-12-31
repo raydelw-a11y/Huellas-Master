@@ -24,6 +24,8 @@ import {
   resolveSafeTimeoutMs,
 } from './formatSplitScreen';
 
+import { hasSlogan } from '../src/utils/officialSlogan';
+
 export type VoiceFilterPreset = 'none' | 'radioTelegraph';
 
 export interface LoudnormTarget {
@@ -78,6 +80,8 @@ export interface MultiAudioSpec {
   voiceSegments: VoiceSegment[];
   musicTracks?: MusicTrackSpec[];
   silenceWindows?: SilenceWindow[];
+  /** Optional explicit slogan intervals where music and SFX must keep playing (never hard-muted). */
+  sloganRanges?: Array<{ startSec: number; endSec: number }>;
   sfxEvents?: SfxEvent[];
   masterLimiterLimit?: number;
   loudnormTarget?: LoudnormTarget;
@@ -102,6 +106,7 @@ export interface ResolvedVoiceSegment {
   startSec: number;
   endSec: number;
   audioPath: string;
+  text?: string;
   gainDb: number;
   filterPreset?: VoiceFilterPreset;
 }
@@ -200,6 +205,47 @@ function resolveLoudnormTarget(
   return { ok: true, chain: `,loudnorm=I=${fmtNum(lnI)}:TP=${fmtNum(lnTp)}:LRA=${fmtNum(lnLra)}` };
 }
 
+/**
+ * Raydel (12/31 5:52 PM): music and SFX MUST keep playing under the channel slogan, never paused or hard-muted.
+ * Carves protected slogan intervals out of any silence windows that mute music or SFX.
+ */
+export function excludeSloganRangesFromSilenceWindows(
+  windows: SilenceWindow[],
+  protectedRanges: ReadonlyArray<{ startSec: number; endSec: number }>
+): SilenceWindow[] {
+  const ex = (Array.isArray(protectedRanges) ? protectedRanges : [])
+    .filter((r) => Number.isFinite(r.startSec) && Number.isFinite(r.endSec) && r.endSec > r.startSec)
+    .sort((a, b) => a.startSec - b.startSec);
+  if (windows.length === 0 || ex.length === 0) return windows;
+
+  const out: SilenceWindow[] = [];
+  for (const w of windows) {
+    if (!w.muteMusic && !w.muteSfx) {
+      out.push(w);
+      continue;
+    }
+    let pieces: Array<{ startSec: number; endSec: number }> = [{ startSec: w.startSec, endSec: w.endSec }];
+    for (const r of ex) {
+      const next: Array<{ startSec: number; endSec: number }> = [];
+      for (const p of pieces) {
+        if (r.endSec <= p.startSec || r.startSec >= p.endSec) {
+          next.push(p);
+        } else {
+          if (r.startSec > p.startSec + 0.05) next.push({ startSec: p.startSec, endSec: r.startSec });
+          if (r.endSec < p.endSec - 0.05) next.push({ startSec: r.endSec, endSec: p.endSec });
+        }
+      }
+      pieces = next;
+    }
+    for (const p of pieces) {
+      if (p.endSec - p.startSec > 0.05) {
+        out.push({ ...w, startSec: Number(p.startSec.toFixed(3)), endSec: Number(p.endSec.toFixed(3)) });
+      }
+    }
+  }
+  return out;
+}
+
 export function buildMultiAudioPlan(
   spec: {
     totalDurationSec: number;
@@ -207,6 +253,7 @@ export function buildMultiAudioPlan(
     voiceSegments: ResolvedVoiceSegment[];
     musicTracks?: MusicTrackSpec[];
     silenceWindows?: SilenceWindow[];
+    sloganRanges?: Array<{ startSec: number; endSec: number }>;
     sfxEvents?: SfxEvent[];
     masterLimiterLimit?: number;
     loudnormTarget?: LoudnormTarget;
@@ -238,7 +285,7 @@ export function buildMultiAudioPlan(
   const overlapCheck = checkVoiceOverlaps(spec.voiceSegments || []);
   if (overlapCheck.ok === false) return overlapCheck;
 
-  const silenceWindows: SilenceWindow[] = [];
+  const rawSilenceWindows: SilenceWindow[] = [];
   for (let i = 0; i < (spec.silenceWindows || []).length; i += 1) {
     const w = spec.silenceWindows![i];
     const s = Number(w?.startSec);
@@ -246,7 +293,7 @@ export function buildMultiAudioPlan(
     if (!Number.isFinite(s) || !Number.isFinite(e) || s < 0 || e <= s || e > totalDurationSec + 0.05) {
       return { ok: false, error: `silenceWindows[${i}]: rango [${s}, ${e}] fuera de [0, ${totalDurationSec}].` };
     }
-    silenceWindows.push({
+    rawSilenceWindows.push({
       startSec: s,
       endSec: e,
       muteMusic: w.muteMusic !== false,
@@ -254,6 +301,13 @@ export function buildMultiAudioPlan(
       muteVoice: Boolean(w.muteVoice),
     });
   }
+  const sloganProtectedRanges: Array<{ startSec: number; endSec: number }> = [
+    ...(Array.isArray(spec.sloganRanges) ? spec.sloganRanges : []),
+    ...(spec.voiceSegments || [])
+      .filter((seg) => hasSlogan(seg?.text) && Number.isFinite(seg.startSec) && Number.isFinite(seg.endSec))
+      .map((seg) => ({ startSec: Number(seg.startSec), endSec: Number(seg.endSec) })),
+  ];
+  const silenceWindows = excludeSloganRangesFromSilenceWindows(rawSilenceWindows, sloganProtectedRanges);
 
   const args: string[] = [];
   const filters: string[] = [];
@@ -563,6 +617,7 @@ export async function renderMultiAudio(
         startSec,
         endSec,
         audioPath: pRes.path,
+        ...(seg.text ? { text: seg.text } : {}),
         gainDb: Number.isFinite(Number(seg.gainDb)) ? Number(seg.gainDb) : 0,
         ...(seg.filterPreset === 'radioTelegraph' ? { filterPreset: 'radioTelegraph' as const } : {}),
       });
