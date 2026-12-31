@@ -17,6 +17,8 @@ export interface ClipReviewFilterLike {
   videoAuditStatus?: string;
   auditStatus?: string;
   videoAuditIssues?: unknown[];
+  suggestedImagePrompt?: string;
+  suggestedVideoPrompt?: string;
   videoReady?: boolean;
   isStaticBroll?: boolean;
   imageReady?: boolean;
@@ -28,6 +30,7 @@ export function hasClipReviewProblem(c: ClipReviewFilterLike | null | undefined)
   if (c.videoAuditStatus === 'rejected' || c.videoAuditStatus === 'warning') return true;
   if (c.auditStatus === 'mismatch' || c.auditStatus === 'warning') return true;
   if (Array.isArray(c.videoAuditIssues) && c.videoAuditIssues.length > 0) return true;
+  if (Boolean(c.suggestedImagePrompt || c.suggestedVideoPrompt)) return true;
   return false;
 }
 

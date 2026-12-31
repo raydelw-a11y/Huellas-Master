@@ -27729,12 +27729,7 @@ Explora cómo el idioma, la comida, el fútbol y la identidad argentina fueron m
                       isClipVideoReady(c) &&
                       !isClipIssue(c) &&
                       (c.videoAuditStatus === 'approved' || c.auditStatus === 'ok');
-                    const isClipIssue = (c: DocumentaryClip) =>
-                      c.videoAuditStatus === 'warning' ||
-                      c.videoAuditStatus === 'rejected' ||
-                      c.auditStatus === 'warning' ||
-                      c.auditStatus === 'mismatch' ||
-                      Boolean(c.suggestedImagePrompt || c.suggestedVideoPrompt);
+                    const isClipIssue = (c: DocumentaryClip) => hasClipReviewProblem(c);
                     const isClipPending = (c: DocumentaryClip) =>
                       !isClipIssue(c) &&
                       !hasClipInitialImage(c) &&
@@ -29000,8 +28995,8 @@ Explora cómo el idioma, la comida, el fútbol y la identidad argentina fueron m
                                       : `☑️ Marcar Revisado Clip ${paddedNum}`}
                                   </button>
 
-                                  {!isClipEffectivelyReviewed(clip, isClipIssue(clip)) && (() => {
-                                    const reviewState = getClipReviewBadgeState(clip, 'America/New_York', isClipIssue(clip));
+                                  {!isClipEffectivelyReviewed(clip, hasClipReviewProblem(clip)) && (() => {
+                                    const reviewState = getClipReviewBadgeState(clip, 'America/New_York', hasClipReviewProblem(clip));
                                     return (
                                       <span
                                         title={reviewState.tooltip}
