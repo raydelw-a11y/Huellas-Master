@@ -3954,10 +3954,11 @@ export function registerLangVersionRoutes(app: any, deps: LangVersionDeps) {
       const lang = [SPANISH_LANG_VERSION, ...LANG_VERSIONS].find((l) => l.code === code);
       return doc?.id && lang ? trackSloganWarning(doc, lang, loadBase(doc).base) : '';
     },
-    /** Structured status distinguishing missing track vs checked-ok vs warning for pre-ready verification. */
+    /** Structured status distinguishing missing/unmatched track vs checked-ok vs warning for pre-ready verification. */
     savedTrackSloganStatus: (
       doc: any,
-      code: string
+      code: string,
+      expectedVoiceFilePath?: string
     ): {
       state: 'ok' | 'warning' | 'missing';
       warning: string;
@@ -3969,9 +3970,22 @@ export function registerLangVersionRoutes(app: any, deps: LangVersionDeps) {
       }
       const root = docRoot(doc);
       const cache = readCache(doc.id, lang.code);
-      const hasVoice = Boolean(root && cache.voiceCues && statOrNull(outFile(root, lang, 'voice')));
+      const savedVoicePath = root ? outFile(root, lang, 'voice') : '';
+      const voiceFileExists = Boolean(savedVoicePath && cache.voiceCues && statOrNull(savedVoicePath));
+      const voiceMatchesRequested =
+        !expectedVoiceFilePath ||
+        (voiceFileExists && path.resolve(String(expectedVoiceFilePath)) === path.resolve(savedVoicePath));
+      const hasVoice = voiceFileExists && voiceMatchesRequested;
       const hasSubtitles = Boolean(root && localText(outFile(root, lang, 'srt')).trim());
       const hasDescription = Boolean(String(cache.seo?.description || '').trim());
+      if (expectedVoiceFilePath && !voiceMatchesRequested) {
+        return {
+          state: 'warning',
+          warning:
+            'El archivo de voz seleccionado no coincide con la pista guardada comprobada de ese idioma: no se pudo verificar que diga el eslogan oficial palabra por palabra.',
+          checked: { voice: false, subtitles: hasSubtitles, description: hasDescription },
+        };
+      }
       if (!hasVoice && !hasSubtitles && !hasDescription) {
         return { state: 'missing', warning: '', checked: { voice: false, subtitles: false, description: false } };
       }

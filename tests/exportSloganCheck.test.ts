@@ -89,7 +89,7 @@ test('verifyExportOfficialSlogan checks voice, plaques, subtitles, and descripti
   });
   assert.equal(crossLangCleanPrimary.ok, true, 'unused EN voice track must NEVER block an export carrying clean ES primary voice');
 
-  // 8. Skeptic R3 #4: Missing saved track on otherVoice:true MUST NOT report checked.voice=true even when subtitles are present!
+  // 8. Skeptic R4 #1: Missing/unverified saved track on otherVoice:true MUST fail closed (`ok: false`, `checked.voice: false`) even when subtitles are present!
   const missingOtherTrack = verifyExportOfficialSlogan({
     srt: '1\n00:00:01,000 --> 00:00:05,000\nThis is the full documentary. Every story leaves a trace. Here, we follow its trail.\n',
     docLang: 'es',
@@ -101,9 +101,39 @@ test('verifyExportOfficialSlogan checks voice, plaques, subtitles, and descripti
       checked: { voice: false, subtitles: false, description: false },
     }),
   });
+  assert.equal(missingOtherTrack.ok, false, 'unverified otherVoice track MUST fail closed even with good subtitles');
   assert.equal(missingOtherTrack.checked.voice, false, 'missing saved track must report checked.voice=false');
   assert.equal(missingOtherTrack.checked.subtitles, true);
 
-  // 9. extractPlaqueTexts collects text fields safely
+  // 9. Skeptic R4 #3: Two different EN voice files — matching verified saved track passes, non-matching external file fails closed!
+  const matchedVoice = verifyExportOfficialSlogan({
+    srt: '1\n00:00:01,000 --> 00:00:05,000\nEvery story leaves a trace. Here, we follow its trail.\n',
+    docLang: 'es',
+    docScript: 'Cada historia deja una huella. Aquí seguimos sus rastros.',
+    otherVoice: true,
+    savedTrackStatus: () => ({
+      state: 'ok',
+      warning: '',
+      checked: { voice: true, subtitles: true, description: true },
+    }),
+  });
+  assert.equal(matchedVoice.ok, true);
+  assert.equal(matchedVoice.checked.voice, true);
+
+  const unmatchedVoice = verifyExportOfficialSlogan({
+    srt: '1\n00:00:01,000 --> 00:00:05,000\nEvery story leaves a trace. Here, we follow its trail.\n',
+    docLang: 'es',
+    docScript: 'Cada historia deja una huella. Aquí seguimos sus rastros.',
+    otherVoice: true,
+    savedTrackStatus: () => ({
+      state: 'warning',
+      warning: 'El archivo de voz seleccionado no coincide con la pista guardada comprobada de ese idioma.',
+      checked: { voice: false, subtitles: true, description: true },
+    }),
+  });
+  assert.equal(unmatchedVoice.ok, false, 'non-matching external EN voice file must fail closed');
+  assert.equal(unmatchedVoice.checked.voice, false);
+
+  // 10. extractPlaqueTexts collects text fields safely
   assert.deepEqual(extractPlaqueTexts([{ line1: 'Hello', line2: 'World', ignored: 123 }, null]), ['Hello', 'World']);
 });

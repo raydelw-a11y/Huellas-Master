@@ -9870,9 +9870,9 @@ app.post('/api/editor/render-ffmpeg', exportChildPriority, async (req, res) => {
       skipRanges916 = [],
     } = req.body;
     // The channel's official slogan, checked in what this export carries (voice, plaques, subtitles, description).
-    // Final documentary exports enforce the official slogan automatically unless `allowSloganWarning: true` is passed
-    // explicitly (e.g. test/preview renders); internal errors fail closed when enforcement is active (Skeptic R3 #1/#2).
-    const isFinalDocExport = !isBackgroundMaster && !langStemOnly && !(Array.isArray(req.body?.renderWindows) && req.body.renderWindows.length > 0);
+    // Final documentary exports (`!isBackgroundMaster && !langStemOnly`, regardless of any ignored `renderWindows`)
+    // enforce the official slogan automatically unless `allowSloganWarning: true` is passed explicitly (Skeptic R4 #2/#3).
+    const isFinalDocExport = !isBackgroundMaster && !langStemOnly;
     const enforceOfficialSlogan =
       req.body?.requireOfficialSlogan === true || (isFinalDocExport && req.body?.allowSloganWarning !== true);
     let sloganNote = '';
@@ -9887,6 +9887,7 @@ app.post('/api/editor/render-ffmpeg', exportChildPriority, async (req, res) => {
           });
           return;
         }
+        const reqVoicePath = String(voiceoverFilePath || '').trim();
         sloganCheckResult = verifyExportOfficialSlogan({
           srt: String(srtContent || ''),
           docLang: docPrimaryLanguage(sloganDoc),
@@ -9894,8 +9895,8 @@ app.post('/api/editor/render-ffmpeg', exportChildPriority, async (req, res) => {
           docScript: sloganDoc?.voiceoverScript,
           docDescription: sloganDoc?.description,
           docGraphics: overlays?.docGraphics,
-          otherVoice: Boolean(voiceoverFilePath),
-          savedTrackStatus: (code) => langVersionHandlers.savedTrackSloganStatus(sloganDoc, code),
+          otherVoice: Boolean(reqVoicePath),
+          savedTrackStatus: (code) => langVersionHandlers.savedTrackSloganStatus(sloganDoc, code, reqVoicePath || undefined),
         });
         sloganNote = sloganCheckResult.warning;
       } catch (err: any) {

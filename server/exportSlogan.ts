@@ -98,17 +98,19 @@ export function verifyExportOfficialSlogan(o: {
     if (inSubtitles) issues.push({ where: 'subtitles', detail: inSubtitles });
   }
 
-  // 1b. Voice — ALWAYS checked ONLY for the voice actually used (`voiceLang`)
+  // 1b. Voice — ALWAYS checked ONLY for the voice actually used (`voiceLang`).
+  // Skeptic R4 #1: if `otherVoice` is used and the voice track cannot be verified (`!st.checked?.voice`),
+  // ALWAYS fail closed (`ok: false`), even when subtitles are present!
   if (o.otherVoice) {
     if (o.savedTrackStatus) {
       const st = o.savedTrackStatus(voiceLang);
       checked.voice = Boolean(st.checked?.voice);
       if (st.warning) {
         issues.push({ where: 'voice', detail: st.warning });
-      } else if (!text.trim() && !st.checked?.voice) {
+      } else if (!st.checked?.voice) {
         issues.push({
           where: 'voice',
-          detail: 'Esta exportación lleva otra pista de voz y llegó sin pista guardada ni subtítulos: no se pudo comprobar que diga el eslogan oficial palabra por palabra.',
+          detail: 'Esta exportación lleva otra pista de voz que no tiene verificación guardada: no se pudo comprobar que diga el eslogan oficial palabra por palabra.',
         });
       }
     } else {
@@ -116,10 +118,10 @@ export function verifyExportOfficialSlogan(o: {
       if (track) {
         checked.voice = true;
         issues.push({ where: 'voice', detail: track });
-      } else if (!text.trim()) {
+      } else {
         issues.push({
           where: 'voice',
-          detail: 'Esta exportación lleva otra pista de voz y llegó sin sus subtítulos: no se pudo comprobar que diga el eslogan oficial palabra por palabra.',
+          detail: 'Esta exportación lleva otra pista de voz sin estado de pista verificada: no se pudo comprobar que diga el eslogan oficial palabra por palabra.',
         });
       }
     }
