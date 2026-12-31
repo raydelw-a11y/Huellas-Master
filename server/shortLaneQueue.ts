@@ -191,8 +191,8 @@ export interface ShortLaneQueueDeps {
     ctx: ShortLaneAutoRefillContext
   ) =>
     | EnqueueShortLaneInput[]
-    | { candidates: EnqueueShortLaneInput[]; blockedReason?: string }
-    | Promise<EnqueueShortLaneInput[] | { candidates: EnqueueShortLaneInput[]; blockedReason?: string }>;
+    | { candidates: EnqueueShortLaneInput[]; blockedReason?: string; blockedOrder?: number | null }
+    | Promise<EnqueueShortLaneInput[] | { candidates: EnqueueShortLaneInput[]; blockedReason?: string; blockedOrder?: number | null }>;
   /** Optional callback notified (throttled) whenever free lanes remain unfilled even after auto-refill. */
   onRefillBlocked?: (info: ShortLaneRefillBlockedInfo) => void;
   checkMacLoad: () => MacLoadGateSnapshot | Promise<MacLoadGateSnapshot>;
@@ -767,8 +767,8 @@ export class ShortLaneQueue {
     return out;
   }
 
-  private async tryAutoRefill(freeLanes: ShortLane[]): Promise<{ added: number; blockedReason: string }> {
-    if (!this.deps.discoverRefillCandidates || !freeLanes.length) return { added: 0, blockedReason: '' };
+  private async tryAutoRefill(freeLanes: ShortLane[]): Promise<{ added: number; blockedReason: string; blockedOrder: number | null }> {
+    if (!this.deps.discoverRefillCandidates || !freeLanes.length) return { added: 0, blockedReason: '', blockedOrder: null };
     const runningDocIds = [...this.activeRunningDocIds()];
     const existingKeys = this.existingTargetBaseKeys();
     const wheelSnap: ShortQueueWheelState = {
@@ -780,6 +780,7 @@ export class ShortLaneQueue {
     const nextWheel = planNextWheelSlot(wheelSnap, new Set(runningDocIds));
     let candidates: EnqueueShortLaneInput[] = [];
     let blockedReason = '';
+    let blockedOrder: number | null = null;
     try {
       const rawOut = await this.deps.discoverRefillCandidates({
         freeLanes: [...freeLanes],
@@ -793,12 +794,14 @@ export class ShortLaneQueue {
       } else if (rawOut && typeof rawOut === 'object') {
         candidates = Array.isArray(rawOut.candidates) ? rawOut.candidates : [];
         blockedReason = String(rawOut.blockedReason || '').trim();
+        const bo = Number(rawOut.blockedOrder);
+        blockedOrder = Number.isInteger(bo) && bo > 0 ? bo : null;
       }
     } catch (err: any) {
       this.deps.log?.(`[Cola3Vías] Error buscando candidatos de autorrelleno: ${String(err?.message || err)}`);
-      return { added: 0, blockedReason: `Error leyendo la Cola: ${String(err?.message || err)}` };
+      return { added: 0, blockedReason: `Error leyendo la Cola: ${String(err?.message || err)}`, blockedOrder: null };
     }
-    if (!this.isEnabled()) return { added: 0, blockedReason: '' };
+    if (!this.isEnabled()) return { added: 0, blockedReason: '', blockedOrder: null };
     let added = 0;
     for (const raw of candidates) {
       if (!raw || typeof raw !== 'object') continue;
@@ -815,7 +818,7 @@ export class ShortLaneQueue {
     if (added > 0) {
       this.deps.log?.(`[Cola3Vías] Autorrelleno encoló ${added} pieza(s) siguiendo el orden de la Cola.`);
     }
-    return { added, blockedReason };
+    return { added, blockedReason, blockedOrder };
   }
 
   private maybeNotifyRefillBlocked(freeLanes: ShortLane[], reason: string): void {
@@ -1262,7 +1265,8 @@ export class ShortLaneQueue {
     freeLanes: ShortLane[],
     nowMs: number,
     deferredPairs?: ReadonlySet<string>,
-    yellowCloudOnly = false
+    yellowCloudOnly = false,
+    blockedColaOrder: number | null = null
   ): { item: ShortLaneQueueItem; lane: ShortLane } | null {
     if (!freeLanes.length) return null;
     const runningTargets = new Set<string>(this.dispatchingTargets);
@@ -1308,6 +1312,29 @@ export class ShortLaneQueue {
     const isContinuationOrReview = (it: ShortLaneQueueItem) => it.what === 'review' || countedSet.has(targetKeyOfItem(it));
     const isFormatExplorer = (it: ShortLaneQueueItem) => inferPieceKindOfItem(it) === 'format_explorer';
     const hasColaOrder = (it: ShortLaneQueueItem) => Number.isInteger(it.colaOrder) && (it.colaOrder as number) > 0;
+    // Skeptic R2 #1: when La Cola is blocked at `blockedColaOrder`, NEVER let legacy items or higher `colaOrder`
+    // items jump ahead of the blocked slot (only Raydel-approved `format_explorer` or `colaOrder < blockedColaOrder`).
+    if (blockedColaOrder !== null && blockedColaOrder > 0) {
+      const allowedBeforeBlock = eligibleItems.filter(
+        ({ item }) => isFormatExplorer(item) || (hasColaOrder(item) && (item.colaOrder as number) < blockedColaOrder)
+      );
+      if (!allowedBeforeBlock.length) return null;
+      allowedBeforeBlock.sort((a, b) => {
+        const aFe = isFormatExplorer(a.item) ? 0 : 1;
+        const bFe = isFormatExplorer(b.item) ? 0 : 1;
+        if (aFe !== bFe) return aFe - bFe;
+        const ao = hasColaOrder(a.item) ? (a.item.colaOrder as number) : 999_999;
+        const bo = hasColaOrder(b.item) ? (b.item.colaOrder as number) : 999_999;
+        if (ao !== bo) return ao - bo;
+        return a.item.enqueuedAt - b.item.enqueuedAt;
+      });
+      const chosen = allowedBeforeBlock[0];
+      const lane =
+        chosen.item.preferredLane !== 'auto' && chosen.compatibleLanes.includes(chosen.item.preferredLane)
+          ? chosen.item.preferredLane
+          : chosen.compatibleLanes[0];
+      return { item: chosen.item, lane };
+    }
     // Unified Cola order (Raydel 12/31/2026 07:52 AM + Skeptic R1 #4): when items carry explicit `colaOrder` from
     // La Cola, La Cola IS the single primary order — ONLY Raydel-approved `format_explorer` may jump ahead of `colaOrder`!
     const colaOrderedPool = eligibleItems.filter(({ item }) => isFormatExplorer(item) || hasColaOrder(item));
@@ -1500,6 +1527,7 @@ export class ShortLaneQueue {
       // Skeptic R1 #1 + R2 #5: visit all pending (item, lane) combinations at most once per tick (never starve after 30 defers)
       const deferredPairs = new Set<string>();
       let attemptedAutoRefill = false;
+      let tickBlockedColaOrder: number | null = null;
       const maxSteps = Math.max(6, (this.state.items.length + 6) * ALL_SHORT_LANES.length + ALL_SHORT_LANES.length);
       for (let guard = 0; guard < maxSteps; guard++) {
         // Skeptic #8: re-check kill/enable switch AND Mac load right before EACH lane launch!
@@ -1528,8 +1556,9 @@ export class ShortLaneQueue {
         }
         if (!freeLanes.length) break;
 
-        // Skeptic R1 #4 & #5: consult La Cola FIRST (before legacy queued items can jump ahead), and ALWAYS re-check
-        // switch, Mac load, and free lanes AFTER async `tryAutoRefill` before dispatching!
+        // Skeptic R1 #4 & #5 + R2 #1: consult La Cola FIRST (before legacy queued items can jump ahead), preserve
+        // `tickBlockedColaOrder` so nothing skips a blocked slot, notify Dispatchers even on partial fills, and ALWAYS
+        // re-check switch, Mac load, and free lanes AFTER async `tryAutoRefill` before dispatching!
         let activeFreeLanes = freeLanes;
         let yellowCloudOnly = Boolean(laneLoad.yellowCloudAllowed);
         if (!attemptedAutoRefill && this.deps.discoverRefillCandidates) {
@@ -1560,17 +1589,22 @@ export class ShortLaneQueue {
             activeFreeLanes.push(l);
           }
           if (!activeFreeLanes.length) break;
-          if (refillRes.added === 0 && refillRes.blockedReason) {
-            const hasExplicitReady = Boolean(this.pickNextGlobalDispatch(activeFreeLanes, this.now(), deferredPairs, yellowCloudOnly));
-            if (!hasExplicitReady) {
-              this.lastSkipReason = refillRes.blockedReason;
-              this.maybeNotifyRefillBlocked(activeFreeLanes, refillRes.blockedReason);
-              break;
-            }
+          if (refillRes.blockedOrder !== null) {
+            tickBlockedColaOrder = refillRes.blockedOrder;
+          }
+          if (refillRes.blockedReason) {
+            this.lastSkipReason = refillRes.blockedReason;
+            this.maybeNotifyRefillBlocked(activeFreeLanes, refillRes.blockedReason);
           }
         }
 
-        const picked = this.pickNextGlobalDispatch(activeFreeLanes, this.now(), deferredPairs, yellowCloudOnly);
+        const picked = this.pickNextGlobalDispatch(
+          activeFreeLanes,
+          this.now(),
+          deferredPairs,
+          yellowCloudOnly,
+          tickBlockedColaOrder
+        );
         if (!picked) {
           if (yellowCloudOnly && this.state.items.some((i) => i.status === 'queued' && i.what === 'review')) {
             this.lastSkipReason = 'memoria en amarillo: revisiones locales aplazadas hasta verde';

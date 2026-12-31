@@ -47321,16 +47321,16 @@ const shortLaneQueue = new ShortLaneQueue({
           const shots = normalizeOwnShots(recipe.shots);
           if (!shots.length) continue;
           const own = viralTrailerOwnFiles(doc, recipe);
-          if (!own.dir || !own.missing.length) continue;
+          const pendingCount = own.dir ? own.missing.length : 0;
           const shotsMap = new Map(shots.map((sh) => [sh.n, sh]));
-          const hasPeoplePending = own.missing.some((n) => Boolean(shotsMap.get(n)?.hasPeople));
+          const hasPeoplePending = own.dir ? own.missing.some((n) => Boolean(shotsMap.get(n)?.hasPeople)) : false;
           diskRecipes.push({
             docId,
             slot,
             pieceKind: 'trailer',
             baseAt,
             label: `${doc.title || docId} · Tráiler ${slot}`,
-            pendingCount: own.missing.length,
+            pendingCount,
             hasPeoplePending,
             alreadyMountedForBaseAt: Boolean(saved?.fileName && Number(saved?.recipeAt || saved?.builtAt) === baseAt),
             isRunning:
@@ -47362,9 +47362,9 @@ const shortLaneQueue = new ShortLaneQueue({
             const shots = normalizeOwnShots(saved.recipe.shots);
             if (!shots.length) continue;
             const own = viralTrailerOwnFiles(doc, saved.recipe);
-            if (!own.dir || !own.missing.length) continue;
+            const pendingCount = own.dir ? own.missing.length : 0;
             const shotsMap = new Map(shots.map((sh) => [sh.n, sh]));
-            const hasPeoplePending = own.missing.some((n) => Boolean(shotsMap.get(n)?.hasPeople));
+            const hasPeoplePending = own.dir ? own.missing.some((n) => Boolean(shotsMap.get(n)?.hasPeople)) : false;
             const tid = viralOriginalJobId(docId, clipId);
             diskRecipes.push({
               docId,
@@ -47372,7 +47372,7 @@ const shortLaneQueue = new ShortLaneQueue({
               pieceKind: recordedKind,
               baseAt,
               label: `${doc.title || docId} · ${clipId}`,
-              pendingCount: own.missing.length,
+              pendingCount,
               hasPeoplePending,
               raydelApproved: (saved as any).raydelApproved === true,
               alreadyMountedForBaseAt: Boolean(saved.video?.fileName && Number(saved.video?.recipeAt) === baseAt),
@@ -47397,7 +47397,11 @@ const shortLaneQueue = new ShortLaneQueue({
           `[Cola3Vías] Saltados puestos de la Cola ya publicados en :4200: ${sel.skippedAlreadyPublished.map((x) => `#${x.order} ${x.id}`).join(', ')}`
         );
       }
-      return { candidates: sel.candidates, blockedReason: sel.blockedReason };
+      return {
+        candidates: sel.candidates,
+        blockedReason: sel.blockedReason,
+        blockedOrder: sel.blockedEntry ? sel.blockedEntry.order : null,
+      };
     } catch (err: any) {
       return { candidates: [], blockedReason: `Error leyendo cola.json: ${String(err?.message || err)}` };
     }

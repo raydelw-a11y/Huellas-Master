@@ -112,6 +112,37 @@ test('colaOrderRefill: picks strictly by ascending Cola order (#17 -> #18 -> #19
   });
   assert.equal(resE.candidates.length, 0, 'contradictory trailer slot must NEVER fall back to slot 1');
   assert.match(resE.blockedReason, /contradictorio/i);
+
+  // Case F (Skeptic R2 #2 & #4):
+  // - 2 POV recipes exist for doc-1797317860301-2lxy (one unavailable/cancelled + one pending linked to another colaId) -> MUST NOT substitute!
+  // - A published recipe with pendingCount=0 linked via colaIdHint -> MUST be skipped as already_published without blocking!
+  const fCola = parseColaPendingItems([
+    { order: 24, id: 'v35-pov-done', docId: 'doc-1797317860301-2lxy', pieceType: 'viral', slotLabel: 'POV Contemplativo EN', title: 'Published POV', status: 'en_cola' },
+    { order: 25, id: 'v31-pov-1', docId: 'doc-1795401867074-v32r', pieceType: 'viral', slotLabel: 'POV Contemplativo EN', title: 'ESB POV', status: 'en_cola' },
+  ]);
+  const resF = selectNextFromColaOrder({
+    colaPending: fCola,
+    diskRecipes: [
+      // #24 already published in :4200 with pendingCount: 0, matched by colaIdHint
+      { docId: 'doc-1797317860301-2lxy', clipId: 'pov-done', pieceKind: 'pov_contemplative', baseAt: 4001, label: 'Published POV', pendingCount: 0, hasPeoplePending: false, colaIdHint: 'v35-pov-done' },
+      // #25 has TWO POV recipes on disk (one cancelled/0-pending + one linked to a different colaId) -> MUST block, NOT substitute!
+      { docId: 'doc-1795401867074-v32r', clipId: 'pov-old', pieceKind: 'pov_contemplative', baseAt: 4002, label: 'Old POV', pendingCount: 0, hasPeoplePending: false },
+      { docId: 'doc-1795401867074-v32r', clipId: 'pov-other', pieceKind: 'pov_contemplative', baseAt: 4003, label: 'Other POV', pendingCount: 8, hasPeoplePending: false, colaIdHint: 'v31-pov-other' },
+    ],
+    freeLanes: ['FLOW'],
+    runningDocIds: new Set(),
+    existingTargetBaseKeys: new Set(),
+    publishedTargetKeys: new Set(['doc-1797317860301-2lxy#pov-done']),
+  });
+  assert.deepEqual(resF.skippedAlreadyPublished.map((x) => x.order), [24], '#24 published with 0 pending scenes must be skipped cleanly');
+  assert.equal(resF.candidates.length, 0, '#25 must NOT substitute another POV recipe');
+  assert.equal(resF.blockedEntry?.order, 25);
+
+  // Case G (Skeptic R2 #3): v35-t3 without docId whose title mentions Cartagena -> MUST resolve to v35 (Flota 1715), NOT v33!
+  const gCola = parseColaPendingItems([
+    { order: 26, id: 'v35-t3-pov', docId: '', docLabel: 'Video 35 · Flota 1715', pieceType: 'trailer', slotLabel: 'Tráiler 3 (POV)', title: 'From Cartagena to Havana 1715', status: 'en_cola' },
+  ]);
+  assert.equal(gCola[0].docId, 'doc-1797317860301-2lxy', 'code v35 must win over Cartagena in title');
 });
 
 test('ShortLaneQueue auto-refill: fills free lanes from Cola order, overrides legacy wheel conflict, and notifies Dispatchers (throttled) when blocked', async (t) => {
@@ -262,4 +293,37 @@ test('Skeptic R1 #4 & #5: Cola order precedes legacy queued items, and Mac load 
   });
   await q5.tick();
   assert.equal(launched5, 0, 'Must re-check Mac load after async refill and abort dispatch when load turns red');
+
+  // Test #6 (Skeptic R2 #1): Cola #17 is blocked (no recipe), legacy item exists in queue -> legacy MUST NOT jump over #17, and onRefillBlocked MUST fire!
+  const launched6: string[] = [];
+  const blocked6: string[] = [];
+  const q6 = new ShortLaneQueue({
+    queueFile: path.join(dir, 'q6.json'),
+    enableSwitchPath: onFile,
+    killSwitchPath: killFile,
+    getLaneBusy: () => null,
+    checkMacLoad: () => ({ ok: true, pressure: 1 }),
+    discoverRefillCandidates: () => ({
+      candidates: [],
+      blockedOrder: 17,
+      blockedReason: 'El puesto #17 no tiene receta guardada.',
+    }),
+    onRefillBlocked: (info) => blocked6.push(info.reason),
+    dispatchToLane: async (item) => {
+      launched6.push(item.id);
+      return { ok: true, waitCompletion: new Promise(() => {}) };
+    },
+  });
+  q6.enqueue({
+    id: 'legacy-must-wait',
+    docId: 'doc-legacy',
+    clipId: 'vc-old',
+    baseAt: 100,
+    allowedLanes: ['FLOW'],
+    authorized: true,
+    authorizedBy: 'Legacy',
+  });
+  await q6.tick();
+  assert.equal(launched6.length, 0, 'Legacy item must NEVER jump over blocked Cola #17');
+  assert.equal(blocked6.length, 1, 'Dispatcher alert MUST fire when Cola #17 is blocked even if legacy items exist');
 });
