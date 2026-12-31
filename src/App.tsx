@@ -13663,10 +13663,8 @@ Explora cómo el idioma, la comida, el fútbol y la identidad argentina fueron m
                       videoAuditReason: '',
                       videoAuditIssues: [],
                     }
-                  : // Another video (different filename OR newer replacement on disk) took the place of the one that was reviewed: back to "por revisar"
-                  c.reviewedForEditor &&
-                  ((c.videoSavedFileName && !isSameClipVideoFile(c.videoSavedFileName, fName)) ||
-                    (Number(c.videoSavedAt || 0) > 0 && pipeNowMs > Number(c.videoSavedAt || 0) + 1000))
+                  : // Another video took the place of the one that was reviewed: back to "por revisar"
+                  c.reviewedForEditor && c.videoSavedFileName && !isSameClipVideoFile(c.videoSavedFileName, fName)
                   ? {
                       reviewedForEditor: false,
                       reviewedUpdatedAt: Math.max(pipeNowMs, Number(c.reviewedUpdatedAt || 0) + 1),

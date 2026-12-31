@@ -317,10 +317,16 @@ export const ARCHIVE_CLIP_FIELDS = [
   'archiveUpdatedAt',
 ] as const;
 
+/** True only when `archiveImage` carries a non-empty `imageUrl` or `sourceUrl` (never accepts `{}`). */
+export function hasValidArchiveImage(img: any): boolean {
+  if (!img || typeof img !== 'object') return false;
+  return Boolean(String(img.imageUrl || '').trim() || String(img.sourceUrl || '').trim());
+}
+
 /** Returns `base` with the archive fields of `other` when `other` changed them later (merge of two copies). */
 export function withNewerArchiveFields<T extends Record<string, any>>(base: T, other: Record<string, any> | null | undefined): T {
   const normalizeArchiveStatus = <U extends Record<string, any>>(row: U): U => {
-    if (row?.brollOrigin === 'archive' && row?.archiveImage && !row?.archiveStatus) {
+    if (row?.brollOrigin === 'archive' && hasValidArchiveImage(row?.archiveImage) && !row?.archiveStatus) {
       return { ...row, archiveStatus: 'found' };
     }
     return row;
@@ -328,18 +334,22 @@ export function withNewerArchiveFields<T extends Record<string, any>>(base: T, o
   if (!other) return normalizeArchiveStatus(base);
   const bAt = Number(base?.archiveUpdatedAt || 0);
   const oAt = Number(other?.archiveUpdatedAt || 0);
-  const otherHasRealArchive =
-    other.brollOrigin === 'archive' &&
-    Boolean(other.archiveImage && (other.archiveImage.imageUrl || other.archiveImage.sourceUrl));
-  const baseHasRealArchive =
-    base?.brollOrigin === 'archive' &&
-    Boolean(base?.archiveImage && (base.archiveImage.imageUrl || base.archiveImage.sourceUrl));
-  const preserveTieArchive =
-    oAt === bAt &&
-    otherHasRealArchive &&
-    !baseHasRealArchive &&
-    base?.archiveStatus !== 'rejected';
-  if (oAt < bAt || (oAt === bAt && !preserveTieArchive)) return normalizeArchiveStatus(base);
+  if (oAt < bAt) return normalizeArchiveStatus(base);
+  if (oAt === bAt) {
+    // Explicit rejection ALWAYS wins a timestamp tie in BOTH directions (never resurrect a rejected archive image).
+    if (base?.archiveStatus === 'rejected') return normalizeArchiveStatus(base);
+    if (other.archiveStatus === 'rejected') {
+      const out: Record<string, any> = { ...base };
+      for (const k of ARCHIVE_CLIP_FIELDS) {
+        if (other[k] === undefined) delete out[k];
+        else out[k] = other[k];
+      }
+      return normalizeArchiveStatus(out) as T;
+    }
+    const otherHasRealArchive = other.brollOrigin === 'archive' && hasValidArchiveImage(other.archiveImage);
+    const baseHasRealArchive = base?.brollOrigin === 'archive' && hasValidArchiveImage(base?.archiveImage);
+    if (!(otherHasRealArchive && !baseHasRealArchive)) return normalizeArchiveStatus(base);
+  }
   const out: Record<string, any> = { ...base };
   for (const k of ARCHIVE_CLIP_FIELDS) {
     if (other[k] === undefined) delete out[k];
@@ -361,7 +371,7 @@ export function findIncompleteArchiveClips(
   for (const c of clips || []) {
     if (!c) continue;
     const clipNumber = Number(c.clipNumber || 0);
-    const hasImg = Boolean(c.archiveImage && (c.archiveImage.imageUrl || c.archiveImage.sourceUrl));
+    const hasImg = hasValidArchiveImage(c.archiveImage);
     if (c.brollOrigin === 'archive' && !hasImg) {
       issues.push({ clipNumber, reason: 'missing_archive_image' });
     } else if (c.brollOrigin === 'archive' && hasImg && c.archiveStatus !== 'found') {

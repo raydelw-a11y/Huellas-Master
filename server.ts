@@ -433,6 +433,8 @@ import {
   parseArchiveSearchTerms,
   realArchiveIntervalMin,
   withNewerArchiveFields,
+  hasValidArchiveImage,
+  findIncompleteArchiveClips,
 } from './src/utils/archiveImages';
 import { CAMERA_TURNS_INTERVAL_KEY } from './src/utils/cameraTurns';
 import { CLOSE_UPS_INTERVAL_KEY } from './src/utils/objectCloseUps';
@@ -9877,6 +9879,17 @@ app.post('/api/editor/render-ffmpeg', exportChildPriority, async (req, res) => {
         lane.state = { ...lane.state, sloganNote };
         console.warn(`[render-ffmpeg] ⚠️ ${docId}: ${sloganNote}`);
       }
+      try {
+        const archDoc = (readDocumentaries() || []).find((d: any) => d && d.id === docId) || null;
+        const archIssues = findIncompleteArchiveClips(archDoc?.clips);
+        if (archIssues.length > 0) {
+          console.warn(
+            `[render-ffmpeg] ⚠️ ${docId}: ${archIssues.length} clip(s) de archivo con ficha incompleta (${archIssues
+              .map((x) => `#${x.clipNumber}:${x.reason}`)
+              .join(', ')}).`
+          );
+        }
+      } catch {}
     }
     // Only the server itself asks for a window render (the piece of the documentary a viral clip needs)
     const renderWindows = isBackgroundMaster ? normalizeRenderWindows(req.body?.renderWindows) : [];
@@ -21458,8 +21471,9 @@ app.post('/api/flow/purge-discarded-clip', async (req, res) => {
           const prevSavedAt = Number(c.videoSavedAt || 0);
           const replacedOnDisk =
             hadDiscard ||
+            purgedCount > 0 ||
             Boolean(fileName && c.videoSavedFileName && !isSameServerClipVideoFile(c.videoSavedFileName, fileName)) ||
-            (savedAt > 0 && prevSavedAt > 0 && savedAt > prevSavedAt + 1000);
+            (savedAt > 0 && (prevSavedAt <= 0 || savedAt > prevSavedAt));
           const nextClip: any = {
             ...c,
             videoSavedAt: Math.max(prevSavedAt, savedAt),
@@ -24676,7 +24690,7 @@ async function useArchiveImageForClip(
       if (!list.some((x) => x && x.imageUrl === candidate.imageUrl)) c.archiveCandidates = [candidate, ...list].slice(0, 8);
       c.auditReason = `🗂️ Imagen real de archivo lista (Sin revisar) — ${archiveOnScreenCredit(candidate)} · ${candidate.license}.`;
     });
-    if (!clip || clip.brollOrigin !== 'archive' || !clip.archiveImage || clip.archiveStatus !== 'found') {
+    if (!clip || clip.brollOrigin !== 'archive' || !hasValidArchiveImage(clip.archiveImage) || clip.archiveStatus !== 'found') {
       return {
         status: 500,
         body: {
