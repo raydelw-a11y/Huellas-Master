@@ -54,8 +54,38 @@ function huellasVidsSettingsMatch(settingsLabel, seconds, rawAspectRatio) {
   return /1080p/i.test(s) && orient.labelRe.test(s) && new RegExp(`\\b${seconds} (?:seconds?|segundos?)\\b`, 'i').test(s);
 }
 
-// Computes the exact click coordinates along a duration slider track for `targetSeconds` (used before Arrow keys so
-// unfocused background Vids windows reliably focus and jump the slider thumb directly to 8s).
+// Detects when Google Vids locked the duration control because daily quota is exhausted (e.g. «You have 1s left»
+// + «Exceeds your remaining quota» + slider disabled at 3s). Never falsely triggers when ×2/×3/×4 say «Exceeds your
+// remaining quota» while ×1 at `wantedSeconds` still has enough remaining quota (remainingSec >= wantedSeconds).
+function huellasVidsSettingsQuotaInfo(dialogText, slider, wantedSeconds) {
+  const txt = String(dialogText || '');
+  const want = Math.max(1, Number(wantedSeconds) || 8);
+  const remMatch =
+    txt.match(/\byou have\s+(\d+(?:\.\d+)?)\s*(?:s|sec|seconds?)\s+left\b/i) ||
+    txt.match(/\bte quedan\s+(\d+(?:\.\d+)?)\s*(?:s|seg|segundos?)\b/i);
+  const remainingSec = remMatch ? Number(remMatch[1]) : null;
+  const hasExceeds =
+    /exceeds your remaining quota|excede tu cuota restante|out of (?:credits|quota)|no remaining quota/i.test(txt);
+  if (remainingSec !== null && Number.isFinite(remainingSec) && remainingSec < want) {
+    return {
+      quotaExceeded: true,
+      remainingSec,
+      reason: `Cuota diaria de Google Vids agotada (quedan ${remainingSec} s y se necesitan ${want} s).`,
+    };
+  }
+  if (hasExceeds && slider && slider.disabled && Number(slider.value) !== want) {
+    return {
+      quotaExceeded: true,
+      remainingSec,
+      reason: `Cuota diaria de Google Vids agotada (duración bloqueada en ${slider.value} s y se necesitan ${want} s).`,
+    };
+  }
+  return { quotaExceeded: false, remainingSec, reason: '' };
+}
+
+// Computes the exact click coordinates along a duration slider track for `targetSeconds` (used before Arrow keys only
+// when the slider input actually spans the track: width > 64; in Material 3 Google Vids the <input type="range"> is
+// a 48×48 overlay with opacity:0, so track-ratio clicking must be skipped there).
 function huellasVidsSliderTargetPoint(slider, targetSeconds) {
   if (!slider || slider.disabled) return null;
   const min = Number(slider.min);
@@ -70,7 +100,7 @@ function huellasVidsSliderTargetPoint(slider, targetSeconds) {
     !(max > min) ||
     !Number.isFinite(left) ||
     !Number.isFinite(width) ||
-    !(width > 8) ||
+    !(width > 64) ||
     !Number.isFinite(y) ||
     !Number.isFinite(target)
   ) {
@@ -770,12 +800,34 @@ function huellasVidsPage(q) {
     }
     case 'box':
       return box() ? center(box()) : null;
+    case 'settingsQuota': {
+      const d = dialog();
+      if (!d) return { dialogText: '', quotaLabel: '' };
+      const quotaBtn = Array.from(d.querySelectorAll('button,[role=button],[aria-label]')).find((e) =>
+        /\byou have\s+\d+(?:\.\d+)?\s*(?:s|sec|seconds?)\s+left\b|\bte quedan\s+\d+(?:\.\d+)?\s*(?:s|seg|segundos?)\b/i.test(
+          label(e)
+        )
+      );
+      return {
+        dialogText: text(d).slice(0, 1200),
+        quotaLabel: quotaBtn ? label(quotaBtn) : '',
+      };
+    }
     case 'focusSlider':
     case 'setSliderValue': {
+      // Material Design 3 <input type="range"> renders with opacity: 0 over the custom track; check layout/display/visibility
+      // without rejecting opacity: 0.
+      const hasLayout = (e) => {
+        if (!e) return false;
+        const r = e.getBoundingClientRect();
+        if (r.width < 2 || r.height < 2) return false;
+        const st = getComputedStyle(e);
+        return st.visibility !== 'hidden' && st.display !== 'none';
+      };
       const findDurationSlider = () => {
         const d = dialog();
         const root = d || document;
-        const candidates = Array.from(root.querySelectorAll('input[type=range],[role=slider]')).filter((e) => vis(e));
+        const candidates = Array.from(root.querySelectorAll('input[type=range],[role=slider]')).filter((e) => hasLayout(e));
         const exact = candidates.filter((e) => /^(?:video duration|duraci[oó]n del video)$/i.test(label(e).trim()));
         if (exact.length === 1) return exact[0];
         if (exact.length > 1) return null;
@@ -1560,9 +1612,26 @@ async function huellasVidsMakeClip(cmd, ctx = {}, opts = {}) {
         }
       }
       let slider = await huellasVidsEval(tabId, huellasVidsPage, { op: 'focusSlider' });
-      const sliderBefore = slider ? { value: slider.value, min: slider.min, max: slider.max, focused: slider.focused, disabled: slider.disabled } : null;
-      // Tier 1: real CDP click on the slider track at the target position (works in unfocused background windows where
-      // element.focus() alone does not route ArrowRight keys to the range input).
+      const sliderBefore = slider ? { value: slider.value, min: slider.min, max: slider.max, focused: slider.focused, disabled: slider.disabled, width: slider.width } : null;
+      // Check Vids daily quota right inside Generation settings (e.g. «You have 1s left» + «Exceeds your remaining quota» + slider disabled)
+      const qInfoRaw = await huellasVidsEval(tabId, huellasVidsPage, { op: 'settingsQuota' }).catch(() => null);
+      const qInfo = huellasVidsSettingsQuotaInfo(
+        `${(qInfoRaw && qInfoRaw.dialogText) || ''} ${(qInfoRaw && qInfoRaw.quotaLabel) || ''}`,
+        slider,
+        seconds
+      );
+      if (qInfo.quotaExceeded) {
+        await huellasVidsKey(tabId, 'Escape', 'Escape', 27);
+        await sleep(300);
+        step('settings-quota-exceeded', {
+          wantSeconds: seconds,
+          remainingSec: qInfo.remainingSec,
+          sliderBefore,
+          quotaLabel: (qInfoRaw && qInfoRaw.quotaLabel) || '',
+        });
+        return { ok: false, rateLimited: true, error: qInfo.reason, docUrl };
+      }
+      // Tier 1: real CDP click on the slider track at the target position (only when slider width > 64 spans the track).
       if (slider && !slider.disabled && slider.value !== seconds) {
         const pt = huellasVidsSliderTargetPoint(slider, seconds);
         if (pt) {

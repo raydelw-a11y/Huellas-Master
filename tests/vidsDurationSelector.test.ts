@@ -65,10 +65,40 @@ test('huellasVidsSliderTargetPoint computes accurate track click coordinates and
     { ...sb.huellasVidsSliderTargetPoint({ min: 3, max: 8, left: 100, width: 200, y: 50, disabled: false }, 5.5) },
     { x: 200, y: 50 }
   );
-  // Disabled or invalid bounds -> null
+  // Disabled, invalid bounds, or Material 3 compact 48x48 overlay (width <= 64) -> null
+  assert.equal(sb.huellasVidsSliderTargetPoint({ min: 3, max: 15, left: 1284, width: 48, y: 786, disabled: false }, 8), null);
   assert.equal(sb.huellasVidsSliderTargetPoint({ min: 3, max: 8, left: 100, width: 200, y: 50, disabled: true }, 8), null);
   assert.equal(sb.huellasVidsSliderTargetPoint({ min: 8, max: 8, left: 100, width: 200, y: 50, disabled: false }, 8), null);
   assert.equal(sb.huellasVidsSliderTargetPoint(null, 8), null);
+});
+
+test('huellasVidsSettingsQuotaInfo detects live Vids quota exhaustion without false positives when 1x 8s fits', () => {
+  const sb = loadVidsHelpers();
+  // Real live dialog text from 12/31 02:51 AM: 1s left + slider disabled at 3s -> quotaExceeded: true!
+  const exhausted = sb.huellasVidsSettingsQuotaInfo(
+    'Number of variations ×1 ×2 Exceeds your remaining quota Video duration Exceeds your remaining quota 3s You have 1s left You have 1 second left',
+    { value: 3, min: 3, max: 15, disabled: true },
+    8
+  );
+  assert.equal(exhausted.quotaExceeded, true);
+  assert.equal(exhausted.remainingSec, 1);
+
+  // When 10s left: ×2 still shows "Exceeds your remaining quota" (16s > 10s), but ×1 8s FITS (slider enabled) -> MUST NOT trigger!
+  const enoughForOne = sb.huellasVidsSettingsQuotaInfo(
+    'Number of variations ×1 ×2 Exceeds your remaining quota Video duration 3s You have 10s left',
+    { value: 3, min: 3, max: 15, disabled: false },
+    8
+  );
+  assert.equal(enoughForOne.quotaExceeded, false);
+  assert.equal(enoughForOne.remainingSec, 10);
+
+  // Even without "You have Xs left", Exceeds + disabled slider at 3s (want 8s) -> quotaExceeded: true
+  const disabledQuota = sb.huellasVidsSettingsQuotaInfo(
+    'Video duration Exceeds your remaining quota 3s',
+    { value: 3, min: 3, max: 15, disabled: true },
+    8
+  );
+  assert.equal(disabledQuota.quotaExceeded, true);
 });
 
 test('huellasVidsPage focusSlider and setSliderValue locate ONLY labeled duration slider (never volume), use prototype native setter, and fail closed when unlabeled', () => {
@@ -156,9 +186,16 @@ test('huellasVidsPage focusSlider and setSliderValue locate ONLY labeled duratio
   dialogSliders = [genericA, genericB];
   assert.equal(sb.huellasVidsPage({ op: 'focusSlider' }), null, 'must fail closed on ambiguous duplicate Duration sliders');
 
-  // Case 3: Standard input[type=range] with Video duration label -> setSliderValue invokes prototype setter and emits input/change
-  const durationInput = makeSlider({ tagName: 'INPUT', ariaLabel: 'Video duration', val: '3', min: '3', max: '8' });
+  // Case 3: Material Design 3 <input type="range"> with opacity: 0 and Video duration label -> MUST still be found & set via prototype setter!
+  const durationInput = makeSlider({ tagName: 'INPUT', ariaLabel: 'Video duration', val: '3', min: '3', max: '15' });
   dialogSliders = [volumeSlider, durationInput];
+  sb.getComputedStyle = (el: any) => ({
+    visibility: 'visible',
+    display: 'block',
+    opacity: el === durationInput ? '0' : '1',
+  });
+  const foundOpacityZero = sb.huellasVidsPage({ op: 'focusSlider' });
+  assert.equal(foundOpacityZero.value, 3, 'must locate Material 3 slider even when opacity is 0');
   const after = sb.huellasVidsPage({ op: 'setSliderValue', value: 8 });
   assert.equal(after.value, 8);
   assert.equal(protoSetterCalls, 1, 'must invoke prototype value setter');
