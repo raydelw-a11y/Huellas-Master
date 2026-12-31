@@ -6,7 +6,7 @@
     "productionType": "DOCUMENTAL_16X9",
     "status": "planificacion",
     "createdAt": "2026-12-19T17:06:14.933Z",
-    "updatedAt": "2026-12-31T20:30:04.068Z",
+    "updatedAt": "2026-12-31T20:34:16.821Z",
     "primaryLanguage": "en",
     "primaryLanguageLocked": true,
     "promptConfig": {
@@ -15124,9 +15124,9 @@
         "reviewedForEditor": false,
         "recreated": true,
         "auditStatus": "ok",
-        "auditReason": "v5 0 cr: reencuadre plano medio de cintura para arriba de v3 a velocidad real 1.0x (8.00 s, 0 cámara lenta, 0 doble paso visible, avance real y miniatura al día).",
+        "auditReason": "v6 24 cr (Flow Omni 1.2 Flash + Inicial_365_v6 Nano Banana 3, Deep Thinking ON): avance real 1.0x fluido junto a pared y fachadas 1733, rostros nítidos naturales, sin bastón, sin doble paso, sin pies expuestos, audio limpio de pasos y brisa (-45.9 dB), miniatura actualizada.",
         "videoSavedFileName": "365_Clip_Flow_1080p_along_quiet_sunlit_1733_4K.mp4",
-        "videoSavedAt": 1798731932098,
+        "videoSavedAt": 1798749253000,
         "videoDiscardOverriddenAt": 1798057300550,
         "reframe9x16Mode": "auto_focus",
         "reframeFocusXStart": 86,
@@ -20127,7 +20127,7 @@
         "at": 1798243626771
       }
     },
-    "rev": 1798733693318
+    "rev": 1798733693320
   },
   {
     "id": "doc-1797317860301-2lxy",
