@@ -796,13 +796,13 @@ test('attachApprovedOpeningImageDirect dismisses lingering overlay + sends CDP E
   };
   drv1.evalJson = async (expr: string) => {
     if (expr.includes('querySelectorAll(\'img[src]\')')) return [];
-    if (expr.includes('cdk-overlay-backdrop')) return false;
     if (expr.includes('startChips')) {
       startReads1 += 1;
       return startReads1 === 1
-        ? { ok: false, occluded: true, error: 'El control Start en Flow está cubierto por otra capa: se detiene sin adjuntar.' }
+        ? { ok: false, occluded: true, hitIsBackdrop: true, x: 95, y: 705, error: 'El control Start en Flow está cubierto por otra capa: se detiene sin adjuntar.' }
         : { ok: true, x: 95, y: 705 };
     }
+    if (expr.includes('cdk-overlay-backdrop')) return false;
     if (expr.includes('data-hm-pre-start')) {
       if (expr.includes('setAttribute') || expr.includes('removeAttribute')) return true;
       return { pickerOpen: true, pendingOverlay: false, uploadPt: { x: 700, y: 90 }, ambiguous: false };
@@ -828,11 +828,11 @@ test('attachApprovedOpeningImageDirect dismisses lingering overlay + sends CDP E
   drv2.cdp = { on: () => () => {}, send: async () => ({}) };
   drv2.evalJson = async (expr: string) => {
     if (expr.includes('querySelectorAll(\'img[src]\')')) return [];
-    if (expr.includes('cdk-overlay-backdrop')) return false;
     if (expr.includes('startChips')) {
       startReads2 += 1;
-      return { ok: false, occluded: true, error: 'El control Start en Flow está cubierto por otra capa: se detiene sin adjuntar.' };
+      return { ok: false, occluded: true, hitIsBackdrop: false, error: 'El control Start en Flow está cubierto por otra capa (div.modal): se detiene sin adjuntar.' };
     }
+    if (expr.includes('cdk-overlay-backdrop')) return false;
     return undefined;
   };
   const res2 = await drv2.attachApprovedOpeningImageDirect(img);

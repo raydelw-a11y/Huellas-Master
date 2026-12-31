@@ -4066,7 +4066,7 @@ export class FlowCdpDriver {
           await this.sleep(200);
         }
         const preStartTag = `hm_pre_start_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`;
-        const readStartBtnPos = () => this.evalJson<{ ok: boolean; occluded?: boolean; x?: number; y?: number; error?: string }>(`(() => {
+        const readStartBtnPos = () => this.evalJson<{ ok: boolean; occluded?: boolean; hitIsBackdrop?: boolean; x?: number; y?: number; error?: string }>(`(() => {
           const clean = (s) => String(s || '').replace(/\\s+/g, ' ').trim();
           const visible = (el) => {
             if (!el || !el.isConnected) return false;
@@ -4095,6 +4095,7 @@ export class FlowCdpDriver {
             const hit = document.elementFromPoint(x, y);
             const directHit = Boolean(hit && (hit === startChips[0] || startChips[0].contains(hit)));
             if (!directHit) {
+              const hitIsBackdrop = Boolean(hit && visible(hit) && hit.matches?.('.cdk-overlay-backdrop'));
               const hitTag = hit
                 ? String(hit.tagName || '').toLowerCase() +
                   (hit.className && typeof hit.className === 'string'
@@ -4104,6 +4105,9 @@ export class FlowCdpDriver {
               return {
                 ok: false,
                 occluded: true,
+                hitIsBackdrop,
+                x,
+                y,
                 error: 'El control Start en Flow está cubierto por otra capa (' + hitTag + '): se detiene sin adjuntar.',
               };
             }
@@ -4111,15 +4115,23 @@ export class FlowCdpDriver {
           return { ok: true, x, y };
         })()`);
         let startBtnPos = await readStartBtnPos();
-        // If Start is covered by a lingering overlay/tooltip/menu (even without visible .cdk-overlay-backdrop), dismiss
-        // overlays cleanly via closeOverlays() + clicking any backdrop + CDP Escape and re-check Start coordinates ONCE.
+        // If Start is covered by a lingering overlay/tooltip/menu, dismiss overlays via closeOverlays() + CDP Escape
+        // (and click ONLY the exact visible .cdk-overlay-backdrop returned by elementFromPoint at Start's center, never
+        // an unrelated or hidden backdrop, and never when Start was merely off-viewport), then re-check ONCE.
         if (startBtnPos && !startBtnPos.ok && startBtnPos.occluded) {
+          if (startBtnPos.hitIsBackdrop && typeof startBtnPos.x === 'number' && typeof startBtnPos.y === 'number') {
+            await this.evalJson(`(() => {
+              const hit = typeof document.elementFromPoint === 'function'
+                ? document.elementFromPoint(${startBtnPos.x}, ${startBtnPos.y})
+                : null;
+              if (hit && hit.matches?.('.cdk-overlay-backdrop') && typeof hit.click === 'function') {
+                const cs = getComputedStyle(hit);
+                if (cs && cs.display !== 'none' && cs.visibility !== 'hidden' && parseFloat(cs.opacity) > 0) hit.click();
+              }
+              return true;
+            })()`).catch(() => {});
+          }
           await this.closeOverlays().catch(() => {});
-          await this.evalJson(`(() => {
-            const bd = document.querySelector('.cdk-overlay-backdrop');
-            if (bd && typeof bd.click === 'function') bd.click();
-            return true;
-          })()`).catch(() => {});
           if (this.cdp) {
             await this.cdp
               .send('Input.dispatchKeyEvent', { type: 'keyDown', key: 'Escape', code: 'Escape', windowsVirtualKeyCode: 27 }, this.sessionId)
