@@ -199,6 +199,12 @@ export interface ShortLaneQueueDeps {
         haltDispatch?: boolean;
         liveColaOrdersById?: Record<string, number>;
         publishedTargetKeys?: string[];
+        queuedBindings?: Array<{
+          targetBaseKey: string;
+          colaId: string;
+          colaOrder: number;
+          allowedLanes: ShortLane[];
+        }>;
       }
     | Promise<
         | EnqueueShortLaneInput[]
@@ -209,6 +215,12 @@ export interface ShortLaneQueueDeps {
             haltDispatch?: boolean;
             liveColaOrdersById?: Record<string, number>;
             publishedTargetKeys?: string[];
+            queuedBindings?: Array<{
+              targetBaseKey: string;
+              colaId: string;
+              colaOrder: number;
+              allowedLanes: ShortLane[];
+            }>;
           }
       >;
   /** Optional callback notified (throttled) whenever free lanes remain unfilled even after auto-refill. */
@@ -797,10 +809,24 @@ export class ShortLaneQueue {
 
   private reconcileQueuedColaItems(
     liveColaOrdersById?: Record<string, number>,
-    publishedTargetKeys?: readonly string[]
+    publishedTargetKeys?: readonly string[],
+    queuedBindings?: ReadonlyArray<{
+      targetBaseKey: string;
+      colaId: string;
+      colaOrder: number;
+      allowedLanes: ShortLane[];
+    }>
   ): void {
     const pubSet = new Set<string>(Array.isArray(publishedTargetKeys) ? publishedTargetKeys : []);
     const hasLiveOrders = Boolean(liveColaOrdersById && typeof liveColaOrdersById === 'object');
+    const bindingByTbKey = new Map<string, { colaId: string; colaOrder: number; allowedLanes: ShortLane[] }>();
+    if (Array.isArray(queuedBindings)) {
+      for (const b of queuedBindings) {
+        if (b && b.targetBaseKey && b.colaId && Number.isInteger(b.colaOrder) && b.colaOrder > 0) {
+          bindingByTbKey.set(b.targetBaseKey, b);
+        }
+      }
+    }
     let changed = false;
     const nowMs = this.now();
     for (const it of this.state.items) {
@@ -812,6 +838,32 @@ export class ShortLaneQueue {
         it.lastError = 'Retirado automáticamente: la pieza ya figura publicada en :4200.';
         changed = true;
         continue;
+      }
+      const tbKey = `${tKey}|${Number(it.baseAt) || 0}`;
+      const bind = bindingByTbKey.get(tbKey);
+      if (bind) {
+        if (it.colaId !== bind.colaId) {
+          it.colaId = bind.colaId;
+          changed = true;
+        }
+        if (it.colaOrder !== bind.colaOrder) {
+          it.colaOrder = bind.colaOrder;
+          changed = true;
+        }
+        const nextAllowed = Array.isArray(bind.allowedLanes) && bind.allowedLanes.length ? [...bind.allowedLanes] : it.allowedLanes;
+        if (it.allowedLanes.join(',') !== nextAllowed.join(',')) {
+          it.allowedLanes = nextAllowed;
+          changed = true;
+        }
+        if (it.preferredLane !== 'auto' && !it.allowedLanes.includes(it.preferredLane)) {
+          it.preferredLane = it.allowedLanes[0] || 'auto';
+          changed = true;
+        }
+        const minPrio = Math.max(1, 10000 - bind.colaOrder);
+        if (it.priority < minPrio) {
+          it.priority = minPrio;
+          changed = true;
+        }
       }
       if (hasLiveOrders && it.colaId) {
         const liveOrder = liveColaOrdersById![it.colaId];
@@ -853,6 +905,9 @@ export class ShortLaneQueue {
     let haltDispatch = false;
     let liveColaOrdersById: Record<string, number> | undefined;
     let publishedTargetKeys: string[] | undefined;
+    let queuedBindings:
+      | Array<{ targetBaseKey: string; colaId: string; colaOrder: number; allowedLanes: ShortLane[] }>
+      | undefined;
     try {
       const rawOut = await this.deps.discoverRefillCandidates({
         freeLanes: [...freeLanes],
@@ -876,6 +931,9 @@ export class ShortLaneQueue {
         if (Array.isArray(rawOut.publishedTargetKeys)) {
           publishedTargetKeys = rawOut.publishedTargetKeys;
         }
+        if (Array.isArray(rawOut.queuedBindings)) {
+          queuedBindings = rawOut.queuedBindings;
+        }
       }
     } catch (err: any) {
       const msg = `Error leyendo la Cola (despacho suspendido por seguridad): ${String(err?.message || err)}`;
@@ -891,8 +949,8 @@ export class ShortLaneQueue {
         haltDispatch: true,
       };
     }
-    // Skeptic R3 #2: reconcile/retire already-queued Cola items that were published or removed from La Cola!
-    this.reconcileQueuedColaItems(liveColaOrdersById, publishedTargetKeys);
+    // Skeptic R3 #2 + R4 #2: reconcile/retire already-queued Cola items and bind matching legacy queued items!
+    this.reconcileQueuedColaItems(liveColaOrdersById, publishedTargetKeys, queuedBindings);
 
     let added = 0;
     for (const raw of candidates) {

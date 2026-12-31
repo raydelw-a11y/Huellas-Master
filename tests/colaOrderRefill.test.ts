@@ -5,6 +5,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
   parseColaPendingItems,
+  parseColaPendingItemsDetailed,
   selectNextFromColaOrder,
   type ColaRawEntry,
   type SavedDiskRecipeCandidate,
@@ -382,7 +383,7 @@ test('Skeptic R1 #4 & #5: Cola order precedes legacy queued items, and Mac load 
   await q7.tick();
   assert.equal(launched7.length, 1, 'Previously queued #17 MUST launch once when Mac returns to green');
 
-  // (b) Queued #17 subsequently marked published -> retired on tick and NEVER launched
+  // (b1) Queued #17 subsequently marked published (while STILL en_cola in liveColaOrdersById) -> retired on tick by publishedTargetKeys alone!
   const launchedPub: string[] = [];
   const qPub = new ShortLaneQueue({
     queueFile: path.join(dir, 'qpub.json'),
@@ -392,7 +393,7 @@ test('Skeptic R1 #4 & #5: Cola order precedes legacy queued items, and Mac load 
     checkMacLoad: () => ({ ok: true, pressure: 1 }),
     discoverRefillCandidates: () => ({
       candidates: [],
-      liveColaOrdersById: {},
+      liveColaOrdersById: { 'v35-pov': 17 },
       publishedTargetKeys: ['doc-1797317860301-2lxy#pov-17'],
     }),
     dispatchToLane: async (item) => {
@@ -415,6 +416,151 @@ test('Skeptic R1 #4 & #5: Cola order precedes legacy queued items, and Mac load 
   await qPub.tick();
   assert.equal(launchedPub.length, 0, 'Queued item published in :4200 must be retired and NEVER launched');
   assert.equal(qPub.status().items[0].status, 'cancelled');
+  assert.match(qPub.status().items[0].lastError || '', /publicada en :4200/i);
+
+  // (b2) Skeptic R4 #1: Last item removed from en_cola (empty Cola via real parser) returns liveColaOrdersById: {} -> retires queued #17!
+  const launchedEmpty: string[] = [];
+  const qEmpty = new ShortLaneQueue({
+    queueFile: path.join(dir, 'qempty.json'),
+    enableSwitchPath: onFile,
+    killSwitchPath: killFile,
+    getLaneBusy: () => null,
+    checkMacLoad: () => ({ ok: true, pressure: 1 }),
+    discoverRefillCandidates: () => {
+      const parsed = parseColaPendingItemsDetailed([
+        { order: 17, id: 'v35-pov', docId: 'doc-1797317860301-2lxy', pieceType: 'viral', slotLabel: 'POV', title: 'Retirado', status: 'descartado' },
+      ]);
+      assert.equal(parsed.invalidEnColaReasons.length, 0);
+      assert.equal(parsed.items.length, 0);
+      return {
+        candidates: [],
+        blockedReason: 'No hay piezas en estado en_cola en cola.json.',
+        blockedOrder: null,
+        haltDispatch: false,
+        liveColaOrdersById: {},
+        publishedTargetKeys: [],
+        queuedBindings: [],
+      };
+    },
+    dispatchToLane: async (item) => {
+      launchedEmpty.push(item.id);
+      return { ok: true, waitCompletion: new Promise(() => {}) };
+    },
+  });
+  qEmpty.enqueue({
+    id: 'cola-17-removed',
+    docId: 'doc-1797317860301-2lxy',
+    clipId: 'pov-17',
+    pieceKind: 'pov_contemplative',
+    baseAt: 500,
+    allowedLanes: ['FLOW'],
+    authorized: true,
+    authorizedBy: 'Autorrelleno Cola #17',
+    colaOrder: 17,
+    colaId: 'v35-pov',
+  });
+  await qEmpty.tick();
+  assert.equal(launchedEmpty.length, 0, 'Last item removed from Cola (empty en_cola) must be retired and NEVER launched');
+  assert.equal(qEmpty.status().items[0].status, 'cancelled');
+  assert.match(qEmpty.status().items[0].lastError || '', /ya no está en_cola/i);
+
+  // (b3) Skeptic R4 #2: Legacy queued item matching #17 (no colaId/colaOrder) gets bound to #17 so #18 NEVER jumps ahead!
+  const launchedBind: string[] = [];
+  const pendingBind = parseColaPendingItems([
+    { order: 17, id: 'v35-pov', docId: 'doc-1797317860301-2lxy', pieceType: 'viral', slotLabel: 'POV Contemplativo EN', title: 'Flota 1715 POV', status: 'en_cola' },
+    { order: 18, id: 'v31-dyk', docId: 'doc-1795401867074-v32r', pieceType: 'viral', slotLabel: 'Did You Know EN', title: 'ESB DYK', status: 'en_cola' },
+  ]);
+  const recipesBind: SavedDiskRecipeCandidate[] = [
+    { docId: 'doc-1797317860301-2lxy', clipId: 'pov-17', pieceKind: 'pov_contemplative', baseAt: 500, label: 'POV 17', pendingCount: 5, hasPeoplePending: true },
+    { docId: 'doc-1795401867074-v32r', clipId: 'dyk-18', pieceKind: 'did_you_know', baseAt: 600, label: 'DYK 18', pendingCount: 5, hasPeoplePending: false },
+  ];
+  const qBind = new ShortLaneQueue({
+    queueFile: path.join(dir, 'qbind.json'),
+    enableSwitchPath: onFile,
+    killSwitchPath: killFile,
+    // Only FLOW is free; VIDS is busy (and #17 has people pending -> requires VIDS!)
+    getLaneBusy: (lane) => (lane === 'FLOW' ? null : 'ocupado'),
+    checkMacLoad: () => ({ ok: true, pressure: 1 }),
+    discoverRefillCandidates: (ctx) => {
+      const sel = selectNextFromColaOrder({
+        colaPending: pendingBind,
+        diskRecipes: recipesBind,
+        freeLanes: ctx.freeLanes,
+        runningDocIds: new Set(ctx.runningDocIds),
+        queuedTargetBaseKeys: new Set(ctx.queuedTargetBaseKeys),
+        existingTargetBaseKeys: new Set(ctx.existingTargetBaseKeys),
+      });
+      return {
+        candidates: sel.candidates,
+        blockedReason: sel.blockedReason,
+        blockedOrder: sel.blockedEntry ? sel.blockedEntry.order : null,
+        liveColaOrdersById: sel.liveColaOrdersById,
+        publishedTargetKeys: sel.publishedTargetKeys,
+        queuedBindings: sel.queuedBindings,
+      };
+    },
+    dispatchToLane: async (item) => {
+      launchedBind.push(item.id);
+      return { ok: true, waitCompletion: new Promise(() => {}) };
+    },
+  });
+  // Enqueue #17 as a LEGACY item (without colaId/colaOrder, and permissive allowedLanes: ['FLOW', 'VIDS'])
+  qBind.enqueue({
+    id: 'legacy-17',
+    docId: 'doc-1797317860301-2lxy',
+    clipId: 'pov-17',
+    pieceKind: 'pov_contemplative',
+    baseAt: 500,
+    allowedLanes: ['FLOW', 'VIDS'],
+    authorized: true,
+    authorizedBy: 'Legacy',
+  });
+  await qBind.tick();
+  assert.equal(launchedBind.length, 0, 'Legacy #17 bound to VIDS (people) must NOT launch on FLOW and #18 must NOT jump ahead');
+  const bound17 = qBind.status().items.find((i) => i.id === 'legacy-17')!;
+  assert.equal(bound17.colaId, 'v35-pov');
+  assert.equal(bound17.colaOrder, 17);
+  assert.deepEqual(bound17.allowedLanes, ['VIDS']);
+
+  // (b4) Skeptic R4 #3: Malformed en_cola row (missing order) -> haltDispatch: true, preserves queued #17 without cancelling it!
+  const parsedBad = parseColaPendingItemsDetailed([
+    { order: 0, id: 'v35-pov', docId: 'doc-1797317860301-2lxy', pieceType: 'viral', slotLabel: 'POV', title: 'Sin orden', status: 'en_cola' },
+    { order: 18, id: 'v31-dyk', docId: 'doc-1795401867074-v32r', pieceType: 'viral', slotLabel: 'DYK', title: 'ESB', status: 'en_cola' },
+  ]);
+  assert.ok(parsedBad.invalidEnColaReasons.length >= 1, 'Malformed en_cola row must be reported in invalidEnColaReasons');
+  const launchedBadRow: string[] = [];
+  const qBadRow = new ShortLaneQueue({
+    queueFile: path.join(dir, 'qbadrow.json'),
+    enableSwitchPath: onFile,
+    killSwitchPath: killFile,
+    getLaneBusy: () => null,
+    checkMacLoad: () => ({ ok: true, pressure: 1 }),
+    discoverRefillCandidates: () => ({
+      candidates: [],
+      blockedReason: `Filas en_cola inválidas: ${parsedBad.invalidEnColaReasons.join('; ')}`,
+      blockedOrder: 1,
+      haltDispatch: true,
+    }),
+    dispatchToLane: async (item) => {
+      launchedBadRow.push(item.id);
+      return { ok: true, waitCompletion: new Promise(() => {}) };
+    },
+  });
+  qBadRow.enqueue({
+    id: 'cola-17-keep',
+    docId: 'doc-1797317860301-2lxy',
+    clipId: 'pov-17',
+    pieceKind: 'pov_contemplative',
+    baseAt: 500,
+    allowedLanes: ['FLOW'],
+    authorized: true,
+    authorizedBy: 'Autorrelleno Cola #17',
+    colaOrder: 17,
+    colaId: 'v35-pov',
+  });
+  await qBadRow.tick();
+  assert.equal(launchedBadRow.length, 0, 'Malformed en_cola row MUST suspend dispatch');
+  assert.equal(qBadRow.status().items[0].status, 'queued', 'Malformed en_cola row MUST preserve queued #17 untouched');
 
   // (c) Enqueue failure on #17 stops loop so #18 is NOT enqueued behind it
   const launchedFail: string[] = [];

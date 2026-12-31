@@ -35,7 +35,7 @@ import { createVidsLaneController, DEFAULT_VIDS_POOL_SWITCH_NAME } from './serve
 import { createFlowLaneController } from './server/flowLaneLock';
 import { ShortLaneQueue, extractBusyTargets, readMacLoadGateFromTelemetry, type ShortLane } from './server/shortLaneQueue';
 import {
-  parseColaPendingItems,
+  parseColaPendingItemsDetailed,
   selectNextFromColaOrder,
   type SavedDiskRecipeCandidate,
 } from './server/colaOrderRefill';
@@ -47310,9 +47310,26 @@ const shortLaneQueue = new ShortLaneQueue({
         }
       }
       for (const fixedId of DEFAULT_FIXED_SHORT_DOC_ORDER) knownDocIds.add(fixedId);
-      const colaPending = parseColaPendingItems(rawColaItems, knownDocIds);
+      const parsedCola = parseColaPendingItemsDetailed(rawColaItems, knownDocIds);
+      if (parsedCola.invalidEnColaReasons.length > 0) {
+        return {
+          candidates: [],
+          blockedReason: `Filas en_cola inválidas en cola.json (despacho suspendido por seguridad): ${parsedCola.invalidEnColaReasons.join('; ')}`,
+          blockedOrder: 1,
+          haltDispatch: true,
+        };
+      }
+      const colaPending = parsedCola.items;
       if (!colaPending.length) {
-        return { candidates: [], blockedReason: 'No hay piezas en estado en_cola en cola.json.' };
+        return {
+          candidates: [],
+          blockedReason: 'No hay piezas en estado en_cola en cola.json.',
+          blockedOrder: null,
+          haltDispatch: false,
+          liveColaOrdersById: {},
+          publishedTargetKeys: [],
+          queuedBindings: [],
+        };
       }
 
       const diskRecipes: SavedDiskRecipeCandidate[] = [];
@@ -47421,6 +47438,7 @@ const shortLaneQueue = new ShortLaneQueue({
         haltDispatch: false,
         liveColaOrdersById: sel.liveColaOrdersById,
         publishedTargetKeys: sel.publishedTargetKeys,
+        queuedBindings: sel.queuedBindings,
       };
     } catch (err: any) {
       return {

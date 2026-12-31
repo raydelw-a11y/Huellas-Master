@@ -52,6 +52,13 @@ export interface SavedDiskRecipeCandidate {
   colaIdHint?: string;
 }
 
+export interface QueuedColaBinding {
+  targetBaseKey: string;
+  colaId: string;
+  colaOrder: number;
+  allowedLanes: ShortLane[];
+}
+
 export interface ColaRefillSelectionResult {
   candidates: EnqueueShortLaneInput[];
   blockedReason: string;
@@ -62,6 +69,8 @@ export interface ColaRefillSelectionResult {
   liveColaOrdersById: Record<string, number>;
   /** Target keys (`docId~slot` or `docId#clipId`) confirmed published in `:4200`. */
   publishedTargetKeys: string[];
+  /** Existing queued items matched to a live Cola slot (binds legacy queued items to colaId/colaOrder/allowedLanes). */
+  queuedBindings: QueuedColaBinding[];
 }
 
 const KNOWN_DOC_PREFIX_MAP: ReadonlyArray<{ codeRe: RegExp; nameRe: RegExp; docId: string }> = [
@@ -174,18 +183,39 @@ export function inferColaPieceKindAndSlot(entry: Pick<ColaRawEntry, 'id' | 'piec
   return { pieceKind: 'viral_clip', trailerSlot: null };
 }
 
-export function parseColaPendingItems(
+export function parseColaPendingItemsDetailed(
   rawItems: readonly ColaRawEntry[],
   knownDocIds?: ReadonlySet<string>
-): NormalizedColaPendingEntry[] {
+): { items: NormalizedColaPendingEntry[]; invalidEnColaReasons: string[] } {
   const out: NormalizedColaPendingEntry[] = [];
-  for (const it of Array.isArray(rawItems) ? rawItems : []) {
+  const invalidEnColaReasons: string[] = [];
+  const seenOrders = new Map<number, string>();
+  const seenIds = new Set<string>();
+  const arr = Array.isArray(rawItems) ? rawItems : [];
+  for (let idx = 0; idx < arr.length; idx++) {
+    const it = arr[idx];
     if (!it || typeof it !== 'object') continue;
     if (String(it.status || '').trim().toLowerCase() !== 'en_cola') continue;
     const order = Number(it.order);
-    if (!Number.isInteger(order) || order <= 0) continue;
     const id = String(it.id || '').trim();
-    if (!id) continue;
+    if (!id) {
+      invalidEnColaReasons.push(`Fila en_cola #${idx} sin id válido.`);
+      continue;
+    }
+    if (!Number.isInteger(order) || order <= 0) {
+      invalidEnColaReasons.push(`Fila en_cola «${id}» sin número de orden válido (${String(it.order)}).`);
+      continue;
+    }
+    if (seenOrders.has(order)) {
+      invalidEnColaReasons.push(`Orden duplicado #${order} en filas en_cola («${seenOrders.get(order)}» y «${id}»).`);
+      continue;
+    }
+    if (seenIds.has(id)) {
+      invalidEnColaReasons.push(`Id duplicado «${id}» en filas en_cola.`);
+      continue;
+    }
+    seenOrders.set(order, id);
+    seenIds.add(id);
     const { docId, conflictReason: docConflictReason } = resolveColaDocIdDetailed(it, knownDocIds);
     const { pieceKind, trailerSlot, invalidSlotReason } = inferColaPieceKindAndSlot(it);
     out.push({
@@ -202,7 +232,14 @@ export function parseColaPendingItems(
     });
   }
   out.sort((a, b) => (a.order !== b.order ? a.order - b.order : a.id.localeCompare(b.id)));
-  return out;
+  return { items: out, invalidEnColaReasons };
+}
+
+export function parseColaPendingItems(
+  rawItems: readonly ColaRawEntry[],
+  knownDocIds?: ReadonlySet<string>
+): NormalizedColaPendingEntry[] {
+  return parseColaPendingItemsDetailed(rawItems, knownDocIds).items;
 }
 
 function recipeTargetKey(r: Pick<SavedDiskRecipeCandidate, 'docId' | 'clipId' | 'slot'>): string {
@@ -330,6 +367,7 @@ export function selectNextFromColaOrder(input: {
   const candidates: EnqueueShortLaneInput[] = [];
   const skippedRunningDocs: Array<{ order: number; id: string; docId: string }> = [];
   const skippedAlreadyPublished: Array<{ order: number; id: string; docId: string; title: string }> = [];
+  const queuedBindings: QueuedColaBinding[] = [];
   const remainingLanes = new Set<ShortLane>(input.freeLanes);
   const busyDocs = new Set<string>(input.runningDocIds);
   const queuedSet = new Set<string>(input.queuedTargetBaseKeys || []);
@@ -378,6 +416,13 @@ export function selectNextFromColaOrder(input: {
     if (match.status === 'already_queued') {
       const recipe = match.recipe;
       const allowedLanes: ShortLane[] = recipe.hasPeoplePending ? ['VIDS'] : ['FLOW', 'VIDS', 'GEMINI'];
+      // Skeptic R4 #2: bind existing queued item (including legacy items without colaId/colaOrder) to this Cola slot & lanes
+      queuedBindings.push({
+        targetBaseKey: `${recipeTargetKey(recipe)}|${Number(recipe.baseAt)}`,
+        colaId: entry.id,
+        colaOrder: entry.order,
+        allowedLanes,
+      });
       const matchingFreeLane = allowedLanes.find((l) => remainingLanes.has(l));
       if (!matchingFreeLane) {
         blockedEntry = entry;
@@ -442,5 +487,6 @@ export function selectNextFromColaOrder(input: {
     skippedAlreadyPublished,
     liveColaOrdersById,
     publishedTargetKeys: [...publishedSet],
+    queuedBindings,
   };
 }
