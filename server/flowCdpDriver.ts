@@ -1204,12 +1204,54 @@ const ALLOWED_DIRECT_VIDEO_MODE_LABELS = new Set([
   'video from frames',
 ]);
 
-/** Strips leading Material/Google-Symbols icon ligatures (e.g. "image Image" -> "Image", "videocam Video" -> "Video"). */
+/**
+ * Returns true if the Settings trigger text explicitly shows an INCOMPATIBLE aspect ratio from what was requested
+ * (e.g. `crop_16_9` / `crop_landscape` / `16:9` / `landscape` / `1:1` / `crop_square` when `'9:16'` was requested,
+ * or `crop_9_16` / `crop_portrait` / `9:16` / `portrait` / `1:1` / `crop_square` when `'16:9'` was requested).
+ */
+export function hasFlowTriggerContradictoryAspectRatio(text: string, aspectRatio?: '16:9' | '9:16'): boolean {
+  const s = String(text || '').replace(/\s+/g, ' ').trim();
+  if (!s || !aspectRatio) return false;
+  // Any explicit numeric ratio `W:H` or `crop_W_H` other than the requested one is contradictory (e.g. `1:1`, `4:3`, `crop_square`)
+  const explicitSquareOrOther = /\b(?:crop_square|square)\b/i.test(s);
+  if (explicitSquareOrOther) return true;
+  const ratioRe = /(?:crop_(\d+)_(\d+)|\b(\d+)\s*:\s*(\d+)\b)/gi;
+  let m: RegExpExecArray | null;
+  while ((m = ratioRe.exec(s)) !== null) {
+    const w = m[1] || m[3];
+    const h = m[2] || m[4];
+    if (`${w}:${h}` !== aspectRatio) return true;
+  }
+  if (aspectRatio === '9:16') return /(?:crop_16_9|crop_landscape|\b16\s*:\s*9\b|\blandscape\b)/i.test(s);
+  if (aspectRatio === '16:9') return /(?:crop_9_16|crop_portrait|\b9\s*:\s*16\b|\bportrait\b)/i.test(s);
+  return false;
+}
+
+/**
+ * Positive fail-closed check for an already-configured Image Settings trigger (e.g. "🍌 Nano Banana 3 crop_9_16 x1").
+ * Used ONLY for `mode === 'image'` (never relaxes `video` or `Frames` confirmation): requires explicit image model,
+ * explicit `x1` without `x2..x9`, and exact aspect ratio match when requested.
+ */
+export function isFlowTriggerAlreadyExactForImage(text: string, aspectRatio?: '16:9' | '9:16'): boolean {
+  const s = String(text || '').replace(/\s+/g, ' ').trim();
+  if (!s) return false;
+  if (!doesFlowSettingsTriggerMatchMode(s, 'image')) return false;
+  if (!/\bx\s*1\b/i.test(s) || /\bx\s*[2-9]\b/i.test(s)) return false;
+  if (hasFlowTriggerContradictoryAspectRatio(s, aspectRatio)) return false;
+  if (aspectRatio === '9:16') {
+    if (!/(?:crop_9_16|crop_portrait|\b9\s*:\s*16\b|\bportrait\b)/i.test(s)) return false;
+  } else if (aspectRatio === '16:9') {
+    if (!/(?:crop_16_9|crop_landscape|\b16\s*:\s*9\b|\blandscape\b)/i.test(s)) return false;
+  }
+  return true;
+}
+
+/** Strips known leading Material/Google-Symbols icon ligatures (e.g. "image Image" -> "Image", "photo_library Image" -> "Image"). */
 function stripMaterialIconPrefix(raw: string): string {
   return String(raw || '')
     .replace(/\s+/g, ' ')
     .trim()
-    .replace(/^(?:image|videocam|photo|movie|crop_free|crop_16_9|crop_9_16|chrome_extension)\s+(?=\S)/i, '')
+    .replace(/^(?:image|videocam|photo|photo_library|add_photo_alternate|image_search|collections|movie|movie_creation|smart_display|crop_free|crop_16_9|crop_9_16|crop_portrait|crop_landscape|aspect_ratio|chrome_extension)\s+(?=\S)/i, '')
     .trim();
 }
 
@@ -2438,32 +2480,37 @@ export class FlowCdpDriver {
           el.getAttribute?.('aria-selected') === 'true' ||
           el.getAttribute?.('aria-checked') === 'true' ||
           el.getAttribute?.('aria-pressed') === 'true' ||
+          el.getAttribute?.('aria-current') === 'true' ||
           el.getAttribute?.('data-state') === 'active' ||
-          el.getAttribute?.('data-state') === 'checked';
+          el.getAttribute?.('data-state') === 'checked' ||
+          el.getAttribute?.('data-state') === 'on' ||
+          el.classList?.contains?.('mdc-tab--active') ||
+          el.classList?.contains?.('mat-button-toggle-checked');
         const stBtn = document.querySelector('button[aria-label="Settings trigger"]');
         if (!stBtn || !visible(stBtn)) return { hasSettings: false, modeConfirmed: false, framesConfirmed: false, lowerSelected: false };
+        const paneSelector = '.cdk-overlay-pane, [data-radix-popper-content-wrapper], [role="menu"], [role="listbox"], [role="dialog"]';
         const isSettingsModePane = (p) => {
           if (!visible(p)) return false;
-          const radios = Array.from(p.querySelectorAll('[role="radio"], [role="tab"]')).filter(visible);
-          return radios.some((r) => /\\b(?:image|video)\\b/i.test(clean(r.innerText || r.textContent || '')));
+          const controls = Array.from(p.querySelectorAll('[role="radio"], [role="tab"], button[type="button"][aria-pressed], button[type="button"][aria-selected], button[type="button"][aria-checked], button[type="button"][data-state]')).filter(visible);
+          return controls.some((r) => /\\b(?:image|imagen|video)\\b/i.test(clean(r.innerText || r.textContent || '')));
         };
         // If Settings trigger panel is already open, NEVER click stBtn (clicking toggles it closed in Angular CDK!).
         const preTag = 'hm_pre_direct_' + Date.now();
-        const alreadyOpenPane = Array.from(document.querySelectorAll('.cdk-overlay-pane, [role="menu"], [role="listbox"], [role="dialog"]')).find(isSettingsModePane);
+        const alreadyOpenPane = Array.from(document.querySelectorAll(paneSelector)).find(isSettingsModePane);
         if (!alreadyOpenPane) {
-          for (const pane of document.querySelectorAll('.cdk-overlay-pane, [role="menu"], [role="listbox"], [role="dialog"]')) {
+          for (const pane of document.querySelectorAll(paneSelector)) {
             pane.setAttribute('data-hm-pre-direct', preTag);
           }
           stBtn.click();
           for (let i = 0; i < 8; i += 1) {
             await new Promise(r => setTimeout(r, 150));
-            const found = Array.from(document.querySelectorAll('.cdk-overlay-pane, [role="menu"], [role="listbox"], [role="dialog"]'))
+            const found = Array.from(document.querySelectorAll(paneSelector))
               .some((p) => p.getAttribute('data-hm-pre-direct') !== preTag && isSettingsModePane(p));
             if (found) break;
           }
         }
         const activePanes = () =>
-          Array.from(document.querySelectorAll('.cdk-overlay-pane, [role="menu"], [role="listbox"], [role="dialog"]'))
+          Array.from(document.querySelectorAll(paneSelector))
             .filter((p) => visible(p) && p.getAttribute('data-hm-pre-direct') !== preTag && isSettingsModePane(p));
         const panelItems = () => {
           const out = [];
@@ -2479,7 +2526,7 @@ export class FlowCdpDriver {
             ? [...ALLOWED_DIRECT_IMAGE_MODE_LABELS]
             : [...ALLOWED_DIRECT_VIDEO_MODE_LABELS]
         )});
-        const stripIcon = (t) => clean(t).replace(/^(?:image|videocam|photo|movie|crop_free|crop_16_9|crop_9_16|chrome_extension)\\s+(?=\\S)/i, '').trim();
+        const stripIcon = (t) => clean(t).replace(/^(?:image|videocam|photo|photo_library|add_photo_alternate|image_search|collections|movie|movie_creation|smart_display|crop_free|crop_16_9|crop_9_16|crop_portrait|crop_landscape|aspect_ratio|chrome_extension)\\s+(?=\\S)/i, '').trim();
         const isTargetMode = (txt) => {
           const full = clean(txt).toLowerCase();
           const stripped = stripIcon(txt).toLowerCase();
@@ -2578,19 +2625,29 @@ export class FlowCdpDriver {
       let cfg = await runConfigureAttempt();
       const triggerMatchesMode = (c: typeof cfg) =>
         Boolean(c?.finalStTxt) && doesFlowSettingsTriggerMatchMode(c.finalStTxt, opts.mode);
+      const triggerAlreadyExactImage = (c: typeof cfg) =>
+        opts.mode === 'image' && isFlowTriggerAlreadyExactForImage(c?.finalStTxt || '', opts.aspectRatio);
+      const hasAspectContradiction = (c: typeof cfg) =>
+        hasFlowTriggerContradictoryAspectRatio(c?.finalStTxt || '', opts.aspectRatio);
       if (
         cfg?.hasSettings &&
-        (!cfg.modeConfirmed || !triggerMatchesMode(cfg) || cfg.x1Confirmed !== true || (opts.mode === 'video' && !cfg.framesConfirmed))
+        (hasAspectContradiction(cfg) ||
+          (!triggerAlreadyExactImage(cfg) &&
+            (!cfg.modeConfirmed || !triggerMatchesMode(cfg) || cfg.x1Confirmed !== true || (opts.mode === 'video' && !cfg.framesConfirmed))))
       ) {
         await this.sleep(400);
         cfg = await runConfigureAttempt();
       }
-      const modeMatchesTrigger = Boolean(cfg?.modeConfirmed && triggerMatchesMode(cfg));
+      const aspectContradicts = hasAspectContradiction(cfg);
+      const exactImageOk = !aspectContradicts && triggerAlreadyExactImage(cfg);
+      const modeMatchesTrigger = Boolean((cfg?.modeConfirmed && triggerMatchesMode(cfg)) || exactImageOk);
+      const x1Ok = Boolean(cfg?.x1Confirmed === true || exactImageOk);
       await this.ensureDeepThinkingOn();
       const allConfirmed = Boolean(
         cfg?.hasSettings &&
+          !aspectContradicts &&
           modeMatchesTrigger &&
-          cfg?.x1Confirmed === true &&
+          x1Ok &&
           (opts.mode !== 'video' || cfg?.framesConfirmed)
       );
       return {
@@ -2601,11 +2658,13 @@ export class FlowCdpDriver {
           ? {}
           : !cfg?.hasSettings
             ? { reason: 'No se encontró el panel de modo directo (Settings trigger) en Flow.' }
-            : !modeMatchesTrigger
-              ? { reason: `No se pudo confirmar la selección de modo ${opts.mode} en el panel de Flow${cfg?.finalStTxt ? ` (Settings trigger muestra «${cfg.finalStTxt.slice(0, 80)}»)` : ''}.` }
-              : cfg?.x1Confirmed !== true
-                ? { reason: 'No se pudo confirmar positivamente la salida única (x1) en el panel de Flow: se detiene para no generar 4 tarjetas.' }
-                : { reason: 'No se pudo confirmar el modo Frames (fotograma inicial) en el panel de Flow: se detiene sin generar.' }),
+            : aspectContradicts
+              ? { reason: `La orientación en Flow no coincide con ${opts.aspectRatio} (Settings trigger muestra «${String(cfg?.finalStTxt || '').slice(0, 80)}»): se detiene sin generar.` }
+              : !modeMatchesTrigger
+                ? { reason: `No se pudo confirmar la selección de modo ${opts.mode} en el panel de Flow${cfg?.finalStTxt ? ` (Settings trigger muestra «${cfg.finalStTxt.slice(0, 80)}»)` : ''}.` }
+                : !x1Ok
+                  ? { reason: 'No se pudo confirmar positivamente la salida única (x1) en el panel de Flow: se detiene para no generar 4 tarjetas.' }
+                  : { reason: 'No se pudo confirmar el modo Frames (fotograma inicial) en el panel de Flow: se detiene sin generar.' }),
       };
     } catch (e: any) {
       return { ok: false, directMode: false, lowerPrioritySelected: false, reason: String(e?.message || e).slice(0, 160) };
