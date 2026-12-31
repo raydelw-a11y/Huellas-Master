@@ -881,15 +881,20 @@ export class ShortLaneQueue {
           changed = true;
           continue;
         }
-        // Skeptic R5 #1: if the same colaId now resolves to a DIFFERENT target or recipe version, retire the stale queued item!
+        // Skeptic R5 #1 + R9 #1: if the same colaId now confirms a DIFFERENT target or recipe version, retire the stale queued item!
+        // When `expectedTb` is `target:<exactTargetKey>`, retire ONLY on confirmed target substitution (never on temporary unavailability).
         if (hasExpectedTargets && it.what !== 'review') {
           const expectedTb = liveColaExpectedTargetBaseById![it.colaId];
-          if (expectedTb && expectedTb !== tbKey) {
-            it.status = 'cancelled';
-            it.finishedAt = nowMs;
-            it.lastError = 'Retirado automáticamente: el destino o la versión de receta de este puesto cambió en La Cola.';
-            changed = true;
-            continue;
+          if (expectedTb) {
+            const targetOnly = expectedTb.startsWith('target:') ? expectedTb.slice('target:'.length) : '';
+            const mismatch = targetOnly ? tKey !== targetOnly : expectedTb !== tbKey;
+            if (mismatch) {
+              it.status = 'cancelled';
+              it.finishedAt = nowMs;
+              it.lastError = 'Retirado automáticamente: el destino o la versión de receta de este puesto cambió en La Cola.';
+              changed = true;
+              continue;
+            }
           }
         }
         if (it.colaOrder !== liveOrder) {
@@ -1720,6 +1725,7 @@ export class ShortLaneQueue {
       // Skeptic R1 #1 + R2 #5: visit all pending (item, lane) combinations at most once per tick (never starve after 30 defers)
       const deferredPairs = new Set<string>();
       let attemptedAutoRefill = false;
+      const refilledLanesSeen = new Set<ShortLane>();
       let tickBlockedColaOrder: number | null = null;
       const maxSteps = Math.max(6, (this.state.items.length + 6) * ALL_SHORT_LANES.length + ALL_SHORT_LANES.length);
       for (let guard = 0; guard < maxSteps; guard++) {
@@ -1749,13 +1755,15 @@ export class ShortLaneQueue {
         }
         if (!freeLanes.length) break;
 
-        // Skeptic R1 #4 & #5 + R2 #1: consult La Cola FIRST (before legacy queued items can jump ahead), preserve
-        // `tickBlockedColaOrder` so nothing skips a blocked slot, notify Dispatchers even on partial fills, and ALWAYS
-        // re-check switch, Mac load, and free lanes AFTER async `tryAutoRefill` before dispatching!
+        // Skeptic R1 #4 & #5 + R2 #1 + R9 #2: consult La Cola FIRST (and again if a newly-freed lane appears mid-tick,
+        // so a valid unqueued #18 is always enqueued before an already-queued #19!), preserve `tickBlockedColaOrder`,
+        // notify Dispatchers even on partial fills, and ALWAYS re-check switch, Mac load, and free lanes AFTER async refill!
         let activeFreeLanes = freeLanes;
         let yellowCloudOnly = Boolean(laneLoad.yellowCloudAllowed);
-        if (!attemptedAutoRefill && this.deps.discoverRefillCandidates) {
+        const hasNewlyFreeLane = activeFreeLanes.some((l) => !refilledLanesSeen.has(l));
+        if ((!attemptedAutoRefill || hasNewlyFreeLane) && this.deps.discoverRefillCandidates) {
           attemptedAutoRefill = true;
+          for (const l of activeFreeLanes) refilledLanesSeen.add(l);
           const refillRes = await this.tryAutoRefill(activeFreeLanes);
           if (!this.isEnabled()) {
             this.lastSkipReason = 'interruptor apagado durante el autorrelleno';
@@ -1782,9 +1790,7 @@ export class ShortLaneQueue {
             activeFreeLanes.push(l);
           }
           if (!activeFreeLanes.length) break;
-          if (refillRes.blockedOrder !== null) {
-            tickBlockedColaOrder = refillRes.blockedOrder;
-          }
+          tickBlockedColaOrder = refillRes.blockedOrder;
           if (refillRes.blockedReason) {
             this.lastSkipReason = refillRes.blockedReason;
             this.maybeNotifyRefillBlocked(activeFreeLanes, refillRes.blockedReason);

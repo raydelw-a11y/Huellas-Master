@@ -389,7 +389,6 @@ export function selectNextFromColaOrder(input: {
   let preBlockedReason = '';
   for (const entry of input.colaPending) {
     if (!entry.docId) {
-      liveColaExpectedTargetBaseById[entry.id] = '__UNRESOLVED__';
       if (!preBlockedEntry) {
         preBlockedEntry = entry;
         preBlockedReason = `El puesto #${entry.order} de la Cola (${entry.id} · ${entry.title}): ${entry.docConflictReason || 'no tiene docId resuelto.'} No se salta de puesto.`;
@@ -397,7 +396,6 @@ export function selectNextFromColaOrder(input: {
       continue;
     }
     if (entry.invalidSlotReason) {
-      liveColaExpectedTargetBaseById[entry.id] = '__UNRESOLVED__';
       if (!preBlockedEntry && !preBusyDocs.has(entry.docId)) {
         preBlockedEntry = entry;
         preBlockedReason = `El puesto #${entry.order} de la Cola (${entry.id}): ${entry.invalidSlotReason} No se salta de puesto.`;
@@ -434,8 +432,11 @@ export function selectNextFromColaOrder(input: {
       }
       continue;
     }
-    // Skeptic R8 #1: missing / ambiguous / unavailable — invalidate stale queued items for this colaId and set barrier!
-    liveColaExpectedTargetBaseById[entry.id] = '__UNRESOLVED__';
+    // Skeptic R8 #1 + R9 #1: Only retire a queued item when target substitution is CONFIRMED (`target:<exactPubKey>`).
+    // If the same target's recipe is temporarily missing/unavailable, suspend via `preBlockedEntry` WITHOUT cancelling!
+    if (exactPubKey) {
+      liveColaExpectedTargetBaseById[entry.id] = `target:${exactPubKey}`;
+    }
     if (!preBlockedEntry && !preBusyDocs.has(entry.docId)) {
       preBlockedEntry = entry;
       preBlockedReason = `El puesto #${entry.order} de la Cola (${entry.id} · ${entry.title}): ${preMatch.detail} No se salta de puesto.`;

@@ -951,4 +951,121 @@ test('Skeptic R1 #4 & #5: Cola order precedes legacy queued items, and Mac load 
   assert.equal(qR8.status().items.find((i) => i.id === 'stale-18-unres')?.status, 'cancelled', 'Stale VC#3 for unresolved #18 must be retired');
   assert.equal(qR8.status().items.find((i) => i.id === 'queued-19')?.status, 'queued', '#19 must stay queued behind #18 barrier');
   assert.ok(blockedR8.some((r) => /#18/.test(r)), 'Dispatcher alert MUST report #18 missing recipe block');
+
+  // (k) Skeptic R9 #1: Temporary disappearance of #17's recipe suspends without cancelling; when same version returns, #17 launches ONCE!
+  let recipePresentK = false;
+  const launchedK: string[] = [];
+  const qK = new ShortLaneQueue({
+    queueFile: path.join(dir, 'qk.json'),
+    enableSwitchPath: onFile,
+    killSwitchPath: killFile,
+    getLaneBusy: () => null,
+    checkMacLoad: () => ({ ok: true, pressure: 1 }),
+    discoverRefillCandidates: (ctx) => {
+      const sel = selectNextFromColaOrder({
+        colaPending: parseColaPendingItems([
+          { order: 17, id: 'v35-pov-17', docId: 'doc-1797317860301-2lxy', pieceType: 'viral', slotLabel: 'POV Contemplativo EN', title: 'Flota 1715 POV', status: 'en_cola' },
+        ]),
+        diskRecipes: recipePresentK
+          ? [{ docId: 'doc-1797317860301-2lxy', clipId: 'pov-17', pieceKind: 'pov_contemplative', baseAt: 500, label: 'POV 17', pendingCount: 5, hasPeoplePending: false }]
+          : [],
+        freeLanes: ctx.freeLanes,
+        runningDocIds: new Set(ctx.runningDocIds),
+        queuedTargetBaseKeys: new Set(ctx.queuedTargetBaseKeys),
+        existingTargetBaseKeys: new Set(ctx.existingTargetBaseKeys),
+      });
+      return {
+        candidates: sel.candidates,
+        blockedReason: sel.blockedReason,
+        blockedOrder: sel.blockedEntry ? sel.blockedEntry.order : null,
+        liveColaOrdersById: sel.liveColaOrdersById,
+        publishedTargetKeys: sel.publishedTargetKeys,
+        queuedBindings: sel.queuedBindings,
+        liveColaExpectedTargetBaseById: sel.liveColaExpectedTargetBaseById,
+      };
+    },
+    dispatchToLane: async (item) => {
+      launchedK.push(item.id);
+      return { ok: true, waitCompletion: new Promise(() => {}) };
+    },
+  });
+  qK.enqueue({
+    id: 'cola-17-temp',
+    docId: 'doc-1797317860301-2lxy',
+    clipId: 'pov-17',
+    pieceKind: 'pov_contemplative',
+    baseAt: 500,
+    allowedLanes: ['FLOW'],
+    authorized: true,
+    authorizedBy: 'Autorrelleno Cola #17',
+    colaOrder: 17,
+    colaId: 'v35-pov-17',
+  });
+  await qK.tick(); // Recipe temporarily missing -> MUST suspend, NOT cancel!
+  assert.equal(launchedK.length, 0);
+  assert.equal(qK.status().items[0].status, 'queued', 'Temporarily missing recipe must preserve #17 in queued status');
+
+  recipePresentK = true; // Same recipe version returns -> MUST recover and launch ONCE!
+  await qK.tick();
+  assert.deepEqual(launchedK, ['cola-17-temp'], 'When same recipe returns, #17 must recover and launch exactly once');
+
+  // (l) Skeptic R9 #2: Start with ONLY FLOW free (#17), #18 has valid unqueued recipe, #19 already queued;
+  // GEMINI frees mid-tick during #17's dispatch -> launch order MUST be #17, then #18, then #19 (when 3rd lane opens)!
+  let geminiBusyL: string | null = 'ocupado';
+  let vidsBusyL: string | null = 'ocupado';
+  const launchedL: string[] = [];
+  const qL = new ShortLaneQueue({
+    queueFile: path.join(dir, 'ql.json'),
+    enableSwitchPath: onFile,
+    killSwitchPath: killFile,
+    getLaneBusy: (lane) => (lane === 'FLOW' ? null : lane === 'GEMINI' ? geminiBusyL : vidsBusyL),
+    checkMacLoad: () => ({ ok: true, pressure: 1 }),
+    discoverRefillCandidates: (ctx) => {
+      const sel = selectNextFromColaOrder({
+        colaPending: parseColaPendingItems([
+          { order: 17, id: 'v35-pov-17', docId: 'doc-1797317860301-2lxy', pieceType: 'viral', slotLabel: 'POV Contemplativo EN', title: 'Flota 1715 POV', status: 'en_cola' },
+          { order: 18, id: 'v31-vc-18', docId: 'doc-1795401867074-v32r', pieceType: 'viral', slotLabel: 'Viral Clip', title: 'ESB VC#4', clipId: 'vc-4', status: 'en_cola' },
+          { order: 19, id: 'v33-dyk-19', docId: 'doc-1796304464154-ixuz', pieceType: 'viral', slotLabel: 'Did You Know EN', title: 'Cartagena DYK', status: 'en_cola' },
+        ]),
+        diskRecipes: [
+          { docId: 'doc-1797317860301-2lxy', clipId: 'pov-17', pieceKind: 'pov_contemplative', baseAt: 500, label: 'POV 17', pendingCount: 5, hasPeoplePending: false },
+          { docId: 'doc-1795401867074-v32r', clipId: 'vc-4', pieceKind: 'viral_clip', baseAt: 400, label: 'VC 4', pendingCount: 5, hasPeoplePending: false },
+          { docId: 'doc-1796304464154-ixuz', clipId: 'dyk-19', pieceKind: 'did_you_know', baseAt: 900, label: 'DYK 19', pendingCount: 5, hasPeoplePending: false },
+        ],
+        freeLanes: ctx.freeLanes,
+        runningDocIds: new Set(ctx.runningDocIds),
+        queuedTargetBaseKeys: new Set(ctx.queuedTargetBaseKeys),
+        existingTargetBaseKeys: new Set(ctx.existingTargetBaseKeys),
+      });
+      return {
+        candidates: sel.candidates,
+        blockedReason: sel.blockedReason,
+        blockedOrder: sel.blockedEntry ? sel.blockedEntry.order : null,
+        liveColaOrdersById: sel.liveColaOrdersById,
+        publishedTargetKeys: sel.publishedTargetKeys,
+        queuedBindings: sel.queuedBindings,
+        liveColaExpectedTargetBaseById: sel.liveColaExpectedTargetBaseById,
+      };
+    },
+    dispatchToLane: async (item) => {
+      launchedL.push(`${item.clipId}`);
+      if (item.clipId === 'pov-17') geminiBusyL = null; // free GEMINI mid-tick!
+      if (item.clipId === 'vc-4') vidsBusyL = null; // free VIDS mid-tick!
+      return { ok: true, waitCompletion: new Promise(() => {}) };
+    },
+  });
+  qL.enqueue({
+    id: 'queued-19-l',
+    docId: 'doc-1796304464154-ixuz',
+    clipId: 'dyk-19',
+    pieceKind: 'did_you_know',
+    baseAt: 900,
+    allowedLanes: ['GEMINI', 'VIDS'],
+    authorized: true,
+    authorizedBy: 'Autorrelleno Cola #19',
+    colaOrder: 19,
+    colaId: 'v33-dyk-19',
+  });
+  await qL.tick();
+  assert.deepEqual(launchedL, ['pov-17', 'vc-4', 'dyk-19'], 'Mid-tick newly freed lanes MUST re-consult La Cola and launch #17 -> #18 -> #19 in strict order');
 });
