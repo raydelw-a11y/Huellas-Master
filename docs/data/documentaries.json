@@ -6,7 +6,7 @@
     "productionType": "DOCUMENTAL_16X9",
     "status": "planificacion",
     "createdAt": "2026-12-19T17:06:14.933Z",
-    "updatedAt": "2026-12-31T22:02:06.047Z",
+    "updatedAt": "2026-12-31T22:08:00.219Z",
     "primaryLanguage": "en",
     "primaryLanguageLocked": true,
     "promptConfig": {
@@ -16090,7 +16090,7 @@
         "audioUrl": "",
         "ready": true,
         "audioFileName": "Canción_01_Smoke_off_Negril.mp3",
-        "musicEngine": "FLOWMUSIC"
+        "musicEngine": "SUNO"
       },
       {
         "id": "suno-1798227734528-2",
@@ -16105,7 +16105,7 @@
         "audioUrl": "",
         "ready": true,
         "audioFileName": "Canción_02_Sworn_in_Ink.mp3",
-        "musicEngine": "FLOWMUSIC"
+        "musicEngine": "SUNO"
       },
       {
         "id": "suno-1798227734528-3",
@@ -16120,7 +16120,7 @@
         "audioUrl": "",
         "ready": true,
         "audioFileName": "Canción_03_Peace_and_Empty_Pockets.mp3",
-        "musicEngine": "FLOWMUSIC"
+        "musicEngine": "SUNO"
       },
       {
         "id": "suno-1798227734528-4",
@@ -16135,7 +16135,7 @@
         "audioUrl": "",
         "ready": true,
         "audioFileName": "Canción_04_Nassau_Without_Law.mp3",
-        "musicEngine": "FLOWMUSIC"
+        "musicEngine": "SUNO"
       },
       {
         "id": "suno-1798227734528-5",
@@ -16150,7 +16150,7 @@
         "audioUrl": "",
         "ready": true,
         "audioFileName": "Canción_05_The_Governors_Contract.mp3",
-        "musicEngine": "FLOWMUSIC"
+        "musicEngine": "SUNO"
       },
       {
         "id": "suno-1798227734528-6",
@@ -16165,7 +16165,7 @@
         "audioUrl": "",
         "ready": true,
         "audioFileName": "Canción_06_A_Harbor_in_Debt.mp3",
-        "musicEngine": "FLOWMUSIC"
+        "musicEngine": "SUNO"
       },
       {
         "id": "suno-1798227734528-7",
@@ -16180,7 +16180,7 @@
         "audioUrl": "",
         "ready": true,
         "audioFileName": "Canción_07_The_Fog_Lifts.mp3",
-        "musicEngine": "FLOWMUSIC"
+        "musicEngine": "SUNO"
       },
       {
         "id": "suno-1798227734528-8",
@@ -16195,7 +16195,7 @@
         "audioUrl": "",
         "ready": true,
         "audioFileName": "Canción_08_Harbor_and_Mountain.mp3",
-        "musicEngine": "FLOWMUSIC"
+        "musicEngine": "SUNO"
       },
       {
         "id": "suno-1798227734528-9",
@@ -16210,7 +16210,7 @@
         "audioUrl": "",
         "ready": true,
         "audioFileName": "Canción_09_Ten_Pounds_of_Fishing_Boats.mp3",
-        "musicEngine": "FLOWMUSIC"
+        "musicEngine": "SUNO"
       },
       {
         "id": "suno-1798227734528-10",
@@ -16225,7 +16225,7 @@
         "audioUrl": "",
         "ready": true,
         "audioFileName": "Canción_10_The_Broken_Boom.mp3",
-        "musicEngine": "FLOWMUSIC"
+        "musicEngine": "SUNO"
       },
       {
         "id": "suno-1798227734528-11",
@@ -16240,7 +16240,7 @@
         "audioUrl": "",
         "ready": true,
         "audioFileName": "Canción_11_Prisoners_and_Printers.mp3",
-        "musicEngine": "FLOWMUSIC"
+        "musicEngine": "SUNO"
       },
       {
         "id": "suno-1798227734528-12",
@@ -16255,7 +16255,7 @@
         "audioUrl": "",
         "ready": true,
         "audioFileName": "Canción_12_Painted_Legends.mp3",
-        "musicEngine": "FLOWMUSIC"
+        "musicEngine": "SUNO"
       },
       {
         "id": "suno-1798227734528-13",
@@ -16270,7 +16270,7 @@
         "audioUrl": "",
         "ready": true,
         "audioFileName": "Canción_13_Quick_with_Child.mp3",
-        "musicEngine": "FLOWMUSIC"
+        "musicEngine": "SUNO"
       },
       {
         "id": "suno-1798227734529-14",
@@ -16285,7 +16285,7 @@
         "audioUrl": "",
         "ready": true,
         "audioFileName": "Canción_14_Three_Words_in_the_Register.mp3",
-        "musicEngine": "FLOWMUSIC"
+        "musicEngine": "SUNO"
       },
       {
         "id": "suno-1798227734529-15",
@@ -16300,7 +16300,7 @@
         "audioUrl": "",
         "ready": true,
         "audioFileName": "Canción_15_One_Vanished_Name.mp3",
-        "musicEngine": "FLOWMUSIC"
+        "musicEngine": "SUNO"
       }
     ],
     "thumbnailOrientation": "HORIZONTAL_16X9",
@@ -20280,7 +20280,7 @@
         "at": 1798243626771
       }
     },
-    "rev": 1798752958189
+    "rev": 1798754751119
   },
   {
     "id": "doc-1797317860301-2lxy",
