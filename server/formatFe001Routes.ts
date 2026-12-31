@@ -406,10 +406,14 @@ export function buildTimelineAssemblySpecs(params: {
   const existingMasterAudioPath = opts.useExistingMasterAudio === true ? findExistingMasterAudio(params.runDir) : null;
   const includeSubtitles = opts.includeSubtitles !== false;
   const runAlignedWords = loadRunAlignedWords(params.runDir, existingMasterAudioPath);
+  const usedAlignedWords: Array<{ word: string; startSec: number; endSec: number }> = [];
   const subtitleCues = includeSubtitles
     ? Array.isArray(opts.subtitleCues) && opts.subtitleCues.length > 0
       ? opts.subtitleCues
-      : deriveSubtitleCuesFromBeats(beats, runAlignedWords.length > 0 ? { alignedWords: runAlignedWords } : undefined)
+      : deriveSubtitleCuesFromBeats(beats, {
+          ...(runAlignedWords.length > 0 ? { alignedWords: runAlignedWords } : {}),
+          usedAlignedWordsOut: usedAlignedWords,
+        })
     : [];
 
   const splitSpec: SplitScreenSpec = {
@@ -497,7 +501,7 @@ export function buildTimelineAssemblySpecs(params: {
       splitSpec,
       audioSpec,
       existingMasterAudioPath,
-      alignedWords: runAlignedWords,
+      alignedWords: usedAlignedWords,
       subtitleCues,
       dividerKeyframes,
       allowedInputRoots: assetRoots,
@@ -781,7 +785,9 @@ export function registerFormatFe001Routes(app: any, deps: FormatFe001RouteDeps) 
                 JSON.stringify({ videoFile: pub.fileName, videoSha256, words: cfg.alignedWords }, null, 2),
                 'utf8'
               );
-            } catch {}
+            } catch (alignErr: any) {
+              console.warn(`[FormatExplorer] No se pudo guardar .align.json para ${pub.fileName}:`, alignErr?.message || alignErr);
+            }
           }
           job.outputFileName = pub.fileName;
           job.outputPath = pub.fullPath;

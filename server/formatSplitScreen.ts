@@ -261,7 +261,13 @@ export function deriveSubtitleCuesFromBeats(
     words?: AlignedWordTimingInput[];
     wordsTimebase?: 'relative' | 'absolute';
   }>,
-  opts: { maxWordsPerCue?: number; maxCharsPerLine?: number; alignedWords?: AlignedWordTimingInput[] } = {}
+  opts: {
+    maxWordsPerCue?: number;
+    maxCharsPerLine?: number;
+    alignedWords?: AlignedWordTimingInput[];
+    /** Optional collector receiving the exact absolute-time aligned words actually applied during subtitle derivation. */
+    usedAlignedWordsOut?: Array<{ word: string; startSec: number; endSec: number }>;
+  } = {}
 ): SubtitleCue[] {
   const maxWords = Math.max(3, Math.min(10, Math.round(opts.maxWordsPerCue ?? 6)));
   const maxCharsPerLine = opts.maxCharsPerLine ?? 22;
@@ -344,6 +350,15 @@ export function deriveSubtitleCuesFromBeats(
     }
 
     if (aligned.length === approvedWords.length && approvedWords.length > 0) {
+      if (Array.isArray(opts.usedAlignedWordsOut)) {
+        for (let k = 0; k < approvedWords.length; k += 1) {
+          opts.usedAlignedWordsOut.push({
+            word: approvedWords[k],
+            startSec: aligned[k].startSec,
+            endSec: aligned[k].endSec,
+          });
+        }
+      }
       for (let i = 0; i < approvedWords.length; i += maxWords) {
         const text = approvedWords.slice(i, i + maxWords).join(' ').trim();
         const groupTiming = aligned.slice(i, i + maxWords);
