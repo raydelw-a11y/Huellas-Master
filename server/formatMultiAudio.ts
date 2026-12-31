@@ -220,7 +220,7 @@ export function excludeSloganRangesFromSilenceWindows(
 
   const out: SilenceWindow[] = [];
   for (const w of windows) {
-    if (!w.muteMusic && !w.muteSfx) {
+    if ((!w.muteMusic && !w.muteSfx) || !ex.some((r) => r.endSec > w.startSec && r.startSec < w.endSec)) {
       out.push(w);
       continue;
     }

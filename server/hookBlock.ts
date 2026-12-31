@@ -173,9 +173,14 @@ export function trimMusicSilencesExcludingRanges(
 
   const out: HookMusicSilence[] = [];
   for (const w of list) {
-    let pieces: Array<{ fromSec: number; toSec: number }> = [
-      { fromSec: Number(w.fromSec) || 0, toSec: Number(w.toSec) || 0 },
-    ];
+    const wFrom = Number(w.fromSec) || 0;
+    const wTo = Number(w.toSec) || 0;
+    // Skeptic R2 #2: leave non-overlapping silence windows completely untouched!
+    if (!ex.some((r) => r.endSec > wFrom && r.startSec < wTo)) {
+      out.push(w);
+      continue;
+    }
+    let pieces: Array<{ fromSec: number; toSec: number }> = [{ fromSec: wFrom, toSec: wTo }];
     for (const r of ex) {
       const next: Array<{ fromSec: number; toSec: number }> = [];
       for (const p of pieces) {
@@ -288,6 +293,8 @@ export async function buildHookSoundStems(opts: {
   voiceFileOf: (key: string) => string;
   /** Interleaved stereo at 48 kHz of a stretch of the gancho's song; absent = provisional score */
   decodeSong?: (fromSec: number, durSec: number) => Promise<Float32Array>;
+  /** Optional explicit slogan intervals where music must never be dropped/paused (preferred over voice-text fallback). */
+  sloganRanges?: Array<{ startSec: number; endSec: number }>;
   seed?: number;
 }): Promise<{
   voiceFile: string;
@@ -404,9 +411,15 @@ export async function buildHookSoundStems(opts: {
       } catch {}
     }
   }
-  const sloganRanges = hook.audio
-    .filter((p) => p.kind === 'voice' && (p.durSec || 0) > 0.05 && hasSlogan(p.text))
-    .map((p) => ({ startSec: Math.max(0, p.startSec), endSec: Math.max(0, p.startSec + (p.durSec || 0)) }));
+  const explicitSloganRanges = (Array.isArray(opts.sloganRanges) ? opts.sloganRanges : []).filter(
+    (r) => Number.isFinite(r?.startSec) && Number.isFinite(r?.endSec) && r.endSec > r.startSec
+  );
+  const sloganRanges =
+    explicitSloganRanges.length > 0
+      ? explicitSloganRanges
+      : hook.audio
+          .filter((p) => p.kind === 'voice' && (p.durSec || 0) > 0.05 && hasSlogan(p.text))
+          .map((p) => ({ startSec: Math.max(0, p.startSec), endSec: Math.max(0, p.startSec + (p.durSec || 0)) }));
   const effectiveSilences = trimMusicSilencesExcludingRanges(hook.musicSilences, sloganRanges);
   const silenceReport = applyHookMusicSilences(music, TRAILER_SR, effectiveSilences);
   writeStereoWav(musicFile, music);
