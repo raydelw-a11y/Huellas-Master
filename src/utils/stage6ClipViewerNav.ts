@@ -1,13 +1,19 @@
+import {
+  hasClipReviewProblem,
+  matchesPorRevisarFilter,
+  type ClipReviewFilterLike,
+} from './clipReviewFilter';
+
 export type Stage6ViewerQuickFilter = 'SIN_REVISAR' | 'ALL';
 
-export interface Stage6ClipLike {
+export interface Stage6ClipLike extends ClipReviewFilterLike {
   clipNumber: number;
   reviewedForEditor?: boolean;
 }
 
 /**
  * Counts clips for the per-clip viewer quick filters ("Por revisar" / "Todos").
- * Reuses the exact existing Stage 6 semantics (`isCreated(c) && !c.reviewedForEditor`)
+ * Uses the unified `matchesPorRevisarFilter` semantics (including remade clips and problem-flagged clips)
  * and never mutates any clip.
  */
 export function computeStage6QuickFilterCounts<T extends Stage6ClipLike>(
@@ -17,7 +23,7 @@ export function computeStage6QuickFilterCounts<T extends Stage6ClipLike>(
   let pendingReviewCount = 0;
   for (let i = 0; i < clips.length; i++) {
     const c = clips[i];
-    if (!c.reviewedForEditor && isCreated(c)) {
+    if (matchesPorRevisarFilter(c, isCreated(c), hasClipReviewProblem(c))) {
       pendingReviewCount += 1;
     }
   }

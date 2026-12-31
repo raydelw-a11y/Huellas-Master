@@ -87,3 +87,15 @@ test('App.tsx wires per-clip viewer filters and prev/next strictly without auto-
   assert.doesNotMatch(helperBlock, /reviewedForEditor\s*:/, 'filter/nav helpers must never mark clips');
   assert.doesNotMatch(helperBlock, /updateActiveDoc\(/, 'filter/nav helpers must never save mutations');
 });
+
+test('computeStage6QuickFilterCounts includes remade-after-review and problem-flagged clips in pendingReviewCount', () => {
+  const clips = [
+    { clipNumber: 1, reviewedForEditor: true, reviewedUpdatedAt: 2000, videoSavedAt: 1000, created: true }, // clean reviewed
+    { clipNumber: 2, reviewedForEditor: false, created: true }, // unreviewed
+    { clipNumber: 3, reviewedForEditor: true, reviewedUpdatedAt: 1000, videoSavedAt: 2000, created: true }, // remade after review
+    { clipNumber: 4, reviewedForEditor: true, reviewedUpdatedAt: 2000, videoSavedAt: 1000, videoAuditStatus: 'warning', created: false }, // problem without replacement
+  ];
+  const counts = computeStage6QuickFilterCounts(clips, (c) => c.created);
+  assert.equal(counts.allCount, 4);
+  assert.equal(counts.pendingReviewCount, 3, 'unreviewed + remade-after-review + problem-flagged must all count in Por Revisar');
+});

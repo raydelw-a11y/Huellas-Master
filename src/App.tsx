@@ -28391,12 +28391,7 @@ Explora cómo el idioma, la comida, el fútbol y la identidad argentina fueron m
                       );
                     const isCardGen = (c: DocumentaryClip) =>
                       c.videoAuditStatus === 'generating' || c.videoAuditStatus === 'auditing';
-                    const isCardIss = (c: DocumentaryClip) =>
-                      c.videoAuditStatus === 'warning' ||
-                      c.videoAuditStatus === 'rejected' ||
-                      c.auditStatus === 'warning' ||
-                      c.auditStatus === 'mismatch' ||
-                      Boolean(c.suggestedImagePrompt || c.suggestedVideoPrompt);
+                    const isCardIss = (c: DocumentaryClip) => hasClipReviewProblem(c);
                     const isCardApp = (c: DocumentaryClip) =>
                       isCardVid(c) &&
                       !isCardIss(c) &&
@@ -28406,7 +28401,7 @@ Explora cómo el idioma, la comida, el fútbol y la identidad argentina fueron m
                       !hasCardInitialImage(c) &&
                       !isCardVid(c) &&
                       !isCardRec(c) &&
-                      !c.reviewedForEditor &&
+                      !isClipEffectivelyReviewed(c, isCardIss(c)) &&
                       !isCardGen(c);
 
                     const statusFilteredClips = allDocClips.filter((clip) => {
@@ -28426,9 +28421,9 @@ Explora cómo el idioma, la comida, el fútbol y la identidad argentina fueron m
                         case 'RECREADO':
                           return isCardRec(clip);
                         case 'REVISADO':
-                          return Boolean(clip.reviewedForEditor);
+                          return isClipEffectivelyReviewed(clip, isCardIss(clip));
                         case 'SIN_REVISAR':
-                          return isCardCreated(clip) && !clip.reviewedForEditor;
+                          return matchesPorRevisarFilter(clip, isCardCreated(clip), isCardIss(clip));
                         case 'STATIC_BROLL':
                           return isActiveStaticBroll(clip);
                         default:
@@ -28482,7 +28477,7 @@ Explora cómo el idioma, la comida, el fútbol y la identidad argentina fueron m
                       const nextList =
                         nextFilter === 'ALL'
                           ? allDocClips
-                          : allDocClips.filter((c) => isCardCreated(c) && !c.reviewedForEditor);
+                          : allDocClips.filter((c) => matchesPorRevisarFilter(c, isCardCreated(c), isCardIss(c)));
                       const targetNum =
                         nextFilter === 'ALL'
                           ? currentClipNum
