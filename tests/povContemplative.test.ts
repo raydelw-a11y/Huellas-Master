@@ -135,7 +135,21 @@ test('buildContemplativeFfmpegPlan uses only 7 scene clips, ZERO voice/music/CTA
   assert.equal(inputFlags, 7);
   assert.equal(plan.drawtextCount, 1);
   assert.equal((plan.filterComplex.match(/drawtext=/g) || []).length, 1, 'exactly ONE drawtext overlay');
-  assert.match(plan.filterComplex, /enable='between\(t,0,4\.000\)'/);
+  // Raydel 12/31 + Video Auditor #18 v1: >= 4.0 s solid NOT counting fade-in (0.4 s) and fade-out (0.6 s),
+  // centered lines (`text_align=C`) and symmetric horizontal/vertical padding (`boxborderw=28|45`).
+  assert.match(plan.filterComplex, /if\(lt\(t,0\.400\),t\/0\.400,if\(lt\(t,4\.400\),1,if\(lt\(t,5\.000\),\(5\.000-t\)\/0\.600,0\)\)\)/);
+  assert.match(plan.filterComplex, /enable='between\(t,0,5\.000\)'/);
+  assert.match(plan.filterComplex, /text_align=C/);
+  assert.match(plan.filterComplex, /boxborderw=28\|45/);
+  // Default openingTextSec (omitted) uses 4.6 s solid -> 0..5.600 s total
+  const planDef = buildContemplativeFfmpegPlan({
+    clips: Array.from({ length: 7 }, (_, i) => ({ filePath: `/tmp/Escena_0${i + 1}.mp4`, hasAudio: true, durationSec: 10 })),
+    openingText: 'Havana, July 1715.',
+    openingTextFilePath: '/tmp/opening.txt',
+    fontFilePath: '/tmp/font.ttf',
+  });
+  assert.match(planDef.filterComplex, /if\(lt\(t,0\.400\),t\/0\.400,if\(lt\(t,5\.000\),1,if\(lt\(t,5\.600\),\(5\.600-t\)\/0\.600,0\)\)\)/);
+  assert.match(planDef.filterComplex, /enable='between\(t,0,5\.600\)'/);
   assert.equal((plan.filterComplex.match(/acrossfade=/g) || []).length, 6, '6 audio crossfades across 7 scenes');
   assert.match(plan.filterComplex, /anullsrc=/, 'injects silence when a clip lacks audio');
   assert.doesNotMatch(plan.filterComplex, /subtitles=|ass=/);

@@ -347,8 +347,8 @@ export function normalizeContemplativeRecipe(
   const openingText = oneLine(obj.openingText, 200);
   const openingTextSecRaw = Number(obj.openingTextSec);
   const openingTextSec = Number.isFinite(openingTextSecRaw)
-    ? Math.max(2, Math.min(8, Math.round(openingTextSecRaw * 10) / 10))
-    : POV_CONTEMPLATIVE_TITLE_SEC;
+    ? Math.max(POV_CONTEMPLATIVE_TITLE_SEC, Math.min(8, Math.round(openingTextSecRaw * 10) / 10))
+    : 4.6;
   const notes = oneLine(obj.notes, 400);
 
   if (place.length < 3) throw new Error('Falta el lugar en la receta POV Contemplativo.');
@@ -990,7 +990,12 @@ export function buildContemplativeFfmpegPlan(opts: {
   const fps = opts.fps ?? POV_CONTEMPLATIVE_FPS;
   const targetSceneSec = opts.sceneSec ?? POV_CONTEMPLATIVE_SCENE_SEC;
   const fade = Math.max(0, Math.min(1.5, opts.crossfadeSec ?? POV_CONTEMPLATIVE_CROSSFADE_SEC));
-  const textSec = Math.max(2, Math.min(8, opts.openingTextSec ?? POV_CONTEMPLATIVE_TITLE_SEC));
+  // Raydel 12/31: opening card must stay SOLID/STILL for at least 4.0 s NOT counting fade-in (0.4 s) or fade-out (0.6 s).
+  const rawOpeningSec = Number(opts.openingTextSec);
+  const solidTextSec = Math.max(
+    POV_CONTEMPLATIVE_TITLE_SEC,
+    Math.min(8, Number.isFinite(rawOpeningSec) && rawOpeningSec > 0 ? rawOpeningSec : 4.6)
+  );
 
   const durations = opts.clips.map((c) => {
     const raw = Number(c.durationSec);
@@ -1040,14 +1045,20 @@ export function buildContemplativeFfmpegPlan(opts: {
     `[${curA}]afade=t=in:st=0:d=0.6,afade=t=out:st=${fadeOutStart.toFixed(3)}:d=1.0,loudnorm=I=-18:TP=-1.5:LRA=11[aout]`
   );
 
-  // EXACTLY ONE text overlay: the opening text for ~4 s
+  // EXACTLY ONE text overlay: opening card with >= 4.0 s SOLID/STILL (not counting 0.4 s fade-in / 0.6 s fade-out)
+  // and centered text with symmetric horizontal & vertical box padding (Video Auditor #18 v1 fix).
   const fontSize = Math.round(W * 0.044);
-  const fadeTxt = 0.45;
-  const fadeOutTxt = Math.max(0.5, textSec - fadeTxt);
-  const alphaExpr = `if(lt(t,${fadeTxt}),t/${fadeTxt},if(lt(t,${fadeOutTxt.toFixed(3)}),1,if(lt(t,${textSec.toFixed(3)}),(${textSec.toFixed(3)}-t)/${fadeTxt},0)))`;
+  const fadeInTxt = 0.4;
+  const fadeOutTxt = 0.6;
+  const solidStart = fadeInTxt;
+  const solidEnd = solidStart + solidTextSec;
+  const totalEnd = solidEnd + fadeOutTxt;
+  const padV = Math.max(18, Math.round(W * 0.026));
+  const padH = Math.max(28, Math.round(W * 0.042));
+  const alphaExpr = `if(lt(t,${solidStart.toFixed(3)}),t/${fadeInTxt.toFixed(3)},if(lt(t,${solidEnd.toFixed(3)}),1,if(lt(t,${totalEnd.toFixed(3)}),(${totalEnd.toFixed(3)}-t)/${fadeOutTxt.toFixed(3)},0)))`;
   const fontPart = opts.fontFilePath ? `fontfile='${escFilterPath(opts.fontFilePath)}':` : '';
   filters.push(
-    `[${curV}]drawtext=${fontPart}textfile='${escFilterPath(opts.openingTextFilePath)}':reload=0:expansion=none:fontsize=${fontSize}:fontcolor=white:line_spacing=${Math.round(fontSize * 0.32)}:borderw=3:bordercolor=black@0.75:shadowx=2:shadowy=3:shadowcolor=black@0.65:box=1:boxcolor=black@0.32:boxborderw=22:x=(w-text_w)/2:y=(h-text_h)*0.40:alpha='${alphaExpr}':enable='between(t,0,${textSec.toFixed(3)})'[vout]`
+    `[${curV}]drawtext=${fontPart}textfile='${escFilterPath(opts.openingTextFilePath)}':reload=0:expansion=none:fontsize=${fontSize}:fontcolor=white:text_align=C:line_spacing=${Math.round(fontSize * 0.32)}:borderw=3:bordercolor=black@0.75:shadowx=2:shadowy=3:shadowcolor=black@0.65:box=1:boxcolor=black@0.38:boxborderw=${padV}|${padH}:x=(w-text_w)/2:y=(h-text_h)*0.40:alpha='${alphaExpr}':enable='between(t,0,${totalEnd.toFixed(3)})'[vout]`
   );
 
   const filterComplex = filters.join(';');
