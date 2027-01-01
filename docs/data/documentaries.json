@@ -6,7 +6,7 @@
     "productionType": "DOCUMENTAL_16X9",
     "status": "planificacion",
     "createdAt": "2026-12-19T17:06:14.933Z",
-    "updatedAt": "2027-01-01T00:03:54.961Z",
+    "updatedAt": "2027-01-01T00:07:52.412Z",
     "primaryLanguage": "en",
     "primaryLanguageLocked": true,
     "promptConfig": {
@@ -8081,20 +8081,28 @@
         "reviewedForEditor": false,
         "recreated": true,
         "auditStatus": "ok",
-        "auditReason": "Sincronizado con el tramo de voz narrativa.",
+        "auditReason": "Acercamiento óptico suave 1080p desde fotograma 0 limpio (Flow Nano Banana 3/Veo 0 cr): libro abierto impreso de 1724 en luz de día, sin velas, sin humo ni partículas; ambiente interior limpio.",
         "videoSavedFileName": "157_Clip_Flow_1080p_candlelit_oak_desk_displaying_4K.mp4",
-        "videoSavedAt": 1798436045452,
+        "videoSavedAt": 1798762067000,
         "videoAuditReason": "",
         "videoAuditIssues": [],
         "videoDiscardOverriddenAt": 1797975825290,
-        "videoAuditStatus": "idle",
+        "videoAuditStatus": "ok",
         "reframe9x16Mode": "auto_center",
         "reframeFocusXStart": 50,
         "reframeFocusXEnd": 50,
         "reframeFocusY": 50,
         "reframeConfidence": 0.8,
         "reframeReason": "Plano sin personas: encuadre central fijo (50%), sin paneo ni enfoque lateral",
-        "reviewedUpdatedAt": 1798432743596
+        "reviewedUpdatedAt": 1798432743596,
+        "agentReviews": [
+          {
+            "by": "Video 36",
+            "atMs": 1798762072411,
+            "note": "Acercamiento óptico suave 1080p (0 cr) desde frame 0 limpio de Inicial_157_v2: libro impreso de 1724 en plena luz de día, cero velas, cero humo, cero partículas; ambiente interior limpio (#345). Miniatura refrescada y reviewedForEditor=fals",
+            "versionKey": "file:157_Clip_Flow_1080p_candlelit_oak_desk_displaying_4K.mp4|saved:1798762067000"
+          }
+        ]
       },
       {
         "id": "clip-158-1797829971196-158",
@@ -20349,7 +20357,7 @@
         "at": 1798243626771
       }
     },
-    "rev": 1798761819270
+    "rev": 1798761819272
   },
   {
     "id": "doc-1795644959273-rmqo",
