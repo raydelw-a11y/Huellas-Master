@@ -553,7 +553,15 @@ export const ViralColaVideosPanel: React.FC<ViralColaVideosPanelProps> = ({ acti
       </div>
 
       {colaSection === 'documentales' ? (
-        <ColaDocumentalesSection active={active && colaSection === 'documentales'} />
+        <ColaDocumentalesSection
+          active={active && colaSection === 'documentales'}
+          csrfToken={csrfToken}
+          onRequestUnlock={() => {
+            setUnlockError('');
+            setUnlockPassword('');
+            setUnlockModalOpen(true);
+          }}
+        />
       ) : (
         <>
       {/* Status filter pills (scrollable & touch-friendly on phones) */}

@@ -20,8 +20,27 @@ interface DocExportFileInfo {
   lang: 'ES' | 'EN' | '';
   sizeBytes: number;
   sizeGb: number;
+  mtimeMs?: number;
+  fileKey?: string;
   overFbLimit: boolean;
   inIcloud: boolean;
+}
+
+interface DocPendingUploadOrder {
+  network: DocNetworkKey;
+  fileName: string;
+  fileKey: string;
+  sizeGb: number;
+  lang: 'EN';
+  approvedAt: string;
+  approvedBy: string;
+}
+
+interface DocNetworkUploadEligibility {
+  eligible: boolean;
+  reason: string;
+  copy: DocExportFileInfo | null;
+  pendingOrder: DocPendingUploadOrder | null;
 }
 
 interface ColaDocumentalEntry {
@@ -38,6 +57,8 @@ interface ColaDocumentalEntry {
   facebookReadyCopy: DocExportFileInfo | null;
   rumbleReadiness?: DocRumbleReadiness;
   rumbleReadyCopy?: DocExportFileInfo | null;
+  uploadEligibility?: Record<DocNetworkKey, DocNetworkUploadEligibility>;
+  pendingOrders?: Partial<Record<DocNetworkKey, DocPendingUploadOrder>>;
   copies: DocExportFileInfo[];
   networks: Record<DocNetworkKey, DocNetworkRecord>;
   notes: string;
@@ -103,15 +124,26 @@ const READINESS_META: Record<DocFacebookReadiness, { label: string; badgeClass: 
 
 export interface ColaDocumentalesSectionProps {
   active: boolean;
+  csrfToken?: string;
+  onRequestUnlock?: () => void;
 }
 
-export const ColaDocumentalesSection: React.FC<ColaDocumentalesSectionProps> = ({ active }) => {
+export const ColaDocumentalesSection: React.FC<ColaDocumentalesSectionProps> = ({
+  active,
+  csrfToken = '',
+  onRequestUnlock,
+}) => {
   const [snap, setSnap] = useState<ColaDocumentalesSnapshot | null>(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
+  const [notice, setNotice] = useState('');
   const [filter, setFilter] = useState<DocFilterKey>('all');
   const [search, setSearch] = useState('');
   const [lastFetchedAt, setLastFetchedAt] = useState('');
+  const [uploadTarget, setUploadTarget] = useState<ColaDocumentalEntry | null>(null);
+  const [selectedNets, setSelectedNets] = useState<DocNetworkKey[]>([]);
+  const [uploadBusy, setUploadBusy] = useState(false);
+  const [uploadError, setUploadError] = useState('');
   const abortRef = useRef<AbortController | null>(null);
 
   const fetchDocs = useCallback(async (silent = false) => {
@@ -207,8 +239,85 @@ export const ColaDocumentalesSection: React.FC<ColaDocumentalesSectionProps> = (
     { key: 'published_yt', label: '📺 En YouTube', count: counts?.publishedYoutube ?? 0 },
   ];
 
+  const openUploadModal = (doc: ColaDocumentalEntry) => {
+    setUploadError('');
+    if (!csrfToken) {
+      onRequestUnlock?.();
+      return;
+    }
+    const eligibleNets = DOC_NETWORKS.map((n) => n.key).filter((k) => doc.uploadEligibility?.[k]?.eligible);
+    setSelectedNets(eligibleNets);
+    setUploadTarget(doc);
+  };
+
+  const toggleUploadNet = (net: DocNetworkKey) => {
+    setSelectedNets((prev) => (prev.includes(net) ? prev.filter((x) => x !== net) : [...prev, net]));
+  };
+
+  const confirmUploadOrder = async () => {
+    if (!uploadTarget || selectedNets.length === 0 || !csrfToken) return;
+    setUploadBusy(true);
+    setUploadError('');
+    try {
+      const fileKeys: Record<string, string> = {};
+      for (const net of selectedNets) {
+        const fk = uploadTarget.uploadEligibility?.[net]?.copy?.fileKey || '';
+        if (!fk) {
+          setUploadError(`Falta copia en inglés válida para ${net}.`);
+          setUploadBusy(false);
+          return;
+        }
+        fileKeys[net] = fk;
+      }
+      const chResp = await fetch('/api/cola-videos/documentales/approve-challenge', {
+        method: 'POST',
+        credentials: 'same-origin',
+        headers: { 'Content-Type': 'application/json', 'x-cola-csrf': csrfToken },
+        body: JSON.stringify({ key: uploadTarget.key, networks: selectedNets, fileKeys }),
+      });
+      const chJson = await chResp.json();
+      if (!chResp.ok || !chJson.ok || !chJson.approvalNonce) {
+        setUploadError(chJson.error || 'No se pudo preparar la confirmación de subida.');
+        setUploadBusy(false);
+        return;
+      }
+      const resp = await fetch('/api/cola-videos/documentales/approve', {
+        method: 'POST',
+        credentials: 'same-origin',
+        headers: { 'Content-Type': 'application/json', 'x-cola-csrf': csrfToken },
+        body: JSON.stringify({
+          key: uploadTarget.key,
+          networks: selectedNets,
+          fileKeys,
+          approvalNonce: chJson.approvalNonce,
+        }),
+      });
+      const json = await resp.json();
+      if (!resp.ok || !json.ok) {
+        setUploadError(json.error || 'No se pudo autorizar la subida.');
+        setUploadBusy(false);
+        return;
+      }
+      setNotice(`OK registrado para «${uploadTarget.title}» (${selectedNets.join(', ')}). Aviso enviado al Social Media Manager.`);
+      setUploadTarget(null);
+      await fetchDocs(false);
+    } catch {
+      setUploadError('Error de red al confirmar la subida.');
+    } finally {
+      setUploadBusy(false);
+    }
+  };
+
   return (
     <div className="space-y-3">
+      {notice && (
+        <div className="bg-emerald-950/60 border border-emerald-500/40 rounded-xl px-3 py-2 text-xs text-emerald-200 flex items-center justify-between gap-2">
+          <span>✅ {notice}</span>
+          <button type="button" onClick={() => setNotice('')} className="font-bold text-emerald-300 hover:text-white cursor-pointer">
+            ✕
+          </button>
+        </div>
+      )}
       {/* Summary & refresh bar */}
       <div className="bg-slate-950/80 border border-slate-800 rounded-2xl p-3 flex flex-wrap items-center justify-between gap-2 text-xs text-slate-300">
         <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
@@ -411,15 +520,128 @@ export const ColaDocumentalesSection: React.FC<ColaDocumentalesSectionProps> = (
                 {doc.notes && (
                   <div className="text-[11px] text-slate-400">{doc.notes}</div>
                 )}
+
+                {/* Raydel-only Upload action button */}
+                {(() => {
+                  const eligibleCount = DOC_NETWORKS.filter((n) => doc.uploadEligibility?.[n.key]?.eligible).length;
+                  const pendingNets = DOC_NETWORKS.filter((n) => Boolean(doc.pendingOrders?.[n.key])).map((n) => n.label);
+                  return (
+                    <div className="pt-1 flex flex-wrap items-center justify-between gap-2 border-t border-slate-800/80">
+                      <span className="text-[11px] text-slate-400">
+                        {pendingNets.length > 0
+                          ? `⏳ Subida autorizada: ${pendingNets.join(', ')}`
+                          : eligibleCount > 0
+                            ? `${eligibleCount} red(es) con copia EN lista`
+                            : 'Sin copia EN lista para redes pendientes'}
+                      </span>
+                      <button
+                        type="button"
+                        disabled={eligibleCount === 0}
+                        onClick={() => openUploadModal(doc)}
+                        className={`px-3 py-1.5 rounded-xl text-xs font-black transition ${
+                          eligibleCount > 0
+                            ? 'bg-emerald-500 hover:bg-emerald-400 text-slate-950 cursor-pointer shadow'
+                            : 'bg-slate-800 text-slate-500 cursor-not-allowed'
+                        }`}
+                      >
+                        🚀 Subir
+                      </button>
+                    </div>
+                  );
+                })()}
               </div>
             );
           })}
         </div>
       )}
 
+      {uploadTarget && (
+        <div
+          className="fixed inset-0 z-50 bg-black/75 flex items-center justify-center p-4"
+          onClick={() => !uploadBusy && setUploadTarget(null)}
+        >
+          <div
+            className="bg-slate-950 border border-emerald-500/40 rounded-2xl max-w-md w-full p-5 space-y-3 shadow-2xl"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <h3 className="text-base font-black text-emerald-300">🚀 Subir documental (solo inglés)</h3>
+            <p className="text-sm font-bold text-white leading-snug">{uploadTarget.title}</p>
+            <p className="text-xs text-slate-400">
+              Elige a qué redes quieres subirlo. Tu confirmación vale como tu OK para este archivo y versión y avisa al Social Media Manager.
+            </p>
+            <div className="space-y-2">
+              {DOC_NETWORKS.map(({ key, label }) => {
+                const netRec = uploadTarget.networks[key];
+                const elig = uploadTarget.uploadEligibility?.[key];
+                const isPublished = netRec.status === 'published';
+                const isPending = Boolean(elig?.pendingOrder);
+                const disabled = isPublished || isPending || !elig?.eligible;
+                const checked = isPublished || isPending || selectedNets.includes(key);
+                return (
+                  <label
+                    key={key}
+                    className={`flex items-start gap-2.5 p-2.5 rounded-xl border text-xs ${
+                      disabled
+                        ? 'bg-slate-900/60 border-slate-800 text-slate-400 opacity-80'
+                        : checked
+                          ? 'bg-emerald-950/40 border-emerald-500/50 text-white cursor-pointer'
+                          : 'bg-slate-900 border-slate-700 text-slate-200 cursor-pointer'
+                    }`}
+                  >
+                    <input
+                      type="checkbox"
+                      checked={checked}
+                      disabled={disabled}
+                      onChange={() => !disabled && toggleUploadNet(key)}
+                      className="mt-0.5 accent-emerald-500"
+                    />
+                    <div className="min-w-0 flex-1">
+                      <div className="font-bold flex items-center justify-between gap-2">
+                        <span>{label}</span>
+                        <span className="text-[10px]">
+                          {isPublished
+                            ? '✅ Ya publicado'
+                            : isPending
+                              ? '⏳ Pedido enviado'
+                              : elig?.eligible && elig.copy
+                                ? `EN · ${elig.copy.sizeGb.toFixed(2)} GB`
+                                : elig?.reason || 'No disponible'}
+                        </span>
+                      </div>
+                      {elig?.eligible && elig.copy && (
+                        <div className="text-[10px] text-slate-400 font-mono truncate">{elig.copy.fileName}</div>
+                      )}
+                    </div>
+                  </label>
+                );
+              })}
+            </div>
+            {uploadError && <div className="text-xs text-red-300 bg-red-950/40 border border-red-500/30 rounded-lg p-2">{uploadError}</div>}
+            <div className="flex items-center justify-end gap-2 pt-1">
+              <button
+                type="button"
+                disabled={uploadBusy}
+                onClick={() => setUploadTarget(null)}
+                className="px-3 py-2 rounded-lg bg-slate-800 text-slate-300 text-xs font-bold cursor-pointer"
+              >
+                Cancelar
+              </button>
+              <button
+                type="button"
+                disabled={uploadBusy || selectedNets.length === 0}
+                onClick={() => void confirmUploadOrder()}
+                className="px-4 py-2 rounded-lg bg-emerald-500 hover:bg-emerald-400 text-slate-950 text-xs font-black cursor-pointer disabled:opacity-50"
+              >
+                {uploadBusy ? 'Enviando…' : '✅ OK, subir seleccionadas'}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
       {snap?.audits && (
         <div className="text-[11px] text-slate-500 px-1">
-          Auditorías base: YouTube ({snap.audits.youtube}) · Facebook ({snap.audits.facebook}) · TikTok ({snap.audits.tiktok}) · Rumble ({snap.audits.rumble}). Ningún botón sube videos sin tu OK explícito.
+          Auditorías base: YouTube ({snap.audits.youtube}) · Facebook ({snap.audits.facebook}) · TikTok ({snap.audits.tiktok}) · Rumble ({snap.audits.rumble}). Solo tú puedes autorizar subidas con el botón «Subir».
         </div>
       )}
     </div>

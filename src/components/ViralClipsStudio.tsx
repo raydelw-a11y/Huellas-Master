@@ -1512,13 +1512,27 @@ export const ViralClipsStudio: React.FC<ViralClipsStudioProps> = ({
     };
   }, [macBackTick, exportedDocsTick, documentaries.length]);
   // Viral Clips, Tráileres, Format Explorer, POV Contemplativo o Cola de Videos (12/30/2026)
-  // Cola de Videos is ONLY shown on the local app or private phone tunnel — NEVER on public GitHub Pages!
-  const canShowColaVideosTab =
-    typeof window !== 'undefined' && !window.location.hostname.toLowerCase().endsWith('.github.io');
-  const [viralSection, setViralSection] = useState<'clips' | 'trailers' | 'explorer' | 'pov_contemplative' | 'cola'>('clips');
+  // Cola de Videos is ONLY shown on the local app or private phone tunnel — NEVER on public domains (Skeptic #6)!
+  const canShowColaVideosTab = (() => {
+    if (typeof window === 'undefined') return false;
+    const h = window.location.hostname.toLowerCase();
+    return (
+      h === 'localhost' ||
+      h === '127.0.0.1' ||
+      h === '::1' ||
+      h.endsWith('.local') ||
+      h.endsWith('.trycloudflare.com') ||
+      /^192\.168\.\d+\.\d+$/.test(h) ||
+      /^10\.\d+\.\d+\.\d+$/.test(h) ||
+      /^172\.(?:1[6-9]|2\d|3[01])\.\d+\.\d+$/.test(h)
+    );
+  })();
+  const [viralSection, setViralSection] = useState<'clips' | 'trailers' | 'explorer' | 'pov_contemplative' | 'cola'>(
+    () => (canShowColaVideosTab ? 'cola' : 'clips')
+  );
   const [explorerMounted, setExplorerMounted] = useState(false);
   const [povContemplativeMounted, setPovContemplativeMounted] = useState(false);
-  const [colaMounted, setColaMounted] = useState(false);
+  const [colaMounted, setColaMounted] = useState(() => canShowColaVideosTab);
   useEffect(() => {
     if (viralSection === 'explorer') setExplorerMounted(true);
     if (viralSection === 'pov_contemplative') setPovContemplativeMounted(true);

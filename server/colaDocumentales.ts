@@ -17,6 +17,7 @@
  * Strict honesty rule: unverified networks (e.g. Rumble without full audit) are ALWAYS marked
  * `'unverified'` ("Sin verificar"), NEVER falsely marked `'published'` or `'not_published'`.
  */
+import crypto from 'node:crypto';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -27,6 +28,9 @@ export type DocFacebookReadiness = 'ready' | 'needs_compression' | 'published' |
 export type DocRumbleReadiness = 'ready' | 'published' | 'in_icloud' | 'no_copy';
 
 export const FACEBOOK_MAX_BYTES = 4_000_000_000; // 4.00 GB conservative decimal Facebook hard limit (Skeptic #2)
+export const RUMBLE_MAX_BYTES = 15_000_000_000; // 15.00 GB Rumble limit
+export const TIKTOK_MAX_BYTES = 4_000_000_000; // 4.00 GB TikTok limit
+export const YOUTUBE_MAX_BYTES = 256_000_000_000; // 256 GB YouTube limit
 
 export interface DocNetworkRecord {
   status: DocNetworkStatus;
@@ -38,12 +42,37 @@ export interface DocNetworkRecord {
 
 export interface DocExportFileInfo {
   fileName: string;
+  /** Absolute path on disk (server-side only, used for real SHA-256 hashing on approve). */
+  fullPath?: string;
   network: DocNetworkKey | 'other';
   lang: 'ES' | 'EN' | '';
   sizeBytes: number;
   sizeGb: number;
+  mtimeMs: number;
+  fileKey: string;
   overFbLimit: boolean;
   inIcloud: boolean;
+}
+
+export interface DocPendingUploadOrder {
+  orderId: string;
+  network: DocNetworkKey;
+  fileName: string;
+  fileKey: string;
+  contentSha256: string;
+  sizeGb: number;
+  lang: 'EN';
+  approvedAt: string;
+  approvedBy: string;
+  notifiedAt?: string;
+  invalidated?: boolean;
+}
+
+export interface DocNetworkUploadEligibility {
+  eligible: boolean;
+  reason: string;
+  copy: DocExportFileInfo | null;
+  pendingOrder: DocPendingUploadOrder | null;
 }
 
 export interface ColaDocumentalEntry {
@@ -60,6 +89,8 @@ export interface ColaDocumentalEntry {
   facebookReadyCopy: DocExportFileInfo | null;
   rumbleReadiness: DocRumbleReadiness;
   rumbleReadyCopy: DocExportFileInfo | null;
+  uploadEligibility: Record<DocNetworkKey, DocNetworkUploadEligibility>;
+  pendingOrders: Partial<Record<DocNetworkKey, DocPendingUploadOrder>>;
   copies: DocExportFileInfo[];
   networks: Record<DocNetworkKey, DocNetworkRecord>;
   notes: string;
@@ -120,6 +151,7 @@ export interface DocManualOverride {
   raydelOkBy?: string;
   notes?: string;
   networks?: Partial<Record<DocNetworkKey, Partial<DocNetworkRecord>>>;
+  pendingOrders?: Partial<Record<DocNetworkKey, DocPendingUploadOrder>>;
   updatedAt?: string;
   updatedBy?: string;
 }
@@ -228,7 +260,8 @@ export function parseDocumentalesInventoryMd(
       if (parts.length < 6) continue;
       const date = parts[1].replace(/`/g, '').trim();
       const duration = parts[2];
-      const lang = parts[3].toUpperCase();
+      const langMatch = parts[3].match(/\b(ES\/EN|EN\/ES|ES|EN)\b/i);
+      const lang = langMatch ? langMatch[1].toUpperCase() : parts[3].toUpperCase();
       const title = parts[4];
       const url = extractMarkdownUrl(parts[5]);
       if (!url) continue;
@@ -238,7 +271,8 @@ export function parseDocumentalesInventoryMd(
       if (parts.length < 6) continue;
       const date = parts[1].replace(/`/g, '').trim();
       const duration = parts[2];
-      const lang = parts[3].toUpperCase();
+      const langMatch = parts[3].match(/\b(ES\/EN|EN\/ES|ES|EN)\b/i);
+      const lang = langMatch ? langMatch[1].toUpperCase() : parts[3].toUpperCase();
       const title = parts[4];
       const url = extractMarkdownUrl(parts[5]);
       const docCell = parts[6] || '';
@@ -258,7 +292,7 @@ export function parseDocumentalesInventoryMd(
   return { auditDate, rows };
 }
 
-function classifyExportFile(fileName: string, docIsEnglish: boolean): Omit<DocExportFileInfo, 'sizeBytes' | 'sizeGb' | 'overFbLimit' | 'inIcloud'> {
+function classifyExportFile(fileName: string, docIsEnglish: boolean): Omit<DocExportFileInfo, 'sizeBytes' | 'sizeGb' | 'mtimeMs' | 'fileKey' | 'overFbLimit' | 'inIcloud'> {
   const cleanName = fileName.replace(/^\./, '').replace(/\.icloud$/i, '');
   const lower = cleanName.toLowerCase();
   let network: DocExportFileInfo['network'] = 'other';
@@ -284,13 +318,20 @@ export function scanDocExportCopies(downloadFolderPath: string, docIsEnglish: bo
   try {
     for (const entry of fs.readdirSync(dir).sort()) {
       if (entry === '.DS_Store') continue;
+      // Skeptic #4: never expose temporary/in-progress exports or files modified in the last 15 seconds
+      if (/\.(?:tmp|part|downloading|nueva)$/i.test(entry) || /^loudnorm_\d+/i.test(entry)) continue;
       const isIcloud = /^\..+\.mp4\.icloud$/i.test(entry);
       const isMp4 = !entry.startsWith('.') && /\.mp4$/i.test(entry);
       if (!isMp4 && !isIcloud) continue;
+      const fullPath = path.join(dir, entry);
       let sizeBytes = 0;
+      let mtimeMs = 0;
       if (!isIcloud) {
         try {
-          sizeBytes = fs.statSync(path.join(dir, entry)).size;
+          const st = fs.statSync(fullPath);
+          sizeBytes = st.size;
+          mtimeMs = Math.round(st.mtimeMs);
+          if (Date.now() - st.mtimeMs < 15_000) continue; // still being written / unstable
         } catch {
           sizeBytes = 0;
         }
@@ -300,8 +341,11 @@ export function scanDocExportCopies(downloadFolderPath: string, docIsEnglish: bo
       const meta = classifyExportFile(entry, docIsEnglish);
       out.push({
         ...meta,
+        ...(isIcloud ? {} : { fullPath }),
         sizeBytes,
         sizeGb: Number((sizeBytes / 1_000_000_000).toFixed(2)),
+        mtimeMs,
+        fileKey: `${meta.fileName}|${sizeBytes}|${mtimeMs}`,
         overFbLimit: !isIcloud && sizeBytes > FACEBOOK_MAX_BYTES,
         inIcloud: isIcloud,
       });
@@ -401,6 +445,9 @@ export function buildColaDocumentalesSnapshot(opts: {
     if (/1715.*treasure|treasure.*1715/i.test(title)) {
       extras.push("Why Spain's 1715 Treasure Still Washes Ashore");
     }
+    if (/flota de indias/i.test(title)) {
+      extras.push('The Spanish Treasure Fleet Hurricanes Pirates San Jose Galleon');
+    }
     if (/nazareth/i.test(title)) extras.push('Así era vivir en Nazaret antes de Cristo');
     if (extras.length) docExtraTitles.set(d.id, extras);
     const videoNumber = extractDocNumber(title, d.videoNumber);
@@ -422,6 +469,13 @@ export function buildColaDocumentalesSnapshot(opts: {
       facebookReadyCopy: null,
       rumbleReadiness: 'no_copy',
       rumbleReadyCopy: null,
+      uploadEligibility: {
+        youtube: { eligible: false, reason: 'Sin copia EN local', copy: null, pendingOrder: null },
+        facebook: { eligible: false, reason: 'Sin copia EN ≤ 4 GB', copy: null, pendingOrder: null },
+        rumble: { eligible: false, reason: 'Sin copia EN local', copy: null, pendingOrder: null },
+        tiktok: { eligible: false, reason: 'Sin copia EN ≤ 4 GB', copy: null, pendingOrder: null },
+      },
+      pendingOrders: {},
       copies,
       networks: {
         youtube: emptyNet(ytInv.exists),
@@ -490,6 +544,13 @@ export function buildColaDocumentalesSnapshot(opts: {
         facebookReadyCopy: null,
         rumbleReadiness: 'no_copy',
         rumbleReadyCopy: null,
+        uploadEligibility: {
+          youtube: { eligible: false, reason: 'Sin copia EN local', copy: null, pendingOrder: null },
+          facebook: { eligible: false, reason: 'Sin copia EN ≤ 4 GB', copy: null, pendingOrder: null },
+          rumble: { eligible: false, reason: 'Sin copia EN local', copy: null, pendingOrder: null },
+          tiktok: { eligible: false, reason: 'Sin copia EN ≤ 4 GB', copy: null, pendingOrder: null },
+        },
+        pendingOrders: {},
         copies: [],
         networks: {
           youtube: emptyNet(ytInv.exists),
@@ -573,6 +634,22 @@ export function buildColaDocumentalesSnapshot(opts: {
       null;
     if (!target) continue;
     if (ov.notes) target.notes = String(ov.notes);
+    if (ov.pendingOrders && typeof ov.pendingOrders === 'object') {
+      for (const net of ['youtube', 'facebook', 'rumble', 'tiktok'] as const) {
+        const po = ov.pendingOrders[net];
+        if (!po || typeof po !== 'object' || !po.fileKey) continue;
+        if (target.networks[net].status === 'published') continue;
+        // Skeptic #2: keep stale pending orders explicitly flagged (invalidated: true) instead of silently hiding them
+        const matchingCopy = target.copies.find((c) => !c.inIcloud && c.fileKey === po.fileKey);
+        const invalidated = !matchingCopy || po.invalidated === true;
+        target.pendingOrders[net] = { ...po, invalidated };
+        if (!invalidated && !target.raydelOk && po.approvedAt && po.approvedBy) {
+          target.raydelOk = true;
+          target.raydelOkAt = po.approvedAt;
+          target.raydelOkBy = po.approvedBy;
+        }
+      }
+    }
     if (ov.networks && typeof ov.networks === 'object') {
       for (const net of ['youtube', 'facebook', 'rumble', 'tiktok'] as const) {
         const patch = ov.networks[net];
@@ -653,6 +730,11 @@ export function buildColaDocumentalesSnapshot(opts: {
       e.rumbleReadiness = 'no_copy';
       e.rumbleReadyCopy = null;
     }
+
+    // Per-network upload eligibility (Raydel 03:20 PM + rule 3: ONLY English copies within each network's size limit!)
+    for (const net of ['youtube', 'facebook', 'rumble', 'tiktok'] as const) {
+      e.uploadEligibility[net] = computeDocNetworkUploadEligibility(e, net);
+    }
   }
 
   // Sort: Ready for FB first, then needs_compression, then docstore newest videoNumber desc, then inventory_only
@@ -698,4 +780,185 @@ export function buildColaDocumentalesSnapshot(opts: {
     },
     items: entries,
   };
+}
+
+const NETWORK_MAX_BYTES: Record<DocNetworkKey, number> = {
+  facebook: FACEBOOK_MAX_BYTES,
+  rumble: RUMBLE_MAX_BYTES,
+  tiktok: TIKTOK_MAX_BYTES,
+  youtube: YOUTUBE_MAX_BYTES,
+};
+
+/** Computes streaming SHA-256 of an on-disk MP4 file (Skeptic #1: bind approval to real file content, not just metadata). */
+export function computeDocFileSha256Stream(filePath: string): Promise<string> {
+  return new Promise((resolve, reject) => {
+    const hash = crypto.createHash('sha256');
+    const stream = fs.createReadStream(filePath);
+    stream.on('data', (chunk) => hash.update(chunk));
+    stream.on('error', reject);
+    stream.on('end', () => resolve(hash.digest('hex')));
+  });
+}
+
+/**
+ * Resolves whether a documentary has a ready local ENGLISH copy within the size limit for `network`
+ * (Raydel 03:20 PM + rule 3: "A las redes, solo inglés").
+ * Skeptic #3: strictly blocks `'unverified'` networks until audited so we never duplicate an already-uploaded video.
+ */
+export function computeDocNetworkUploadEligibility(
+  entry: Pick<ColaDocumentalEntry, 'copies' | 'networks' | 'pendingOrders'>,
+  network: DocNetworkKey
+): DocNetworkUploadEligibility {
+  if (entry.networks[network]?.status === 'published') {
+    return { eligible: false, reason: 'Ya publicado', copy: null, pendingOrder: null };
+  }
+  if (entry.networks[network]?.status === 'unverified') {
+    return { eligible: false, reason: 'Red sin verificar (auditar primero)', copy: null, pendingOrder: null };
+  }
+  const pending = entry.pendingOrders?.[network] || null;
+  if (pending && !pending.invalidated) {
+    const matchCopy = entry.copies.find((c) => !c.inIcloud && c.fileKey === pending.fileKey) || null;
+    return { eligible: false, reason: 'Pedido ya enviado', copy: matchCopy, pendingOrder: pending };
+  }
+  const maxBytes = NETWORK_MAX_BYTES[network];
+  const enCopies = entry.copies.filter((c) => c.lang === 'EN');
+  const enLocal = enCopies.filter((c) => !c.inIcloud);
+  const enWithinLimit = enLocal
+    .filter((c) => c.sizeBytes > 0 && c.sizeBytes <= maxBytes)
+    .sort((a, b) => (b.network === network ? 1 : 0) - (a.network === network ? 1 : 0) || b.sizeBytes - a.sizeBytes);
+  if (enWithinLimit.length > 0) {
+    return { eligible: true, reason: 'Copia EN lista', copy: enWithinLimit[0], pendingOrder: null };
+  }
+  if (enLocal.some((c) => c.sizeBytes > maxBytes)) {
+    const maxGb = (maxBytes / 1_000_000_000).toFixed(0);
+    return { eligible: false, reason: `Copia EN supera ${maxGb} GB`, copy: null, pendingOrder: null };
+  }
+  if (enCopies.some((c) => c.inIcloud)) {
+    return { eligible: false, reason: 'Copia EN en iCloud', copy: null, pendingOrder: null };
+  }
+  return { eligible: false, reason: 'Sin copia en inglés', copy: null, pendingOrder: null };
+}
+
+/** Deterministic SHA-256 binding selected networks and their exact disk fileKeys for the approval challenge. */
+export function computeDocUploadFingerprint(
+  networks: readonly DocNetworkKey[],
+  fileKeys: Record<string, unknown>
+): string {
+  const unique = [...new Set(networks)].sort();
+  if (unique.length === 0) return '';
+  const parts: string[] = [];
+  for (const net of unique) {
+    const fk = String(fileKeys?.[net] || '').trim();
+    if (!fk) return '';
+    parts.push(`${net}=${fk}`);
+  }
+  return crypto.createHash('sha256').update(parts.join('\n')).digest('hex');
+}
+
+/**
+ * Validates and atomically records a Raydel-approved upload order for a documentary across selected networks.
+ * Fails closed if:
+ *  - documentary is not found,
+ *  - any selected network is already published or already has a pending order (anti-duplicate),
+ *  - any selected network lacks an eligible local English copy within its size limit, or
+ *  - the file on disk changed since Raydel opened the dialog (`expectedFileKeys` mismatch).
+ */
+export function validateAndRecordDocumentaryUploadOrder(opts: {
+  snapshot: ColaDocumentalesSnapshot;
+  key: string;
+  networks: readonly DocNetworkKey[];
+  expectedFileKeys: Record<string, unknown>;
+  /** Real content SHA-256 per network computed from the file on disk (Skeptic #1). */
+  contentSha256ByNet: Record<string, string>;
+  overridesFile: string;
+  approvedBy: string;
+  now?: Date;
+  writeAtomic?: (p: string, content: string) => void;
+}):
+  | {
+      ok: true;
+      entry: ColaDocumentalEntry;
+      approvedAt: string;
+      orders: DocPendingUploadOrder[];
+    }
+  | { ok: false; status: number; error: string } {
+  const target = opts.snapshot.items.find((it) => it.key === opts.key || (it.docId && it.docId === opts.key));
+  if (!target) {
+    return { ok: false, status: 404, error: `Documental «${opts.key}» no encontrado.` };
+  }
+  const uniqueNets = [...new Set(opts.networks)];
+  if (uniqueNets.length === 0) {
+    return { ok: false, status: 400, error: 'Selecciona al menos una red para subir.' };
+  }
+  const now = opts.now || new Date();
+  const approvedAt = now.toLocaleString('en-US', {
+    timeZone: 'America/New_York',
+    month: '2-digit',
+    day: '2-digit',
+    year: 'numeric',
+    hour: 'numeric',
+    minute: '2-digit',
+  });
+  const orders: DocPendingUploadOrder[] = [];
+  for (const net of uniqueNets) {
+    const elig = computeDocNetworkUploadEligibility(target, net);
+    if (!elig.eligible || !elig.copy) {
+      const code = elig.pendingOrder || target.networks[net]?.status === 'published' ? 409 : 400;
+      return { ok: false, status: code, error: `No se puede subir a ${net}: ${elig.reason}.` };
+    }
+    const expectedFk = String(opts.expectedFileKeys?.[net] || '').trim();
+    if (!expectedFk || expectedFk !== elig.copy.fileKey) {
+      return {
+        ok: false,
+        status: 409,
+        error: `El archivo de ${net} cambió en disco desde que abriste la ventana; recarga y vuelve a confirmar.`,
+      };
+    }
+    const contentSha256 = String(opts.contentSha256ByNet?.[net] || '').trim().toLowerCase();
+    if (!/^[a-f0-9]{64}$/.test(contentSha256)) {
+      return { ok: false, status: 400, error: `Falta la huella SHA-256 real del archivo de ${net}.` };
+    }
+    orders.push({
+      orderId: `docord-${now.getTime()}-${net}-${contentSha256.slice(0, 8)}`,
+      network: net,
+      fileName: elig.copy.fileName,
+      fileKey: elig.copy.fileKey,
+      contentSha256,
+      sizeGb: elig.copy.sizeGb,
+      lang: 'EN',
+      approvedAt,
+      approvedBy: opts.approvedBy,
+    });
+  }
+
+  const file = opts.overridesFile;
+  const cur = fs.existsSync(file) ? JSON.parse(fs.readFileSync(file, 'utf8')) : { docs: {} };
+  const docsMap = cur && typeof cur.docs === 'object' && cur.docs ? cur.docs : {};
+  const prev = docsMap[target.key] && typeof docsMap[target.key] === 'object' ? docsMap[target.key] : {};
+  const nextPending: Partial<Record<DocNetworkKey, DocPendingUploadOrder>> = { ...(prev.pendingOrders || {}) };
+  const prevHistory: DocPendingUploadOrder[] = Array.isArray(prev.supersededOrders) ? [...prev.supersededOrders] : [];
+  for (const ord of orders) {
+    const existing = nextPending[ord.network];
+    // Skeptic #2 + #5: block duplicate active orders (allow retrying only if same contentSha256 had unconfirmed notice)
+    if (existing && !existing.invalidated && existing.contentSha256 === ord.contentSha256 && existing.notifiedAt) {
+      return { ok: false, status: 409, error: `Ya existe un pedido de subida confirmado para ${ord.network}.` };
+    }
+    if (existing && existing.contentSha256 !== ord.contentSha256) {
+      prevHistory.push({ ...existing, invalidated: true });
+    }
+    nextPending[ord.network] = ord;
+  }
+  docsMap[target.key] = {
+    ...prev,
+    docId: target.docId,
+    key: target.key,
+    pendingOrders: nextPending,
+    ...(prevHistory.length ? { supersededOrders: prevHistory.slice(-20) } : {}),
+    updatedAt: now.toISOString(),
+    updatedBy: opts.approvedBy,
+  };
+  fs.mkdirSync(path.dirname(file), { recursive: true });
+  const writer = opts.writeAtomic || ((p: string, c: string) => fs.writeFileSync(p, c, 'utf8'));
+  writer(file, JSON.stringify({ updatedAt: now.toISOString(), docs: docsMap }, null, 2));
+  return { ok: true, entry: target, approvedAt, orders };
 }

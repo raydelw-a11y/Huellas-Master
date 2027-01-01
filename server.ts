@@ -75,6 +75,9 @@ import {
 } from './server/standardVolume';
 import {
   buildColaDocumentalesSnapshot,
+  computeDocFileSha256Stream,
+  computeDocUploadFingerprint,
+  validateAndRecordDocumentaryUploadOrder,
   type DocNetworkKey,
   type DocNetworkStatus,
 } from './server/colaDocumentales';
@@ -49166,8 +49169,24 @@ app.get('/api/cola-videos/documentales', (req, res) => {
       colaItems: Array.isArray(colaData?.items) ? colaData.items : [],
       overridesFile: colaDocumentalesOverridesFile(),
     });
+    // Never expose internal absolute Mac paths to the browser payload
+    const publicSnap = {
+      ...snap,
+      items: snap.items.map((it) => ({
+        ...it,
+        copies: it.copies.map(({ fullPath: _fp, ...rest }) => rest),
+        facebookReadyCopy: it.facebookReadyCopy ? (({ fullPath: _fp, ...r }) => r)(it.facebookReadyCopy) : null,
+        rumbleReadyCopy: it.rumbleReadyCopy ? (({ fullPath: _fp, ...r }) => r)(it.rumbleReadyCopy) : null,
+        uploadEligibility: Object.fromEntries(
+          (['youtube', 'facebook', 'rumble', 'tiktok'] as DocNetworkKey[]).map((k) => {
+            const e = it.uploadEligibility[k];
+            return [k, { ...e, copy: e.copy ? (({ fullPath: _fp, ...r }) => r)(e.copy) : null }];
+          })
+        ),
+      })),
+    };
     res.setHeader('Cache-Control', 'no-store');
-    return res.json(snap);
+    return res.json(publicSnap);
   } catch (err: any) {
     return res.status(500).json({ ok: false, error: err?.message || 'No se pudo cargar el control de documentales.' });
   }
@@ -49253,6 +49272,150 @@ app.post('/api/cola-videos/documentales/mark', (req, res) => {
   } catch (err: any) {
     return res.status(500).json({ ok: false, error: err?.message || 'No se pudo guardar el estado del documental.' });
   }
+});
+
+app.post('/api/cola-videos/documentales/approve-challenge', async (req, res) => {
+  // Strictly requires Raydel's human Acceso Privado session cookie + CSRF + same-origin
+  const auth = colaHumanSession.requireWriteSession(req);
+  if (auth.ok === false) return res.status(auth.status).json({ ok: false, error: auth.error });
+
+  const key = String(req.body?.key || req.body?.docId || '').trim();
+  const networks = Array.isArray(req.body?.networks)
+    ? (req.body.networks as unknown[])
+        .map((n) => String(n || '').trim().toLowerCase())
+        .filter((n): n is DocNetworkKey => ['youtube', 'facebook', 'rumble', 'tiktok'].includes(n))
+    : [];
+  const fileKeys = req.body?.fileKeys && typeof req.body.fileKeys === 'object' ? req.body.fileKeys : {};
+  const uniqueNets = [...new Set(networks)].sort();
+  if (!key || uniqueNets.length === 0) {
+    return res.status(400).json({ ok: false, error: 'Falta el documental o al menos una red destino.' });
+  }
+  // Skeptic #1: compute real content SHA-256 of each file on disk and bind the challenge to the content hash!
+  const colaFile = path.join(resolveColaVideosDir(), 'cola.json');
+  const colaData = fs.existsSync(colaFile) ? JSON.parse(fs.readFileSync(colaFile, 'utf8')) : null;
+  const snap = buildColaDocumentalesSnapshot({
+    docs: readDocumentaries() || [],
+    colaItems: Array.isArray(colaData?.items) ? colaData.items : [],
+    overridesFile: colaDocumentalesOverridesFile(),
+  });
+  const docEntry = snap.items.find((it) => it.key === key || (it.docId && it.docId === key));
+  if (!docEntry) return res.status(404).json({ ok: false, error: `Documental «${key}» no encontrado.` });
+  const contentShaByNet: Record<string, string> = {};
+  const hashCache = new Map<string, string>();
+  for (const net of uniqueNets) {
+    const elig = docEntry.uploadEligibility[net];
+    if (!elig?.eligible || !elig.copy?.fullPath || elig.copy.fileKey !== String(fileKeys[net] || '').trim()) {
+      return res.status(409).json({ ok: false, error: `La copia en inglés de ${net} no está disponible o cambió en disco.` });
+    }
+    let sha = hashCache.get(elig.copy.fullPath);
+    if (!sha) {
+      sha = await computeDocFileSha256Stream(elig.copy.fullPath);
+      hashCache.set(elig.copy.fullPath, sha);
+    }
+    contentShaByNet[net] = sha;
+  }
+  const fingerprint = computeDocUploadFingerprint(uniqueNets, contentShaByNet);
+  if (!fingerprint) {
+    return res.status(400).json({ ok: false, error: 'No se pudo calcular la huella SHA-256 del archivo.' });
+  }
+  const ch = colaHumanSession.issueApprovalChallenge(auth.session.sid, {
+    id: `doc:${docEntry.key}`,
+    version: 'doc-upload-v2',
+    sha256: fingerprint,
+    networks: uniqueNets,
+  });
+  res.setHeader('Cache-Control', 'no-store');
+  return res.json({ ok: true, approvalNonce: ch.nonce, expiresAt: ch.expiresAt, fingerprint });
+});
+
+app.post('/api/cola-videos/documentales/approve', async (req, res) => {
+  // Strictly requires Raydel's human Acceso Privado session cookie + CSRF + single-use challenge + same-origin
+  const auth = colaHumanSession.requireWriteSession(req);
+  if (auth.ok === false) return res.status(auth.status).json({ ok: false, error: auth.error });
+
+  const key = String(req.body?.key || req.body?.docId || '').trim();
+  const networks = Array.isArray(req.body?.networks)
+    ? (req.body.networks as unknown[])
+        .map((n) => String(n || '').trim().toLowerCase())
+        .filter((n): n is DocNetworkKey => ['youtube', 'facebook', 'rumble', 'tiktok'].includes(n))
+    : [];
+  const fileKeys = req.body?.fileKeys && typeof req.body.fileKeys === 'object' ? req.body.fileKeys : {};
+  const uniqueNets = [...new Set(networks)].sort();
+  if (!key || uniqueNets.length === 0) {
+    return res.status(400).json({ ok: false, error: 'Falta el documental o al menos una red destino.' });
+  }
+  const colaFile = path.join(resolveColaVideosDir(), 'cola.json');
+  const colaData = fs.existsSync(colaFile) ? JSON.parse(fs.readFileSync(colaFile, 'utf8')) : null;
+  const snap = buildColaDocumentalesSnapshot({
+    docs: readDocumentaries() || [],
+    colaItems: Array.isArray(colaData?.items) ? colaData.items : [],
+    overridesFile: colaDocumentalesOverridesFile(),
+  });
+  const docEntry = snap.items.find((it) => it.key === key || (it.docId && it.docId === key));
+  if (!docEntry) return res.status(404).json({ ok: false, error: `Documental «${key}» no encontrado.` });
+  const contentShaByNet: Record<string, string> = {};
+  const hashCache = new Map<string, string>();
+  for (const net of uniqueNets) {
+    const elig = docEntry.uploadEligibility[net];
+    if (!elig?.eligible || !elig.copy?.fullPath || elig.copy.fileKey !== String(fileKeys[net] || '').trim()) {
+      return res.status(409).json({ ok: false, error: `La copia en inglés de ${net} cambió en disco; recarga y vuelve a confirmar.` });
+    }
+    let sha = hashCache.get(elig.copy.fullPath);
+    if (!sha) {
+      sha = await computeDocFileSha256Stream(elig.copy.fullPath);
+      hashCache.set(elig.copy.fullPath, sha);
+    }
+    contentShaByNet[net] = sha;
+  }
+  const fingerprint = computeDocUploadFingerprint(uniqueNets, contentShaByNet);
+  const chOk = colaHumanSession.consumeApprovalChallenge(auth.session.sid, req.body?.approvalNonce, {
+    id: `doc:${docEntry.key}`,
+    version: 'doc-upload-v2',
+    sha256: fingerprint,
+    networks: uniqueNets,
+  });
+  if (chOk.ok === false) return res.status(chOk.status).json({ ok: false, error: chOk.error });
+
+  const result = validateAndRecordDocumentaryUploadOrder({
+    snapshot: snap,
+    key: docEntry.key,
+    networks: uniqueNets,
+    expectedFileKeys: fileKeys,
+    contentSha256ByNet: contentShaByNet,
+    overridesFile: colaDocumentalesOverridesFile(),
+    approvedBy: 'Raydel (página)',
+    writeAtomic: writeFileAtomicUtf8,
+  });
+  res.setHeader('Cache-Control', 'no-store');
+  if (result.ok === false) {
+    return res.status(result.status).json({ ok: false, error: result.error });
+  }
+  // Notify Social Media Manager & Despachadores through the exact same pipeline as "OK, subir"
+  notifyColaPageApproval({
+    id: result.entry.key,
+    title: result.entry.title,
+    docLabel: `${result.entry.title} (${result.orders.map((o) => `${o.network}: ${o.fileName} [${o.contentSha256.slice(0, 10)}]`).join(', ')})`,
+    version: 'EN',
+    approvedAt: result.approvedAt,
+    approvedSha256: fingerprint,
+    approvedNetworks: result.orders.map((o) => o.network),
+  });
+  // Skeptic #5: mark notifiedAt after notification is dispatched
+  try {
+    const ovFile = colaDocumentalesOverridesFile();
+    const curOv = fs.existsSync(ovFile) ? JSON.parse(fs.readFileSync(ovFile, 'utf8')) : null;
+    const rec = curOv?.docs?.[result.entry.key];
+    if (rec?.pendingOrders) {
+      const notifiedIso = new Date().toISOString();
+      for (const ord of result.orders) {
+        if (rec.pendingOrders[ord.network]?.orderId === ord.orderId) {
+          rec.pendingOrders[ord.network].notifiedAt = notifiedIso;
+        }
+      }
+      writeFileAtomicUtf8(ovFile, JSON.stringify(curOv, null, 2));
+    }
+  } catch {}
+  return res.json(result);
 });
 
 app.get('/api/cola-videos/media/:id', async (req, res) => {
