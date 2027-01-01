@@ -4472,7 +4472,29 @@ export class FlowCdpDriver {
             const r = el.getBoundingClientRect?.();
             return Boolean(r && r.width >= 4 && r.height >= 4);
           };
-          const resolveUniqueStartPickerUploadCandidate = ${resolveUniqueStartPickerUploadCandidate.toString()};
+          // Plain browser JS (never rely on tsx/esbuild .toString() which injects Node-only __name helpers!).
+          const resolveUniqueStartPickerUploadCandidate = (newPanes, findUploadButtonsInPane, startControlsId = '') => {
+            const dedupTop = (panes) =>
+              panes.filter((p, idx) => !panes.some((other, j) => j !== idx && typeof other?.contains === 'function' && other.contains(p)));
+            const topAll = dedupTop(newPanes);
+            if (!startControlsId) {
+              const topCdk = topAll.filter((p) => Boolean(p.isCdkOrPopper));
+              if (topCdk.length > 1) return { pickerOpen: true, pendingOverlay: false, ambiguous: true, button: null };
+            }
+            const ownedPanes = startControlsId
+              ? dedupTop(newPanes.filter((p) => p.id === startControlsId))
+              : topAll.filter((p) => Boolean(p.isCdkOrPopper) && Boolean(p.hasMediaPickerSignal));
+            if (ownedPanes.length === 0) {
+              const pendingOverlay = topAll.some((p) => Boolean(p.isCdkOrPopper));
+              return { pickerOpen: false, pendingOverlay, ambiguous: false, button: null };
+            }
+            if (ownedPanes.length > 1) return { pickerOpen: true, pendingOverlay: false, ambiguous: true, button: null };
+            const uniqueBtns = new Set();
+            for (const btn of findUploadButtonsInPane(ownedPanes[0])) uniqueBtns.add(btn);
+            if (uniqueBtns.size > 1) return { pickerOpen: true, pendingOverlay: false, ambiguous: true, button: null };
+            if (uniqueBtns.size === 0) return { pickerOpen: true, pendingOverlay: false, ambiguous: false, button: null };
+            return { pickerOpen: true, pendingOverlay: false, ambiguous: false, button: [...uniqueBtns][0] };
+          };
           const pre = ${JSON.stringify(preStartTag)};
           const startAnchor = ${JSON.stringify({ x: startBtnPos.x, y: startBtnPos.y })};
           const box = document.querySelector('[role="textbox"][contenteditable="true"]');
@@ -4498,14 +4520,18 @@ export class FlowCdpDriver {
             })
             .map((el) => {
               const txt = clean(el.innerText || el.textContent || '');
+              // Flow 2026 opens "Select a frame image" as a centered modal dialog (often >420 px above Start);
+              // recognize it explicitly without requiring 420 px proximity to Start (already scoped to NEW panes after clicking Start).
+              const isSelectFrameModal = /\\bselect\\s+a\\s+frame\\s+image\\b/i.test(txt);
               const hasMediaCue =
+                isSelectFrameModal ||
                 Boolean(el.querySelector?.('img[src*="/asb/"], input[placeholder*="Search" i], input[aria-label*="Search" i]')) ||
                 /\\b(?:start\\s+frame|first\\s+frame|search\\s+media|recent|my\\s+media|select\\s+media)\\b/i.test(txt);
               return {
                 el,
                 id: clean(el.id || ''),
                 isCdkOrPopper: Boolean(el.matches?.('.cdk-overlay-pane, [data-radix-popper-content-wrapper]')),
-                hasMediaPickerSignal: Boolean(hasMediaCue && isAnchoredNearStart(el)),
+                hasMediaPickerSignal: Boolean(isSelectFrameModal || (hasMediaCue && isAnchoredNearStart(el))),
                 contains: (other) => Boolean(other?.el && el.contains(other.el)),
               };
             });

@@ -1417,3 +1417,64 @@ test('attachApprovedOpeningImageDirect closes pre-opened "Select a frame image" 
     { allowCloseClick: true }
   );
 });
+
+test('attachApprovedOpeningImageDirect recognizes centered "Select a frame image" modal >420px from Start and clicks Upload media without re-clicking Start', async (t) => {
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'hm-flow-centered-modal-'));
+  t.after(() => fs.rmSync(tmp, { recursive: true, force: true }));
+  const img = path.join(tmp, 'Escena_08_Imagen.jpg');
+  fs.writeFileSync(img, Buffer.from([0xff, 0xd8, 0xff, 0xd9]));
+
+  const clicks: Array<{ x: number; y: number }> = [];
+  let startClickCount = 0;
+  const drv: any = Object.create(FlowCdpDriver.prototype);
+  drv.sessionId = 'sess-centered-modal';
+  drv.sleep = async () => {};
+  drv.closeOverlays = async () => {};
+  drv.cdp = { on: () => () => {}, send: async () => ({}) };
+  drv.nativeClickPoint = async (x: number, y: number) => {
+    clicks.push({ x, y });
+    if (x === 100 && y === 900) startClickCount += 1;
+  };
+  drv.evalJson = async (expr: string) => {
+    if (expr.includes('querySelectorAll(\'img[src]\')')) return [];
+    if (expr.includes('startChips')) {
+      return { ok: true, x: 100, y: 900 };
+    }
+    if (expr.includes('isSelectFrameModal')) {
+      const uploadBtn: any = {
+        isConnected: true,
+        disabled: false,
+        innerText: 'upload Upload media',
+        textContent: 'upload Upload media',
+        getAttribute: (k: string) => (k === 'aria-label' ? 'Upload media' : null),
+        getBoundingClientRect: () => ({ x: 500, y: 200, left: 500, top: 200, right: 620, bottom: 236, width: 120, height: 36 }),
+        contains: () => false,
+      };
+      // Centered modal at y=100..400, >500px above Start at (100, 900)!
+      const modalPane: any = {
+        id: '',
+        isConnected: true,
+        innerText: 'Select a frame image close Dec 31 - 11:01 image Images drive_folder_upload Uploads upload Upload media search Recent',
+        textContent: 'Select a frame image close Dec 31 - 11:01 image Images drive_folder_upload Uploads upload Upload media search Recent',
+        matches: (sel: string) => sel.includes('.cdk-overlay-pane'),
+        getAttribute: () => null,
+        querySelector: (sel: string) => (sel.includes('Upload media') ? uploadBtn : null),
+        querySelectorAll: (sel: string) => (sel === 'button' ? [uploadBtn] : []),
+        getBoundingClientRect: () => ({ left: 300, top: 100, right: 900, bottom: 400, width: 600, height: 300 }),
+        contains: () => false,
+      };
+      const mockDocument: any = {
+        querySelector: () => null,
+        querySelectorAll: (sel: string) => (sel.includes('.cdk-overlay-pane') ? [modalPane] : []),
+        elementFromPoint: (x: number, y: number) => (x === 560 && y === 218 ? uploadBtn : null),
+      };
+      const mockGetComputedStyle = () => ({ display: 'block', visibility: 'visible', opacity: '1' });
+      const fn = new Function('document', 'getComputedStyle', `return ${expr};`);
+      return fn(mockDocument, mockGetComputedStyle);
+    }
+    return undefined;
+  };
+  await drv.attachApprovedOpeningImageDirect(img);
+  assert.equal(startClickCount, 1, 'must click Start strictly ONCE (never retry Start when centered modal opened)');
+  assert.ok(clicks.some((c) => c.x === 560 && c.y === 218), 'must click Upload media inside centered Select a frame image modal');
+});
