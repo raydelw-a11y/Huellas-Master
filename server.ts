@@ -209,7 +209,7 @@ import {
 } from './server/shortDocDesign';
 import { trailerTextLookFor } from './src/utils/trailerLook';
 import { findPeopleInClip, reframeFromPeople } from './server/visionSubjects';
-import { planViralClipGraphics, mapGraphicToClip, viralCaptionHeightFrac, archiveCreditGraphics } from './src/utils/viralGraphics';
+import { planViralClipGraphics, mapGraphicToClip, viralCaptionHeightFrac, archiveCreditGraphics, type ArchiveCreditSpec } from './src/utils/viralGraphics';
 import {
   renderViralTitleArt,
   renderViralTitleWords,
@@ -35393,11 +35393,26 @@ function normalizeViralParts(raw: unknown): RenderTimeRange[] {
 }
 /** Scenes of the recipe (by index) that a window render of these ranges encodes. */
 /** On-screen credit of each scene with a real archive image in use ("Library of Congress · 1968"). */
-function archiveCreditTextsOf(doc: any): Map<number, string> {
-  const out = new Map<number, string>();
+function archiveCreditTextsOf(doc: any): Map<number, ArchiveCreditSpec> {
+  const out = new Map<number, ArchiveCreditSpec>();
   for (const c of usedArchiveImages(Array.isArray(doc?.clips) ? doc.clips : [])) {
     const text = archiveOnScreenCredit(c.archiveImage);
-    if (text) out.set(Number(c.clipNumber), text);
+    if (!text) continue;
+    const startOffsetSec = Number(c.archiveImage?.creditStartOffsetSec);
+    const endOffsetSec = Number(c.archiveImage?.creditEndOffsetSec);
+    const hasBounds =
+      (Number.isFinite(startOffsetSec) && startOffsetSec > 0) ||
+      (Number.isFinite(endOffsetSec) && endOffsetSec > 0);
+    out.set(
+      Number(c.clipNumber),
+      hasBounds
+        ? {
+            text,
+            ...(Number.isFinite(startOffsetSec) && startOffsetSec > 0 ? { startOffsetSec } : {}),
+            ...(Number.isFinite(endOffsetSec) && endOffsetSec > 0 ? { endOffsetSec } : {}),
+          }
+        : text
+    );
   }
   return out;
 }
@@ -35414,11 +35429,16 @@ function viralArchiveCreditsFor(docId: string): DocGraphic[] {
     const info = viralRecipeInfoFor(docId);
     if (!info) return [];
     const clips: any[] = Array.isArray(info.recipe?.body?.clips) ? info.recipe.body.clips : [];
-    const spans: Array<{ clipNumber: number; start: number; end: number }> = [];
+    const spans: Array<{ clipNumber: number; start: number; end: number; trimStart?: number }> = [];
     clips.forEach((c, i) => {
       const slot = info.slots[i];
       if (!c || !slot || slot.isIntro || slot.isOutro || !(slot.dur > 0)) return;
-      spans.push({ clipNumber: Number(c.clipNumber), start: slot.start, end: slot.start + slot.dur });
+      spans.push({
+        clipNumber: Number(c.clipNumber),
+        start: slot.start,
+        end: slot.start + slot.dur,
+        trimStart: Number(c.trimStart) || 0,
+      });
     });
     return archiveCreditGraphics(spans, texts);
   } catch (e) {
@@ -39749,7 +39769,7 @@ async function renderViralTrailer(tid: string, rawRecipe: any, job: ViralTrailer
   // line at the top right (12% down, clear of the logo on the left).
   // NEVER inherit documentary archive credits when the trailer renders its own newly generated scenes (`ownScenes`)!
   try {
-    const creditTexts = ownScenes ? new Map<number, string>() : archiveCreditTextsOf(doc);
+    const creditTexts = ownScenes ? new Map<number, ArchiveCreditSpec>() : archiveCreditTextsOf(doc);
     const credits =
       creditTexts.size > 0
         ? archiveCreditGraphics(

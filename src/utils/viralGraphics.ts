@@ -110,41 +110,97 @@ export function viralTranscriptAsCaptions(
   return out;
 }
 
+export type ArchiveCreditSpec =
+  | string
+  | {
+      text: string;
+      /** Seconds from start of source clip where the real archive image starts (mixed AI + archive clip). */
+      startOffsetSec?: number;
+      /** Seconds from start of source clip where the real archive image ends (mixed archive + AI clip). */
+      endOffsetSec?: number;
+    };
+
+function normalizeArchiveCreditSpec(raw: ArchiveCreditSpec | undefined): {
+  text: string;
+  startOffsetSec: number;
+  endOffsetSec: number | null;
+} | null {
+  if (!raw) return null;
+  if (typeof raw === 'string') {
+    const text = raw.trim();
+    return text ? { text, startOffsetSec: 0, endOffsetSec: null } : null;
+  }
+  const text = String(raw.text || '').trim();
+  if (!text) return null;
+  const s = Number(raw.startOffsetSec);
+  const e = Number(raw.endOffsetSec);
+  return {
+    text,
+    startOffsetSec: Number.isFinite(s) && s > 0 ? s : 0,
+    endOffsetSec: Number.isFinite(e) && e > 0 ? e : null,
+  };
+}
+
 /**
  * The small credits of the real archive images ("Library of Congress · 1968"), one for every stretch of a
  * timeline where a scene with a real image in use is on screen (pieces of one split scene that follow each
  * other share one). Virtual, like the editor's: made from the scenes' times on every read, never saved.
  * `spans` are on the timeline the credits are for (the documentary's, or a trailer's); `creditByClip` holds
- * the on-screen text of each scene number with an image in use.
+ * the on-screen text (and optional source-relative start/end offsets for mixed AI + archive clips like V36 #181).
  */
 export function archiveCreditGraphics(
-  spans: Array<{ clipNumber: number; start: number; end: number }>,
-  creditByClip: Map<number, string>,
+  spans: Array<{ clipNumber: number; start: number; end: number; trimStart?: number }>,
+  creditByClip: Map<number, ArchiveCreditSpec>,
   opts: { insetSec?: number; minDurSec?: number; idPrefix?: string } = {}
 ): DocGraphic[] {
-  const inset = opts.insetSec ?? 0.4;
+  const defaultInset = opts.insetSec ?? 0.4;
   const minDur = opts.minDurSec ?? 2;
   const prefix = opts.idPrefix ?? 'source-credit-clip-';
-  const merged: Array<{ clipNumber: number; start: number; end: number }> = [];
+  const merged: Array<{ clipNumber: number; start: number; end: number; bounded: boolean }> = [];
   for (const sp of [...spans].sort((a, b) => a.start - b.start)) {
-    if (!creditByClip.get(sp.clipNumber) || !(sp.end > sp.start)) continue;
+    const spec = normalizeArchiveCreditSpec(creditByClip.get(sp.clipNumber));
+    if (!spec || !(sp.end > sp.start)) continue;
+    // Clip each timeline piece to the source-relative archive sub-window [startOffsetSec, endOffsetSec]
+    const clipDur = sp.end - sp.start;
+    const srcStart = Number.isFinite(Number(sp.trimStart)) && Number(sp.trimStart) > 0 ? Number(sp.trimStart) : 0;
+    const srcEnd = srcStart + clipDur;
+    const winStart = Math.max(srcStart, spec.startOffsetSec);
+    const winEnd = spec.endOffsetSec !== null ? Math.min(srcEnd, spec.endOffsetSec) : srcEnd;
+    if (!(winEnd > winStart + 0.15)) continue;
+    const effStart = sp.start + (winStart - srcStart);
+    const effEnd = sp.start + (winEnd - srcStart);
+    const bounded = spec.startOffsetSec > 0 || spec.endOffsetSec !== null;
     const last = merged[merged.length - 1];
-    if (last && last.clipNumber === sp.clipNumber && Math.abs(sp.start - last.end) < 0.05) last.end = Math.max(last.end, sp.end);
-    else merged.push({ ...sp });
+    if (last && last.clipNumber === sp.clipNumber && Math.abs(effStart - last.end) < 0.05) {
+      last.end = Math.max(last.end, effEnd);
+      last.bounded = last.bounded || bounded;
+    } else {
+      merged.push({ clipNumber: sp.clipNumber, start: effStart, end: effEnd, bounded });
+    }
   }
   const seen = new Map<number, number>();
   const out: DocGraphic[] = [];
   for (const sp of merged) {
-    const durationSec = Math.max(minDur, sp.end - sp.start - 2 * inset);
-    if (!(durationSec > 0.5)) continue;
+    const spec = normalizeArchiveCreditSpec(creditByClip.get(sp.clipNumber));
+    if (!spec) continue;
+    const spanLen = sp.end - sp.start;
+    const inset = sp.bounded ? Math.min(defaultInset, 0.25) : defaultInset;
+    const maxAvail = Math.max(0, spanLen - 2 * inset);
+    const startSec = sp.start + inset;
+    const durationSec = sp.bounded
+      ? Math.min(spanLen - inset, Math.max(0.5, maxAvail))
+      : Math.max(minDur, maxAvail);
+    if (!(durationSec > 0.4) || startSec >= sp.end) continue;
+    const clampedDur = sp.bounded ? Math.min(durationSec, Math.max(0, sp.end - startSec)) : durationSec;
+    if (!(clampedDur > 0.4)) continue;
     const n = (seen.get(sp.clipNumber) || 0) + 1;
     seen.set(sp.clipNumber, n);
     out.push({
       id: n === 1 ? `${prefix}${sp.clipNumber}` : `${prefix}${sp.clipNumber}-${n}`,
       kind: 'source_credit',
-      startSec: Number((sp.start + inset).toFixed(2)),
-      durationSec: Number(durationSec.toFixed(2)),
-      text: creditByClip.get(sp.clipNumber) || '',
+      startSec: Number(startSec.toFixed(2)),
+      durationSec: Number(clampedDur.toFixed(2)),
+      text: spec.text,
       clipNumber: sp.clipNumber,
     } as DocGraphic);
   }

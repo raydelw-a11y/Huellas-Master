@@ -2,6 +2,7 @@ import { CHANNEL_SLOGAN, docPrimaryLanguage, isDocEnglish, usesNeutralGraphics, 
 import { hasClipReviewProblem, isClipEffectivelyReviewed } from '../utils/clipReviewFilter';
 import { hasSlogan, isCustomSlogan, sloganWarning } from '../utils/officialSlogan';
 import { captionTextWords, shownCaptionWordStarts, spellOutCaptionTextNumbers } from '../utils/viralClipCuts';
+import { archiveCreditGraphics, type ArchiveCreditSpec } from '../utils/viralGraphics';
 import {
   opticalFlowVerificationKey,
   shouldUseOpticalFlowInEditor,
@@ -12354,11 +12355,25 @@ export const CapCutEditor: React.FC<CapCutEditorProps> = ({
       : clipFaceCounts.files
       ? `${clipFaceCounts.scanned}/${clipFaceCounts.files} clips revisados · ${clipFaceCounts.withFaces} con caras`
       : 'Sin clips todavía';
-  // Real archive images in use, as [clipNumber, on-screen credit] (a string, so other clip edits do not redo the graphics)
+  // Real archive images in use, as [clipNumber, creditSpec] (a string, so other clip edits do not redo the graphics)
   const archiveCreditsSig = useMemo(
     () =>
       JSON.stringify(
-        usedArchiveImages(activeDoc?.clips).map((c) => [c.clipNumber, archiveOnScreenCredit(c.archiveImage)])
+        usedArchiveImages(activeDoc?.clips).map((c) => {
+          const text = archiveOnScreenCredit(c.archiveImage);
+          const startOffsetSec = Number(c.archiveImage?.creditStartOffsetSec);
+          const endOffsetSec = Number(c.archiveImage?.creditEndOffsetSec);
+          const spec: ArchiveCreditSpec =
+            (Number.isFinite(startOffsetSec) && startOffsetSec > 0) ||
+            (Number.isFinite(endOffsetSec) && endOffsetSec > 0)
+              ? {
+                  text,
+                  ...(Number.isFinite(startOffsetSec) && startOffsetSec > 0 ? { startOffsetSec } : {}),
+                  ...(Number.isFinite(endOffsetSec) && endOffsetSec > 0 ? { endOffsetSec } : {}),
+                }
+              : text;
+          return [c.clipNumber, spec];
+        })
       ),
     [activeDoc?.clips]
   );
@@ -12375,29 +12390,18 @@ export const CapCutEditor: React.FC<CapCutEditorProps> = ({
       }), aspectRatio === '9:16' ? '9:16' : '16:9', approxDocGraphicsMeasure(graphicsDesign), clipFaceZones);
     // Small neutral credit ("Library of Congress · 1931") while each real archive image is on screen. Virtual: made
     // here on every read, never saved (commitDocGraphics drops them); the export receives them with the rest.
-    const creditByClip = new Map<number, string>(JSON.parse(archiveCreditsSig));
+    // Honors creditStartOffsetSec / creditEndOffsetSec for mixed AI + archive clips (e.g. V36 #181).
+    const creditByClip = new Map<number, ArchiveCreditSpec>(JSON.parse(archiveCreditsSig));
     if (creditByClip.size === 0) return placedGraphics;
-    // Pieces of one split clip that follow each other share one credit
-    const spans: Array<{ clipNumber: number; start: number; end: number }> = [];
-    for (const c of clipsWithTimelineBounds) {
-      if (!creditByClip.get(c.clipNumber)) continue;
-      const last = spans[spans.length - 1];
-      if (last && last.clipNumber === c.clipNumber && Math.abs(c.start - last.end) < 0.05) last.end = c.end;
-      else spans.push({ clipNumber: c.clipNumber, start: c.start, end: c.end });
-    }
-    const seen = new Map<number, number>();
-    const credits: DocGraphic[] = spans.map((sp) => {
-      const n = (seen.get(sp.clipNumber) || 0) + 1;
-      seen.set(sp.clipNumber, n);
-      return {
-        id: n === 1 ? `source-credit-clip-${sp.clipNumber}` : `source-credit-clip-${sp.clipNumber}-${n}`,
-        kind: 'source_credit',
-        startSec: Number((sp.start + 0.4).toFixed(2)),
-        durationSec: Number(Math.max(2, sp.end - sp.start - 0.8).toFixed(2)),
-        text: creditByClip.get(sp.clipNumber) || '',
-        clipNumber: sp.clipNumber,
-      };
-    });
+    const credits = archiveCreditGraphics(
+      clipsWithTimelineBounds.map((c) => ({
+        clipNumber: c.clipNumber,
+        start: c.start,
+        end: c.end,
+        trimStart: Number(c.trimStart) || 0,
+      })),
+      creditByClip
+    );
     return [...placedGraphics, ...credits];
   }, [docGraphics, clipsWithTimelineBounds, timedCaptionsForGraphics, aspectRatio, clipFaceZones, graphicsDesign, archiveCreditsSig]);
   // Sound effects of the graphics (typing, thuds, whooshes, pen strokes, stamps): the same synthesized samples

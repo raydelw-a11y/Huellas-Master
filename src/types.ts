@@ -316,6 +316,16 @@ export interface ArchiveImageCredit {
   height?: number;
   /** Término de búsqueda con el que apareció. */
   searchTerm?: string;
+  /**
+   * Optional offset (seconds from start of source clip) when the real archive image begins on screen
+   * in a mixed AI + archive clip (e.g. V36 #181 where archive starts at 4.000 s after an AI intro).
+   */
+  creditStartOffsetSec?: number;
+  /**
+   * Optional offset (seconds from start of source clip) when the real archive image ends on screen
+   * in a mixed archive + AI clip.
+   */
+  creditEndOffsetSec?: number;
 }
 
 export interface SunoTrack {
