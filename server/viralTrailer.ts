@@ -1485,7 +1485,7 @@ export function trailerCardAss(opts: {
  * Lines of the end card's title. A title with a colon ("EMPIRE STATE: EL PRECIO DEL CIELO") breaks
  * there, so the name stays whole on its line; any other title is split by `split` as usual.
  */
-export function trailerTitleLines(title: string, split: (text: string) => string[], maxOneLine = 22): string[] {
+export function trailerTitleLines(title: string, split: (text: string) => string[], maxOneLine = 24): string[] {
   const clean = String(title || '').replace(/\s+/g, ' ').trim();
   const m = clean.match(/^(.{2,40}?):\s+(.{2,})$/);
   if (!m) return split(clean);

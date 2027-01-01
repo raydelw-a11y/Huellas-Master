@@ -1,6 +1,103 @@
 // Viral Clips — on-screen title ("poster" style) shared by the page's preview and the Mac's render, so
 // both split the title into the same lines and show each piece at the same moments and sizes.
 
+export const SHORT_TITLE_MAX_CHARS = 40;
+export const SHORT_TITLE_MAX_LINES = 2;
+/** Maximum glyph-weighted effective length of any single title line at normal poster size (League Gothic = 1.0). */
+export const SHORT_TITLE_MAX_LINE_EFF_CHARS = 24;
+
+export interface ShortTitleValidationResult {
+  ok: boolean;
+  clean: string;
+  length: number;
+  lines: string[];
+  maxChars: number;
+  maxLines: number;
+  reason?: 'too_long' | 'too_many_lines' | 'line_too_wide';
+  error?: string;
+}
+
+function titleLineEffectiveWidth(line: string, widthFactor: number): number {
+  const wf = Math.max(1, Math.min(2.6, Number(widthFactor) || 1));
+  let units = 0;
+  for (const ch of String(line || '').toUpperCase()) {
+    if (ch === ' ') units += 0.45;
+    else if (/[MWÑ@#%&]/.test(ch)) units += 1.35;
+    else if (/[IJL1.,:;!¡'’|]/.test(ch)) units += 0.55;
+    else units += 1.0;
+  }
+  return units * wf;
+}
+
+/**
+ * Raydel (01/01/2027 12:29 PM): on-screen titles for verticals & trailers must be at most
+ * 40 characters AND fit in at most 2 lines at normal poster size (no single line overflowing
+ * the normal poster width) — shorten the text instead of shrinking the font.
+ */
+export function validateShortOnScreenTitle(
+  rawText: string,
+  opts: {
+    widthFactor?: number;
+    maxChars?: number;
+    maxLines?: number;
+    maxLineEffChars?: number;
+    where?: string;
+    splitLines?: (clean: string) => string[];
+  } = {}
+): ShortTitleValidationResult {
+  const maxChars = opts.maxChars ?? SHORT_TITLE_MAX_CHARS;
+  const maxLines = opts.maxLines ?? SHORT_TITLE_MAX_LINES;
+  const maxLineEffChars = opts.maxLineEffChars ?? SHORT_TITLE_MAX_LINE_EFF_CHARS;
+  const wf = Math.max(1, Math.min(2.6, Number(opts.widthFactor) || 1));
+  const where = opts.where || 'El título en pantalla';
+  const clean = String(rawText || '')
+    .replace(/[{}\\|]/g, '')
+    .replace(/\s+/g, ' ')
+    .trim();
+  if (!clean) {
+    return { ok: true, clean: '', length: 0, lines: [], maxChars, maxLines };
+  }
+  const lines = opts.splitLines ? opts.splitLines(clean) : splitViralTitleLines(clean, wf);
+  if (clean.length > maxChars) {
+    return {
+      ok: false,
+      clean,
+      length: clean.length,
+      lines,
+      maxChars,
+      maxLines,
+      reason: 'too_long',
+      error: `${where} («${clean}») tiene ${clean.length} caracteres y el máximo es ${maxChars}: acorta el texto, no achiques la letra.`,
+    };
+  }
+  if (lines.length > maxLines) {
+    return {
+      ok: false,
+      clean,
+      length: clean.length,
+      lines,
+      maxChars,
+      maxLines,
+      reason: 'too_many_lines',
+      error: `${where} («${clean}») ocupa ${lines.length} líneas a tamaño normal y el máximo es ${maxLines}: acorta el texto, no achiques la letra.`,
+    };
+  }
+  const widest = lines.reduce((m, l) => Math.max(m, titleLineEffectiveWidth(l, wf)), 0);
+  if (widest > maxLineEffChars) {
+    return {
+      ok: false,
+      clean,
+      length: clean.length,
+      lines,
+      maxChars,
+      maxLines,
+      reason: 'line_too_wide',
+      error: `${where} («${clean}») tiene una línea demasiado ancha para el tamaño normal de letra: acorta el texto, no achiques la letra.`,
+    };
+  }
+  return { ok: true, clean, length: clean.length, lines, maxChars, maxLines };
+}
+
 export const VIRAL_TITLE_LOOK = {
   /** Widest line of the big title, as a fraction of the frame width.
    *  Centered at 50%, 0.66 leaves 17% nominal margin on each side so outline/shadow (~2–2.5%)

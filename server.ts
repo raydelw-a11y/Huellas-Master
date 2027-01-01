@@ -324,6 +324,7 @@ import {
 import {
   VIRAL_TITLE_LOOK,
   splitViralTitleLines,
+  validateShortOnScreenTitle,
   buildViralSmallTitleLines,
   computeViralTitleTimeline,
   viralTitleFaceSampleTimes,
@@ -33090,7 +33091,17 @@ async function renderViralClipMp4Internal(params: {
       const L = VIRAL_TITLE_LOOK;
       const bigTextW = outW * L.bigTextWFrac;
       const bigFont = outH * L.bigFontHFrac;
-      const titleLines = showHookBanner ? splitViralTitleLines(viralOnScreenNumbers(hookBannerText, params.lang), titleWidthFactor) : [];
+      const hookBannerDisplay = showHookBanner ? viralOnScreenNumbers(hookBannerText, params.lang) : '';
+      if (showHookBanner && hookBannerDisplay.trim()) {
+        const titleCheck = validateShortOnScreenTitle(hookBannerDisplay, {
+          widthFactor: titleWidthFactor,
+          where: 'El título en pantalla',
+        });
+        if (!titleCheck.ok) {
+          throw new Error(titleCheck.error || 'El título en pantalla supera el máximo de 40 caracteres o 2 líneas.');
+        }
+      }
+      const titleLines = showHookBanner ? splitViralTitleLines(hookBannerDisplay, titleWidthFactor) : [];
       const smallLines = buildViralSmallTitleLines(titleLines, titleWidthFactor);
       const timeline = computeViralTitleTimeline(totalClipDurSec, {
         hasTitle: titleLines.length > 0,
@@ -37644,7 +37655,7 @@ function buildViralTrailerOrderBody(doc: any, template: TrailerTemplate, tid: st
   const publicationTexts = `PUBLICATION TEXTS (neutral Spanish, for a cold viewer who has never seen the channel): "socialCaption" is 2 or 3 short sentences: where, when and who; the strongest fact of the trailer; and an open question that makes people want the full documentary. No links and no invitations like "mira el video completo" (a fixed closing paragraph is added automatically). "hashtags" holds EXACTLY 3 hashtags about this documentary, each made of EXACTLY TWO Spanish words joined in CamelCase without accents (#NuevaYork #HistoriaReal), and no word repeated between hashtags. "pinnedComment" is 1 or 2 short sentences starting with one emoji, with a concrete, easy question about the topic that people want to answer; it must not mention YouTube, the channel, the documentary or any link.`;
   // Every trailer can be mounted in Spanish or in English (12/09/2026): the same script comes in both
   const englishVersion = (withCards: boolean) =>
-    `ENGLISH VERSION: this trailer is also published in English. Add "en" with the SAME lines in the SAME order (exactly one English line for each Spanish line, same meaning and same scenes), written natively in American English to be spoken by a narrator (not a word-for-word translation; each about as long as the Spanish one; numbers in words in "text" as they are spoken, digits in "display" when the line has numbers). The English "title" in capitals, at most 36 characters, as NAME: PROMISE.${
+    `ENGLISH VERSION: this trailer is also published in English. Add "en" with the SAME lines in the SAME order (exactly one English line for each Spanish line, same meaning and same scenes), written natively in American English to be spoken by a narrator (not a word-for-word translation; each about as long as the Spanish one; numbers in words in "text" as they are spoken, digits in "display" when the line has numbers). The English "title" in capitals, STRICTLY at most 36 characters and at most 2 lines on screen (never shrink the font), as NAME: PROMISE.${
       withCards ? ' "cards" has the same 3 cards in English, in capitals, at most 18 characters each.' : ''
     } Its "socialCaption", "hashtags" (EXACTLY 3, each of EXACTLY TWO English words in CamelCase, no word repeated) and "pinnedComment" (starting with one emoji, a concrete question) follow the same rules as the Spanish ones, written for an English-speaking audience. ${properNamesRule('English')}`;
   // The documentary's other shorts: this one must not repeat any of them
@@ -37682,7 +37693,7 @@ function buildViralTrailerOrderBody(doc: any, template: TrailerTemplate, tid: st
       `RUN OF YEARS: "rush" is a list of 9 or 10 other shots, in story order, each one readable in half a second, for the fast montage between line ${dates} and the climax while the years run.`,
       `BURST: "burst" is a list of 6 other shots, the most visually violent or striking, for the burst right after the climax sentence.`,
       `END CARD: "hero" is a list with ONE other shot that shows the subject whole (the place, the building, the object), calm and wide, for the closing title.`,
-      `TITLE: "title" in capitals, at most 36 characters, as NAME: PROMISE ("EMPIRE STATE: EL PRECIO DEL CIELO").`,
+      `TITLE: "title" in capitals, STRICTLY at most 36 characters and at most 2 lines on screen (never shrink the font), as NAME: PROMISE ("EMPIRE STATE: EL PRECIO DEL CIELO").`,
       `MUSIC: "musicPrompt" is an order in English, under 300 characters, for an instrumental trailer song (no vocals), 100 BPM, with instruments of the documentary's time and place: a soft, sparse opening over a ticking clock pulse, a steady build, a long riser from 0:38, ONE huge orchestral swell peaking at 0:50 (full strings, brass and choir), then a calm, melancholic ending. It must say NO drums, NO percussion, NO booms or hits anywhere: the trailer adds its own on its cuts.`,
       publicationTexts,
       englishVersion(false),
@@ -37707,10 +37718,10 @@ function buildViralTrailerOrderBody(doc: any, template: TrailerTemplate, tid: st
       ownShotsRule('mystery'),
       `SCENES: give each line 3 shot numbers ("clips") that show what the line says, the most mysterious first: details rather than wide views (hands, shadows, objects, half-lit faces, empty places, the sea, smoke). The first shot of line 1 has movement. The question has 2 shots. Never use a shot twice in the whole trailer.`,
       `END CARD: "hero" is a list with ONE other shot that shows the subject whole (the place, the building, the object), calm and wide, for the closing title.`,
-      `TITLE: "title" in capitals, at most 36 characters, as NAME: ENIGMA ("KRAKATOA: EL SONIDO IMPOSIBLE"); it must not give the answer.`,
+      `TITLE: "title" in capitals, STRICTLY at most 36 characters and at most 2 lines on screen (never shrink the font), as NAME: ENIGMA ("KRAKATOA: EL SONIDO IMPOSIBLE"); it must not give the answer.`,
       `MUSIC: "musicPrompt" is an order in English, under 300 characters, for an instrumental dark ambient piece (no vocals), with NO rhythm and NO clear melody: deep sustained drones, distant textures and instruments of the documentary's time and place, tension that grows very slowly, and a low unresolved chord at the end. It must say NO drums, NO percussion, NO booms or hits anywhere: the trailer adds its own heartbeat and impacts.`,
       publicationTexts,
-      `ENGLISH VERSION: this trailer is also published in English. Add "en" with the SAME lines in the SAME order (exactly one English line for each Spanish line, same meaning), written natively in American English to be spoken by a narrator (numbers in words in "text", digits in "display" when the line has numbers). The English "title" in capitals, at most 36 characters. "cards" has the same cards in English, in the same order, in capitals, at most 18 characters each. Its "socialCaption", "hashtags" (EXACTLY 3, each of EXACTLY TWO English words in CamelCase, no word repeated) and "pinnedComment" (starting with one emoji, a concrete question) follow the same rules as the Spanish ones. ${properNamesRule('English')}`,
+      `ENGLISH VERSION: this trailer is also published in English. Add "en" with the SAME lines in the SAME order (exactly one English line for each Spanish line, same meaning), written natively in American English to be spoken by a narrator (numbers in words in "text", digits in "display" when the line has numbers). The English "title" in capitals, STRICTLY at most 36 characters and at most 2 lines on screen (never shrink the font). "cards" has the same cards in English, in the same order, in capitals, at most 18 characters each. Its "socialCaption", "hashtags" (EXACTLY 3, each of EXACTLY TWO English words in CamelCase, no word repeated) and "pinnedComment" (starting with one emoji, a concrete question) follow the same rules as the Spanish ones. ${properNamesRule('English')}`,
       clean(BRAND_SAFETY_LEXICAL_RULE_EN),
       `Return ONLY a valid JSON object (no markdown, no commentary) with this single top-level key: {"trailer":{"template":"mystery","title":"...","shots":[{"n":1,"image":"...","motion":"...","hasPeople":true}],"lines":[{"text":"...","display":"...","clips":[1,2,3]}],"cards":[{"afterLine":1,"text":"..."}],"hero":[...],"musicPrompt":"...","socialCaption":"...","hashtags":"#Uno #Dos #Tres","pinnedComment":"...","en":{"title":"...","lines":[{"text":"...","display":"..."}],"cards":[{"text":"..."}],"socialCaption":"...","hashtags":"#WordOne #WordTwo #WordThree","pinnedComment":"..."}}}`,
       `THE DOCUMENTARY, SCENE BY SCENE (only for its facts: IMAGE is a picture already used, never repeat it; VOICE is a sentence already said, never repeat it): ${story.join('   ')}`,
@@ -37731,7 +37742,7 @@ function buildViralTrailerOrderBody(doc: any, template: TrailerTemplate, tid: st
     `BURST: "burst" is a list of 14 other shots, the most visually violent or beautiful (sparks, heights, faces, machines), each one readable in a third of a second, for a rapid-fire montage before the question.`,
     `END CARD: "hero" is a list with ONE other shot that shows the subject whole (the place, the building, the object), calm and wide, for the closing title.`,
     `BLACK CARDS: "cards" has exactly 3 texts in capitals of at most 18 characters, each shown alone on a black screen: one after line 1 with place and year ("NUEVA YORK · 1930"), one after a middle line echoing its last words, and one after the last line before the question with a figure. "afterLine" is the number of the line it follows (1-based).`,
-    `TITLE: "title" in capitals, at most 36 characters, as NAME: PROMISE ("EMPIRE STATE: EL PRECIO DEL CIELO").`,
+    `TITLE: "title" in capitals, STRICTLY at most 36 characters and at most 2 lines on screen (never shrink the font), as NAME: PROMISE ("EMPIRE STATE: EL PRECIO DEL CIELO").`,
     `MUSIC: "musicPrompt" is an order in English for an instrumental trailer song (no vocals), 100 BPM, with instruments of the documentary's time and place, that starts sparse and tense, rises without rest to a huge climax in its last third (strings, brass and choir) and ends on a long sustained chord. It must say NO drums, NO percussion, NO booms or hits anywhere: the trailer adds its own on its cuts.`,
     publicationTexts,
     englishVersion(true),
@@ -37763,10 +37774,10 @@ function buildViralPovTrailerOrder(doc: any, tid: string): string {
     `FACTS: the place, the year and every event, figure and name come ONLY from the VOICE texts below; the person is a type of the time, never a real named person. Never invent events.`,
     `NUMBERS: in "text" write every number in words as it is spoken; when a line has numbers add "display" with the same sentence using digits ("1883"). No "display" when the line has no numbers.`,
     `SHOTS: "pov.shots" are the trailer's own first-person shots, numbered from 1 ("n"). Each spoken line and the question have TWO shots in their "clips" (the first is the main one; the second continues the same moment a little later, used only when the line needs more time). Add ONE more shot for the end card and put its number in "hero": the decisive moment seen through the person's eyes, wide and striking. For each shot, "image" (English, 40 to 80 words) is its opening frame seen through the person's eyes: what their hands or body are doing, what is in front of them, the light, the period details; and "motion" (English, 25 to 60 words) is what happens during the shot: the head turns, the hands act, people around react, the place moves. PEOPLE: the place is alive. In at least 4 shots, people of the time react to the person without words: they turn and stare, step aside, bump a shoulder, hold out something to the hands, wave them on, grab an arm to pull them away, run past them. The camera is ALWAYS the person's eyes, with a slight natural handheld sway, one continuous take, no cuts. GAZE: in most shots the person is standing or moving and the eyes look where the action is (ahead, up at sails or sky, to the side at other people, or at what the hands are doing); only the hands and forearms that act come into the frame, from its bottom edge. The person looks down at their own legs, lap or feet ONLY in a shot where they wake up, lie or sit and the "image" says so, at most 2 shots in the whole trailer. The person's face is NEVER seen (no mirrors, no reflections). Nobody speaks clear words (only murmurs, shouts without words, breathing and the sound of the place). Everything belongs to the time and place of the story. CATASTROPHE WITH BALANCE (scenes whose narration tells a disaster: a storm, a shipwreck, a fire, a battle, a collapse, a flood, an epidemic's peak): SHOW the catastrophe with real force and scale, never a calm stand-in. In those scenes waves may crash over decks, ships heel hard, split and break up, masts and sails fall, buildings burn, smoke and debris fill the air, crowds run, and people brace, cling to ropes or fight the water, seen at a distance, from behind or as silhouettes against the fire or the storm; the view itself stays steady (only the slight natural sway of the person's head, no shaking) so the image does not deform. Show the human cost through what it leaves: wreckage and floating cargo, an empty boat, a hat on the sand, a line of exhausted survivors, faces of fear or exhaustion with no injuries. NEVER (UNBREAKABLE, YouTube/TikTok monetization and Google Flow filters): blood, wounds, injured or lifeless bodies in view, people on fire, mutilation, children suffering, or anyone hurt in close-up. In the first shots show the danger and the destruction, never an injured person.`,
-    `TITLE: "title" in capitals, at most 36 characters, as POV: SITUATION ("POV: ANJER, 1883").`,
+    `TITLE: "title" in capitals, STRICTLY at most 36 characters and at most 2 lines on screen (never shrink the font), as POV: SITUATION ("POV: ANJER, 1883").`,
     `MUSIC: "musicPrompt" is an order in English, under 300 characters, for an instrumental piece (no vocals) with instruments of the time and place: it starts almost silent (one sustained low note, breath-like textures), grows slowly and intimately into tension, and ends suspended. It must say NO drums, NO percussion, NO booms or hits anywhere.`,
     `PUBLICATION TEXTS (neutral Spanish, for a cold viewer who has never seen the channel): "socialCaption" is 2 or 3 short sentences in the second person (where and when you are, what is about to happen) and an open question that makes people want the full documentary. No links and no invitations like "mira el video completo" (a fixed closing paragraph is added automatically). "hashtags" holds EXACTLY 3 hashtags about this documentary, each made of EXACTLY TWO Spanish words joined in CamelCase without accents (#NuevaYork #HistoriaReal), and no word repeated between hashtags. "pinnedComment" is 1 or 2 short sentences starting with one emoji, with a concrete, easy question about what the viewer would have done, and it ends EXACTLY with "¿A dónde vamos ahora?"; it must not mention YouTube, the channel, the documentary or any link.`,
-    `ENGLISH VERSION: this trailer is also published in English. Add "en" with the SAME lines in the SAME order (exactly one English line for each Spanish line, same meaning), written natively in American English, second person, present tense (numbers in words in "text", digits in "display"). The English "title" in capitals, at most 36 characters. Its "socialCaption", "hashtags" (EXACTLY 3, each of EXACTLY TWO English words in CamelCase, no word repeated) and "pinnedComment" (starting with one emoji, ending EXACTLY with "Where should we go next?") follow the same rules. ${properNamesRule('English')}`,
+    `ENGLISH VERSION: this trailer is also published in English. Add "en" with the SAME lines in the SAME order (exactly one English line for each Spanish line, same meaning), written natively in American English, second person, present tense (numbers in words in "text", digits in "display"). The English "title" in capitals, STRICTLY at most 36 characters and at most 2 lines on screen (never shrink the font). Its "socialCaption", "hashtags" (EXACTLY 3, each of EXACTLY TWO English words in CamelCase, no word repeated) and "pinnedComment" (starting with one emoji, ending EXACTLY with "Where should we go next?") follow the same rules. ${properNamesRule('English')}`,
     clean(BRAND_SAFETY_LEXICAL_RULE_EN),
     `Return ONLY a valid JSON object (no markdown, no commentary) with this single top-level key: {"trailer":{"template":"pov","title":"...","pov":{"person":"...","personEn":"...","sheet":"...","refPrompt":"...","place":"...","year":"1883","shots":[{"n":1,"image":"...","motion":"..."}]},"lines":[{"text":"...","display":"...","clips":[1,2]}],"hero":[15],"musicPrompt":"...","socialCaption":"...","hashtags":"#Uno #Dos #Tres","pinnedComment":"...","en":{"title":"...","lines":[{"text":"...","display":"..."}],"socialCaption":"...","hashtags":"#WordOne #WordTwo #WordThree","pinnedComment":"..."}}}`,
     `THE DOCUMENTARY, SCENE BY SCENE: ${story.join('   ')}`,
@@ -38378,7 +38389,15 @@ function viralTrailerIssues(tid: string, doc: any, rawRecipe: any): ShortIssue[]
     otherLines.push(posted.lines.slice(0, -1).map((l: any) => String(l?.text || '')).join(' '), posted.lines.slice(0, -1).map((l: any) => String(l?.en?.text || '')).join(' '));
   }
   const ownIssues = rawRecipe.template !== 'pov' && normalizeOwnShots(rawRecipe.shots).length ? ownSceneIssues(tid, rawRecipe, viralTrailerOwnFiles(doc, rawRecipe)) : [];
-  const scriptIssues = trailerIssues(normalizeViralTrailerRecipe(rawRecipe, () => true), { narration: viralDocNarration(doc), otherShorts: otherLines, minTotalSec: VIRAL_TRAILER_MIN_SEC, voiceYears: viralTrailerVoiceYears(doc) });
+  const trailerDesignForCheck = docDesignForDoc(String(doc?.id || ''));
+  const trailerTitleFontForCheck = trailerDesignForCheck ? viralFontById(trailerDesignForCheck.posterFont) : null;
+  const scriptIssues = trailerIssues(normalizeViralTrailerRecipe(rawRecipe, () => true), {
+    narration: viralDocNarration(doc),
+    otherShorts: otherLines,
+    minTotalSec: VIRAL_TRAILER_MIN_SEC,
+    voiceYears: viralTrailerVoiceYears(doc),
+    titleWidthFactor: trailerTitleFontForCheck ? trailerTitleFontForCheck.widthFactor : 1,
+  });
   return [...scriptIssues, ...(Number(rawRecipe.originalAt) ? scriptCheckIssues(tid, rawRecipe) : []), ...ownIssues];
 }
 
@@ -39574,6 +39593,15 @@ async function renderViralTrailer(tid: string, rawRecipe: any, job: ViralTrailer
   setStep('Pantalla final', 42);
   const titleLook = docStyle ? viralTitleDrawLookFor(docStyle) : undefined;
   const titleFontDef = docStyle ? viralFontById(docStyle.titleFont) : null;
+  const trailerTitleWf = titleFontDef ? titleFontDef.widthFactor : 1;
+  const trailerTitleCheck = validateShortOnScreenTitle(recipe.title, {
+    widthFactor: trailerTitleWf,
+    where: 'El título del tráiler',
+    splitLines: (text) => trailerTitleLines(text, (s) => splitViralTitleLines(s, trailerTitleWf)),
+  });
+  if (!trailerTitleCheck.ok) {
+    throw new Error(trailerTitleCheck.error || 'El título del tráiler supera el máximo de 40 caracteres o 2 líneas.');
+  }
   const drawArt = (name: string, lines: string[], maxTextWidthPx: number, maxFontSize: number) =>
     renderViralTitleArt({ ffmpegBin, fontsDir, lines, frameW: outW, maxTextWidthPx, maxFontSize, outPath: path.join(workDir, `${name}.png`), look: titleLook });
   const L = VIRAL_TITLE_LOOK;
@@ -40340,6 +40368,14 @@ async function renderViralOriginal(docId: string, clipId: string, lang: ViralLan
   const lines = recipe.lines.map((l) => (lang === 'en' ? { clips: l.clips, text: l.en?.text || '', display: l.en?.display } : { clips: l.clips, text: l.text, display: l.display }));
   if (lines.some((l) => !l.text)) throw new Error('Esta receta no trae la versión en inglés entera: pídela otra vez.');
   const title = (lang === 'en' && recipe.textsEn?.title) || recipe.title;
+  const origTitleFont = ensuredOriginal.design ? viralFontById(ensuredOriginal.design.posterFont) : null;
+  const origTitleCheck = validateShortOnScreenTitle(viralOnScreenNumbers(title, lang), {
+    widthFactor: origTitleFont ? origTitleFont.widthFactor : 1,
+    where: lang === 'en' ? 'El título en inglés en pantalla' : 'El título en pantalla',
+  });
+  if (!origTitleCheck.ok) {
+    throw new Error(origTitleCheck.error || 'El título en pantalla supera el máximo de 40 caracteres o 2 líneas.');
+  }
 
   const bring = async (files: string[]) => {
     const came = await bringFromIcloud(files, {
@@ -41193,7 +41229,13 @@ function viralOriginalVideoView(
 }
 async function viralOriginalIssuesNow(doc: any, clipId: string, recipe: ViralOriginalRecipe): Promise<ShortIssue[]> {
   const docId = String(doc.id);
-  const issues = viralOriginalIssues(recipe, { narration: viralDocNarration(doc), otherShorts: viralOtherShortLines(docId, '', clipId) });
+  const existingDesign = docDesignForDoc(docId);
+  const titleFontDef = existingDesign ? viralFontById(existingDesign.posterFont) : null;
+  const issues = viralOriginalIssues(recipe, {
+    narration: viralDocNarration(doc),
+    otherShorts: viralOtherShortLines(docId, '', clipId),
+    titleWidthFactor: titleFontDef ? titleFontDef.widthFactor : 1,
+  });
   const fontWarn = checkCaptionFontOldstyle(doc?.design?.captionFont);
   if (!fontWarn.ok && fontWarn.warning) {
     issues.push({ code: 'diseno', stops: false, text: fontWarn.warning });
@@ -41336,6 +41378,11 @@ registerViralOriginalRecipeRoute(app, {
   originalsDir: VIRAL_ORIGINALS_DIR,
   docExists: (docId) => Boolean(resolveDocOrViralTextSource(docId)),
   resolveOriginalFilePath: (docId, clipId) => resolveViralOriginalFile(docId, clipId),
+  titleWidthFactorForDoc: (docId) => {
+    const d = docDesignForDoc(docId);
+    const f = d ? viralFontById(d.posterFont) : null;
+    return f ? f.widthFactor : 1;
+  },
   sanitizeText: (t) => sanitizeBrandSafeEditorialText(t),
   authorize: (req) => {
     if (isDirectLocalRequest(req)) return isOwnPageOrLocalTool(req, true);

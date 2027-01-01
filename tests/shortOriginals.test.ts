@@ -26,6 +26,7 @@ import {
 } from '../server/shortOriginals';
 import { GeminiOrders } from '../server/geminiOrders';
 import type { TrailerRecipe } from '../server/viralTrailer';
+import { validateShortOnScreenTitle } from '../src/utils/viralTitle';
 
 const range = (from: number, count: number) => Array.from({ length: count }, (_, i) => from + i);
 const shots = (count: number) => range(1, count).map((n) => ({ n, image: `A cooper bends an oak stave over a small fire, scene ${n}`, motion: 'He leans on it; slow push-in', hasPeople: true }));
@@ -369,4 +370,65 @@ test('a viral recipe tells the scenes it names and does not describe', async () 
   const kept = normalizeViralOriginal(normalizeViralOriginal(raw as any, (x: string) => x) as any, (x: string) => x);
   assert.deepEqual(kept.lines[0].clips, [1]);
   assert.ok(viralOriginalIssues(kept, { narration: [] }).some((i) => !i.stops && /no describe: 9/.test(i.text)));
+});
+
+test('on-screen short titles strictly enforce <= 40 chars AND <= 2 lines at normal poster size (Raydel 01/01/2027 12:29 PM)', () => {
+  // 1) Raydel's exact bad title (53 chars) MUST be rejected
+  const badTsunami = validateShortOnScreenTitle('7:58 AM in Aceh: 1200 km Rupture Equal to 23000 Bombs');
+  assert.equal(badTsunami.ok, false);
+  assert.equal(badTsunami.reason, 'too_long');
+  assert.match(badTsunami.error || '', /máximo es 40/);
+
+  // 2) Clean short title (<= 40 chars, <= 2 lines) passes
+  const goodShort = validateShortOnScreenTitle('7:58 AM in Aceh: 23,000 Bombs');
+  assert.equal(goodShort.ok, true);
+  assert.ok(goodShort.lines.length <= 2);
+
+  // 3) Wide poster font (widthFactor = 1.6) rejects a 34-char title that wraps to 3 lines
+  const wideOverflow = validateShortOnScreenTitle('THE GREAT WALL OF CONSTANTINOPLE', { widthFactor: 1.6 });
+  assert.equal(wideOverflow.ok, false);
+  assert.equal(wideOverflow.reason, 'too_many_lines');
+  assert.match(wideOverflow.error || '', /máximo es 2/);
+
+  // 3b) Skeptic #1: indivisible wide single-line word / wide glyphs that overflow normal poster width are rejected
+  const singleWideWord = validateShortOnScreenTitle('WWWWWWWWWWWWWWWWWWWW');
+  assert.equal(singleWideWord.ok, false);
+  assert.equal(singleWideWord.reason, 'line_too_wide');
+  const indivisibleLong = validateShortOnScreenTitle('SUPERLONGINDIVISIBLEWORD28CH');
+  assert.equal(indivisibleLong.ok, false);
+  assert.equal(indivisibleLong.reason, 'line_too_wide');
+
+  // 4) Prompt asks Gemini for <= 40 chars and <= 2 lines in BOTH Spanish and English
+  const order = buildViralOriginalOrder({
+    token: 't1',
+    clipId: 'c1',
+    docTitle: 'Tsunami 2004',
+    topic: 'Aceh 2004',
+    title: 'Aceh 2004',
+    hook: 'The sea pulled back.',
+    now: '',
+    others: [],
+    story: ['1: IMAGE: ocean | VOICE: wave'],
+    wordRules: '',
+  });
+  assert.match(order, /at most 40 characters AND fitting on at most 2 lines/);
+
+  // 5) viralOriginalIssues blocks on long Spanish OR English title (`stops: true, must: true`)
+  const longViral = normalizeViralOriginal({
+    title: '7:58 AM in Aceh: 1200 km Rupture Equal to 23000 Bombs',
+    hook: 'A morning that changed the sea.',
+    shots: shots(8),
+    lines: Array.from({ length: 6 }, (_, i) => ({ text: words(`v${i}`, 32), clips: [i + 1] })),
+    en: { title: '7:58 AM in Aceh: 1200 km Rupture Equal to 23000 Bombs', lines: Array.from({ length: 6 }, (_, i) => ({ text: words(`e${i}`, 32) })) },
+  });
+  const viralTitleErrs = viralOriginalIssues(longViral, { narration: [] }).filter((i) => i.code === 'titulo');
+  assert.equal(viralTitleErrs.length, 2);
+  assert.ok(viralTitleErrs.every((i) => i.stops && i.must));
+
+  // 6) trailerIssues blocks new/original trailers with > 40-char title
+  const longTrailer = epic();
+  longTrailer.title = '7:58 AM IN ACEH: 1200 KM RUPTURE EQUAL TO 23000 BOMBS';
+  const trailerTitleErrs = trailerIssues(longTrailer, { narration: [], minTotalSec: 60 }).filter((i) => i.code === 'titulo');
+  assert.equal(trailerTitleErrs.length, 1);
+  assert.equal(trailerTitleErrs[0].stops, true);
 });

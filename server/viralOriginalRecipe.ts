@@ -19,6 +19,7 @@ import {
   viralOriginalFolder,
   type ViralOriginalRecipe,
 } from './shortOriginals';
+import { validateShortOnScreenTitle } from '../src/utils/viralTitle';
 
 export const ORIGINAL_SAFE_ID_RE = /^[A-Za-z0-9_-]{3,100}$/;
 export const MAX_SCENE_NAT_GAIN = 0.35;
@@ -145,6 +146,8 @@ export interface SaveManualOriginalRecipeDeps {
     docId: string,
     clipId: string
   ) => { ok: true; filePath: string } | { ok: false; ambiguous: true; matches: string[] };
+  /** Effective poster font widthFactor for `docId` (so save-time validation matches render-time validation). */
+  titleWidthFactorForDoc?: (docId: string) => number;
   sanitizeText?: (t: string) => string;
   now?: () => number;
 }
@@ -264,6 +267,17 @@ export function saveManualViralOriginalRecipe(
       status: 400,
       error: 'La receta del viral está incompleta: necesita título, al menos 5 frases y al menos 8 escenas.',
     };
+  }
+  const titleWf = deps.titleWidthFactorForDoc ? deps.titleWidthFactorForDoc(docId) : 1;
+  const titleCheckEs = validateShortOnScreenTitle(normalized.title, { widthFactor: titleWf, where: 'El título en pantalla' });
+  if (!titleCheckEs.ok) {
+    return { ok: false, status: 400, error: titleCheckEs.error || 'El título en pantalla es demasiado largo.' };
+  }
+  if (normalized.textsEn?.title) {
+    const titleCheckEn = validateShortOnScreenTitle(normalized.textsEn.title, { widthFactor: titleWf, where: 'El título en inglés en pantalla' });
+    if (!titleCheckEn.ok) {
+      return { ok: false, status: 400, error: titleCheckEn.error || 'El título en inglés en pantalla es demasiado largo.' };
+    }
   }
 
   if (previous?.recipe) {

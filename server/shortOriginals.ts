@@ -21,6 +21,8 @@ import {
 } from './viralTrailer';
 import { trailerTimePoint } from '../src/utils/trailerTime';
 import { checkTextsForForbiddenWords } from '../src/utils/brandSafeWords';
+import { SHORT_TITLE_MAX_CHARS, SHORT_TITLE_MAX_LINES, splitViralTitleLines, validateShortOnScreenTitle } from '../src/utils/viralTitle';
+import { trailerTitleLines } from './viralTrailer';
 import { checkVoiceCaptionParity } from './verticalQualityChecks';
 import {
   normalizeVerticalArchiveDisclosure,
@@ -347,7 +349,7 @@ export function estimateTrailerPlan(recipe: TrailerRecipe, minTotalSec: number):
 }
 
 export interface ShortIssue {
-  code: 'documental' | 'frase' | 'eslogan' | 'palabras' | 'cortes' | 'diseno' | 'escenas' | 'guion' | 'fechas' | 'archivo';
+  code: 'documental' | 'frase' | 'eslogan' | 'palabras' | 'cortes' | 'diseno' | 'escenas' | 'guion' | 'fechas' | 'archivo' | 'titulo';
   text: string;
   /** It stops the montage (until it is put right, or it is asked for anyway) */
   stops: boolean;
@@ -406,6 +408,7 @@ export function trailerIssues(
     voiceYears?: number[];
     requireArchiveImages?: boolean;
     allowedFileRoots?: string[];
+    titleWidthFactor?: number;
   }
 ): ShortIssue[] {
   const out: ShortIssue[] = [];
@@ -427,6 +430,21 @@ export function trailerIssues(
   const allTexts = trailerTexts(recipe);
   for (const t of allTexts) {
     if (hasSlogan(t.text)) out.push({ code: 'eslogan', stops, must: stops, text: `Lleva el eslogan del canal en ${t.where}: los cortos van sin él.` });
+  }
+  const titleWf = Number(ctx.titleWidthFactor) > 0 ? Number(ctx.titleWidthFactor) : 1;
+  for (const [where, rawTitle] of [
+    ['El título del tráiler', recipe.title],
+    ['El título en inglés del tráiler', recipe.titleEn || ''],
+  ] as const) {
+    if (!rawTitle.trim()) continue;
+    const check = validateShortOnScreenTitle(rawTitle, {
+      widthFactor: titleWf,
+      where,
+      splitLines: (text) => trailerTitleLines(text, (s) => splitViralTitleLines(s, titleWf)),
+    });
+    if (!check.ok && check.error) {
+      out.push({ code: 'titulo', stops, must: stops, text: check.error });
+    }
   }
   for (const bad of checkTextsForForbiddenWords(allTexts)) {
     out.push({
@@ -631,10 +649,10 @@ export function buildViralOriginalOrder(o: {
     `FACTS: only facts, figures and names that appear in the VOICE texts below. Never invent.`,
     `NUMBERS: in "text" write every number in words as it is spoken; when a line has numbers add "display" with the same sentence using digits, without thousands separators.`,
     `SHOTS: "shots" is the list of ALL the pictures of the short, 22 to 28, numbered from 1 with no gaps ("n"); each line has 1 or 2 of them in "clips", in order, and every shot is used exactly once. For each one: "image" (English, 25 to 45 words) is its opening frame: who or what, doing what, where, the light, the lens and the period details; "motion" (English, 10 to 25 words) is the one thing that happens and how the camera moves; "hasPeople" is true when any person is seen. ${SHOT_CARE_RULE}`,
-    `TITLE: "title" in Spanish, at most 60 characters, with one concrete fact and no clickbait. "hook" is the sentence shown at the start, at most 12 words.`,
+    `TITLE: "title" in Spanish, STRICTLY at most ${SHORT_TITLE_MAX_CHARS} characters AND fitting on at most ${SHORT_TITLE_MAX_LINES} lines on screen at normal poster size (NEVER write a long title expecting smaller letters), with one concrete fact and no clickbait. "hook" is the sentence shown at the start, at most 12 words.`,
     `MUSIC: "musicPrompt" is an order in English, under 300 characters, for a new instrumental piece (no vocals) with instruments of the story's time and place, that starts sparse, grows and leaves room for a voice.`,
     `PUBLICATION TEXTS (Spanish): "socialCaption" is 2 or 3 short sentences ending in an open question; "hashtags" are EXACTLY 3, each of two Spanish words in CamelCase, no word repeated; "pinnedComment" starts with one emoji and asks a concrete question.`,
-    `ENGLISH VERSION: add "en" with "title", "lines" (the SAME lines in the SAME order, each {"text","display"}, written natively in American English for a narrator, at least 175 words in all), "socialCaption", "hashtags" (3, two English words each) and "pinnedComment".`,
+    `ENGLISH VERSION: add "en" with "title" (STRICTLY at most ${SHORT_TITLE_MAX_CHARS} characters AND fitting on at most ${SHORT_TITLE_MAX_LINES} lines on screen at normal poster size), "lines" (the SAME lines in the SAME order, each {"text","display"}, written natively in American English for a narrator, at least 175 words in all), "socialCaption", "hashtags" (3, two English words each) and "pinnedComment".`,
     oneLine(o.wordRules, 6000).replace(/\|/g, '/'),
     `Return ONLY a valid JSON object (no markdown, no commentary) with this single top-level key: {"viralOriginal":{"order":"${o.token}","clipId":"${o.clipId}","title":"...","hook":"...","shots":[{"n":1,"image":"...","motion":"...","hasPeople":true}],"lines":[{"text":"...","display":"...","clips":[1,2]}],"musicPrompt":"...","socialCaption":"...","hashtags":"...","pinnedComment":"...","en":{"title":"...","lines":[{"text":"...","display":"..."}],"socialCaption":"...","hashtags":"...","pinnedComment":"..."}}}`,
     `THE DOCUMENTARY, SCENE BY SCENE (only for its facts: IMAGE is a picture already used, never repeat it; VOICE is a sentence already said, never repeat it): ${o.story.join('   ')}`,
@@ -652,9 +670,21 @@ export function viralOriginalIssues(
     requireArchiveImages?: boolean;
     kind?: 'viral' | 'dyk';
     allowedFileRoots?: string[];
+    titleWidthFactor?: number;
   }
 ): ShortIssue[] {
   const out: ShortIssue[] = [];
+  const titleWf = Number(ctx.titleWidthFactor) > 0 ? Number(ctx.titleWidthFactor) : 1;
+  for (const [where, rawTitle] of [
+    ['El título en pantalla', r.title],
+    ['El título en inglés en pantalla', r.textsEn?.title || ''],
+  ] as const) {
+    if (!rawTitle.trim()) continue;
+    const check = validateShortOnScreenTitle(rawTitle, { widthFactor: titleWf, where });
+    if (!check.ok && check.error) {
+      out.push({ code: 'titulo', stops: true, must: true, text: check.error });
+    }
+  }
   const texts: Array<[string, string]> = [
     ['el título', r.title],
     ['el gancho', r.hook],
