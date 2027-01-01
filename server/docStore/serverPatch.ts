@@ -7,7 +7,7 @@
  *   triggers `afterDirectCommit`, and returns `{ ok, mode: 'exact', rev, notSaved }`.
  * - When `docStore` is off/legacy: delegates to `legacyFallback()` for 100% backwards compatibility.
  */
-import type { LeafOp } from '../../src/sync/core/leaves';
+import { diffLeaves, type LeafOp } from '../../src/sync/core/leaves';
 import type { CommitCtx, OpsCommitResult } from './store';
 
 export interface ServerPatchLiveDocs {
@@ -75,4 +75,23 @@ export function patchDocFieldsExact(
 
   const saved = Boolean(legacyFallback());
   return { ok: saved, mode: 'legacy', notSaved: !saved, ...(saved ? {} : { reason: 'legacy-write-failed' }) };
+}
+
+/**
+ * P11-2/P11-3/P11-6: Computes exact keyed leaf ops for mutations inside `doc.clips` and commits ONLY those
+ * changed leaves via `patchDocFieldsExact`, never touching other clips or other fields of the documentary.
+ */
+export function patchDocClipsDiffExact(
+  liveDocs: ServerPatchLiveDocs,
+  docId: string,
+  beforeClips: ReadonlyArray<any>,
+  afterClips: ReadonlyArray<any>,
+  ctx: CommitCtx,
+  legacyFallback: () => boolean
+): ServerPatchResult {
+  const ops = diffLeaves({ clips: beforeClips }, { clips: afterClips });
+  if (!ops.length) {
+    return { ok: true, mode: liveDocs.storeOn ? 'exact' : 'legacy', notSaved: false, noop: true };
+  }
+  return patchDocFieldsExact(liveDocs, docId, ops, ctx, legacyFallback);
 }

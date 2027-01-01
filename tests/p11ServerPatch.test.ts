@@ -4,7 +4,8 @@ import os from 'node:os';
 import path from 'node:path';
 import { describe, it } from 'node:test';
 import { DocStore } from '../server/docStore/store';
-import { patchDocFieldsExact } from '../server/docStore/serverPatch';
+import { diffLeaves } from '../src/sync/core/leaves';
+import { patchDocClipsDiffExact, patchDocFieldsExact } from '../server/docStore/serverPatch';
 
 describe('P11: patchDocFieldsExact (exact field commits for server routes)', () => {
   it('commits ONLY the specified leaf paths without touching concurrent edits to other fields', () => {
@@ -193,5 +194,135 @@ describe('P11: patchDocFieldsExact (exact field commits for server routes)', () 
     assert.equal(res.ok, true);
     assert.equal(res.mode, 'legacy');
     assert.equal(legacyCalls, 1);
+  });
+
+  it('patchDocClipsDiffExact updates ONLY changed leaves of the targeted clip without touching sibling clips or title', () => {
+    const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'p11-clips-'));
+    try {
+      const store = new DocStore({
+        storeDir: path.join(tmp, 'doc-store'),
+        projectionPath: path.join(tmp, 'live.json'),
+        foreignDir: path.join(tmp, 'foreign'),
+        timers: false,
+      });
+      const initialClips = [
+        { clipNumber: 1, videoReady: true, archiveStatus: 'pending' },
+        { clipNumber: 2, videoReady: false, archiveStatus: 'pending' },
+      ];
+      store.boot({
+        readTrackedText: () =>
+          JSON.stringify([{ id: 'doc-36', title: 'Raydel Title', clips: initialClips }]),
+      });
+
+      const liveDocs = {
+        storeOn: true,
+        store,
+        applyWritesFlag: () => {},
+        afterDirectCommit: () => {},
+      };
+
+      // Concurrent edit to clip 1 AND title happens in store BEFORE clip 2 archive patch commits
+      const clip1Edited = structuredClone(initialClips);
+      clip1Edited[0].videoReady = false;
+      store.commitDocOps(
+        'doc-36',
+        [
+          { p: ['title'], k: 'set', nv: 'Raydel New Title' },
+          ...diffLeaves({ clips: initialClips }, { clips: clip1Edited }),
+        ],
+        { origin: { kind: 'tab' } },
+        { mode: 'force' }
+      );
+
+      // Clip 2 archive patch only diffs initialClips -> mutated clip 2
+      const afterClips = structuredClone(initialClips);
+      afterClips[1].archiveStatus = 'rejected';
+      const res = patchDocClipsDiffExact(
+        liveDocs,
+        'doc-36',
+        initialClips,
+        afterClips,
+        { origin: { kind: 'server', actor: 'archive-image-discard' } },
+        () => false
+      );
+      assert.equal(res.ok, true);
+      assert.equal(res.mode, 'exact');
+
+      const doc = store.getDoc('doc-36')!.doc as any;
+      assert.equal(doc.title, 'Raydel New Title');
+      assert.equal(doc.clips[0].videoReady, false); // concurrent clip 1 edit PRESERVED!
+      assert.equal(doc.clips[1].archiveStatus, 'rejected'); // clip 2 edit APPLIED!
+    } finally {
+      fs.rmSync(tmp, { recursive: true, force: true });
+    }
+  });
+
+  it('handles duplicate clipNumber entries without colliding and creates missing clipFaces cleanly across reload (Skeptic 0101-135038)', () => {
+    const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'p11-dup-faces-'));
+    try {
+      const storeOpts = {
+        storeDir: path.join(tmp, 'doc-store'),
+        projectionPath: path.join(tmp, 'live.json'),
+        foreignDir: path.join(tmp, 'foreign'),
+        timers: false,
+      };
+      const store1 = new DocStore(storeOpts);
+      const dupClips = [
+        { clipNumber: 7, videoSavedFileName: 'clip_07_a.mp4', archiveStatus: 'approved' },
+        { clipNumber: 7, videoSavedFileName: 'clip_07_b.mp4', archiveStatus: 'pending' },
+      ];
+      store1.boot({
+        readTrackedText: () => JSON.stringify([{ id: 'doc-dup', title: 'Dup Clips', clips: dupClips }]),
+      });
+
+      const liveDocs = {
+        storeOn: true,
+        store: store1,
+        applyWritesFlag: () => {},
+        afterDirectCommit: () => {},
+      };
+
+      // Mutate ONLY the 2nd clip with clipNumber=7 -> 1st must remain untouched!
+      const afterClips = structuredClone(dupClips);
+      afterClips[1].archiveStatus = 'rejected';
+      const cRes = patchDocClipsDiffExact(
+        liveDocs,
+        'doc-dup',
+        dupClips,
+        afterClips,
+        { origin: { kind: 'server', actor: 'archive-image-discard' } },
+        () => false
+      );
+      assert.equal(cRes.ok, true);
+
+      // Write clipFaces on a doc with NO clipFaces object yet, in two separate flushes
+      const f1 = patchDocFieldsExact(
+        liveDocs,
+        'doc-dup',
+        [{ p: ['clipFaces', 'clip_07_a.mp4'], k: 'set', nv: { w: 1920, h: 1080, boxes: [], at: 1 } }],
+        { origin: { kind: 'server', actor: 'clip-face-scan' } },
+        () => false
+      );
+      const f2 = patchDocFieldsExact(
+        liveDocs,
+        'doc-dup',
+        [{ p: ['clipFaces', 'clip_07_b.mp4'], k: 'set', nv: { w: 1920, h: 1080, boxes: [[0.1, 0.2, 0.3, 0.4]], at: 2 } }],
+        { origin: { kind: 'server', actor: 'clip-face-scan' } },
+        () => false
+      );
+      assert.equal(f1.ok, true);
+      assert.equal(f2.ok, true);
+
+      store1.flushSync();
+      const store2 = new DocStore(storeOpts);
+      store2.boot();
+      const reloaded = store2.getDoc('doc-dup')!.doc as any;
+      assert.equal(reloaded.clips[0].archiveStatus, 'approved');
+      assert.equal(reloaded.clips[1].archiveStatus, 'rejected');
+      assert.equal(reloaded.clipFaces['clip_07_a.mp4'].w, 1920);
+      assert.equal(reloaded.clipFaces['clip_07_b.mp4'].boxes.length, 1);
+    } finally {
+      fs.rmSync(tmp, { recursive: true, force: true });
+    }
   });
 });

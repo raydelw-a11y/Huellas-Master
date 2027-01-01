@@ -491,7 +491,7 @@ import { runBootstrap, startCompareMode } from './server/docStore/wiring';
 import { LiveDocs, type GuardStep, type WriteCtx } from './server/docStore/liveDocs';
 import { ClientShadowStore } from './server/docStore/clientShadow';
 import { clientOpsModeOf } from './server/docStore/flags';
-import { patchDocFieldsExact } from './server/docStore/serverPatch';
+import { patchDocClipsDiffExact, patchDocFieldsExact } from './server/docStore/serverPatch';
 import { createDocGitHub } from './server/docGitHub/index';
 import { createVoiceRejected, isPermanentVoiceReject } from './server/docGitHub/voiceRejected';
 import { voiceHoldNote } from './server/docGitHub/voice';
@@ -7457,18 +7457,29 @@ async function runFaceScan(docId: string, force: boolean, job: FaceScanJob) {
     let pending: Record<string, any> = {};
     let lastFlush = Date.now();
     const flush = () => {
-      if (!Object.keys(pending).length) return;
-      const list = readDocumentaries();
-      const idx = list.findIndex((d: any) => d && d.id === docId);
-      if (idx === -1) return;
-      list[idx] = {
-        ...list[idx],
-        clipFaces: mergeClipFaces(pending, list[idx].clipFaces),
-        updatedAt: new Date().toISOString(),
-      };
-      writeDocumentaries(list);
-      pending = {};
-      lastFlush = Date.now();
+      const entries = Object.entries(pending);
+      if (!entries.length) return;
+      const saved = patchDocFieldsExact(
+        liveDocs,
+        docId,
+        entries.map(([f, val]) => ({ p: ['clipFaces', f], k: 'set' as const, nv: val })),
+        { origin: { kind: 'server', actor: 'clip-face-scan' } },
+        () => {
+          const list = readDocumentaries();
+          const idx = list.findIndex((d: any) => d && d.id === docId);
+          if (idx === -1) return false;
+          list[idx] = {
+            ...list[idx],
+            clipFaces: mergeClipFaces(pending, list[idx].clipFaces),
+            updatedAt: new Date().toISOString(),
+          };
+          return writeDocumentaries(list) !== null;
+        }
+      );
+      if (saved.ok) {
+        pending = {};
+        lastFlush = Date.now();
+      }
     };
     for (const { f, full } of todo) {
       const r = await runFaceDetector(bin, full);
@@ -20842,6 +20853,11 @@ app.post('/api/flow/override-discarded-clip', async (req, res) => {
       return;
     }
 
+    if (!docsWritesAccepted()) {
+      res.status(503).json({ ok: false, notSaved: true, error: 'Las escrituras del almacén están pausadas.' });
+      return;
+    }
+
     const result = await withClipLifecycleLock(resolvedRoot, clipNumber, async () => {
       ensureDocumentarySubfolders(resolvedRoot);
       const clipsDir = path.join(resolvedRoot, '05_Clips_Video');
@@ -21149,6 +21165,7 @@ app.post('/api/flow/override-discarded-clip', async (req, res) => {
       if (freshDocIdx !== -1 && Array.isArray(freshDocs[freshDocIdx]?.clips)) {
         const docs = freshDocs;
         const docIdx = freshDocIdx;
+        const beforeClips = structuredClone(docs[docIdx].clips);
         let updatedDoc = false;
         docs[docIdx].clips = docs[docIdx].clips.map((c: any) => {
           if (Number(c?.clipNumber) !== clipNumber) return c;
@@ -21175,8 +21192,17 @@ app.post('/api/flow/override-discarded-clip', async (req, res) => {
           return nextClip;
         });
         if (updatedDoc) {
-          docs[docIdx].updatedAt = new Date().toISOString();
-          writeDocumentaries(docs, false);
+          patchDocClipsDiffExact(
+            liveDocs,
+            docs[docIdx].id,
+            beforeClips,
+            docs[docIdx].clips,
+            { origin: { kind: 'server', actor: 'override-discard-clip' } },
+            () => {
+              docs[docIdx].updatedAt = new Date().toISOString();
+              return writeDocumentaries(docs, false) !== null;
+            }
+          );
         }
       }
 
@@ -21243,6 +21269,11 @@ app.post('/api/flow/quarantine-rejected-clip', async (req, res) => {
         ok: false,
         error: 'No se encontró la carpeta local accesible del documental en tu Mac.',
       });
+      return;
+    }
+
+    if (!docsWritesAccepted()) {
+      res.status(503).json({ ok: false, notSaved: true, error: 'Las escrituras del almacén están pausadas.' });
       return;
     }
 
@@ -21413,6 +21444,7 @@ app.post('/api/flow/quarantine-rejected-clip', async (req, res) => {
       );
 
       if (docIdx !== -1 && Array.isArray(docs[docIdx]?.clips)) {
+        const beforeClips = structuredClone(docs[docIdx].clips);
         let updatedDoc = false;
         docs[docIdx].clips = docs[docIdx].clips.map((c: any) => {
           if (Number(c?.clipNumber) !== clipNumber) return c;
@@ -21437,8 +21469,17 @@ app.post('/api/flow/quarantine-rejected-clip', async (req, res) => {
           return nextClip;
         });
         if (updatedDoc) {
-          docs[docIdx].updatedAt = new Date().toISOString();
-          writeDocumentaries(docs, false);
+          patchDocClipsDiffExact(
+            liveDocs,
+            docs[docIdx].id,
+            beforeClips,
+            docs[docIdx].clips,
+            { origin: { kind: 'server', actor: 'purge-discarded-clip' } },
+            () => {
+              docs[docIdx].updatedAt = new Date().toISOString();
+              return writeDocumentaries(docs, false) !== null;
+            }
+          );
         }
       }
 
@@ -21511,6 +21552,11 @@ app.post('/api/flow/purge-discarded-clip', async (req, res) => {
       return;
     }
 
+    if (!docsWritesAccepted()) {
+      res.status(503).json({ ok: false, notSaved: true, error: 'Las escrituras del almacén están pausadas.' });
+      return;
+    }
+
     const result = await withClipLifecycleLock(resolvedRoot, clipNumber, async () => {
       ensureDocumentarySubfolders(resolvedRoot);
       const clipsDir = path.join(resolvedRoot, '05_Clips_Video');
@@ -21530,6 +21576,7 @@ app.post('/api/flow/purge-discarded-clip', async (req, res) => {
       );
 
       if (docIdx !== -1 && Array.isArray(docs[docIdx]?.clips)) {
+        const beforeClips = structuredClone(docs[docIdx].clips);
         let updatedDoc = false;
         docs[docIdx].clips = docs[docIdx].clips.map((c: any) => {
           if (Number(c?.clipNumber) !== clipNumber) return c;
@@ -21577,8 +21624,17 @@ app.post('/api/flow/purge-discarded-clip', async (req, res) => {
           return nextClip;
         });
         if (updatedDoc) {
-          docs[docIdx].updatedAt = new Date().toISOString();
-          writeDocumentaries(docs, false);
+          patchDocClipsDiffExact(
+            liveDocs,
+            docs[docIdx].id,
+            beforeClips,
+            docs[docIdx].clips,
+            { origin: { kind: 'server', actor: 'purge-discarded-clip' } },
+            () => {
+              docs[docIdx].updatedAt = new Date().toISOString();
+              return writeDocumentaries(docs, false) !== null;
+            }
+          );
         }
       }
 
@@ -21635,6 +21691,11 @@ app.post('/api/flow/load-and-upscale-single-clip', async (req, res) => {
         ok: false,
         error: 'No se encontró la carpeta local accesible del documental en tu Mac.',
       });
+      return;
+    }
+
+    if (!docsWritesAccepted()) {
+      res.status(503).json({ ok: false, notSaved: true, error: 'Las escrituras del almacén están pausadas.' });
       return;
     }
 
@@ -24589,11 +24650,21 @@ function patchArchiveClipInDocs(
   const clip =
     doc && Array.isArray(doc.clips) ? doc.clips.find((c: any) => Number(c?.clipNumber) === clipNumber) : null;
   if (!clip) return null;
+  const beforeClips = structuredClone(doc.clips);
   if (mutate(clip, doc) === false) return clip;
   clip.archiveUpdatedAt = Math.max(Date.now(), Number(clip.archiveUpdatedAt || 0) + 1);
-  doc.updatedAt = new Date().toISOString();
-  writeDocumentaries(docs, false);
-  return clip;
+  const saved = patchDocClipsDiffExact(
+    liveDocs,
+    doc.id,
+    beforeClips,
+    doc.clips,
+    { origin: { kind: 'server', actor: 'archive-clip-patch' } },
+    () => {
+      doc.updatedAt = new Date().toISOString();
+      return writeDocumentaries(docs, false) !== null;
+    }
+  );
+  return saved.ok ? clip : null;
 }
 
 function findDiskClipForArchive(resolvedRoot: string, docId: string, docTitle: string, clipNumber: number): any {
@@ -24838,6 +24909,11 @@ app.post('/api/archive-images/discard', async (req, res) => {
       return;
     }
 
+    if (!docsWritesAccepted()) {
+      res.status(503).json({ ok: false, notSaved: true, error: 'Las escrituras del almacén están pausadas.' });
+      return;
+    }
+
     const result = await withClipLifecycleLock(resolvedRoot, clipNumber, async () => {
       ensureDocumentarySubfolders(resolvedRoot);
       const clipsDir = path.join(resolvedRoot, '05_Clips_Video');
@@ -24893,6 +24969,7 @@ app.post('/api/archive-images/discard', async (req, res) => {
         aiImageRestored = restoreArchiveAiFallbackImage(clipsDir, clipNumber, discardedAt);
       } catch {}
 
+      const beforeClips = structuredClone(docs[docIdx].clips);
       docClip.isStaticBroll = true;
       docClip.brollOrigin = 'ai';
       docClip.archiveStatus = 'rejected';
@@ -24916,8 +24993,23 @@ app.post('/api/archive-images/discard', async (req, res) => {
       docClip.videoAuditStatus = 'idle';
       docClip.videoAuditReason = '';
       docClip.videoAuditIssues = [];
-      docs[docIdx].updatedAt = new Date().toISOString();
-      writeDocumentaries(docs, false);
+      const discardSaved = patchDocClipsDiffExact(
+        liveDocs,
+        docs[docIdx].id,
+        beforeClips,
+        docs[docIdx].clips,
+        { origin: { kind: 'server', actor: 'archive-image-discard' } },
+        () => {
+          docs[docIdx].updatedAt = new Date().toISOString();
+          return writeDocumentaries(docs, false) !== null;
+        }
+      );
+      if (!discardSaved.ok) {
+        return {
+          status: 503,
+          body: { ok: false, notSaved: true, error: 'No se pudo guardar el descarte (escrituras pausadas).' },
+        };
+      }
       console.log(
         `[ArchiveImages] Escena ${padded}: imagen real descartada (${removedFiles} archivos)${aiImageRestored ? ', imagen de IA devuelta' : ''}.`
       );
@@ -25128,6 +25220,7 @@ app.post('/api/archive-images/auto-fill', (req, res) => {
     // Terms sent by the page (slots of Stage 8) are saved in the clips before searching
     const slots: any[] = Array.isArray(req.body?.slots) ? req.body.slots : [];
     if (slots.length && Array.isArray(doc.clips)) {
+      const beforeClips = structuredClone(doc.clips);
       let changed = false;
       for (const slot of slots) {
         const n = Number(slot?.clipNumber || 0);
@@ -25146,8 +25239,21 @@ app.post('/api/archive-images/auto-fill', (req, res) => {
         changed = true;
       }
       if (changed) {
-        doc.updatedAt = new Date().toISOString();
-        writeDocumentaries(docs, false);
+        const slotsSaved = patchDocClipsDiffExact(
+          liveDocs,
+          doc.id,
+          beforeClips,
+          doc.clips,
+          { origin: { kind: 'server', actor: 'archive-auto-fill-slots' } },
+          () => {
+            doc.updatedAt = new Date().toISOString();
+            return writeDocumentaries(docs, false) !== null;
+          }
+        );
+        if (!slotsSaved.ok) {
+          res.status(503).json({ ok: false, notSaved: true, error: 'Las escrituras del almacén están pausadas.' });
+          return;
+        }
       }
     }
     const prev = archiveAutoFillJobs.get(docId);
