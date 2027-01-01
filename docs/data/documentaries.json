@@ -6,7 +6,7 @@
     "productionType": "DOCUMENTAL_16X9",
     "status": "planificacion",
     "createdAt": "2026-12-19T17:06:14.933Z",
-    "updatedAt": "2027-01-01T19:23:19.396Z",
+    "updatedAt": "2027-01-01T19:27:54.030Z",
     "primaryLanguage": "en",
     "primaryLanguageLocked": true,
     "promptConfig": {
@@ -12392,7 +12392,7 @@
         "reviewedForEditor": false,
         "recreated": true,
         "auditStatus": "ok",
-        "auditReason": "Imagen de archivo no 16:9 alejada con fondo desenfocado y oscurecido de la misma imagen (0 cr, 60 fps), miniatura refrescada.",
+        "auditReason": "Franjas negras eliminadas: portada completa A General History of the Pyrates (1724) centrada sobre su misma imagen desenfocada y oscurecida (0 cr, 60 fps), miniatura refrescada.",
         "isStaticBroll": true,
         "brollCameraMotion": "zoom_in",
         "archiveSearchTerms": [
@@ -12424,7 +12424,7 @@
         "videoAuditIssues": [],
         "reviewedUpdatedAt": 1798694208721,
         "videoSavedFileName": "282_Create_an_image_in_16_Broll_4K.mp4",
-        "videoSavedAt": 1798831158000,
+        "videoSavedAt": 1798831671000,
         "videoDiscardOverriddenAt": 1797863664500,
         "brollOrigin": "archive",
         "archiveImage": {
@@ -20415,7 +20415,7 @@
         "at": 1798243626771
       }
     },
-    "rev": 1798827300452
+    "rev": 1798827300453
   },
   {
     "id": "doc-1795222673241-r5vg",
