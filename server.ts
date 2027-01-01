@@ -60,6 +60,12 @@ import {
   type LiveQueueJobHint,
 } from './server/colaVideosRead';
 import {
+  buildArchiveContainZoompanExprs,
+  buildArchivePreparedFilterComplex,
+  parseFfmpegImageDims,
+  shouldUseBlurredBackdropForArchive,
+} from './server/archiveBrollFraming';
+import {
   extractPublishedNetworksFromColaItem,
   isValidOriginalRecordForClip,
   loadSavedViralClipsFromFile,
@@ -19120,7 +19126,27 @@ async function renderStaticBrollImageTo4K60OnDisk(
       break;
   }
 
-  // Single-frame 4K Lanczos cover+crop (NO -loop 1!) -> subpixel zoompan direct to 1080p 60fps
+  // Probe source dimensions (retry once, fail closed if unreadable — Skeptic #3) so non-matching archive images
+  // are placed zoomed-out over their own blurred backdrop with edge-safe centered motion (Skeptic #2).
+  let srcDims = await probeArchiveImageDims(inputImagePath);
+  if (!srcDims.width || !srcDims.height) {
+    srcDims = await probeArchiveImageDims(inputImagePath);
+  }
+  if (!srcDims.width || !srcDims.height) {
+    throw new Error('No se pudieron leer las dimensiones de la imagen para calcular su encuadre.');
+  }
+  const useBlurredBackdrop = shouldUseBlurredBackdropForArchive(srcDims.width, srcDims.height, preW, preH);
+  const preparedFilter = useBlurredBackdrop
+    ? buildArchivePreparedFilterComplex(srcDims.width, srcDims.height, preW, preH, 'yuv420p')
+    : null;
+  if (useBlurredBackdrop) {
+    const safeMotion = buildArchiveContainZoompanExprs(motion, P);
+    zExpr = safeMotion.zExpr;
+    xExpr = safeMotion.xExpr;
+    yExpr = safeMotion.yExpr;
+  }
+
+  // Single-frame 4K Lanczos cover+crop (or zoomed-out contain over blurred self-backdrop) -> subpixel zoompan direct to 1080p 60fps
   const vfFilter = [
     `scale=${preW}:${preH}:force_original_aspect_ratio=increase:flags=lanczos`,
     `crop=${preW}:${preH}`,
@@ -19130,6 +19156,14 @@ async function renderStaticBrollImageTo4K60OnDisk(
     `unsharp=3:3:0.35:3:3:0.0`,
     `format=yuv420p`,
   ].join(',');
+  const videoFilterArgs = preparedFilter
+    ? [
+        '-filter_complex',
+        `${preparedFilter.filterComplex};${preparedFilter.outputLabel}zoompan=z=${zExpr}:x=${xExpr}:y=${yExpr}:d=${totalFrames}:s=${outW}x${outH}:fps=${fps},unsharp=3:3:0.35:3:3:0.0,format=yuv420p[vout]`,
+        '-map',
+        '[vout]',
+      ]
+    : ['-vf', vfFilter, '-map', '0:v:0'];
 
   const runFfmpegCmd = (args: string[]) =>
     new Promise<void>((resolve, reject) => {
@@ -19176,10 +19210,7 @@ async function renderStaticBrollImageTo4K60OnDisk(
       'lavfi',
       '-i',
       'anullsrc=channel_layout=stereo:sample_rate=48000',
-      '-vf',
-      vfFilter,
-      '-map',
-      '0:v:0',
+      ...videoFilterArgs,
       '-map',
       '1:a:0',
       '-c:v',
@@ -19224,10 +19255,7 @@ async function renderStaticBrollImageTo4K60OnDisk(
       'lavfi',
       '-i',
       'anullsrc=channel_layout=stereo:sample_rate=48000',
-      '-vf',
-      vfFilter,
-      '-map',
-      '0:v:0',
+      ...videoFilterArgs,
       '-map',
       '1:a:0',
       '-c:v',
@@ -24515,8 +24543,7 @@ function probeArchiveImageDims(file: string): Promise<{ width: number; height: n
       ['-hide_banner', '-nostdin', '-i', file],
       { timeout: 20000, maxBuffer: 2 * 1024 * 1024 },
       (_err, _out, stderr) => {
-        const m = String(stderr || '').match(/Video:[^\n]*?,\s*(\d{2,6})x(\d{2,6})\b/);
-        resolve(m ? { width: Number(m[1]), height: Number(m[2]) } : { width: 0, height: 0 });
+        resolve(parseFfmpegImageDims(String(stderr || '')));
       }
     );
   });
@@ -24537,17 +24564,8 @@ async function prepareArchiveImageForFormat(
   const H = vertical ? 3840 : 2160;
   const dims = await probeArchiveImageDims(inputPath);
   if (!dims.width || !dims.height) throw new Error('No se pudo leer la imagen de archivo descargada.');
-  const contain = Math.abs(dims.width / dims.height / (W / H) - 1) > 0.12;
-  const bgW = Math.round(W / 8);
-  const bgH = Math.round(H / 8);
-  const filter = contain
-    ? [
-        '[0:v]split=2[srcbg][srcfg]',
-        `[srcbg]scale=${bgW}:${bgH}:force_original_aspect_ratio=increase,crop=${bgW}:${bgH},format=yuv444p,gblur=sigma=7,eq=brightness=-0.3:saturation=0.6,scale=${W}:${H}:flags=bicubic[bg]`,
-        `[srcfg]scale=${W}:${H}:force_original_aspect_ratio=decrease:flags=lanczos,format=yuv444p[fg]`,
-        '[bg][fg]overlay=x=(main_w-overlay_w)/2:y=(main_h-overlay_h)/2,format=yuvj420p[out]',
-      ].join(';')
-    : `[0:v]scale=${W}:${H}:force_original_aspect_ratio=increase:flags=lanczos,crop=${W}:${H},format=yuvj420p[out]`;
+  const built = buildArchivePreparedFilterComplex(dims.width, dims.height, W, H, 'yuvj420p');
+  const filter = built.filterComplex;
   await new Promise<void>((resolve, reject) => {
     execFile(
       resolveFfmpegBin(),
@@ -24586,7 +24604,7 @@ async function prepareArchiveImageForFormat(
   if (!fs.existsSync(outputPath) || fs.statSync(outputPath).size < 20000) {
     throw new Error('La imagen de archivo preparada salió vacía.');
   }
-  return { mode: contain ? 'contain' : 'cover', srcWidth: dims.width, srcHeight: dims.height };
+  return { mode: built.mode, srcWidth: dims.width, srcHeight: dims.height };
 }
 
 function findArchiveAiFallbackImage(clipsDir: string, clipNumber: number): string {
