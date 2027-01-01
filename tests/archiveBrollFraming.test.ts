@@ -74,6 +74,11 @@ test('buildArchivePreparedFilterComplex preserves RGBA alpha, uses 88% even dims
     assert.match(exprs.zExpr, /1\.06|0\.06/);
     assert.match(exprs.xExpr, /iw-iw\/zoom/);
   }
+  // Raydel 01/01 3:04 PM: route maps (disableZoom=true or motion='static') MUST stay completely still (zoom 1.0, zero pan)
+  const routeStatic = buildArchiveContainZoompanExprs('zoom_in', 'P', { disableZoom: true });
+  assert.equal(routeStatic.zExpr, `'1.0'`);
+  assert.equal(routeStatic.xExpr, `'iw/2-(iw/zoom/2)'`);
+  assert.equal(routeStatic.yExpr, `'ih/2-(ih/zoom/2)'`);
 
   // Second pass on already-prepared 3840x2160 stays cover (no double-shrink or double-blur)
   const secondPass = buildArchivePreparedFilterComplex(3840, 2160, 3840, 2160, 'yuv420p');

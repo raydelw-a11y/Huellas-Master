@@ -1012,7 +1012,7 @@ export function runVoiceMusicBalanceCheck(
   } = {}
 ): Promise<VoiceMusicBalanceCheckResult> {
   const mode: 'stems' | 'mp4' = opts.mode || (opts.musicPath ? 'stems' : 'mp4');
-  const minDb = Number.isFinite(Number(opts.minDb)) && Number(opts.minDb) > 0 ? Number(opts.minDb) : 14.0;
+  const minDb = Number.isFinite(Number(opts.minDb)) && Number(opts.minDb) > 0 ? Number(opts.minDb) : 17.0;
   const script = opts.scriptPath || DEFAULT_VOICE_MUSIC_BALANCE_SCRIPT;
   const nodeBin = opts.nodeBin || process.execPath;
   const emptySkip = (error: string): VoiceMusicBalanceCheckResult => ({

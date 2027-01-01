@@ -490,7 +490,7 @@ export function buildTimelineAssemblySpecs(params: {
       silenceWindows,
       outputPath: params.audioMixOutputPath,
       allowTtsSpend: opts.allowTtsSpend === true,
-      ...(opts.normalizeLoudness !== false ? { loudnormTarget: { i: -16, tp: -1.5, lra: 11 } } : {}),
+      ...(opts.normalizeLoudness !== false ? { loudnormTarget: { i: -14, tp: -1.0, lra: 11 } } : {}),
       ...(opts.allowShortForTest ? { allowShortForTest: true } : {}),
     };
   }

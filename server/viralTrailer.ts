@@ -1834,7 +1834,7 @@ export function buildTrailerFfmpeg(input: TrailerGraphInput, audioOnly: boolean)
     // sentence does not push the music out of hearing. Measured on the pilot, the voice stays 9 dB or more
     // over the music at its loudest and about 20 dB over it at its quietest
     `[${scoreIdx}:a]aresample=48000,aformat=sample_fmts=fltp:channel_layouts=stereo,volume=${input.scoreGain.toFixed(3)}[sc0]`,
-    `[sc0][vkey]sidechaincompress=threshold=0.012:ratio=8:attack=15:release=600:mix=0.9[scd]`,
+    `[sc0][vkey]sidechaincompress=threshold=0.012:ratio=10:attack=15:release=600:mix=0.95[scd]`,
     // The effects give way too, more gently: a hit between two words still lands, its tail does not cover the next one
     `[${sfxIdx}:a]aresample=48000,aformat=sample_fmts=fltp:channel_layouts=stereo,volume=${input.sfxGain.toFixed(3)}[fx0]`,
     `[fx0][vkey2]sidechaincompress=threshold=0.03:ratio=3:attack=10:release=250[fx]`
@@ -1843,7 +1843,7 @@ export function buildTrailerFfmpeg(input: TrailerGraphInput, audioOnly: boolean)
   const mixIn = `[voc][scd][fx]${natLabel}${accLabel}`;
   parts.push(
     `${mixIn}amix=inputs=${3 + (natLabel ? 1 : 0) + (accLabel ? 1 : 0)}:normalize=0:duration=longest,volume=${input.mixGainDb.toFixed(2)}dB,` +
-      `alimiter=limit=0.794:attack=3:release=120:level=disabled,atrim=0:${total.toFixed(4)},` +
+      `alimiter=limit=0.891:attack=3:release=120:level=disabled,atrim=0:${total.toFixed(4)},` +
       `afade=t=out:st=${Math.max(0, total - 0.45).toFixed(3)}:d=0.45[aout]`
   );
   const inputs = args.flatMap((a) => (a === '-i' ? ['-threads', String(TRAILER_INPUT_THREADS), a] : [a]));

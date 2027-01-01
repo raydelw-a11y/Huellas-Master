@@ -62,9 +62,17 @@ import {
 import {
   buildArchiveContainZoompanExprs,
   buildArchivePreparedFilterComplex,
+  isStaticArchiveMotion,
   parseFfmpegImageDims,
   shouldUseBlurredBackdropForArchive,
 } from './server/archiveBrollFraming';
+import {
+  evaluateStandardVolumeCompliance,
+  measureFinalFileLoudness,
+  STANDARD_MAX_TRUE_PEAK_DBTP,
+  STANDARD_PEAK_LIMITER_LINEAR,
+  STANDARD_TARGET_LUFS,
+} from './server/standardVolume';
 import {
   buildColaDocumentalesSnapshot,
   type DocNetworkKey,
@@ -9436,9 +9444,9 @@ app.post('/api/editor/update-clip-reframe-9x16', (req, res) => {
 
 let hevc8KHardwareOk = false;
 
-/** Target loudness of every export (YouTube plays everything at about -14 LUFS). */
-const EXPORT_TARGET_LUFS = -14;
-const EXPORT_PEAK_LIMIT = 0.841; // -1.5 dBFS
+/** Target loudness of every export (Raydel standard 01/01/2027: -14 LUFS integrated, -1 dBTP peak). */
+const EXPORT_TARGET_LUFS = STANDARD_TARGET_LUFS;
+const EXPORT_PEAK_LIMIT = STANDARD_PEAK_LIMITER_LINEAR; // -1.0 dBFS (-1 dBTP ceiling)
 
 /**
  * Brings a finished export to EXPORT_TARGET_LUFS in place: loudnorm only measures, then one fixed gain and a
@@ -9469,7 +9477,7 @@ async function normalizeExportLoudness(
         resolve({ code: 1, stderr: err });
       });
     });
-  const measure = await runFf(['-hide_banner', '-nostats', '-i', filePath, '-vn', '-af', `loudnorm=I=${EXPORT_TARGET_LUFS}:TP=-1.5:LRA=11:print_format=json`, '-f', 'null', '-']);
+  const measure = await runFf(['-hide_banner', '-nostats', '-i', filePath, '-vn', '-af', `loudnorm=I=${EXPORT_TARGET_LUFS}:TP=${STANDARD_MAX_TRUE_PEAK_DBTP}:LRA=11:print_format=json`, '-f', 'null', '-']);
   const jsonMatch = measure.stderr.match(/\{[^{}]*"input_i"[^{}]*\}/);
   if (measure.code !== 0 || !jsonMatch) return { applied: false, message: 'sin pista de audio que medir' };
   const stats = JSON.parse(jsonMatch[0]);
@@ -9498,10 +9506,60 @@ async function normalizeExportLoudness(
     } catch {}
     return { applied: false, message: `falló el ajuste (${inputI.toFixed(1)} LUFS, se deja igual)` };
   }
+  // Skeptic #1 + #4: validate the temp file BEFORE replacing the original, and fail closed if non-compliant!
+  const postMetrics = await measureFinalFileLoudness(ffmpegBin, outPath);
+  const compliance = evaluateStandardVolumeCompliance({
+    integratedLufs: postMetrics?.integratedLufs ?? null,
+    truePeakDbtp: postMetrics?.truePeakDbtp ?? null,
+    hasVoice: false,
+  });
+  if (!postMetrics || !compliance.ok) {
+    try {
+      fs.unlinkSync(outPath);
+    } catch {}
+    const reason = compliance.blockingReasons.join(' | ') || 'medición final de audio fallida';
+    console.warn(`[AudioStandard] Ajuste rechazado en ${path.basename(filePath)} (original conservado): ${reason}`);
+    return {
+      applied: false,
+      message: `ajuste rechazado por norma de volumen (${reason})`,
+    };
+  }
   fs.unlinkSync(filePath);
   fs.renameSync(outPath, filePath);
-  return { applied: true, gainDb, message: `${inputI.toFixed(1)} LUFS → ${EXPORT_TARGET_LUFS} LUFS (${gainDb >= 0 ? '+' : ''}${gainDb.toFixed(1)} dB)` };
+  return {
+    applied: true,
+    gainDb,
+    message: `${inputI.toFixed(1)} LUFS → ${postMetrics.integratedLufs.toFixed(1)} LUFS (${gainDb >= 0 ? '+' : ''}${gainDb.toFixed(1)} dB, TP ${postMetrics.truePeakDbtp.toFixed(1)} dBTP)`,
+  };
 }
+
+app.post('/api/audio/check-standard-volume', async (req, res) => {
+  if (!isDirectLocalRequest(req)) {
+    return res.status(403).json({ ok: false, error: 'Solo peticiones locales directas desde la Mac.' });
+  }
+  try {
+    const filePath = String(req.body?.filePath || '').trim();
+    if (!filePath || !fs.existsSync(filePath)) {
+      return res.status(400).json({ ok: false, error: 'Archivo de video no encontrado.' });
+    }
+    const hasVoice = req.body?.hasVoice !== false;
+    const ffmpegBin = resolveFfmpegBin();
+    const metrics = await measureFinalFileLoudness(ffmpegBin, filePath);
+    const voiceOverMusicDb =
+      req.body?.voiceOverMusicDb !== undefined && Number.isFinite(Number(req.body.voiceOverMusicDb))
+        ? Number(req.body.voiceOverMusicDb)
+        : null;
+    const evaluation = evaluateStandardVolumeCompliance({
+      integratedLufs: metrics?.integratedLufs ?? null,
+      truePeakDbtp: metrics?.truePeakDbtp ?? null,
+      voiceOverMusicDb,
+      hasVoice,
+    });
+    return res.json({ ok: true, filePath, ...evaluation });
+  } catch (err: any) {
+    return res.status(500).json({ ok: false, error: err?.message || 'Error midiendo el volumen estándar.' });
+  }
+});
 
 // Window render ("solo el tramo"): the exporter can be asked for just the part of the timeline a viral clip
 // needs. Only the clips that overlap the windows are encoded — each one whole, exactly as in a full export (same
@@ -19080,9 +19138,11 @@ async function renderStaticBrollImageTo4K60OnDisk(
   outputVideoPath: string,
   motionRaw: string = 'zoom_in',
   durationSecRaw: number = 8,
-  aspectRatio: string = '16:9'
+  aspectRatio: string = '16:9',
+  opts?: { disableZoom?: boolean }
 ): Promise<void> {
   const ffmpegBin = resolveFfmpegBin();
+  const disableZoom = Boolean(opts?.disableZoom) || isStaticArchiveMotion(motionRaw);
   const motion = normalizeServerBrollMotion(motionRaw);
   const durationSec = Math.max(2, Math.min(30, Number(durationSecRaw) || 8));
   const fps = 60;
@@ -19147,10 +19207,15 @@ async function renderStaticBrollImageTo4K60OnDisk(
     ? buildArchivePreparedFilterComplex(srcDims.width, srcDims.height, preW, preH, 'yuv420p')
     : null;
   if (useBlurredBackdrop) {
-    const safeMotion = buildArchiveContainZoompanExprs(motion, P);
+    const safeMotion = buildArchiveContainZoompanExprs(motion, P, { disableZoom });
     zExpr = safeMotion.zExpr;
     xExpr = safeMotion.xExpr;
     yExpr = safeMotion.yExpr;
+  } else if (disableZoom) {
+    // Raydel 01/01 3:04 PM: route maps MUST stay static (zero zoom, zero pan) so routes stay locked to the map.
+    zExpr = `'1.0'`;
+    xExpr = `'iw/2-(iw/zoom/2)'`;
+    yExpr = `'ih/2-(ih/zoom/2)'`;
   }
 
   // Single-frame 4K Lanczos cover+crop (or zoomed-out contain over blurred self-backdrop) -> subpixel zoompan direct to 1080p 60fps

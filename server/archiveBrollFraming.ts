@@ -119,15 +119,30 @@ export function buildArchivePreparedFilterComplex(
   };
 }
 
+/** True when motion explicitly requests zero zoom/pan (e.g. route maps — Raydel 01/01 3:04 PM). */
+export function isStaticArchiveMotion(motionRaw: unknown): boolean {
+  return /^(?:static|none|route_map)$/i.test(String(motionRaw || '').trim());
+}
+
 /**
  * Returns smooth zoom + gentle pan zoompan expressions for `contain` archive frames
  * (Raydel's rule, 01/01/2027 2:35 PM: "las fotos de archivo se acerquen y tengan un paneo suave").
  * Always keeps the 88% foreground strictly inside the viewport with >= 2.3% blurred margin on every side.
+ * Raydel's rule (01/01/2027 3:04 PM): route maps (`disableZoom: true` or `isStaticArchiveMotion(motion)`) stay
+ * completely still (`zoom = 1.0`, zero pan) so anchored routes never drift off the map.
  */
 export function buildArchiveContainZoompanExprs(
   motion: string,
-  progressExpr: string
+  progressExpr: string,
+  opts?: { disableZoom?: boolean }
 ): { zExpr: string; xExpr: string; yExpr: string } {
+  if (opts?.disableZoom || isStaticArchiveMotion(motion)) {
+    return {
+      zExpr: `'1.0'`,
+      xExpr: `'iw/2-(iw/zoom/2)'`,
+      yExpr: `'ih/2-(ih/zoom/2)'`,
+    };
+  }
   const delta = (ARCHIVE_CONTAIN_MAX_ZOOM - 1).toFixed(2);
   const maxZ = ARCHIVE_CONTAIN_MAX_ZOOM.toFixed(2);
   const pMin = ARCHIVE_CONTAIN_PAN_MIN.toFixed(2);
