@@ -6,7 +6,7 @@
     "productionType": "DOCUMENTAL_16X9",
     "status": "planificacion",
     "createdAt": "2026-12-19T17:06:14.933Z",
-    "updatedAt": "2027-01-01T20:05:23.048Z",
+    "updatedAt": "2027-01-01T20:06:11.231Z",
     "primaryLanguage": "en",
     "primaryLanguageLocked": true,
     "promptConfig": {
@@ -8490,7 +8490,15 @@
           "searchTerm": "Boston Gazette Woodes Rogers Proclamation 1720"
         },
         "archiveUpdatedAt": 1798754047542,
-        "archiveStatus": "found"
+        "archiveStatus": "found",
+        "agentReviews": [
+          {
+            "by": "Video 36",
+            "atMs": 1798833971115,
+            "note": "Re-renderizado preventivo a 60 fps reales con interpolación cúbica subpíxel (0 cr): vibración bajó de CV 0.57 a CV 0.02 (28× más suave). Fondo desenfocado + zoom suave sobre proclamación Boston Gazette de Woodes Rogers.",
+            "versionKey": "file:166_Create_an_image_in_16_Broll_4K.mp4|saved:1798833921976|arch:https://commons.wikimedia.org/wiki/File:Boston_Gazette_Woodes_Rogers_Proclamation.jpg|archAt:1798754047542"
+          }
+        ]
       },
       {
         "id": "clip-167-1797829971197-167",
@@ -8690,7 +8698,15 @@
           "imageUrl": "https://upload.wikimedia.org/wikipedia/commons/8/87/Bahama_and_windward_passage_-_btv1b59708574.jpg",
           "author": "Jeremiah Seller & Charles Price"
         },
-        "reviewedUpdatedAt": 1798831963130
+        "reviewedUpdatedAt": 1798831963130,
+        "agentReviews": [
+          {
+            "by": "Video 36",
+            "atMs": 1798833970848,
+            "note": "Rehecho estático (0 cr, VFX 5e5906d7): mapa 100% inmóvil sin zoom ni paneo para mostrar la trayectoria completa (Nassau → Berry Islands → Hispaniola / Jamaica) sin recortes. SHA 43995f4b984214cd.",
+            "versionKey": "file:172_Archivo_Mapa_Bahamas_1720_4K.mp4|saved:1798833921976|arch:https://upload.wikimedia.org/wikipedia/commons/8/87/Bahama_and_windward_passage_-_btv1b59708574.jpg"
+          }
+        ]
       },
       {
         "id": "clip-173-1797829971197-173",
@@ -11358,7 +11374,15 @@
         "reframeFocusXEnd": 50,
         "reframeFocusY": 50,
         "reframeConfidence": 0.8,
-        "reframeReason": "Plano sin personas: encuadre central fijo (50%), sin paneo ni enfoque lateral"
+        "reframeReason": "Plano sin personas: encuadre central fijo (50%), sin paneo ni enfoque lateral",
+        "agentReviews": [
+          {
+            "by": "Video 36",
+            "atMs": 1798833970999,
+            "note": "Re-renderizado a 60 fps reales con interpolación cúbica subpíxel (0 cr, eliminado zoompan entero que hacía vibrar): vibración bajó de CV 1.43 a CV 0.03 (48× más suave). Fondo desenfocado + zoom suave sobre Court of Admiralty 1720.",
+            "versionKey": "file:251_Create_an_image_in_16_Broll_4K.mp4|saved:1798833921976|arch:https://commons.wikimedia.org/wiki/File:The_Tryals_Of_Captain_John_Rackham_and_Other_Pirates.pdf|archAt:1798370400000"
+          }
+        ]
       },
       {
         "id": "clip-252-1797829971206-252",
@@ -12449,7 +12473,15 @@
         "reframeFocusY": 50,
         "reframeConfidence": 0.8,
         "reframeReason": "Plano sin personas: encuadre central fijo (50%), sin paneo ni enfoque lateral",
-        "previousVideoPrompt": "Clip 282 (ARCHIVE KEN BURNS): Very gentle 8-second push-in keeping full 1724 title page from \"A GENERAL HISTORY OF THE PYRATES\" to \"1724\" completely readable and unclipped (silent anullsrc track)."
+        "previousVideoPrompt": "Clip 282 (ARCHIVE KEN BURNS): Very gentle 8-second push-in keeping full 1724 title page from \"A GENERAL HISTORY OF THE PYRATES\" to \"1724\" completely readable and unclipped (silent anullsrc track).",
+        "agentReviews": [
+          {
+            "by": "Video 36",
+            "atMs": 1798833971231,
+            "note": "Rehecho según nueva regla de archivos verticales (0 cr, 60 fps subpíxel cúbico, CV 1.44 → 0.06): más cerca sobre fondo desenfocado con paneo suave de abajo hacia arriba (coseno) que termina en el título principal y «Mary Read and Anne Bonny",
+            "versionKey": "file:282_Create_an_image_in_16_Broll_4K.mp4|saved:1798833921976|arch:https://archive.org/download/generalhistoryof00defo/page/leaf5.jpg|archAt:1797863665041"
+          }
+        ]
       },
       {
         "id": "clip-283-1797829971210-283",
@@ -20372,7 +20404,7 @@
         "at": 1798243626771
       }
     },
-    "rev": 1798827300479
+    "rev": 1798827300483
   },
   {
     "id": "doc-1795222673241-r5vg",
