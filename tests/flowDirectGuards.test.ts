@@ -461,8 +461,8 @@ test('Flow Image->Video switch: native CDP fallback opens Settings, switches Vid
         };
       }
       // Attempt 2 (Native CDP fallback)
-      if (expr.includes('return { hasSettings: true, open: activePanes().length > 0, pt: centerOf(stBtn) }')) {
-        return { hasSettings: true, open: panelOpen, pt: { x: 100, y: 200 } };
+      if (expr.includes('occludedByBackdrop')) {
+        return { hasSettings: true, open: panelOpen, occludedByBackdrop: false, pt: { x: 100, y: 200 } };
       }
       if (expr.includes('return activePanes().length > 0;')) {
         if (keys.includes('Escape')) { panelOpen = false; return false; }
@@ -979,11 +979,13 @@ test('ensureDirectPromptMode recovers from stuck Nano Banana 3 via /animate slas
     if (expr.includes('hm_pre_direct_')) {
       return { hasSettings: true, modeConfirmed: false, framesConfirmed: false, x1Confirmed: true, lowerSelected: false, finalStTxt: '🍌 Nano Banana 3 crop_9_16 x1' };
     }
-    if (expr.includes('cdk-overlay-backdrop') && expr.includes('activePanes().length > 0')) {
+    if (expr.includes('occludedByBackdrop')) {
       cdpPass += 1;
-      return cdpPass === 1; // stray backdrop on pass 1
+      return cdpPass === 1
+        ? { hasSettings: true, open: false, occludedByBackdrop: true }
+        : { hasSettings: true, open: true, occludedByBackdrop: false, pt: { x: 200, y: 600 } };
     }
-    if (expr.includes('scrollIntoView') && expr.includes('Settings trigger')) {
+    if (expr.includes('Settings trigger') && expr.includes('pt: centerOf(stBtn) || undefined')) {
       return { hasSettings: true, open: true, pt: { x: 200, y: 600 } };
     }
     if (expr.includes('allowedModeLabelsJson') || expr.includes('stripIcon(raw)')) {
@@ -1023,11 +1025,21 @@ test('ensureDirectPromptMode recovers from stuck Nano Banana 3 via /animate slas
   assert.equal(okRes.lowerPrioritySelected, true);
 
   // Case B: Even after slash fallback, if trigger still stays on Nano Banana 3, MUST fail closed!
+  // Also verifies Skeptic R1 #3: when occludedByBackdrop is false (unrelated dialog elsewhere), Escape is NOT sent before opening Settings.
+  let escapeBeforeSettingsB = 0;
+  let openedSettingsB = false;
   const drvB: any = Object.create(FlowCdpDriver.prototype);
   drvB.sessionId = 'sess-slash-fail';
   drvB.sleep = async () => {};
-  drvB.nativeClickPoint = async () => {};
-  drvB.cdp = { send: async () => ({}) };
+  drvB.nativeClickPoint = async () => { openedSettingsB = true; };
+  drvB.cdp = {
+    send: async (method: string, params?: any) => {
+      if (method === 'Input.dispatchKeyEvent' && params?.key === 'Escape' && params?.type === 'keyDown' && !openedSettingsB) {
+        escapeBeforeSettingsB += 1;
+      }
+      return {};
+    },
+  };
   drvB.evalJson = async (expr: string) => {
     if (expr.includes('location.href')) return 'https://flow.google.com/project/p1';
     if (expr.includes('hasAgent')) return false;
@@ -1035,13 +1047,57 @@ test('ensureDirectPromptMode recovers from stuck Nano Banana 3 via /animate slas
     if (expr.includes('hm_pre_direct_')) {
       return { hasSettings: true, modeConfirmed: false, framesConfirmed: false, x1Confirmed: true, lowerSelected: false, finalStTxt: '🍌 Nano Banana 3 crop_9_16 x1' };
     }
-    if (expr.includes('scrollIntoView') && expr.includes('Settings trigger')) {
-      return { hasSettings: true, open: true, pt: { x: 200, y: 600 } };
+    if (expr.includes('occludedByBackdrop')) {
+      return { hasSettings: true, open: false, occludedByBackdrop: false, pt: { x: 200, y: 600 } };
     }
     if (expr.includes('composerHasStartFrameChip')) {
       return { finalStTxt: '🍌 Nano Banana 3 crop_9_16 x1', composerHasStartFrameChip: false };
     }
-    if (expr.includes("insertText', false, '/'")) return false;
+    if (expr.includes('hm_pre_slash_')) {
+      // Execute the real slash-command script against a mock DOM with an existing draft AND a pre-existing foreign /animate menu item
+      const execCalls: string[] = [];
+      let foreignClicked = false;
+      const tb: any = {
+        isConnected: true,
+        innerText: 'existing user draft',
+        textContent: 'existing user draft',
+        focus: () => {},
+        getBoundingClientRect: () => ({ left: 10, top: 10, width: 200, height: 40 }),
+      };
+      const stBtn: any = {
+        isConnected: true,
+        parentElement: null,
+        getBoundingClientRect: () => ({ left: 10, top: 60, width: 120, height: 32 }),
+      };
+      const composerRoot: any = {
+        parentElement: null,
+        querySelectorAll: (sel: string) => (sel.includes('Settings trigger') ? [stBtn] : [tb]),
+        querySelector: () => tb,
+      };
+      stBtn.parentElement = composerRoot;
+      const foreignOpt: any = {
+        isConnected: true,
+        innerText: '/animate foreign',
+        attrs: new Map<string, string>(),
+        setAttribute(k: string, v: string) { this.attrs.set(k, v); },
+        getAttribute(k: string) { return this.attrs.get(k) ?? null; },
+        removeAttribute(k: string) { this.attrs.delete(k); },
+        click: () => { foreignClicked = true; },
+        getBoundingClientRect: () => ({ left: 50, top: 50, width: 100, height: 30 }),
+      };
+      const mockDocument: any = {
+        querySelector: (sel: string) => (sel.includes('Settings trigger') ? stBtn : null),
+        querySelectorAll: (sel: string) => (sel.includes('data-hm-pre-slash') ? [] : [foreignOpt]),
+        execCommand: (cmd: string) => { execCalls.push(cmd); return true; },
+      };
+      const mockGetComputedStyle = () => ({ display: 'block', visibility: 'visible', opacity: '1' });
+      const fn = new Function('document', 'getComputedStyle', `return ${expr};`);
+      const resSlash = await fn(mockDocument, mockGetComputedStyle);
+      assert.equal(resSlash, false, 'non-empty composer draft MUST abort slash fallback');
+      assert.equal(execCalls.length, 0, 'non-empty composer draft MUST NEVER call execCommand');
+      assert.equal(foreignClicked, false, 'pre-existing foreign menu option MUST NEVER be clicked');
+      return resSlash;
+    }
     return false;
   };
   const failRes = await drvB.ensureDirectPromptMode({
@@ -1050,6 +1106,7 @@ test('ensureDirectPromptMode recovers from stuck Nano Banana 3 via /animate slas
     preferLowerPriority: true,
     aspectRatio: '9:16',
   });
+  assert.equal(escapeBeforeSettingsB, 0, 'must NEVER send Escape before Settings trigger when occludedByBackdrop is false');
   assert.equal(failRes.ok, false, 'must fail closed if Flow still stays on Nano Banana 3');
   assert.match(String(failRes.reason || ''), /Lower Priority/i);
 });

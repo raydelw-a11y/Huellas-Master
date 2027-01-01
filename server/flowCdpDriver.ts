@@ -2913,27 +2913,37 @@ export class FlowCdpDriver {
           };
           const stripIcon = (t) => clean(t).replace(/^(?:image|videocam|photo|photo_library|add_photo_alternate|image_search|collections|movie|movie_creation|smart_display|crop_free|crop_16_9|crop_9_16|crop_portrait|crop_landscape|aspect_ratio|chrome_extension|[a-z][a-z0-9]*(?:_[a-z0-9]+)+)\\s+(?=\\S)/i, '').trim();
         `;
-        // 0) If no Settings pane is open but a stray CDK overlay backdrop is covering the page, dismiss it cleanly first
-        const hasStrayBackdrop = await this.evalJson<boolean>(`(() => {
-          ${sharedHelpersJs}
-          if (activePanes().length > 0) return false;
-          return Array.from(document.querySelectorAll('.cdk-overlay-backdrop')).some(visible);
-        })()`).catch(() => false);
-        if (hasStrayBackdrop) {
-          await sendEscape();
-          await this.sleep(200);
-        }
-        // 1) Ensure Settings trigger panel is open via trusted CDP click (scroll into view first so centerOf never fails off-viewport)
-        const trigInfo = await this.evalJson<{ hasSettings: boolean; open: boolean; pt?: { x: number; y: number } }>(`(() => {
+        // 0) Scroll Settings trigger into view first; ONLY dismiss a CDK overlay backdrop if elementFromPoint proves it actually occludes Settings trigger (Skeptic R1 #3)
+        const preTrig = await this.evalJson<{ hasSettings: boolean; open: boolean; occludedByBackdrop: boolean; pt?: { x: number; y: number } }>(`(() => {
           ${sharedHelpersJs}
           const stBtn = document.querySelector('button[aria-label="Settings trigger"]');
-          if (!stBtn || !visible(stBtn)) return { hasSettings: false, open: false };
+          if (!stBtn || !visible(stBtn)) return { hasSettings: false, open: false, occludedByBackdrop: false };
           try { stBtn.scrollIntoView({ block: 'center', inline: 'center' }); } catch {}
-          return { hasSettings: true, open: activePanes().length > 0, pt: centerOf(stBtn) };
+          const open = activePanes().length > 0;
+          const pt = centerOf(stBtn);
+          if (open || pt) return { hasSettings: true, open, occludedByBackdrop: false, pt: pt || undefined };
+          const r = stBtn.getBoundingClientRect();
+          const cx = Math.round(r.left + r.width / 2);
+          const cy = Math.round(r.top + r.height / 2);
+          const hit = typeof document.elementFromPoint === 'function' ? document.elementFromPoint(cx, cy) : null;
+          const occludedByBackdrop = Boolean(hit && typeof hit.matches === 'function' && hit.matches('.cdk-overlay-backdrop') && visible(hit));
+          return { hasSettings: true, open: false, occludedByBackdrop };
         })()`);
-        if (!trigInfo?.hasSettings) {
+        if (!preTrig?.hasSettings) {
           return { hasSettings: false, modeConfirmed: false, framesConfirmed: false, x1Confirmed: false, lowerSelected: false, finalStTxt: '' };
         }
+        let trigInfo: { hasSettings: boolean; open: boolean; pt?: { x: number; y: number } } = preTrig;
+        if (preTrig.occludedByBackdrop && !preTrig.open) {
+          await sendEscape();
+          await this.sleep(200);
+          trigInfo = await this.evalJson<{ hasSettings: boolean; open: boolean; pt?: { x: number; y: number } }>(`(() => {
+            ${sharedHelpersJs}
+            const stBtn = document.querySelector('button[aria-label="Settings trigger"]');
+            if (!stBtn || !visible(stBtn)) return { hasSettings: false, open: false };
+            return { hasSettings: true, open: activePanes().length > 0, pt: centerOf(stBtn) || undefined };
+          })()`);
+        }
+        // 1) Ensure Settings trigger panel is open via trusted CDP click
         if (!trigInfo.open && trigInfo.pt) {
           await this.nativeClickPoint(trigInfo.pt.x, trigInfo.pt.y);
           for (let i = 0; i < 10; i += 1) {
@@ -3187,7 +3197,8 @@ export class FlowCdpDriver {
         await this.sleep(400);
         cfg = this.cdp ? await runNativeCdpConfigureAttempt() : await runConfigureAttempt();
         // If Settings trigger is STILL stuck in the opposite mode (e.g. "🍌 Nano Banana 3" when video was requested),
-        // use Flow's composer slash command (/animate / /video / /image) to force the mode switch, then re-confirm AR/x1/Lower Priority.
+        // use Flow's composer slash command (/animate / /video / /image) strictly on the active project's EMPTY composer textbox,
+        // selecting ONLY a newly-opened exact slash option (Skeptic R1 #1/#2), then re-confirm AR/x1/Lower Priority.
         if (this.cdp && cfg?.hasSettings && !triggerMatchesMode(cfg)) {
           const switchedViaSlash = await this.evalJson<boolean>(`(async () => {
             const clean = (s) => String(s || '').replace(/\\s+/g, ' ').trim();
@@ -3198,27 +3209,66 @@ export class FlowCdpDriver {
               const r = el.getBoundingClientRect?.();
               return Boolean(r && r.width >= 4 && r.height >= 4);
             };
-            const tb = document.querySelector('[role="textbox"][contenteditable="true"]');
-            if (!tb || !visible(tb)) return false;
-            tb.focus();
-            document.execCommand('selectAll', false);
-            document.execCommand('insertText', false, '/');
-            for (let i = 0; i < 10; i += 1) {
-              await new Promise(r => setTimeout(r, 150));
-              const optsList = Array.from(document.querySelectorAll('button[role="option"], [role="menuitem"]')).filter(visible);
-              const pick =
-                optsList.find((b) => clean(b.innerText || '').toLowerCase().includes(${JSON.stringify(slashCmd)})) ||
-                optsList.find((b) => clean(b.innerText || '').toLowerCase().includes(${JSON.stringify(opts.mode === 'image' ? '/image' : '/video')}));
-              if (pick) {
-                pick.click();
-                await new Promise(r => setTimeout(r, 350));
-                return true;
-              }
+            const stBtn = document.querySelector('button[aria-label="Settings trigger"]');
+            if (!stBtn || !visible(stBtn)) return false;
+            // Scope strictly to the unique composer containing this Settings trigger and exactly 1 visible textbox (Skeptic R1 #1)
+            let composerRoot = null;
+            let cur = stBtn.parentElement;
+            for (let d = 0; cur && d < 8; d += 1, cur = cur.parentElement) {
+              if (cur.querySelectorAll('button[aria-label="Settings trigger"]').length > 1) { composerRoot = null; break; }
+              const boxes = cur.querySelectorAll('[role="textbox"][contenteditable="true"], [data-slate-editor="true"]');
+              if (boxes.length > 1) { composerRoot = null; break; }
+              if (boxes.length === 1 && visible(boxes[0])) { composerRoot = cur; break; }
             }
-            // Clear the stray "/" if no slash menu appeared
-            document.execCommand('selectAll', false);
-            document.execCommand('delete', false);
-            return false;
+            if (!composerRoot) return false;
+            const tb = composerRoot.querySelector('[role="textbox"][contenteditable="true"], [data-slate-editor="true"]');
+            if (!tb || !visible(tb)) return false;
+            // Never overwrite an existing user/agent draft (Skeptic R1 #1)
+            if (clean(tb.innerText || tb.textContent || '') !== '') return false;
+            const preTag = 'hm_pre_slash_' + Date.now();
+            const optSel = 'button[role="option"], [role="option"], [role="menuitem"]';
+            const preOpts = Array.from(document.querySelectorAll(optSel));
+            for (const o of preOpts) o.setAttribute('data-hm-pre-slash', preTag);
+            try {
+              tb.focus();
+              document.execCommand('insertText', false, '/');
+              const primaryCmd = ${JSON.stringify(slashCmd)}.toLowerCase();
+              const altCmd = ${JSON.stringify(opts.mode === 'image' ? '/image' : '/video')}.toLowerCase();
+              const matchesExactCmd = (el, cmd) => {
+                const t = clean(el.innerText || el.textContent || '').toLowerCase();
+                return t === cmd || t.startsWith(cmd + ' ');
+              };
+              for (let i = 0; i < 10; i += 1) {
+                await new Promise(r => setTimeout(r, 150));
+                // Only inspect options that appeared AFTER typing "/" (Skeptic R1 #2)
+                const newOpts = Array.from(document.querySelectorAll(optSel))
+                  .filter((el) => visible(el) && el.getAttribute('data-hm-pre-slash') !== preTag);
+                if (!newOpts.length) continue;
+                const primaryHits = newOpts.filter((b) => matchesExactCmd(b, primaryCmd));
+                if (primaryHits.length > 1) break; // ambiguous menu: abort safely
+                if (primaryHits.length === 1) {
+                  primaryHits[0].click();
+                  await new Promise(r => setTimeout(r, 350));
+                  return true;
+                }
+                const altHits = primaryCmd === altCmd ? [] : newOpts.filter((b) => matchesExactCmd(b, altCmd));
+                if (altHits.length > 1) break; // ambiguous menu: abort safely
+                if (altHits.length === 1) {
+                  altHits[0].click();
+                  await new Promise(r => setTimeout(r, 350));
+                  return true;
+                }
+              }
+              // Clean up ONLY the single "/" we inserted, never touching any other content
+              if (clean(tb.innerText || tb.textContent || '') === '/') {
+                tb.focus();
+                document.execCommand('selectAll', false);
+                document.execCommand('delete', false);
+              }
+              return false;
+            } finally {
+              for (const o of document.querySelectorAll('[data-hm-pre-slash]')) o.removeAttribute('data-hm-pre-slash');
+            }
           })()`).catch(() => false);
           if (switchedViaSlash) {
             await this.sleep(350);
