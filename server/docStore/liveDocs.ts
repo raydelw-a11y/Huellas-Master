@@ -25,6 +25,7 @@ import type { NotSavedRing, NotSavedRingEntry, NotSavedWrite } from '../docsFile
 import { getLeafValue, isPlainObject } from '../../src/sync/core/leaves';
 import { pathKey, pathLabel, type Path } from '../../src/sync/core/paths';
 import type { LeafIndexEntry } from './index';
+import { DocEventBus } from './events';
 import {
   BASE,
   DocStore,
@@ -732,6 +733,8 @@ export class LiveDocs {
   private readonly ring: NotSavedRing;
   private readonly ownerAlerts: OwnerAlerts;
   private readonly github: GitHubHealth;
+  /** P8-1: live commit event bus for GET /api/docs/events (read-only SSE). */
+  readonly events = new DocEventBus();
   /** main's newer copies of unavailable docs, kept until merged: at the boot that finds the doc again, or later (G02) */
   private readonly mainCopies: MainCopies;
   private flagsReader: SyncFlagsReader;
@@ -1145,6 +1148,7 @@ export class LiveDocs {
       ballastBytes: this.deps.ballastBytes,
       onAlert: (kind, message) => this.ownerAlert(kind, message),
       onJournaled: (line, index) => this.revertDetector?.onJournaled(line, index),
+      onCommit: (ev) => this.events.publish(ev),
     };
   }
 

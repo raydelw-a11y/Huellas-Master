@@ -17,6 +17,7 @@ import { BlobStore, INLINE_VALUE_LIMIT, isBlobRef } from './blobs';
 import { Checkpoints, type CheckpointOptions } from './checkpoint';
 import { Journal, monthOf, type JournalLine, type JournalMark, type JournalOp, type Origin } from './journal';
 import { JOURNAL_HORIZON_MS, LeafIndex } from './index';
+import type { DocChangeEvent } from './events';
 import {
   buildProjectionText,
   gitBlobSha,
@@ -170,6 +171,11 @@ export interface StoreOptions {
    * (the revert detector, §15). Never allowed to fail a commit.
    */
   onJournaled?: (line: JournalLine, index: LeafIndex) => void;
+  /**
+   * P8-1: After each successful commit (upsert or delete), emit a compact change notification.
+   * Never allowed to fail a commit.
+   */
+  onCommit?: (event: DocChangeEvent) => void;
   /**
    * Compare mode's shadow (P1.2): everything in memory. No checkpoint, journal, blob, projection or meta.json is
    * written (only tombstones, if the shadow drops a doc), and no leaf index is kept.
@@ -1654,6 +1660,21 @@ export class DocStore {
       this.dirtyCheckpoints.delete(docId);
     }
     this.gen++;
+    if (this.opts.onCommit) {
+      try {
+        this.opts.onCommit({
+          seq: rev,
+          docId,
+          rev,
+          at: line.at,
+          kind: draft ? 'upsert' : 'delete',
+          changedPaths: line.ops.slice(0, 32).map((jop) => pathKey(jop.p)),
+          ...(line.origin?.kind ? { originKind: line.origin.kind } : {}),
+        });
+      } catch (err) {
+        this.log(`onCommit falló: ${String((err as any)?.message || err)}`);
+      }
+    }
     // A doc not indexed yet (before the build, or waiting for its turn in it) is read from disk when its turn comes;
     // one being read over several steps keeps the line for the end of its read (no detector call: its index is partial).
     if (!this.opts.memoryOnly && this.index.isIndexed(docId)) {

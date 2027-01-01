@@ -36,6 +36,7 @@ import { writeForeignCopy } from './docStore/projection';
 import { type NotSavedRingEntry } from './docsFile';
 import { fmtBytes, renderConflictsView } from './docConflictsView';
 import type { ConflictEntry, ConflictQuery } from './docStore/conflictStore';
+import type { DocEventBus } from './docStore/events';
 import { reapplyOps } from './docStore/reapply';
 import { parseTxPath, planGroup, promptsSaidBy, withPromptFollowers, type TxGroupIn } from './docStore/tx';
 import {
@@ -103,6 +104,8 @@ export interface DocRoutesLive {
   readonly storeOn: boolean;
   readonly outcome: string;
   readonly store: DocRoutesStore | null;
+  /** P8-1: live commit event bus for GET /api/docs/events (read-only SSE). */
+  readonly events?: DocEventBus;
   applyWritesFlag(opts?: { mainCopies?: 'write' | 'idle' | 'never' }): void;
   undeleteDoc(id: string, ctx?: CommitCtx): { httpStatus: number; body: Record<string, unknown> };
   afterDirectCommit(result: { status: string } | null | undefined, ctx: CommitCtx): void;
@@ -346,6 +349,34 @@ export function registerDocRoutes(app: Express, deps: DocRoutesDeps): void {
     const store = storeIfOn();
     if (!store) return storeOff(res);
     res.json({ ok: true, seq: store.seq, docs: store.docIndex() });
+  }));
+
+  // GET /api/docs/events/status (P8-1): diagnostics for live SSE change stream. Registered before /api/docs/:id.
+  app.get('/api/docs/events/status', guarded('events-status', (_req, res) => {
+    const store = storeIfOn();
+    if (!store) return storeOff(res);
+    if (!deps.live.events) {
+      return fail(res, 503, 'unavailable', 'El canal en vivo de cambios no está disponible en este servidor.');
+    }
+    res.set('Cache-Control', 'no-store').json({
+      ok: true,
+      ...deps.live.events.status(store.seq),
+    });
+  }));
+
+  // GET /api/docs/events?sinceSeq=N&docId=<id> (P8-1): Server-Sent Events stream of DocStore commits.
+  // Registered before /api/docs/:id so "events" is never captured as a documentary id.
+  app.get('/api/docs/events', guarded('events', (req, res) => {
+    const store = storeIfOn();
+    if (!store) return storeOff(res);
+    if (!deps.live.events) {
+      return fail(res, 503, 'unavailable', 'El canal en vivo de cambios no está disponible en este servidor.');
+    }
+    const docIdFilter = typeof req.query.docId === 'string' && req.query.docId.trim() ? req.query.docId.trim() : undefined;
+    deps.live.events.attachSse(req, res, {
+      currentStoreSeq: store.seq,
+      docIdFilter,
+    });
   }));
 
   // Read-only Spanish page: what was not applied and what was set aside (rendered by docConflictsView.ts, P2.1 L2).
