@@ -4189,22 +4189,55 @@ export class FlowCdpDriver {
   }
 
   /**
-   * Skeptic #2: Captures existing gallery tile keys BEFORE clicking Generate in Direct Prompting mode.
-   * Returns `{ ok: false, error }` on any read error so caller NEVER mistakes a failed read for an empty gallery.
+   * Skeptic #2 + R1: Captures existing gallery tile keys BEFORE clicking Generate in Direct Prompting mode.
+   * Requires BOTH a minimum hydration window (2.5 s) AND 2 consecutive stable reads with no new keys and
+   * no unready tiles (up to ~8 s total). Fails closed (`{ ok: false, error }`) on any read error OR if
+   * the gallery is still changing/loading when the budget expires so we NEVER click Generate on an incomplete baseline.
    */
   async snapshotDirectGalleryKeys(
-    projectUrl?: string
+    projectUrl?: string,
+    opts: { minSettleMs?: number; pollMs?: number; maxRounds?: number } = {}
   ): Promise<{ ok: true; keys: string[] } | { ok: false; error: string }> {
-    const read = await this.readDirectGalleryTiles(projectUrl);
-    if ('error' in read) return { ok: false, error: read.error };
     const allKeys = new Set<string>();
-    for (const t of read.tiles) {
-      if (t.key) allKeys.add(t.key);
-      if (Array.isArray(t.altKeys)) {
-        for (const ak of t.altKeys) {
-          if (ak) allKeys.add(ak);
+    const minSettleMs = Math.max(0, Number(opts.minSettleMs ?? 2500));
+    const pollMs = Math.max(10, Number(opts.pollMs ?? 450));
+    const maxRounds = Math.max(3, Number(opts.maxRounds ?? 18));
+    let elapsedMs = 0;
+    let stableRounds = 0;
+    let settled = false;
+    for (let round = 0; round < maxRounds; round += 1) {
+      const read = await this.readDirectGalleryTiles(projectUrl);
+      if ('error' in read) return { ok: false, error: read.error };
+      const prevSize = allKeys.size;
+      let hasUnready = false;
+      for (const t of read.tiles) {
+        if (!t.ready) hasUnready = true;
+        if (t.key) allKeys.add(t.key);
+        if (Array.isArray(t.altKeys)) {
+          for (const ak of t.altKeys) {
+            if (ak) allKeys.add(ak);
+          }
         }
       }
+      if (round > 0 && allKeys.size === prevSize && !hasUnready) {
+        stableRounds += 1;
+        if (stableRounds >= 2 && elapsedMs >= minSettleMs) {
+          settled = true;
+          break;
+        }
+      } else {
+        stableRounds = 0;
+      }
+      if (round + 1 < maxRounds) {
+        await this.sleep(pollMs);
+        elapsedMs += pollMs;
+      }
+    }
+    if (!settled) {
+      return {
+        ok: false,
+        error: 'La galería de Flow aún estaba cargando tarjetas tras esperar a que se asentara: se detiene antes de generar para no mezclar tarjetas.',
+      };
     }
     return { ok: true, keys: [...allKeys] };
   }

@@ -1482,3 +1482,34 @@ test('attachApprovedOpeningImageDirect recognizes centered "Select a frame image
   assert.equal(startClickCount, 1, 'must click Start strictly ONCE (never retry Start when centered modal opened)');
   assert.ok(clicks.some((c) => c.x === 560 && c.y === 218), 'must click Upload media inside centered Select a frame image modal');
 });
+
+test('Skeptic R1: snapshotDirectGalleryKeys enforces >=2.5s min settle (catches 7 tiles arriving at 2s) and fails closed if still loading at budget end', async () => {
+  const drv: any = Object.create(FlowCdpDriver.prototype);
+  drv.sleep = async () => {};
+  const sevenTiles = Array.from({ length: 7 }, (_, i) => ({ key: `k${i + 1}`, ready: true }));
+  // Rounds 0..4 (0..1800ms): empty gallery; Round 5 (~2250ms): 7 existing tiles appear; Rounds 6..7: stable ready!
+  let idx = 0;
+  drv.readDirectGalleryTiles = async () => {
+    const r = idx++;
+    return { tiles: r < 5 ? [] : sevenTiles };
+  };
+  const res = await drv.snapshotDirectGalleryKeys('https://flow.google.com/project/p1');
+  assert.equal(res.ok, true);
+  if (res.ok) {
+    assert.equal(res.keys.length, 7, 'MUST wait past 2s and capture all 7 late-hydrating tiles');
+  }
+
+  // Case 2: gallery still has unready tiles when maxRounds expires -> MUST fail closed (never ok: true)!
+  let loadingCalls = 0;
+  drv.readDirectGalleryTiles = async () => {
+    loadingCalls += 1;
+    return { tiles: [{ key: `pending-${loadingCalls}`, ready: false }] };
+  };
+  const unsettled = await drv.snapshotDirectGalleryKeys('https://flow.google.com/project/p1', { maxRounds: 8 });
+  assert.equal(unsettled.ok, false, 'MUST fail closed when gallery never settles before budget expires');
+
+  // Case 3: fail closed on read error
+  drv.readDirectGalleryTiles = async () => ({ error: 'CDP disconnected' });
+  const errRes = await drv.snapshotDirectGalleryKeys('https://flow.google.com/project/p1');
+  assert.equal(errRes.ok, false);
+});
