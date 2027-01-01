@@ -1,4 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { ColaDocumentalesSection } from './ColaDocumentalesSection';
 
 type ColaViewStatus =
   | 'en_produccion'
@@ -148,6 +149,7 @@ export interface ViralColaVideosPanelProps {
 
 export const ViralColaVideosPanel: React.FC<ViralColaVideosPanelProps> = ({ active }) => {
   const [data, setData] = useState<ColaVideosSnapshot | null>(null);
+  const [colaSection, setColaSection] = useState<'cortos' | 'documentales'>('cortos');
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
@@ -524,6 +526,36 @@ export const ViralColaVideosPanel: React.FC<ViralColaVideosPanelProps> = ({ acti
         </div>
       )}
 
+      {/* Top-level section switch: Cortos/Tráilers vs Documentales completos */}
+      <div className="flex items-center gap-2 bg-slate-950/90 border border-slate-800 rounded-2xl p-1.5">
+        <button
+          type="button"
+          onClick={() => setColaSection('cortos')}
+          className={`flex-1 px-3 py-2 rounded-xl text-xs sm:text-sm font-bold transition cursor-pointer ${
+            colaSection === 'cortos'
+              ? 'bg-amber-500 text-slate-950 shadow'
+              : 'text-slate-300 hover:text-white hover:bg-slate-900'
+          }`}
+        >
+          🎬 Cortos y Tráilers ({counts.all ?? 0})
+        </button>
+        <button
+          type="button"
+          onClick={() => setColaSection('documentales')}
+          className={`flex-1 px-3 py-2 rounded-xl text-xs sm:text-sm font-bold transition cursor-pointer ${
+            colaSection === 'documentales'
+              ? 'bg-amber-500 text-slate-950 shadow'
+              : 'text-slate-300 hover:text-white hover:bg-slate-900'
+          }`}
+        >
+          🎞️ Documentales
+        </button>
+      </div>
+
+      {colaSection === 'documentales' ? (
+        <ColaDocumentalesSection active={active && colaSection === 'documentales'} />
+      ) : (
+        <>
       {/* Status filter pills (scrollable & touch-friendly on phones) */}
       <div className="flex flex-wrap gap-1.5 sm:gap-2">
         {FILTER_ORDER.map((key) => {
@@ -991,6 +1023,8 @@ export const ViralColaVideosPanel: React.FC<ViralColaVideosPanelProps> = ({ acti
             </div>
           </form>
         </div>
+      )}
+        </>
       )}
     </div>
   );

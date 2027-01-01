@@ -66,6 +66,11 @@ import {
   shouldUseBlurredBackdropForArchive,
 } from './server/archiveBrollFraming';
 import {
+  buildColaDocumentalesSnapshot,
+  type DocNetworkKey,
+  type DocNetworkStatus,
+} from './server/colaDocumentales';
+import {
   extractPublishedNetworksFromColaItem,
   isValidOriginalRecordForClip,
   loadSavedViralClipsFromFile,
@@ -49059,6 +49064,110 @@ app.get('/api/cola-videos', async (req, res) => {
   });
   res.setHeader('Cache-Control', 'no-store');
   return res.json(snap);
+});
+
+const colaDocumentalesOverridesFile = (): string =>
+  path.join(resolveColaVideosDir(), 'documentales-estado.json');
+
+app.get('/api/cola-videos/documentales', (req, res) => {
+  if (!authorizeColaRead(req)) {
+    return res.status(403).json({ ok: false, error: 'Acceso privado requerido.' });
+  }
+  try {
+    const colaFile = path.join(resolveColaVideosDir(), 'cola.json');
+    const colaData = fs.existsSync(colaFile) ? JSON.parse(fs.readFileSync(colaFile, 'utf8')) : null;
+    const snap = buildColaDocumentalesSnapshot({
+      docs: readDocumentaries() || [],
+      colaItems: Array.isArray(colaData?.items) ? colaData.items : [],
+      overridesFile: colaDocumentalesOverridesFile(),
+    });
+    res.setHeader('Cache-Control', 'no-store');
+    return res.json(snap);
+  } catch (err: any) {
+    return res.status(500).json({ ok: false, error: err?.message || 'No se pudo cargar el control de documentales.' });
+  }
+});
+
+app.post('/api/cola-videos/documentales/mark', (req, res) => {
+  if (!isDirectLocalRequest(req)) {
+    return res.status(403).json({ ok: false, error: 'Solo peticiones locales directas desde la Mac.' });
+  }
+  try {
+    const key = String(req.body?.docId || req.body?.key || '').trim();
+    if (!key) return res.status(400).json({ ok: false, error: 'Falta docId o key del documental.' });
+    // Skeptic #1: Raydel's OK is NEVER writable via /mark (only through authorized Cola approval tied to file/version).
+    if (req.body?.raydelOk !== undefined || req.body?.raydelOkAt !== undefined || req.body?.raydelOkBy !== undefined) {
+      return res.status(400).json({ ok: false, error: 'El OK de Raydel no se registra por esta ruta; requiere aprobación autorizada ligada al archivo.' });
+    }
+    // Skeptic #4: validate documentary exists against live snapshot (including historical items) before saving.
+    const colaFile = path.join(resolveColaVideosDir(), 'cola.json');
+    const colaData = fs.existsSync(colaFile) ? JSON.parse(fs.readFileSync(colaFile, 'utf8')) : null;
+    const snap = buildColaDocumentalesSnapshot({
+      docs: readDocumentaries() || [],
+      colaItems: Array.isArray(colaData?.items) ? colaData.items : [],
+      overridesFile: colaDocumentalesOverridesFile(),
+    });
+    const matchedDoc = snap.items.find((it) => it.key === key || (it.docId && it.docId === key));
+    if (!matchedDoc) {
+      return res.status(404).json({ ok: false, error: `Documental «${key}» no encontrado en el inventario.` });
+    }
+    const canonicalKey = matchedDoc.key;
+    const file = colaDocumentalesOverridesFile();
+    const cur = fs.existsSync(file) ? JSON.parse(fs.readFileSync(file, 'utf8')) : { docs: {} };
+    const docsMap = cur && typeof cur.docs === 'object' && cur.docs ? cur.docs : {};
+    const prev = docsMap[canonicalKey] && typeof docsMap[canonicalKey] === 'object' ? docsMap[canonicalKey] : {};
+    const nextNetworks = { ...(prev.networks || {}) };
+    const validNets = new Set<DocNetworkKey>(['youtube', 'facebook', 'rumble', 'tiktok']);
+    const validStatuses = new Set<DocNetworkStatus>(['published', 'not_published', 'unverified']);
+    const validLangs = new Set(['', 'ES', 'EN', 'ES/EN']);
+    if (req.body?.networks && typeof req.body.networks === 'object') {
+      for (const [rawNet, p] of Object.entries<any>(req.body.networks)) {
+        if (!validNets.has(rawNet as DocNetworkKey)) {
+          return res.status(400).json({ ok: false, error: `Red no válida: «${rawNet}».` });
+        }
+        if (!p || typeof p !== 'object') {
+          return res.status(400).json({ ok: false, error: `Datos inválidos para la red «${rawNet}».` });
+        }
+        const st = String(p.status || '').trim() as DocNetworkStatus;
+        if (!validStatuses.has(st)) {
+          return res.status(400).json({ ok: false, error: `Estado no válido para «${rawNet}»: «${st}».` });
+        }
+        const lang = p.lang !== undefined ? String(p.lang).trim().toUpperCase() : '';
+        if (!validLangs.has(lang)) {
+          return res.status(400).json({ ok: false, error: `Idioma no válido para «${rawNet}»: «${lang}» (usa ES, EN o ES/EN).` });
+        }
+        // Skeptic #3: clear stale url/at/lang when transitioning to not_published or unverified.
+        if (st === 'not_published' || st === 'unverified') {
+          nextNetworks[rawNet] = { status: st, url: '', at: '', lang: '' };
+        } else {
+          const url = String(p.url || '').trim();
+          if (!/^https?:\/\//i.test(url)) {
+            return res.status(400).json({ ok: false, error: `Para marcar «${rawNet}» como publicado hace falta un enlace https:// válido.` });
+          }
+          nextNetworks[rawNet] = {
+            status: 'published',
+            url,
+            at: String(p.at || '').trim(),
+            lang: lang || 'EN',
+          };
+        }
+      }
+    }
+    docsMap[canonicalKey] = {
+      ...prev,
+      docId: matchedDoc.docId,
+      key: canonicalKey,
+      ...(req.body?.notes !== undefined ? { notes: String(req.body.notes).slice(0, 400) } : {}),
+      networks: nextNetworks,
+      updatedAt: new Date().toISOString(),
+      updatedBy: String(req.body?.updatedBy || 'local'),
+    };
+    fs.mkdirSync(path.dirname(file), { recursive: true });
+    writeFileAtomicUtf8(file, JSON.stringify({ updatedAt: new Date().toISOString(), docs: docsMap }, null, 2));
+    return res.json({ ok: true, key: canonicalKey, entry: docsMap[canonicalKey] });
+  } catch (err: any) {
+    return res.status(500).json({ ok: false, error: err?.message || 'No se pudo guardar el estado del documental.' });
+  }
 });
 
 app.get('/api/cola-videos/media/:id', async (req, res) => {
