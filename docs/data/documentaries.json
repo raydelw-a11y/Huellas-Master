@@ -6,7 +6,7 @@
     "productionType": "DOCUMENTAL_16X9",
     "status": "planificacion",
     "createdAt": "2026-12-19T17:06:14.933Z",
-    "updatedAt": "2027-01-01T19:22:38.272Z",
+    "updatedAt": "2027-01-01T19:23:19.396Z",
     "primaryLanguage": "en",
     "primaryLanguageLocked": true,
     "promptConfig": {
@@ -8672,11 +8672,11 @@
         "reviewedForEditor": false,
         "recreated": false,
         "auditStatus": "ok",
-        "auditReason": "Sincronizado con el tramo de voz narrativa.",
+        "auditReason": "Mapa base #172 reemplazado por versión estática sin zoom (VFX 5e5906d7): la ruta animada queda anclada exactamente a Nassau y Berry Islands sin correrse.",
         "videoSavedFileName": "172_Archivo_Mapa_Bahamas_1720_4K.mp4",
-        "videoSavedAt": 1798415648139,
+        "videoSavedAt": 1798831393000,
         "videoDiscardOverriddenAt": 1798415648139,
-        "videoAuditStatus": "idle",
+        "videoAuditStatus": "ok",
         "videoAuditReason": "",
         "videoAuditIssues": [],
         "reframe9x16Mode": "auto_center",
@@ -16841,13 +16841,13 @@
         "id": "quote_card_my3d8x3u_6yx1n",
         "startSec": 1413.74,
         "durationSec": 10.6,
-        "editedAt": 1798225860157,
+        "editedAt": 1798831398013,
         "kind": "quote_card",
         "quote": "steal and run-away with out of this Road of Providence, a Certain Sloop call'd the William, Burthen about 12 Tons",
         "highlight": "",
         "source": "Source: Governor Woodes Rogers, Proclamation in The Boston Gazette, 1720",
         "plainSource": true,
-        "side": "right",
+        "side": "left",
         "anchorSpoken": "steal and run-away with out of this Road of Providence, a Certain Sloop call'd the William, Burthen about 12 Tons"
       },
       {
@@ -20415,7 +20415,7 @@
         "at": 1798243626771
       }
     },
-    "rev": 1798827300450
+    "rev": 1798827300452
   },
   {
     "id": "doc-1795222673241-r5vg",
