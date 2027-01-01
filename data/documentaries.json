@@ -6,7 +6,7 @@
     "productionType": "DOCUMENTAL_16X9",
     "status": "planificacion",
     "createdAt": "2026-12-19T17:06:14.933Z",
-    "updatedAt": "2027-01-01T19:59:15.764Z",
+    "updatedAt": "2027-01-01T20:03:20.990Z",
     "primaryLanguage": "en",
     "primaryLanguageLocked": true,
     "promptConfig": {
@@ -8992,7 +8992,8 @@
           "imageUrl": "https://commons.wikimedia.org/wiki/File:A_new_map_of_Jamaica;_in_which_the_several_towns,_forts,_and_settlements,_are_accurately_laid_down_as_well_as_ye_situations_%26_depts._of_ye_most_noted_harbours_%26_anchoring_places_..._LOC_73691842.jpg",
           "width": 15475,
           "height": 8530,
-          "searchTerm": "Patrick Browne New Map of Jamaica 1755 Port Royal"
+          "searchTerm": "Patrick Browne New Map of Jamaica 1755 Port Royal",
+          "creditStartOffsetSec": 4
         },
         "archiveUpdatedAt": 1798754047542,
         "agentReviews": [
@@ -20371,7 +20372,7 @@
         "at": 1798243626771
       }
     },
-    "rev": 1798827300477
+    "rev": 1798827300478
   },
   {
     "id": "doc-1795222673241-r5vg",
