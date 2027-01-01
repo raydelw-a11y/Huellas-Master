@@ -5315,9 +5315,9 @@ Explora cómo el idioma, la comida, el fútbol y la identidad argentina fueron m
     if (/locuci[oó]n|voz narrativa|voxflow|voiceover|guion/i.test(text)) return goStage(4);
     return null;
   };
-  // Page notices (Flow / Gemini bridge) also pile up top-right for 30 s each, wherever you are in the studio
-  const flowNoticeStack = useNoticeStack(flowStatusLog, 30000);
-  const bridgeNoticeStack = useNoticeStack(bridgeStatusMsg, 30000);
+  // Page notices (Flow / Gemini bridge): 4 s info, 8 s errors, max 3 visible, deduplicated (Raydel 01/01/2027 12:33 PM)
+  const flowNoticeStack = useNoticeStack(flowStatusLog, 4000, { max: 3, errorTtlMs: 8000 });
+  const bridgeNoticeStack = useNoticeStack(bridgeStatusMsg, 4000, { max: 3, errorTtlMs: 8000 });
   // Many messages are written to both channels at once: show each text a single time
   const pageNotices = (() => {
     const all = [
@@ -5342,7 +5342,8 @@ Explora cómo el idioma, la comida, el fútbol y la identidad argentina fueron m
         },
       });
     }
-    return Array.from(byKey.values()).sort((a, b) => a.at - b.at);
+    const merged = Array.from(byKey.values()).sort((a, b) => a.at - b.at);
+    return merged.length > 3 ? merged.slice(merged.length - 3) : merged;
   })();
   const renderNoticeText = (text: string) => {
     const go = getNoticeAction(text);

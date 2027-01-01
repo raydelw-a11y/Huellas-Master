@@ -4256,7 +4256,9 @@ export const CapCutEditor: React.FC<CapCutEditorProps> = ({
   // Editor notifications auto-hide after 10 s. Messages shown while a long job is running
   // (export render / 9:16 reframe analysis) stay visible until the job ends.
   // Every notice stays 30 s in a stack (a failed export stays until it is closed)
-  const editorNotices = useNoticeStack(statusMessage, 30000, {
+  const editorNotices = useNoticeStack(statusMessage, 4000, {
+    max: 3,
+    errorTtlMs: 8000,
     isSticky: (t) => t.startsWith('⚠️ Error en renderizado'),
   });
   useEffect(() => {
@@ -20685,7 +20687,7 @@ export const CapCutEditor: React.FC<CapCutEditorProps> = ({
         </div>
       )}
 
-      {/* Editor notices: stacked one under another, 30 s each, clickable when they name a clip or the export */}
+      {/* Editor notices: stacked one under another, 4 s info / 8 s errors, max 3 visible */}
       {editorNotices.items.length > 0 && (
         <div className="fixed top-10 right-3 z-[220] w-[min(28rem,calc(100vw-1.5rem))] flex flex-col gap-1.5 pointer-events-none">
           {editorNotices.items.map((notice) => {
