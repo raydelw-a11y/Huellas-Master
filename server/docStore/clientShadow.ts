@@ -805,7 +805,8 @@ export class ClientShadowStore {
 
   mode(): ClientOpsMode {
     try {
-      return this.getModeFn() === 'off' ? 'off' : 'shadow';
+      const m = this.getModeFn();
+      return m === 'off' ? 'off' : m === 'on' ? 'on' : 'shadow';
     } catch {
       return 'shadow';
     }
