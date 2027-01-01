@@ -3145,11 +3145,19 @@ export class FlowCdpDriver {
             }
           }
         }
-        // 7) Close Settings overlay cleanly via CDP Escape (up to 2 attempts)
-        for (let attempt = 0; attempt < 2; attempt += 1) {
+        // 7) Close Settings overlay cleanly via CDP Escape (up to 3 attempts, also verifying no lingering settings backdrop remains)
+        for (let attempt = 0; attempt < 3; attempt += 1) {
           await sendEscape();
           await this.sleep(200);
-          const stillOpen = await this.evalJson<boolean>(`(() => { ${sharedHelpersJs}; return activePanes().length > 0; })()`).catch(() => false);
+          const stillOpen = await this.evalJson<boolean>(`(() => {
+            ${sharedHelpersJs}
+            if (activePanes().length > 0) return true;
+            const hasUnknownDialog = Array.from(document.querySelectorAll('[role="dialog"], [role="alertdialog"]')).some(
+              (d) => visible(d) && !isSettingsModePane(d)
+            );
+            if (hasUnknownDialog) return false;
+            return Array.from(document.querySelectorAll('.cdk-overlay-backdrop')).some(visible);
+          })()`).catch(() => false);
           if (!stillOpen) break;
         }
         // 8) Read final visible Settings trigger text & strict composer Start frame chip
@@ -4292,16 +4300,39 @@ export class FlowCdpDriver {
           await this.sleep(350);
           startBtnPos = await readStartBtnPos();
           // Second pass (Skeptic R1 #1): if a dark Angular CDK backdrop still intercepts Start, NEVER click Start's own
-          // coordinates — find a safe corner point on `.cdk-overlay-backdrop` away from interactive controls, verify it
-          // right before clicking, and fall back to Escape if no safe backdrop-only point is present.
-          if (startBtnPos && !startBtnPos.ok && startBtnPos.occluded && startBtnPos.hitIsBackdrop) {
-            const safeBackdropPt = await this.evalJson<{ ok: boolean; x?: number; y?: number }>(`(() => {
-              const bd = document.querySelector('.cdk-overlay-backdrop');
-              if (!bd || typeof bd.getBoundingClientRect !== 'function' || typeof document.elementFromPoint !== 'function') return { ok: false };
-              const cs = getComputedStyle(bd);
-              if (!cs || cs.display === 'none' || cs.visibility === 'hidden' || parseFloat(cs.opacity) <= 0) return { ok: false };
+          // coordinates and NEVER dismiss an unknown [role="dialog"]/[role="alertdialog"]. Target the EXACT topmost
+          // `.cdk-overlay-backdrop` at Start's center, scan mid-edges & corners away from interactive controls via
+          // `elementsFromPoint`, click that safe point natively, and fall back to Escape.
+          if (
+            startBtnPos &&
+            !startBtnPos.ok &&
+            startBtnPos.occluded &&
+            startBtnPos.hitIsBackdrop &&
+            typeof startBtnPos.x === 'number' &&
+            typeof startBtnPos.y === 'number'
+          ) {
+            const safeBackdropPt = await this.evalJson<{ ok: boolean; blockedByDialog?: boolean; x?: number; y?: number }>(`(() => {
+              const visible = (el) => {
+                if (!el || !el.isConnected) return false;
+                const cs = getComputedStyle(el);
+                if (!cs || cs.display === 'none' || cs.visibility === 'hidden' || parseFloat(cs.opacity) <= 0) return false;
+                const r = el.getBoundingClientRect?.();
+                return Boolean(r && r.width >= 4 && r.height >= 4);
+              };
+              const hasUnknownDialog = Array.from(document.querySelectorAll('[role="dialog"], [role="alertdialog"]')).some(visible);
+              if (hasUnknownDialog) return { ok: false, blockedByDialog: true };
+              if (typeof document.elementFromPoint !== 'function') return { ok: false };
+              const bd = document.elementFromPoint(${startBtnPos.x}, ${startBtnPos.y});
+              if (!bd || !bd.matches?.('.cdk-overlay-backdrop') || !visible(bd) || typeof bd.getBoundingClientRect !== 'function') {
+                return { ok: false };
+              }
               const br = bd.getBoundingClientRect();
               const candidates = [
+                [Math.round(br.left + br.width * 0.5), Math.round(br.top + 8)],
+                [Math.round(br.left + 8), Math.round(br.top + br.height * 0.5)],
+                [Math.round(br.right - 8), Math.round(br.top + br.height * 0.5)],
+                [Math.round(br.left + br.width * 0.25), Math.round(br.top + 8)],
+                [Math.round(br.left + br.width * 0.75), Math.round(br.top + 8)],
                 [Math.round(br.left + 12), Math.round(br.top + 12)],
                 [Math.round(br.right - 12), Math.round(br.top + 12)],
                 [Math.round(br.left + 12), Math.round(br.bottom - 12)],
@@ -4309,7 +4340,7 @@ export class FlowCdpDriver {
               for (const [cx, cy] of candidates) {
                 if (cx <= 0 || cy <= 0) continue;
                 const el = document.elementFromPoint(cx, cy);
-                if (!el || !el.matches?.('.cdk-overlay-backdrop')) continue;
+                if (!el || el !== bd) continue;
                 if (typeof document.elementsFromPoint === 'function') {
                   const stack = document.elementsFromPoint(cx, cy) || [];
                   const hasInteractiveUnder = stack.some(
@@ -4324,20 +4355,22 @@ export class FlowCdpDriver {
                 return { ok: true, x: cx, y: cy };
               }
               return { ok: false };
-            })()`).catch(() => ({ ok: false }) as { ok: boolean; x?: number; y?: number });
-            if (safeBackdropPt?.ok && typeof safeBackdropPt.x === 'number' && typeof safeBackdropPt.y === 'number') {
-              await this.nativeClickPoint(safeBackdropPt.x, safeBackdropPt.y).catch(() => {});
+            })()`).catch(() => ({ ok: false }) as { ok: boolean; blockedByDialog?: boolean; x?: number; y?: number });
+            if (!safeBackdropPt?.blockedByDialog) {
+              if (safeBackdropPt?.ok && typeof safeBackdropPt.x === 'number' && typeof safeBackdropPt.y === 'number') {
+                await this.nativeClickPoint(safeBackdropPt.x, safeBackdropPt.y).catch(() => {});
+              }
+              if (this.cdp) {
+                await this.cdp
+                  .send('Input.dispatchKeyEvent', { type: 'keyDown', key: 'Escape', code: 'Escape', windowsVirtualKeyCode: 27 }, this.sessionId)
+                  .catch(() => {});
+                await this.cdp
+                  .send('Input.dispatchKeyEvent', { type: 'keyUp', key: 'Escape', code: 'Escape', windowsVirtualKeyCode: 27 }, this.sessionId)
+                  .catch(() => {});
+              }
+              await this.sleep(350);
+              startBtnPos = await readStartBtnPos();
             }
-            if (this.cdp) {
-              await this.cdp
-                .send('Input.dispatchKeyEvent', { type: 'keyDown', key: 'Escape', code: 'Escape', windowsVirtualKeyCode: 27 }, this.sessionId)
-                .catch(() => {});
-              await this.cdp
-                .send('Input.dispatchKeyEvent', { type: 'keyUp', key: 'Escape', code: 'Escape', windowsVirtualKeyCode: 27 }, this.sessionId)
-                .catch(() => {});
-            }
-            await this.sleep(350);
-            startBtnPos = await readStartBtnPos();
           }
         }
         if (!startBtnPos?.ok || typeof startBtnPos.x !== 'number' || typeof startBtnPos.y !== 'number') {
