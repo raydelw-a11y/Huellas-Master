@@ -44,6 +44,11 @@ import {
   normalizeTargetPath,
   type GeminiJobStatus,
 } from './docStore/geminiJobs';
+import {
+  isValidEnvelopeId,
+  MailboxEnvelopeConflictError,
+  OfflineMailboxStore,
+} from './docStore/mailbox';
 import { reapplyOps } from './docStore/reapply';
 import { parseTxPath, planGroup, promptsSaidBy, withPromptFollowers, type TxGroupIn } from './docStore/tx';
 import {
@@ -155,6 +160,8 @@ export interface DocRoutesDeps {
   };
   /** P9-1: optional injectable GeminiJobStore (default: HUELLAS_STORE_ROOT/gemini-jobs). */
   geminiJobs?: GeminiJobStore;
+  /** P10.1: optional injectable OfflineMailboxStore (default: HUELLAS_STORE_ROOT/mailbox). */
+  mailbox?: OfflineMailboxStore;
   /** P6.1: per-request sync flags reader (`sync.autoVsUser`, default 'log') */
   flagsReader?: { read(): SyncFlags };
   /** P6.1: PUT's per-container merge functions injected from server.ts for `legacySet` */
@@ -316,6 +323,7 @@ export function registerDocRoutes(app: Express, deps: DocRoutesDeps): void {
   const autoVsUserGuard = deps.autoVsUserGuard || new AutoVsUserGuard();
   const foreignDir = path.join(deps.storeRoot, 'foreign');
   const geminiJobs = deps.geminiJobs ?? new GeminiJobStore({ jobsDir: path.join(deps.storeRoot, 'gemini-jobs'), now });
+  const mailbox = deps.mailbox ?? new OfflineMailboxStore({ mailboxDir: path.join(deps.storeRoot, 'mailbox'), now });
   const storeIfOn = (): DocRoutesStore | null => (deps.live.storeOn ? deps.live.store : null);
   const storeOff = (res: Response) => fail(res, 503, 'store-off', MSG_STORE_OFF);
   const localOnly = (res: Response) => fail(res, 403, 'solo-local', MSG_LOCAL_ONLY);
@@ -386,6 +394,81 @@ export function registerDocRoutes(app: Express, deps: DocRoutesDeps): void {
     deps.live.events.attachSse(req, res, {
       currentStoreSeq: store.seq,
       docIdFilter,
+    });
+  }));
+
+  // P10.1 & P10.3: Offline mailbox for changes saved from another device (e.g. iPhone while Mac slept).
+  // Registered before /api/docs/:id so "mailbox" is never captured as a documentary id.
+  app.get('/api/docs/mailbox/pending', guarded('mailbox-pending', (req, res) => {
+    const store = storeIfOn();
+    if (!store) return storeOff(res);
+    const docId = typeof req.query.docId === 'string' && req.query.docId.trim() ? req.query.docId.trim() : undefined;
+    const includeTerminal = req.query.all === '1' || req.query.all === 'true';
+    const envelopes = mailbox.listPending({ docId, includeTerminal });
+    res.set('Cache-Control', 'no-store').json({ ok: true, count: envelopes.length, envelopes });
+  }));
+
+  app.post('/api/docs/mailbox/ingest', guarded('mailbox-ingest', (req, res) => {
+    const store = storeIfOn();
+    if (!store) return storeOff(res);
+    deps.live.applyWritesFlag();
+    if (store.writesPaused) {
+      return fail(res, 503, 'writes-paused', 'Las escrituras del almacén están pausadas.');
+    }
+    const body = req.body && typeof req.body === 'object' ? req.body : {};
+    try {
+      const result = mailbox.ingest(body, store, (commitRes, ctx) => deps.live.afterDirectCommit(commitRes, ctx));
+      if (result.ok === false) {
+        return fail(res, result.statusCode, result.code, result.message);
+      }
+      res.set('Cache-Control', 'no-store').json({
+        ok: true,
+        record: result.record,
+        ...(typeof result.rev === 'number' ? { rev: result.rev } : {}),
+      });
+    } catch (err: any) {
+      if (err instanceof MailboxEnvelopeConflictError || err?.code === 'envelope-id-conflict') {
+        return fail(res, 409, 'envelope-id-conflict', String(err?.message || err));
+      }
+      return fail(res, 400, 'bad-request', String(err?.message || err));
+    }
+  }));
+
+  app.post('/api/docs/mailbox/:envelopeId/resolve', guarded('mailbox-resolve', (req, res) => {
+    const store = storeIfOn();
+    if (!store) return storeOff(res);
+    if (!deps.isLocal(req)) return fail(res, 403, 'local-only', 'Solo la Mac local puede resolver sobres pendientes del buzón.');
+    deps.live.applyWritesFlag();
+    if (store.writesPaused) {
+      return fail(res, 503, 'writes-paused', 'Las escrituras del almacén están pausadas.');
+    }
+    const envelopeId = String(req.params.envelopeId || '');
+    if (!isValidEnvelopeId(envelopeId)) return fail(res, 400, 'bad-envelope-id', 'envelopeId no válido.');
+    const body = req.body && typeof req.body === 'object' ? req.body : {};
+    const choice = body.choice === 'mailbox' ? 'mailbox' : body.choice === 'mac' ? 'mac' : null;
+    if (!choice) return fail(res, 400, 'bad-choice', 'choice debe ser "mailbox" o "mac".');
+
+    const result = mailbox.resolve(envelopeId, choice, store, {
+      expectedCurrentHashes:
+        body.expectedCurrentHashes && typeof body.expectedCurrentHashes === 'object'
+          ? (body.expectedCurrentHashes as Record<string, string>)
+          : undefined,
+      actor: typeof body.actor === 'string' && body.actor.trim() ? body.actor.trim().slice(0, 64) : undefined,
+      afterCommit: (commitRes, ctx) => deps.live.afterDirectCommit(commitRes, ctx),
+    });
+    if (result.ok === false) {
+      res.status(result.statusCode).json({
+        ok: false,
+        error: result.code,
+        message: result.message,
+        ...(result.record ? { record: result.record } : {}),
+      });
+      return;
+    }
+    res.set('Cache-Control', 'no-store').json({
+      ok: true,
+      record: result.record,
+      ...(typeof result.rev === 'number' ? { rev: result.rev } : {}),
     });
   }));
 
