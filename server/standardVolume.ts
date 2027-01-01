@@ -14,7 +14,8 @@ export const STANDARD_TARGET_LUFS = -14.0;
 export const STANDARD_LUFS_TOLERANCE_DB = 1.0; // [-15.0, -13.0] LUFS
 export const STANDARD_MAX_TRUE_PEAK_DBTP = -1.0;
 export const STANDARD_TRUE_PEAK_REJECT_DBTP = -0.9; // 0.1 dB measurement margin above -1.0 dBTP
-export const STANDARD_PEAK_LIMITER_LINEAR = 0.891; // -1.0 dBFS
+export const STANDARD_PEAK_LIMITER_DBFS = -1.2;
+export const STANDARD_PEAK_LIMITER_LINEAR = 0.87; // -1.21 dBFS (~0.2 dB headroom below -1.0 dBTP for AAC inter-sample true peaks)
 
 export const STANDARD_VOICE_OVER_MUSIC_TARGET_DB = 18.0;
 export const STANDARD_VOICE_OVER_MUSIC_MIN_DB = 17.0;

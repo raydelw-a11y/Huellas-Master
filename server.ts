@@ -9449,7 +9449,7 @@ let hevc8KHardwareOk = false;
 
 /** Target loudness of every export (Raydel standard 01/01/2027: -14 LUFS integrated, -1 dBTP peak). */
 const EXPORT_TARGET_LUFS = STANDARD_TARGET_LUFS;
-const EXPORT_PEAK_LIMIT = STANDARD_PEAK_LIMITER_LINEAR; // -1.0 dBFS (-1 dBTP ceiling)
+const EXPORT_PEAK_LIMIT = STANDARD_PEAK_LIMITER_LINEAR; // -1.2 dBFS (-1.0 dBTP ceiling with AAC true-peak headroom)
 
 /**
  * Brings a finished export to EXPORT_TARGET_LUFS in place: loudnorm only measures, then one fixed gain and a
@@ -12623,7 +12623,7 @@ app.post('/api/editor/render-ffmpeg', exportChildPriority, async (req, res) => {
           }
           labels.splice(1, labels.length - 1, `[bed_cut${tag}]`);
         }
-        const limiter = 'alimiter=limit=0.891:attack=3:release=100:level=disabled:latency=1,asetpts=N/SR/TB';
+        const limiter = `alimiter=limit=${STANDARD_PEAK_LIMITER_LINEAR}:attack=3:release=100:level=disabled:latency=1,asetpts=N/SR/TB`;
         filterParts.push(
           labels.length === 1
             ? `${labels[0]}${limiter}[${outLabel}]`
@@ -33097,7 +33097,7 @@ function viralStemsSoundFilters(o: {
   const limit = (l: number) => `alimiter=limit=${l}:attack=3:release=100:level=disabled:latency=1`;
   const gain = Math.abs(o.gainDb) >= 0.3 ? `,volume=${o.gainDb.toFixed(2)}dB,${limit(0.841)}` : '';
   f.push(
-    `[vsvoice][vsmusic][vsscene]amix=inputs=3:duration=first:dropout_transition=2:normalize=0,${limit(0.891)}${gain},asetpts=N/SR/TB[${o.outLabel}]`
+    `[vsvoice][vsmusic][vsscene]amix=inputs=3:duration=first:dropout_transition=2:normalize=0,${limit(STANDARD_PEAK_LIMITER_LINEAR)}${gain},asetpts=N/SR/TB[${o.outLabel}]`
   );
   return f;
 }
@@ -33996,7 +33996,7 @@ async function renderViralClipMp4Internal(params: {
       inputArgs.push('-i', graphicsSfxPath);
       sfxChain =
         `;[${sfxInputIdx}:a]aformat=sample_fmts=fltp:channel_layouts=stereo,asetpts=N/SR/TB[gsfx]` +
-        `;[acat][gsfx]amix=inputs=2:duration=first:dropout_transition=2:normalize=0,alimiter=limit=0.891:attack=3:release=100:level=disabled:latency=1[${soundLabel}]`;
+        `;[acat][gsfx]amix=inputs=2:duration=first:dropout_transition=2:normalize=0,alimiter=limit=${STANDARD_PEAK_LIMITER_LINEAR}:attack=3:release=100:level=disabled:latency=1[${soundLabel}]`;
     }
     const speedSoundChain = sourceHasAudio && clipSpeed !== 1 ? `;[aspd]atempo=${clipSpeed.toFixed(4)}[aout]` : '';
     const mixedSoundLabel = withGraphicsSfx ? '[acat]' : `[${soundLabel}]`;

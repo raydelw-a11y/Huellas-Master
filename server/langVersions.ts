@@ -5,6 +5,7 @@ import { MEMBER_JOIN_URL, stripMemberFooter, withMemberFooter } from '../src/uti
 import { properNamesRule, spellOutEnglishNumbers } from '../src/utils/translationRules';
 import { spellOutCaptionTextNumbers } from '../src/utils/viralClipCuts';
 import { isOfficialThumbnailMarksOff } from '../src/types';
+import { STANDARD_PEAK_LIMITER_LINEAR } from './standardVolume';
 import fs from 'fs';
 import os from 'os';
 import path from 'path';
@@ -2131,7 +2132,7 @@ export function registerLangVersionRoutes(app: any, deps: LangVersionDeps) {
     const parts = [
       `[0:a]${fmt}${hookMs > 0 ? `,adelay=${hookMs}|${hookMs}` : ''}[st]`,
       `[1:a]${STEREO},volume=${voiceGainDb.toFixed(2)}dB,alimiter=limit=0.89:attack=3:release=150:level=disabled[vo]`,
-      `[st][vo]amix=inputs=2:duration=longest:dropout_transition=2:normalize=0,alimiter=limit=0.891:attack=3:release=100:level=disabled:latency=1,volume=${stem.info.finalGainDb.toFixed(2)}dB[doc]`,
+      `[st][vo]amix=inputs=2:duration=longest:dropout_transition=2:normalize=0,alimiter=limit=${STANDARD_PEAK_LIMITER_LINEAR}:attack=3:release=100:level=disabled:latency=1,volume=${stem.info.finalGainDb.toFixed(2)}dB[doc]`,
     ];
     if (stem.hookStemFile) {
       parts.push(`[2:a]${fmt}[hk]`, `[doc][hk]amix=inputs=2:duration=longest:dropout_transition=2:normalize=0[pre]`);

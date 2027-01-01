@@ -1,4 +1,5 @@
 import type { TrailerMusicDrop, TrailerScoreSection, TrailerSfxEvent } from './trailerSound';
+import { STANDARD_PEAK_LIMITER_LINEAR } from './standardVolume';
 import { VERTICAL_SAFE_ZONES } from './verticalSafeZones';
 import {
   buildArchiveCreditAss,
@@ -1843,7 +1844,7 @@ export function buildTrailerFfmpeg(input: TrailerGraphInput, audioOnly: boolean)
   const mixIn = `[voc][scd][fx]${natLabel}${accLabel}`;
   parts.push(
     `${mixIn}amix=inputs=${3 + (natLabel ? 1 : 0) + (accLabel ? 1 : 0)}:normalize=0:duration=longest,volume=${input.mixGainDb.toFixed(2)}dB,` +
-      `alimiter=limit=0.891:attack=3:release=120:level=disabled,atrim=0:${total.toFixed(4)},` +
+      `alimiter=limit=${STANDARD_PEAK_LIMITER_LINEAR}:attack=3:release=120:level=disabled,atrim=0:${total.toFixed(4)},` +
       `afade=t=out:st=${Math.max(0, total - 0.45).toFixed(3)}:d=0.45[aout]`
   );
   const inputs = args.flatMap((a) => (a === '-i' ? ['-threads', String(TRAILER_INPUT_THREADS), a] : [a]));
