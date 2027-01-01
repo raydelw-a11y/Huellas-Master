@@ -978,7 +978,11 @@ test('ensureDirectPromptMode recovers from stuck Nano Banana 3 via verified Flow
     };
     const composerRoot: any = {
       parentElement: null,
-      querySelectorAll: (sel: string) => (sel.includes('Settings trigger') ? [stBtn] : [tb]),
+      querySelectorAll: (sel: string) => {
+        if (sel.includes('Settings trigger')) return [stBtn];
+        if (sel.includes('Remove command')) return [];
+        return [tb];
+      },
       querySelector: () => tb,
     };
     stBtn.parentElement = composerRoot;

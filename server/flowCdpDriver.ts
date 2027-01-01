@@ -3246,10 +3246,48 @@ export class FlowCdpDriver {
               if (boxes.length === 1 && visible(boxes[0])) { composerRoot = cur; break; }
             }
             if (!composerRoot) return false;
-            const tb = composerRoot.querySelector('[role="textbox"][contenteditable="true"], [data-slate-editor="true"]');
+            const findComposerTextbox = () => {
+              if (!composerRoot || composerRoot.isConnected === false) return null;
+              const boxes = Array.from(
+                composerRoot.querySelectorAll?.('[role="textbox"][contenteditable="true"], [data-slate-editor="true"]') || []
+              ).filter(visible);
+              return boxes.length === 1 ? boxes[0] : null;
+            };
+            let tb = findComposerTextbox();
             if (!tb || !visible(tb)) return false;
             // Never overwrite an existing user/agent draft (Skeptic R1 #1)
             if (clean(tb.innerText || tb.textContent || '') !== '') return false;
+            // Live Flow 2026: when already in a Direct command (e.g. Animate / Video or Image),
+            // typing "/" does NOT switch commands until the active command chip's "Remove command" button is clicked.
+            const removeCmdBtns = Array.from(
+              composerRoot.querySelectorAll?.('button[aria-label="Remove command"]') || []
+            ).filter(
+              (b) =>
+                visible(b) &&
+                !b.disabled &&
+                typeof b.click === 'function' &&
+                clean(b.getAttribute?.('aria-label') || '') === 'Remove command'
+            );
+            if (removeCmdBtns.length === 1) {
+              removeCmdBtns[0].click();
+              let removed = false;
+              for (let r = 0; r < 10; r += 1) {
+                await new Promise((res) => setTimeout(res, 150));
+                const stillThere = Array.from(
+                  composerRoot.querySelectorAll?.('button[aria-label="Remove command"]') || []
+                ).some(visible);
+                if (!stillThere) {
+                  removed = true;
+                  break;
+                }
+              }
+              if (!removed) return false;
+              tb = findComposerTextbox();
+              if (!tb || !visible(tb)) return false;
+              if (clean(tb.innerText || tb.textContent || '') !== '') return false;
+            } else if (removeCmdBtns.length > 1) {
+              return false;
+            }
             const preTag = 'hm_pre_slash_' + Date.now();
             const optSel = 'button[role="option"], [role="option"], [role="menuitem"]';
             const preOpts = Array.from(document.querySelectorAll(optSel));
@@ -3292,19 +3330,24 @@ export class FlowCdpDriver {
                   }
                 }
                 if (!newOpts.length) continue;
+                const waitSettingsVisible = async () => {
+                  for (let j = 0; j < 12; j += 1) {
+                    await new Promise((r) => setTimeout(r, 180));
+                    if (visible(document.querySelector('button[aria-label="Settings trigger"]'))) return true;
+                  }
+                  return visible(document.querySelector('button[aria-label="Settings trigger"]'));
+                };
                 const primaryHits = newOpts.filter((b) => matchesExactCmd(b, primaryCmd));
                 if (primaryHits.length > 1) break; // ambiguous menu: abort safely
                 if (primaryHits.length === 1) {
                   primaryHits[0].click();
-                  await new Promise(r => setTimeout(r, 350));
-                  return true;
+                  return await waitSettingsVisible();
                 }
                 const altHits = primaryCmd === altCmd ? [] : newOpts.filter((b) => matchesExactCmd(b, altCmd));
                 if (altHits.length > 1) break; // ambiguous menu: abort safely
                 if (altHits.length === 1) {
                   altHits[0].click();
-                  await new Promise(r => setTimeout(r, 350));
-                  return true;
+                  return await waitSettingsVisible();
                 }
               }
               // Clean up ONLY the single "/" we inserted, never touching any other content

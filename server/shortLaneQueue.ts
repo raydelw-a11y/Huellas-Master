@@ -90,8 +90,10 @@ export interface ShortLaneQueueItem {
   allowedLanes: ShortLane[];
   /** True when the item's lane(s) were explicitly rerouted (manually or via VIDS daily quota free-first fallback). */
   laneOverride?: boolean;
-  /** Distinguishes manual reroutes from temporary automatic VIDS-quota reroutes so auto-reroutes restore when VIDS unpauses. */
-  laneOverrideSource?: 'manual' | 'vids_quota';
+  /** Distinguishes manual reroutes from temporary automatic quota reroutes so auto-reroutes restore when the lane unpauses. */
+  laneOverrideSource?: 'manual' | 'vids_quota' | 'gemini_quota';
+  /** Tracks all currently active automatic quota reroutes on this item (e.g. VIDS -> GEMINI -> FLOW) without overwriting original preQuota* auth. */
+  activeQuotaReroutes?: Array<'vids_quota' | 'gemini_quota'>;
   /** Timestamp of the active VIDS quota-exhaustion window when a manual FLOW reroute was authorized. */
   manualOverrideVidsQuotaUpdatedAt?: number;
   preQuotaAllowedLanes?: ShortLane[];
@@ -441,6 +443,52 @@ export function nextVidsMonthlyResetMs(nowMs: number): number {
     }
   }
   return Date.UTC(nextYear, nextMonth - 1, 1, 8, 0, 0, 0);
+}
+
+/**
+ * Computes the exact UTC timestamp (ms) of the next Gemini daily video quota reset:
+ * next calendar day at 00:00:00 America/Los_Angeles (= 03:00 AM America/New_York).
+ */
+export function nextGeminiDailyResetMs(nowMs: number): number {
+  const safeNow = Number.isFinite(nowMs) ? nowMs : Date.now();
+  const fmt = new Intl.DateTimeFormat('en-US', {
+    timeZone: 'America/Los_Angeles',
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit',
+    hour: '2-digit',
+    minute: '2-digit',
+    hourCycle: 'h23',
+  });
+  const partsOf = (ms: number) => {
+    const map: Record<string, number> = {};
+    for (const p of fmt.formatToParts(new Date(ms))) {
+      if (p.type !== 'literal') map[p.type] = Number(p.value);
+    }
+    return map;
+  };
+  const cur = partsOf(safeNow);
+  const nextDayUtc = new Date(Date.UTC(cur.year, cur.month - 1, cur.day + 1, 12, 0, 0, 0));
+  const ty = nextDayUtc.getUTCFullYear();
+  const tm = nextDayUtc.getUTCMonth() + 1;
+  const td = nextDayUtc.getUTCDate();
+  for (const utcHour of [7, 8]) {
+    const cand = Date.UTC(ty, tm - 1, td, utcHour, 0, 0, 0);
+    const p = partsOf(cand);
+    if (p.year === ty && p.month === tm && p.day === td && p.hour === 0) {
+      return cand;
+    }
+  }
+  return Date.UTC(ty, tm - 1, td, 8, 0, 0, 0);
+}
+
+/** Matches unambiguous Gemini web video daily-quota / Create-video-blocked errors (never Vids/Flow). */
+export function isGeminiVideoQuotaErrorMessage(errorMsg: string): boolean {
+  const s = String(errorMsg || '');
+  if (/\bvids\b|\bflow\b/i.test(s) && !/\bgemini\b/i.test(s)) return false;
+  return /cuota diaria de video en gemini agotada|gemini lleg[oó] a su l[ií]mite de uso|no se pudo activar\s+[«"']?create video[»"']?\s+en gemini|\bgemini\s+video\s+quota\s+(?:exhausted|exceeded)\b/i.test(
+    s
+  );
 }
 
 /** Matches unambiguous Google Vids quota exhaustion provider errors (must reference Vids or Vids remaining-seconds limit). */
@@ -1113,13 +1161,65 @@ export class ShortLaneQueue {
       if (!raw || typeof raw !== 'object') continue;
       const tKey = `${targetKeyOfItem(raw as any)}|${Number(raw.baseAt) || 0}`;
       if (existingKeys.has(tKey)) continue;
-      const res = this.enqueueInternal(raw, { triggerTick: false });
+      const failOrder = Number.isInteger(Number(raw.colaOrder)) && Number(raw.colaOrder) > 0 ? Number(raw.colaOrder) : 1;
+      let candidateToEnqueue: EnqueueShortLaneInput = raw;
+      if (raw.what !== 'review') {
+        // If this exact target+baseAt already finished `done` on one or more lanes (e.g. GEMINI failed scenes
+        // and left them missing on disk), exclude those lanes to prevent infinite retry loops while still
+        // allowing automatic fallback to another authorized lane (e.g. FLOW).
+        const doneLanes = new Set<ShortLane>();
+        for (const prev of this.state.items) {
+          if (
+            prev.status === 'done' &&
+            prev.what !== 'review' &&
+            prev.assignedLane &&
+            `${targetKeyOfItem(prev)}|${Number(prev.baseAt) || 0}` === tKey
+          ) {
+            doneLanes.add(prev.assignedLane);
+          }
+        }
+        if (doneLanes.size > 0) {
+          const rawAllowed: ShortLane[] =
+            Array.isArray(raw.allowedLanes) && raw.allowedLanes.length > 0
+              ? raw.allowedLanes.filter((l): l is ShortLane => ALL_SHORT_LANES.includes(l as ShortLane))
+              : [...ALL_SHORT_LANES];
+          const remainingAllowed = rawAllowed.filter((l) => !doneLanes.has(l));
+          if (remainingAllowed.length === 0) {
+            blockedOrder = blockedOrder !== null ? Math.min(blockedOrder, failOrder) : failOrder;
+            blockedReason = `El puesto #${failOrder} (${raw.colaId || raw.id || raw.docId}) ya terminó en ${[...doneLanes].join('/')} pero aún le faltan escenas en disco; revisa o reencola manualmente.`;
+            break;
+          }
+          const nextPreferred: 'auto' | ShortLane =
+            raw.preferredLane && raw.preferredLane !== 'auto' && remainingAllowed.includes(raw.preferredLane)
+              ? raw.preferredLane
+              : remainingAllowed.length === 1
+                ? remainingAllowed[0]
+                : 'auto';
+          candidateToEnqueue = {
+            ...candidateToEnqueue,
+            allowedLanes: remainingAllowed,
+            preferredLane: nextPreferred,
+          };
+        }
+      }
+      // Allocate a unique suffix (-r2, -r3, ...) if the deterministic ID already exists in terminal history
+      // (e.g. prior `done` on another lane or `cancelled` by agent/system) so auto-refill never collides with 409.
+      const baseId = String(candidateToEnqueue.id || '').trim();
+      if (baseId && this.state.items.some((x) => x.id === baseId)) {
+        const existingIds = new Set(this.state.items.map((x) => x.id));
+        let suffix = 2;
+        while (existingIds.has(`${baseId}-r${suffix}`)) suffix += 1;
+        candidateToEnqueue = {
+          ...candidateToEnqueue,
+          id: `${baseId}-r${suffix}`,
+        };
+      }
+      const res = this.enqueueInternal(candidateToEnqueue, { triggerTick: false });
       if (res.ok) {
         existingKeys.add(tKey);
         added += 1;
       } else {
         // Skeptic R3 #3: NEVER skip past a failed enqueue to launch a later Cola position!
-        const failOrder = Number.isInteger(Number(raw.colaOrder)) && Number(raw.colaOrder) > 0 ? Number(raw.colaOrder) : 1;
         const errMsg = 'error' in res ? res.error : 'error al encolar';
         blockedOrder = blockedOrder !== null ? Math.min(blockedOrder, failOrder) : failOrder;
         blockedReason = `No se pudo encolar el puesto #${failOrder} (${raw.colaId || raw.id || raw.docId}): ${errMsg}`;
@@ -1429,11 +1529,11 @@ export class ShortLaneQueue {
     if (conflict) {
       return { ok: false, statusCode: 409, error: `Ya hay otro pedido activo equivalente («${conflict.id}»).` };
     }
-    // Skeptic R3 #1: if VIDS quota pause already expired while this item was running/needs_attention, restore its original lanes on retry!
+    // Skeptic R3 #1 + double-quota cascade: reconcile any expired VIDS/GEMINI quota reroutes on retry!
     const vidsQuotaActive = Boolean(this.state.pausedLanes.VIDS?.paused && this.state.pausedLanes.VIDS?.quotaExhausted === true);
-    if (!vidsQuotaActive && item.laneOverrideSource === 'vids_quota') {
-      this.restoreItemFromAutoVidsQuota(item);
-    }
+    if (!vidsQuotaActive) this.reconcileItemOnQuotaRecovered(item, 'vids_quota');
+    const geminiQuotaActive = Boolean(this.state.pausedLanes.GEMINI?.paused && this.state.pausedLanes.GEMINI?.quotaExhausted === true);
+    if (!geminiQuotaActive) this.reconcileItemOnQuotaRecovered(item, 'gemini_quota');
     item.status = 'queued';
     item.attempts = 0;
     item.maxAttempts = MAX_ALLOWED_ATTEMPTS;
@@ -1506,6 +1606,7 @@ export class ShortLaneQueue {
     item.preQuotaPreferredLane = undefined;
     item.preQuotaLaneOverride = undefined;
     item.preQuotaLaneOverrideSource = undefined;
+    item.activeQuotaReroutes = undefined;
     // Skeptic R1 #4: honor `resetRetry: false` (never clear retryAfterMs prematurely when caller asked not to reset retry)
     if (input.resetRetry !== false) {
       item.retryAfterMs = undefined;
@@ -1521,25 +1622,88 @@ export class ShortLaneQueue {
     return { ok: true, item };
   }
 
-  private restoreItemFromAutoVidsQuota(it: ShortLaneQueueItem): void {
-    if (it.laneOverrideSource !== 'vids_quota') return;
+  private activeQuotaTagsOf(it: ShortLaneQueueItem): Array<'vids_quota' | 'gemini_quota'> {
+    if (Array.isArray(it.activeQuotaReroutes) && it.activeQuotaReroutes.length > 0) {
+      return [...new Set(it.activeQuotaReroutes)];
+    }
+    if (it.laneOverrideSource === 'vids_quota' || it.laneOverrideSource === 'gemini_quota') {
+      return [it.laneOverrideSource];
+    }
+    return [];
+  }
+
+  private snapshotOriginalBeforeFirstQuota(it: ShortLaneQueueItem): void {
+    // Skeptic R1 #1: save original pre-quota authorization ONCE on the first quota reroute;
+    // NEVER overwrite preQuota* if a second quota (e.g. VIDS -> GEMINI -> FLOW) also triggers!
+    if (Array.isArray(it.preQuotaAllowedLanes) && it.preQuotaAllowedLanes.length > 0) return;
+    it.preQuotaAllowedLanes = [...it.allowedLanes];
+    it.preQuotaPreferredLane = it.preferredLane;
+    it.preQuotaLaneOverride = it.laneOverride === true ? true : undefined;
+    it.preQuotaLaneOverrideSource = it.laneOverrideSource === 'manual' ? 'manual' : undefined;
+  }
+
+  private restoreOriginalPreQuotaAuth(it: ShortLaneQueueItem, fallbackAllowed: ShortLane[]): void {
     it.allowedLanes =
-      Array.isArray(it.preQuotaAllowedLanes) && it.preQuotaAllowedLanes.length > 0 ? [...it.preQuotaAllowedLanes] : ['VIDS'];
+      Array.isArray(it.preQuotaAllowedLanes) && it.preQuotaAllowedLanes.length > 0 ? [...it.preQuotaAllowedLanes] : [...fallbackAllowed];
     it.preferredLane = it.preQuotaPreferredLane ?? (it.allowedLanes.length === 1 ? it.allowedLanes[0] : 'auto');
-    // Skeptic R3 #2: preserve any prior manual laneOverride instead of wiping it!
     it.laneOverride = it.preQuotaLaneOverride === true ? true : undefined;
     it.laneOverrideSource = it.preQuotaLaneOverrideSource === 'manual' ? 'manual' : undefined;
     it.preQuotaAllowedLanes = undefined;
     it.preQuotaPreferredLane = undefined;
     it.preQuotaLaneOverride = undefined;
     it.preQuotaLaneOverrideSource = undefined;
+    it.activeQuotaReroutes = undefined;
+  }
+
+  private reconcileItemOnQuotaRecovered(it: ShortLaneQueueItem, recovered: 'vids_quota' | 'gemini_quota'): void {
+    const tags = this.activeQuotaTagsOf(it);
+    if (!tags.includes(recovered)) return;
+    const remaining = tags.filter((t) => t !== recovered);
+    if (remaining.length === 0) {
+      this.restoreOriginalPreQuotaAuth(it, recovered === 'vids_quota' ? ['VIDS'] : ['FLOW', 'GEMINI']);
+      return;
+    }
+    const origAllowed: ShortLane[] =
+      Array.isArray(it.preQuotaAllowedLanes) && it.preQuotaAllowedLanes.length > 0 ? [...it.preQuotaAllowedLanes] : ['VIDS'];
+    if (remaining.includes('vids_quota')) {
+      // GEMINI recovered while VIDS is still exhausted -> back to VIDS-quota fallback (FLOW/GEMINI), preserving original preQuota*!
+      it.allowedLanes = ['FLOW', 'GEMINI'];
+      it.preferredLane = 'FLOW';
+      it.laneOverride = true;
+      it.laneOverrideSource = 'vids_quota';
+      it.activeQuotaReroutes = ['vids_quota'];
+      return;
+    }
+    // VIDS recovered while GEMINI is still exhausted:
+    // If original lanes did NOT include GEMINI (e.g. original was ['VIDS']), restore original authorization immediately!
+    if (!origAllowed.includes('GEMINI')) {
+      this.restoreOriginalPreQuotaAuth(it, origAllowed);
+      return;
+    }
+    // Otherwise remove only GEMINI from original lanes while keeping preQuota* intact until GEMINI also recovers.
+    const withoutGemini = origAllowed.filter((l) => l !== 'GEMINI');
+    if (withoutGemini.length > 0) {
+      it.allowedLanes = withoutGemini;
+      it.preferredLane = withoutGemini.length === 1 ? withoutGemini[0] : 'auto';
+      it.laneOverride = true;
+      it.laneOverrideSource = 'gemini_quota';
+      it.activeQuotaReroutes = ['gemini_quota'];
+    } else {
+      this.restoreOriginalPreQuotaAuth(it, origAllowed);
+    }
   }
 
   private restoreAutoVidsQuotaReroutes(): void {
     for (const it of this.state.items) {
-      // Skeptic R3 #1: restore both `queued` AND `needs_attention` items whose auto VIDS-quota reroute expired
-      if ((it.status !== 'queued' && it.status !== 'needs_attention') || it.laneOverrideSource !== 'vids_quota') continue;
-      this.restoreItemFromAutoVidsQuota(it);
+      if (it.status !== 'queued' && it.status !== 'needs_attention') continue;
+      this.reconcileItemOnQuotaRecovered(it, 'vids_quota');
+    }
+  }
+
+  private restoreAutoGeminiQuotaReroutes(): void {
+    for (const it of this.state.items) {
+      if (it.status !== 'queued' && it.status !== 'needs_attention') continue;
+      this.reconcileItemOnQuotaRecovered(it, 'gemini_quota');
     }
   }
 
@@ -1557,37 +1721,47 @@ export class ShortLaneQueue {
     if (!lane) return { ok: false, error: 'Vía inválida: usa FLOW, VIDS o GEMINI.' };
     const nowMs = this.now();
     const wasVidsQuota = lane === 'VIDS' && this.state.pausedLanes.VIDS?.quotaExhausted === true;
+    const wasGeminiQuota = lane === 'GEMINI' && this.state.pausedLanes.GEMINI?.quotaExhausted === true;
     const cleanReason = String(reason || '').trim().slice(0, 200);
     // Skeptic R1 #1: NEVER infer quotaExhausted from free-text `reason` on manual pauses;
     // require explicit `opts?.quotaExhausted === true`!
     const markVidsQuota = lane === 'VIDS' && Boolean(paused) && opts?.quotaExhausted === true;
+    const markGeminiQuota = lane === 'GEMINI' && Boolean(paused) && opts?.quotaExhausted === true;
+    const markQuota = markVidsQuota || markGeminiQuota;
     this.state.pausedLanes[lane] = {
       paused: Boolean(paused),
       reason:
         cleanReason ||
         (markVidsQuota
           ? 'Cuota mensual de Google Vids agotada (auto-pausa hasta el 1.º del mes, 3:00 AM NY; personas desviadas a Flow/Gemini).'
-          : ''),
+          : markGeminiQuota
+            ? 'Cuota diaria de video en Gemini agotada (Create video bloqueado; Create image sigue activo; auto-pausa hasta 3:00 AM NY; escenas desviadas a Flow).'
+            : ''),
       updatedAt: nowMs,
-      ...(markVidsQuota
+      ...(markQuota
         ? {
             quotaExhausted: true,
             autoResumeAtMs:
               Number.isFinite(Number(opts?.autoResumeAtMs)) && Number(opts?.autoResumeAtMs) > nowMs
                 ? Number(opts?.autoResumeAtMs)
-                : nextVidsMonthlyResetMs(nowMs),
+                : markVidsQuota
+                  ? nextVidsMonthlyResetMs(nowMs)
+                  : nextGeminiDailyResetMs(nowMs),
           }
         : {}),
     };
     if (paused) {
       this.idleSinceMs[lane] = null;
     }
-    // Skeptic R4 #2: whenever VIDS leaves auto-quota state (either unpaused OR switched to manual pause), restore auto-rerouted lanes!
+    // Skeptic R4 #2: whenever VIDS or GEMINI leaves auto-quota state (either unpaused OR switched to manual pause), restore auto-rerouted lanes!
     if (lane === 'VIDS' && (!paused || (wasVidsQuota && !markVidsQuota))) {
       this.restoreAutoVidsQuotaReroutes();
     }
+    if (lane === 'GEMINI' && (!paused || (wasGeminiQuota && !markGeminiQuota))) {
+      this.restoreAutoGeminiQuotaReroutes();
+    }
     this.persist();
-    if (!paused || markVidsQuota) void this.tick();
+    if (!paused || markQuota) void this.tick();
     return { ok: true, lane, paused: Boolean(paused) };
   }
 
@@ -2014,6 +2188,7 @@ export class ShortLaneQueue {
       if (p?.paused && typeof p.autoResumeAtMs === 'number' && p.autoResumeAtMs > 0 && nowMs >= p.autoResumeAtMs) {
         this.state.pausedLanes[lane] = { paused: false, reason: '', updatedAt: nowMs };
         if (lane === 'VIDS') this.restoreAutoVidsQuotaReroutes();
+        if (lane === 'GEMINI') this.restoreAutoGeminiQuotaReroutes();
         unpausedAny = true;
         this.deps.log?.(`[Cola3Vías] Vía ${lane} reactivada automáticamente tras expirar su pausa por cuota.`);
       }
@@ -2293,16 +2468,15 @@ export class ShortLaneQueue {
         reason: 'Cuota mensual de Google Vids agotada (auto-pausa hasta el 1.º del mes, 3:00 AM NY; personas desviadas a Flow/Gemini).',
         updatedAt: nowMs,
       };
-      if (item.laneOverrideSource !== 'vids_quota') {
-        item.preQuotaAllowedLanes = [...item.allowedLanes];
-        item.preQuotaPreferredLane = item.preferredLane;
-        item.preQuotaLaneOverride = item.laneOverride === true ? true : undefined;
-        item.preQuotaLaneOverrideSource = item.laneOverrideSource === 'manual' ? 'manual' : undefined;
-      }
-      item.allowedLanes = ['FLOW', 'GEMINI'];
+      this.snapshotOriginalBeforeFirstQuota(item);
+      const nextTags = [...new Set<'vids_quota' | 'gemini_quota'>([...this.activeQuotaTagsOf(item), 'vids_quota'])];
+      const geminiAlsoExhausted = Boolean(this.state.pausedLanes.GEMINI?.paused && this.state.pausedLanes.GEMINI?.quotaExhausted === true);
+      if (geminiAlsoExhausted && !nextTags.includes('gemini_quota')) nextTags.push('gemini_quota');
+      item.allowedLanes = geminiAlsoExhausted ? ['FLOW'] : ['FLOW', 'GEMINI'];
       item.preferredLane = 'FLOW';
       item.laneOverride = true;
-      item.laneOverrideSource = 'vids_quota';
+      item.laneOverrideSource = geminiAlsoExhausted ? 'gemini_quota' : 'vids_quota';
+      item.activeQuotaReroutes = nextTags;
       item.status = 'queued';
       item.attempts = 0;
       item.finishedAt = undefined;
@@ -2319,11 +2493,66 @@ export class ShortLaneQueue {
       });
       return;
     }
-    // Skeptic R3 #1: if this item was running on an auto VIDS-quota reroute and VIDS has since unpaused, restore original lanes before requeuing!
-    const vidsQuotaActive = Boolean(this.state.pausedLanes.VIDS?.paused && this.state.pausedLanes.VIDS?.quotaExhausted === true);
-    if (!vidsQuotaActive && item.laneOverrideSource === 'vids_quota') {
-      this.restoreItemFromAutoVidsQuota(item);
+    // Despachador (12/31 8:39 PM): if Gemini web video hits its daily limit ("Create video" chip blocked),
+    // auto-pause ONLY the GEMINI video lane until 3:00 AM NY (Create image & reviews keep working!),
+    // show a clear alert, and reroute the item to FLOW if FLOW is already authorized — never loop retrying!
+    const isGeminiVideoQuota =
+      item.assignedLane === 'GEMINI' && item.what !== 'review' && isGeminiVideoQuotaErrorMessage(cleanErr);
+    const geminiManuallyPaused = Boolean(
+      this.state.pausedLanes.GEMINI?.paused && this.state.pausedLanes.GEMINI?.quotaExhausted !== true
+    );
+    if (isGeminiVideoQuota && !geminiManuallyPaused) {
+      const nowMs = this.now();
+      const resetAtMs = nextGeminiDailyResetMs(nowMs);
+      this.state.pausedLanes.GEMINI = {
+        paused: true,
+        quotaExhausted: true,
+        autoResumeAtMs: resetAtMs,
+        reason:
+          'Cuota diaria de video en Gemini agotada (Create video bloqueado; Create image sigue activo; auto-pausa hasta 3:00 AM NY; escenas desviadas a Flow).',
+        updatedAt: nowMs,
+      };
+      const canRerouteToFlow = item.allowedLanes.includes('FLOW') && !this.state.pausedLanes.FLOW?.paused;
+      if (canRerouteToFlow) {
+        this.snapshotOriginalBeforeFirstQuota(item);
+        const nextTags = [...new Set<'vids_quota' | 'gemini_quota'>([...this.activeQuotaTagsOf(item), 'gemini_quota'])];
+        item.allowedLanes = ['FLOW'];
+        item.preferredLane = 'FLOW';
+        item.laneOverride = true;
+        item.laneOverrideSource = 'gemini_quota';
+        item.activeQuotaReroutes = nextTags;
+        item.status = 'queued';
+        item.attempts = 0;
+        item.finishedAt = undefined;
+        item.retryAfterMs = nowMs + 5_000;
+        this.persist();
+        this.deps.log?.(
+          `[Cola3Vías] Cuota diaria de video en GEMINI agotada en ${item.id}: auto-pausa hasta ${new Date(resetAtMs).toISOString()} (Create image sigue activo) y desvío automático a FLOW.`
+        );
+        this.pushAlert({
+          kind: 'refill_blocked',
+          lane: 'GEMINI',
+          itemId: item.id,
+          message: `Cuota diaria de video en Gemini agotada (Create image sigue activo): vía de video GEMINI en pausa hasta las 3:00 AM NY y ${item.id} reasignado a FLOW sin bucle.`,
+        });
+        return;
+      }
+      item.status = 'needs_attention';
+      item.finishedAt = nowMs;
+      this.persist();
+      this.pushAlert({
+        kind: 'refill_blocked',
+        lane: 'GEMINI',
+        itemId: item.id,
+        message: `Cuota diaria de video en Gemini agotada (Create image sigue activo): vía de video GEMINI en pausa hasta las 3:00 AM NY; ${item.id} requiere atención porque FLOW no está autorizado o está en pausa.`,
+      });
+      return;
     }
+    // Skeptic R3 #1 + double-quota cascade: if VIDS/GEMINI quota unpaused while running, reconcile before requeuing!
+    const vidsQuotaActive = Boolean(this.state.pausedLanes.VIDS?.paused && this.state.pausedLanes.VIDS?.quotaExhausted === true);
+    if (!vidsQuotaActive) this.reconcileItemOnQuotaRecovered(item, 'vids_quota');
+    const geminiQuotaActive = Boolean(this.state.pausedLanes.GEMINI?.paused && this.state.pausedLanes.GEMINI?.quotaExhausted === true);
+    if (!geminiQuotaActive) this.reconcileItemOnQuotaRecovered(item, 'gemini_quota');
     const cap = Math.min(MAX_ALLOWED_ATTEMPTS, item.maxAttempts || MAX_ALLOWED_ATTEMPTS);
     if (retryable && item.attempts < cap) {
       item.status = 'queued';

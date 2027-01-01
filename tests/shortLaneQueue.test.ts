@@ -1075,3 +1075,273 @@ test('head-flow-reroute: sets manualFlowPeopleOverride ONLY for head Cola slot m
   fs.rmSync(dir, { recursive: true, force: true });
   fs.rmSync(dir2, { recursive: true, force: true });
 });
+
+test('ShortLaneQueue auto-refill allocates unique -r2/-r3 IDs on terminal history collisions and excludes already-done lanes', async () => {
+  const dir = makeTmpDir('hm-slq-refill-uniq-');
+  const qFile = path.join(dir, 'queue.json');
+  const onFile = path.join(dir, 'on');
+  const killFile = path.join(dir, 'kill');
+  const baseId = 'cola-20-ep07-tsunami2004-vc-new-1798664582190';
+  const launched: Array<{ id: string; lane: string; allowedLanes: string[] }> = [];
+  let pendingResolvers: Array<(v: { ok: boolean }) => void> = [];
+  let busyLane: Record<string, string | null> = { FLOW: null, VIDS: null, GEMINI: null };
+
+  const q = new ShortLaneQueue({
+    queueFile: qFile,
+    enableSwitchPath: onFile,
+    killSwitchPath: killFile,
+    getLaneBusy: (l) => busyLane[l] || null,
+    checkMacLoad: () => ({ ok: true }),
+    discoverRefillCandidates: async () => ({
+      candidates: [
+        {
+          id: baseId,
+          docId: 'doc-tsunami',
+          clipId: 'vc-tsunami',
+          pieceKind: 'viral_clip',
+          baseAt: 1798664582190,
+          preferredLane: 'auto',
+          allowedLanes: ['GEMINI', 'FLOW'],
+          authorized: true,
+          authorizedBy: 'Autorrelleno Cola #20',
+          colaOrder: 20,
+          colaId: 'ep07-tsunami2004-vc-new',
+        },
+      ],
+    }),
+    dispatchToLane: async (item, lane) => {
+      busyLane[lane] = item.id;
+      launched.push({ id: item.id, lane, allowedLanes: [...item.allowedLanes] });
+      return {
+        ok: true,
+        waitCompletion: new Promise<{ ok: boolean }>((resolve) => {
+          pendingResolvers.push((res) => {
+            busyLane[lane] = null;
+            resolve(res);
+          });
+        }),
+      };
+    },
+  });
+
+  // 1) Prior agent-cancelled item with exact deterministic ID -> auto-refill MUST allocate -r2 with BOTH lanes intact!
+  assert.equal(
+    q.enqueue({
+      id: baseId,
+      docId: 'doc-tsunami',
+      clipId: 'vc-tsunami',
+      pieceKind: 'viral_clip',
+      baseAt: 1798664582190,
+      preferredLane: 'GEMINI',
+      allowedLanes: ['GEMINI', 'FLOW'],
+      authorized: true,
+      authorizedBy: 'Autorrelleno Cola #20',
+      colaOrder: 20,
+      colaId: 'ep07-tsunami2004-vc-new',
+    }).ok,
+    true
+  );
+  assert.equal(q.cancel(baseId, { cancelledBy: 'agent' }).ok, true);
+
+  fs.writeFileSync(onFile, '1');
+  await q.tick();
+  assert.equal(launched.length, 1, 'auto-refill after agent cancel MUST enqueue without 409');
+  assert.equal(launched[0].id, `${baseId}-r2`);
+  assert.deepEqual(launched[0].allowedLanes.sort(), ['FLOW', 'GEMINI']);
+
+  // 2) First run finishes `done` on its assigned lane (e.g. FLOW) while scenes remain missing on disk ->
+  //    auto-refill MUST allocate -r3 and exclude the already-done lane, routing automatically to the remaining lane!
+  const firstLane = launched[0].lane;
+  const otherLane = firstLane === 'FLOW' ? 'GEMINI' : 'FLOW';
+  pendingResolvers.shift()?.({ ok: true });
+  await new Promise((r) => setTimeout(r, 30));
+  await q.tick();
+  assert.equal(launched.length, 2, 'auto-refill after done on first lane MUST route to remaining lane with -r3');
+  assert.equal(launched[1].id, `${baseId}-r3`);
+  assert.equal(launched[1].lane, otherLane);
+  assert.deepEqual(launched[1].allowedLanes, [otherLane]);
+
+  // 3) Second lane ALSO finishes `done` while scenes still remain missing ->
+  //    auto-refill MUST stop cleanly with blockedReason (NO infinite loop, NO 409)!
+  pendingResolvers.shift()?.({ ok: true });
+  await new Promise((r) => setTimeout(r, 30));
+  await q.tick();
+  assert.equal(launched.length, 2, 'MUST NOT infinite-loop once all allowed lanes already finished done');
+  const st = q.status();
+  assert.match(st.autoRefill.lastRefillBlockedReason || st.lastSkipReason, /ya terminó en/i);
+
+  fs.rmSync(dir, { recursive: true, force: true });
+});
+
+test('ShortLaneQueue auto-pauses GEMINI video lane on daily quota/Create-video block, reroutes to FLOW without looping, and restores on reset', async () => {
+  const { isGeminiVideoQuotaErrorMessage, nextGeminiDailyResetMs } = await import('../server/shortLaneQueue');
+  assert.equal(isGeminiVideoQuotaErrorMessage('Cuota diaria de video en Gemini agotada o «Create video» bloqueado'), true);
+  assert.equal(isGeminiVideoQuotaErrorMessage('⛔ No se pudo activar «Create video» en Gemini (+ → More tools → Create video)'), true);
+  assert.equal(isGeminiVideoQuotaErrorMessage('Vids llegó a su límite de uso'), false);
+
+  const nowMs = Date.UTC(2027, 0, 1, 1, 40, 0); // Dec 31 2026 8:40 PM NY (5:40 PM PT)
+  const resetMs = nextGeminiDailyResetMs(nowMs);
+  assert.ok(resetMs > nowMs && resetMs - nowMs <= 24 * 3600_000, 'nextGeminiDailyResetMs should be next 00:00 PT / 03:00 ET');
+
+  const dir = makeTmpDir('hm-slq-gem-quota-');
+  const qFile = path.join(dir, 'queue.json');
+  const onFile = path.join(dir, 'on');
+  const killFile = path.join(dir, 'kill');
+  let clock = nowMs;
+  const launches: Array<{ id: string; lane: string }> = [];
+  let flowResolver: ((v: { ok: boolean }) => void) | null = null;
+  let busy: Record<string, string | null> = { FLOW: null, VIDS: null, GEMINI: null };
+
+  const q = new ShortLaneQueue({
+    queueFile: qFile,
+    enableSwitchPath: onFile,
+    killSwitchPath: killFile,
+    now: () => clock,
+    getLaneBusy: (l) => busy[l] || null,
+    checkMacLoad: () => ({ ok: true }),
+    dispatchToLane: async (item, lane) => {
+      launches.push({ id: item.id, lane });
+      busy[lane] = item.id;
+      if (lane === 'GEMINI') {
+        busy[lane] = null;
+        return {
+          ok: true,
+          waitCompletion: Promise.resolve({
+            ok: false,
+            error: 'Cuota diaria de video en Gemini agotada o «Create video» bloqueado (Create image sigue activo).',
+          }),
+        };
+      }
+      return {
+        ok: true,
+        waitCompletion: new Promise<{ ok: boolean }>((resolve) => {
+          flowResolver = (res) => {
+            busy[lane] = null;
+            resolve(res);
+          };
+        }),
+      };
+    },
+  });
+
+  q.enqueue({
+    id: 'gem-quota-item',
+    docId: 'doc-1',
+    clipId: 'vc-1',
+    pieceKind: 'viral_clip',
+    baseAt: 100,
+    preferredLane: 'GEMINI',
+    allowedLanes: ['GEMINI', 'FLOW'],
+    authorized: true,
+    authorizedBy: 'Raydel',
+  });
+  fs.writeFileSync(onFile, '1');
+  await q.tick();
+  await new Promise((r) => setTimeout(r, 30));
+
+  const stAfterFail = q.status();
+  assert.equal(stAfterFail.lanes.GEMINI.paused, true, 'GEMINI lane MUST auto-pause on daily video quota');
+  assert.equal(stAfterFail.lanes.GEMINI.quotaExhausted, true);
+  assert.equal(stAfterFail.lanes.GEMINI.autoResumeAtMs, resetMs);
+  assert.match(stAfterFail.lanes.GEMINI.pauseReason, /Create image sigue activo/i);
+  const rerouted = stAfterFail.items.find((i) => i.id === 'gem-quota-item');
+  assert.equal(rerouted?.status, 'queued');
+  assert.deepEqual(rerouted?.allowedLanes, ['FLOW']);
+  assert.equal(rerouted?.laneOverrideSource, 'gemini_quota');
+
+  // Advance clock past 5s retry delay -> launches automatically on FLOW (never loops on GEMINI!)
+  clock += 6_000;
+  await q.tick();
+  assert.deepEqual(launches, [
+    { id: 'gem-quota-item', lane: 'GEMINI' },
+    { id: 'gem-quota-item', lane: 'FLOW' },
+  ]);
+  flowResolver?.({ ok: true });
+  await new Promise((r) => setTimeout(r, 20));
+
+  // Advance clock past resetMs -> GEMINI auto-resumes!
+  clock = resetMs + 1000;
+  await q.tick();
+  assert.equal(q.status().lanes.GEMINI.paused, false, 'GEMINI lane MUST auto-resume after daily reset');
+
+  fs.rmSync(dir, { recursive: true, force: true });
+});
+
+test('Skeptic R1 #1: double-quota cascade (VIDS -> GEMINI -> FLOW) preserves original preQuota authorization under BOTH recovery orders', async () => {
+  const runCascade = async (recoverOrder: 'gemini_first' | 'vids_first') => {
+    const dir = makeTmpDir(`hm-slq-cascade-${recoverOrder}-`);
+    const qFile = path.join(dir, 'queue.json');
+    const onFile = path.join(dir, 'on');
+    const killFile = path.join(dir, 'kill');
+    let clock = Date.UTC(2027, 0, 1, 1, 45, 0);
+    let busy: Record<string, string | null> = { FLOW: 'busy-flow', VIDS: null, GEMINI: null };
+
+    const q = new ShortLaneQueue({
+      queueFile: qFile,
+      enableSwitchPath: onFile,
+      killSwitchPath: killFile,
+      now: () => clock,
+      getLaneBusy: (l) => busy[l] || null,
+      checkMacLoad: () => ({ ok: true }),
+      dispatchToLane: async (_item, lane) => {
+        if (lane === 'VIDS') {
+          return { ok: true, waitCompletion: Promise.resolve({ ok: false, error: 'Vids llegó a su límite de uso (cuota mensual agotada).' }) };
+        }
+        if (lane === 'GEMINI') {
+          return { ok: true, waitCompletion: Promise.resolve({ ok: false, error: 'Cuota diaria de video en Gemini agotada o «Create video» bloqueado.' }) };
+        }
+        return { ok: true, waitCompletion: new Promise(() => {}) };
+      },
+    });
+
+    q.enqueue({
+      id: 'people-item',
+      docId: 'doc-p',
+      clipId: 'vc-p',
+      pieceKind: 'viral_clip',
+      baseAt: 200,
+      preferredLane: 'VIDS',
+      allowedLanes: ['VIDS'],
+      authorized: true,
+      authorizedBy: 'Raydel',
+    });
+    fs.writeFileSync(onFile, '1');
+    // Step 1: VIDS hits monthly quota -> reroutes to ['FLOW', 'GEMINI'], saving original ['VIDS']
+    await q.tick();
+    await new Promise((r) => setTimeout(r, 25));
+    let it = q.status().items.find((x) => x.id === 'people-item')!;
+    assert.deepEqual(it.allowedLanes, ['FLOW', 'GEMINI']);
+    assert.deepEqual(it.preQuotaAllowedLanes, ['VIDS']);
+
+    // Step 2: FLOW is busy, so GEMINI picks it up and hits daily video quota -> reroutes to ['FLOW'], STILL preserving original ['VIDS']!
+    clock += 6_000;
+    await q.tick();
+    await new Promise((r) => setTimeout(r, 25));
+    it = q.status().items.find((x) => x.id === 'people-item')!;
+    assert.deepEqual(it.allowedLanes, ['FLOW']);
+    assert.deepEqual(it.preQuotaAllowedLanes, ['VIDS'], 'second quota MUST NOT overwrite original preQuotaAllowedLanes');
+
+    // Step 3: Recover quotas in requested order (keep FLOW busy so item stays queued for inspection)
+    if (recoverOrder === 'gemini_first') {
+      q.setLanePaused('GEMINI', false);
+      it = q.status().items.find((x) => x.id === 'people-item')!;
+      assert.deepEqual(it.allowedLanes, ['FLOW', 'GEMINI'], 'after GEMINI recovers while VIDS still paused -> back to VIDS fallback');
+      assert.deepEqual(it.preQuotaAllowedLanes, ['VIDS']);
+      q.setLanePaused('VIDS', false);
+      it = q.status().items.find((x) => x.id === 'people-item')!;
+      assert.deepEqual(it.allowedLanes, ['VIDS'], 'after both recover -> exact original [VIDS] restored');
+      assert.equal(it.preferredLane, 'VIDS');
+      assert.equal(it.laneOverride, undefined);
+    } else {
+      q.setLanePaused('VIDS', false);
+      it = q.status().items.find((x) => x.id === 'people-item')!;
+      assert.deepEqual(it.allowedLanes, ['VIDS'], 'when VIDS recovers first, original [VIDS] (no GEMINI) is restored immediately');
+      assert.equal(it.preferredLane, 'VIDS');
+      assert.equal(it.laneOverride, undefined);
+    }
+    fs.rmSync(dir, { recursive: true, force: true });
+  };
+
+  await runCascade('gemini_first');
+  await runCascade('vids_first');
+});

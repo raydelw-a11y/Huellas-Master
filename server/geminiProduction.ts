@@ -8540,11 +8540,19 @@ export function registerGeminiProductionRoutes(app: any, deps: GeminiProdDeps) {
             }
             if (!out.ok || !out.dataUrl) {
               if (useVids) deps.noteVidsIssue?.(String(out.error || 'Vids no devolvió el video'));
-              if (isLimit(out)) {
+              const geminiCreateVideoBlocked =
+                !useVids && /no se pudo activar\s+[«"']?create video[»"']?\s+en gemini/i.test(String(out.error || ''));
+              if (isLimit(out) || geminiCreateVideoBlocked) {
                 s2.attempts -= 1;
                 save();
               }
               if (useVids && isLimit(out)) return { ok: false, error: `Vids llegó a su límite de uso («${String(out.error || '').slice(0, 120)}»). Cambia el Tráiler 3 a Gemini o vuelve a intentarlo más tarde.` };
+              if (geminiCreateVideoBlocked) {
+                return {
+                  ok: false,
+                  error: `Cuota diaria de video en Gemini agotada o «Create video» bloqueado (Create image sigue activo): «${String(out.error || '').slice(0, 140)}».`,
+                };
+              }
               if (isLimit(out)) return { ok: false, error: `Gemini llegó a su límite de uso («${String(out.error || '').slice(0, 120)}»). Vuelve a intentarlo más tarde.` };
               s2.reviews = [...(s2.reviews || []), { verdict: 'bad', summary: String(out.error || 'no devolvió el video').slice(0, 200), at: Date.now() }].slice(-6);
               save();
