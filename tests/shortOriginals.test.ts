@@ -19,6 +19,7 @@ import {
   buildOwnScenesOrder,
   markEditedShots,
   withOwnScenes,
+  resolveViralOriginalTitle,
   trailerIssues,
   viralOriginalFolder,
   viralOriginalIssues,
@@ -445,4 +446,40 @@ test('on-screen short titles strictly enforce <= 40 chars AND <= 2 lines at norm
   const trailerTitleErrs = trailerIssues(longTrailer, { narration: [], minTotalSec: 60 }).filter((i) => i.code === 'titulo');
   assert.equal(trailerTitleErrs.length, 1);
   assert.equal(trailerTitleErrs[0].stops, true);
+});
+
+test('resolveViralOriginalTitle + viralOriginalIssues handle en.title, whitespace textsEn, missing EN, and >40 chars (Skeptic 0101-134552)', () => {
+  // 1. Text-source recipe with title only in `en.title` (like #30 Mariel / #31 Alcatraz)
+  assert.equal(
+    resolveViralOriginalTitle({ title: 'Mariel 1980: 100 millas', en: { title: 'Mariel 1980: 100 Miles' } }, 'en'),
+    'Mariel 1980: 100 Miles'
+  );
+  // 2. Whitespace-only textsEn.title falls back to trimmed en.title
+  assert.equal(
+    resolveViralOriginalTitle({ title: 'Alcatraz 1962', textsEn: { title: '   ' }, en: { title: '  Alcatraz 1962: Dummy Heads  ' } }, 'en'),
+    'Alcatraz 1962: Dummy Heads'
+  );
+  // 3. Both EN titles empty/whitespace -> returns '' (NEVER falls back to Spanish in EN mode!)
+  assert.equal(
+    resolveViralOriginalTitle({ title: 'Solo en español', textsEn: { title: '   ' }, en: { title: '' } }, 'en'),
+    ''
+  );
+  assert.equal(resolveViralOriginalTitle({ title: '  Solo en español  ' }, 'es'), 'Solo en español');
+
+  // 4. 41-char title only in `en.title` is caught by viralOriginalIssues
+  const fakeRecipe: any = {
+    order: 1,
+    clipId: 'c1',
+    title: 'Mariel 1980',
+    hook: 'Hook',
+    shots: [{ n: 1, image: 'img', motion: 'mot' }],
+    lines: [{ clips: [1], text: 'Una frase larga suficientemente extensa para durar bastante en pantalla y cumplir.' }],
+    musicPrompt: 'cinematic',
+    socialCaption: 'desc',
+    hashtags: '#history',
+    pinnedComment: 'comment',
+    en: { title: 'A'.repeat(41) },
+  };
+  const issues = viralOriginalIssues(fakeRecipe, { narration: [] });
+  assert.ok(issues.some((i) => i.code === 'titulo' && i.must === true));
 });

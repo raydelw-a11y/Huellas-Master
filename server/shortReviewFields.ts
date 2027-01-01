@@ -7,6 +7,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { CHANNEL_NAME as CHANNEL_NAMES } from '../src/utils/docLanguage';
+import { resolveViralOriginalTitle } from './shortOriginals';
 import type { QuestionFields } from './shortReviewPrompts';
 
 /** Antigravity's four questions, and «trailer»: the epic one adapted to a template with no question of its own (mystery). */
@@ -114,7 +115,7 @@ export function viralQuestionFields(deps: ShortFieldsDeps, piece: { id: string; 
   if (origMatchesFile && origMatchesVersion && original?.recipe && typeof original.recipe === 'object') {
     const rec = original.recipe;
     const origTitle = clean(
-      original.video?.title || (lang === 'en' ? rec.textsEn?.title || rec.title : rec.title),
+      original.video?.title || resolveViralOriginalTitle(rec as any, lang),
       200
     );
     if (origTitle) {

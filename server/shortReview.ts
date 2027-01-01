@@ -18,6 +18,7 @@ import path from 'node:path';
 import crypto from 'node:crypto';
 import { execFileSync } from 'node:child_process';
 import { channelReviewRule, sloganLangOf } from '../src/utils/officialSlogan';
+import { resolveViralOriginalTitle } from './shortOriginals';
 import type { ReviewSeverity, RunPriority } from './docReview';
 import { runLow } from './docReview';
 import { isGeminiLimitText, isGeminiShortFailure, DOC_REVIEW_GEMINI_STAGE } from './docReviewGemini';
@@ -481,7 +482,7 @@ function findViralOriginalMatches(
       const lightCand = path.join(exportsDir, lightName);
       const lightFile = isRegularFileInside(exportsDir, lightCand) ? lightCand : undefined;
       const lang: ShortLang = video?.lang === 'en' ? 'en' : video?.lang === 'es' ? 'es' : viralLangFromFile(saved, path.basename(file)) || 'es';
-      const title = oneLine(video?.title, 200) || oneLine(lang === 'en' ? saved.recipe?.textsEn?.title : saved.recipe?.title, 200);
+      const title = oneLine(video?.title, 200) || oneLine(resolveViralOriginalTitle(saved.recipe as any, lang), 200);
       hits.push({ docId: docDirName, file, lightFile, lang, title });
       break;
     }

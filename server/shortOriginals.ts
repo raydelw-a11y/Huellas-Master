@@ -662,6 +662,27 @@ export function buildViralOriginalOrder(o: {
 }
 
 /** What is wrong with a viral clip's recipe before it is made. */
+/**
+ * Centralized on-screen title selector for viral original recipes (Skeptic 0101-134552):
+ * - Trims whitespace before deciding.
+ * - For `lang === 'en'`, prefers `textsEn.title`, then legacy/text-source `en.title`, and returns `''`
+ *   when neither has non-whitespace text (NEVER silently falling back to Spanish in an English render).
+ * - For `lang !== 'en'`, returns trimmed `recipe.title`.
+ */
+export function resolveViralOriginalTitle(
+  recipe: { title?: unknown; textsEn?: { title?: unknown }; en?: { title?: unknown } } | null | undefined,
+  lang: 'es' | 'en'
+): string {
+  if (!recipe || typeof recipe !== 'object') return '';
+  if (lang === 'en') {
+    const fromTextsEn = typeof recipe.textsEn?.title === 'string' ? recipe.textsEn.title.trim() : '';
+    if (fromTextsEn) return fromTextsEn;
+    const fromEn = typeof (recipe as any).en?.title === 'string' ? String((recipe as any).en.title).trim() : '';
+    return fromEn;
+  }
+  return typeof recipe.title === 'string' ? recipe.title.trim() : '';
+}
+
 export function viralOriginalIssues(
   r: ViralOriginalRecipe,
   ctx: {
@@ -675,20 +696,22 @@ export function viralOriginalIssues(
 ): ShortIssue[] {
   const out: ShortIssue[] = [];
   const titleWf = Number(ctx.titleWidthFactor) > 0 ? Number(ctx.titleWidthFactor) : 1;
+  const titleEs = resolveViralOriginalTitle(r, 'es');
+  const titleEn = resolveViralOriginalTitle(r, 'en');
   for (const [where, rawTitle] of [
-    ['El título en pantalla', r.title],
-    ['El título en inglés en pantalla', r.textsEn?.title || ''],
+    ['El título en pantalla', titleEs],
+    ['El título en inglés en pantalla', titleEn],
   ] as const) {
-    if (!rawTitle.trim()) continue;
+    if (!rawTitle) continue;
     const check = validateShortOnScreenTitle(rawTitle, { widthFactor: titleWf, where });
     if (!check.ok && check.error) {
       out.push({ code: 'titulo', stops: true, must: true, text: check.error });
     }
   }
   const texts: Array<[string, string]> = [
-    ['el título', r.title],
+    ['el título', titleEs],
     ['el gancho', r.hook],
-    ['el título en inglés', r.textsEn?.title || ''],
+    ['el título en inglés', titleEn],
     ...r.lines.flatMap((l, i): Array<[string, string]> => [[`la frase ${i + 1}`, l.text], [`la frase ${i + 1} en inglés`, l.en?.text || ''], [`el subtítulo de la frase ${i + 1}`, l.display || ''], [`el subtítulo en inglés de la frase ${i + 1}`, l.en?.display || '']]),
     ['la descripción', r.socialCaption],
     ['los hashtags', r.hashtags],

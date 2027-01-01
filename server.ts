@@ -255,6 +255,7 @@ import {
   viralOriginalIssues,
   viralOriginalSec,
   withOwnScenes,
+  resolveViralOriginalTitle,
   type OtherShort,
   type ShortIssue,
   type ViralOriginalRecipe,
@@ -40391,7 +40392,10 @@ async function renderViralOriginal(docId: string, clipId: string, lang: ViralLan
   }
   const lines = recipe.lines.map((l) => (lang === 'en' ? { clips: l.clips, text: l.en?.text || '', display: l.en?.display } : { clips: l.clips, text: l.text, display: l.display }));
   if (lines.some((l) => !l.text)) throw new Error('Esta receta no trae la versión en inglés entera: pídela otra vez.');
-  const title = (lang === 'en' && recipe.textsEn?.title) || recipe.title;
+  const title = resolveViralOriginalTitle(recipe as any, lang);
+  if (lang === 'en' && !title) {
+    throw new Error('A esta receta le falta el título en inglés: escríbelo o pídelo antes de montar en inglés.');
+  }
   const origTitleFont = ensuredOriginal.design ? viralFontById(ensuredOriginal.design.posterFont) : null;
   const origTitleCheck = validateShortOnScreenTitle(viralOnScreenNumbers(title, lang), {
     widthFactor: origTitleFont ? origTitleFont.widthFactor : 1,
