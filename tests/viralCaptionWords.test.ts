@@ -2,7 +2,16 @@
 // Run: npx tsx --test tests/viralCaptionWords.test.ts
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { buildViralCaptionChunks, captionTextWords, cleanViralCaptionWord, separateJoinedCaptionWords, shownCaptionWordStarts, viralCaptionWords } from '../src/utils/viralClipCuts';
+import {
+  VIRAL_CAPTION_SAFE_CHARS,
+  buildViralCaptionChunks,
+  captionTextWords,
+  cleanViralCaptionWord,
+  separateJoinedCaptionWords,
+  shownCaptionWordStarts,
+  viralCaptionLineShrink,
+  viralCaptionWords,
+} from '../src/utils/viralClipCuts';
 import { hookCaptions } from '../src/utils/hookBlock';
 
 const spoken = (text: string) => text.split(' ').map((word, i) => ({ word, start: i * 0.3, end: i * 0.3 + 0.3 }));
@@ -82,4 +91,27 @@ test('#11/24 regression: a figure and its scale word never split across two capt
   assert.equal(showWith('aproximadamente 11 mil marineros', { lang: 'es' }), 'APROXIMADAMENTE / 11 MIL MARINEROS');
   // A sentence break after a year still breaks before "Thousands"
   assert.equal(showWith('in 1924. Thousands died'), 'IN 1924 / THOUSANDS DIED');
+});
+
+test('#21 Mariel ASS safe-margin shrink: glyph-weighted + active-scale aware (>=14% margins without over-shrinking narrow lines)', () => {
+  assert.equal(VIRAL_CAPTION_SAFE_CHARS, 10.5);
+  // Short lines stay at full font size
+  assert.equal(viralCaptionLineShrink([{ word: 'IN' }, { word: '1980' }], 1), 1);
+  assert.equal(viralCaptionLineShrink([{ word: 'THE' }, { word: 'HARBOR' }], 1), 1);
+  // #21 Mariel wide 2-word chunks (14.6 weighted units: previously 88.6% width / R=5.89%) shrink to ~64% width (>=18% side margins)
+  const shrinkMariel1 = viralCaptionLineShrink([{ word: 'VOYAGE' }, { word: 'DEMANDED' }], 1);
+  const shrinkMariel2 = viralCaptionLineShrink([{ word: 'THOUSAND' }, { word: 'CUBANS' }], 1);
+  assert.ok(shrinkMariel1 > 0.68 && shrinkMariel1 < 0.75, `expected ~0.718, got ${shrinkMariel1}`);
+  assert.ok(shrinkMariel2 > 0.68 && shrinkMariel2 < 0.75, `expected ~0.719, got ${shrinkMariel2}`);
+  // Skeptic #1/#2: narrow-letter 16-char line stays significantly larger than wide-letter 11-char line
+  const narrowShrink = viralCaptionLineShrink([{ word: 'MILLIONS' }, { word: 'ILLICIT' }], 1);
+  const wide11Shrink = viralCaptionLineShrink([{ word: 'WMWMWMWMWMW' }], 1);
+  assert.ok(narrowShrink > 0.9, `narrow line should stay large, got ${narrowShrink}`);
+  assert.ok(wide11Shrink < 0.76, `all-wide 11-char line must shrink inside >=14% margin, got ${wide11Shrink}`);
+  // Pop animation (1.26x peak) shrinks tighter than default (1.08x) so peak frame stays inside >=14% margins
+  const popShrink = viralCaptionLineShrink([{ word: 'VOYAGE' }, { word: 'DEMANDED' }], 1, 1.26);
+  assert.ok(popShrink < shrinkMariel1, 'pop 1.26x peak must shrink tighter than 1.08x');
+  // Larger user fontSizeScale (1.25x) shrinks proportionally tighter
+  const shrinkScaled = viralCaptionLineShrink([{ word: 'THOUSAND' }, { word: 'CUBANS' }], 1.25);
+  assert.ok(shrinkScaled < shrinkMariel2, 'fontSizeScale > 1 must shrink tighter to preserve >=14% side margins');
 });

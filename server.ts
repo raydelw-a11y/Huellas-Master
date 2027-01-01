@@ -32137,6 +32137,7 @@ function buildOpusClipAssSubtitles(params: {
       ? '&H0066D1FF&' // Warm Gold (#FFD166)
       : '&H0015CCFA&'; // Opus Gold (#FACC15)
 
+  const subSideMargin = Math.round(outW * 0.16);
   const assLines: string[] = [
     '[Script Info]',
     'ScriptType: v4.00+',
@@ -32147,8 +32148,8 @@ function buildOpusClipAssSubtitles(params: {
     '',
     '[V4+ Styles]',
     'Format: Name, Fontname, Fontsize, PrimaryColour, SecondaryColour, OutlineColour, BackColour, Bold, Italic, Underline, StrikeOut, ScaleX, ScaleY, Spacing, Angle, BorderStyle, Outline, Shadow, Alignment, MarginL, MarginR, MarginV, Encoding',
-    `Style: OpusMain,${capFontName},${baseFontSize},&H00FFFFFF,&H0000FFFF,${capEdgeColorAss.replace(/&$/, '')},&H${capShadowAlpha}000000,${capBold},0,0,0,100,100,1,0,1,${capOutline},${capShadow},5,40,40,40,1`,
-    `Style: OpusPillBg,Arial Black,${baseFontSize},&HB0000000,&H0000FFFF,&H00000000,&H00000000,-1,0,0,0,100,100,1,0,1,0,0,5,40,40,40,1`,
+    `Style: OpusMain,${capFontName},${baseFontSize},&H00FFFFFF,&H0000FFFF,${capEdgeColorAss.replace(/&$/, '')},&H${capShadowAlpha}000000,${capBold},0,0,0,100,100,1,0,1,${capOutline},${capShadow},5,${subSideMargin},${subSideMargin},40,1`,
+    `Style: OpusPillBg,Arial Black,${baseFontSize},&HB0000000,&H0000FFFF,&H00000000,&H00000000,-1,0,0,0,100,100,1,0,1,0,0,5,${subSideMargin},${subSideMargin},40,1`,
     `Style: HookBanner,Arial Black,${hookBannerFontSize},&H00101010,&H0000FFFF,&H0015CCFA,&H0015CCFA,-1,0,0,0,100,100,1,0,3,${Math.round(
       hookBannerFontSize * 0.36
     )},0,8,50,50,180,1`,
@@ -32255,10 +32256,22 @@ function buildOpusClipAssSubtitles(params: {
     maxChars: viralCaptionMaxChars(fontSizeScale),
     lang: params.lang,
   });
+  const peakCaptionActiveScale =
+    !docStyle
+      ? 1.08
+      : capAnim === 'pop'
+        ? 1.26
+        : capAnim === 'single'
+          ? 1.16
+          : capAnim === 'reveal'
+            ? VIRAL_CAPTION_ANIM.revealFrom
+            : capAnim === 'fill'
+              ? 1.08
+              : 1.04;
   for (const chunk of wordChunks) {
     if (chunk.length === 0) continue;
-    // A single word too long for the line is drawn smaller, just enough to fit
-    const shrink = viralCaptionLineShrink(chunk, fontSizeScale);
+    // Shrink wide chunks proportionally by glyph width + peak active highlight scale so every line stays inside >=14% side margins.
+    const shrink = viralCaptionLineShrink(chunk, fontSizeScale, peakCaptionActiveScale);
     const fsTag = shrink < 1 ? `\\fs${Math.max(10, Math.round(baseFontSize * shrink))}` : '';
     // "slant": libass leans a word from the top of its line box, so its foot moves left, onto the word before
     // (about 0.8 of the font size is above the foot). A space that much wider next to the spoken word puts
@@ -46805,7 +46818,9 @@ function askGeminiInDocChat(
 ): Promise<{ ok: boolean; response?: string; error?: string; rateLimited?: boolean; heliumTried?: boolean }> {
   const cleanPrompt = String(prompt || '').trim();
   if (!cleanPrompt) return Promise.resolve({ ok: false, error: 'Prompt vacío.' });
-  const doc = readDocumentaries().find((d) => d && d.id === docId);
+  const doc =
+    readDocumentaries().find((d) => d && d.id === docId) ||
+    (opts.newChat ? resolveViralTextSourceDoc(docId) : null);
   if (!doc) return Promise.resolve({ ok: false, error: 'No se encontró el documental.' });
   const boundedTimeout = Math.min(Math.max(Number(timeoutMs) || 360000, 30000), 600000);
   const now = Date.now();

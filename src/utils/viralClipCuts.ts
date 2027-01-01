@@ -485,19 +485,59 @@ export function masterToTimelineTime(m: number, skipRanges: Array<{ start: numbe
 export const VIRAL_CAPTION_MAX_WORDS = 3;
 export const VIRAL_CAPTION_MAX_CHARS = 20;
 /**
+ * Maximum weighted glyph width that fits inside the vertical 9:16 horizontal safe zone (>= 14% / >= 152px
+ * margin on BOTH sides at 1080p after bold uppercase glyphs, outline, shadow, and baseline 1.08x active scale).
+ * Calibrated directly on `#21 Mariel v1`: "VOYAGE DEMANDED" (14.61 weighted units) spanned 88.6% (~65.5px/unit),
+ * so 10.5 weighted units spans ~63.7% (~18% margin per side, safely >= 14% even across font variations).
+ */
+export const VIRAL_CAPTION_SAFE_CHARS = 10.5;
+/**
  * Longest text of a caption line at a given letter size: bigger letters, fewer characters, so the line never
  * runs off the sides of the picture (at 130% a 20-character line was cut on both sides).
  */
 export const viralCaptionMaxChars = (fontSizeScale = 1): number =>
   Math.max(8, Math.floor(VIRAL_CAPTION_MAX_CHARS / Math.max(1, Number(fontSizeScale) || 1)));
+/** Safe weighted glyph budget before proportional font shrinking kicks in (shared by ASS export and page preview). */
+export const viralCaptionSafeChars = (fontSizeScale = 1): number =>
+  Math.max(6.5, VIRAL_CAPTION_SAFE_CHARS / Math.max(1, Number(fontSizeScale) || 1));
+
+/** Uppercase proportional glyph width weight (wide M/W vs narrow I/L/1/space) so narrow phrases stay crisp and wide phrases never clip. */
+export const viralCaptionWordWeight = (rawWord: string): number => {
+  const clean = String(rawWord || '').replace(/[{}]/g, '').toUpperCase();
+  let sum = 0;
+  for (const ch of clean) {
+    if (ch === ' ') sum += 0.45;
+    else if (ch === 'M' || ch === 'W') sum += 1.28;
+    else if ('IJT1|\'’.,:;!'.includes(ch) || ch === 'L') sum += ch === 'J' || ch === 'T' ? 0.82 : 0.5;
+    else if ('DGHNOQUBCKR'.includes(ch)) sum += 1.05;
+    else sum += 0.94;
+  }
+  return sum;
+};
+
 /**
- * How much a line must shrink to fit: 1 for a normal line, less for a single word longer than the line's
- * limit (it cannot be split).
+ * How much a line must shrink to fit strictly inside the vertical safe margins (>= 14% left/right):
+ * uses weighted glyph widths + peak active-word highlight expansion (`activeScale`, default 1.08)
+ * so narrow lines stay large and readable while wide-letter or pop-animated lines never invade the right margin.
  */
-export const viralCaptionLineShrink = (words: Array<{ word: string }>, fontSizeScale = 1): number => {
-  const len = words.reduce((n, w, i) => n + (i > 0 ? 1 : 0) + String(w.word || '').replace(/[{}]/g, '').length, 0);
-  const max = viralCaptionMaxChars(fontSizeScale);
-  return len > max ? max / len : 1;
+export const viralCaptionLineShrink = (
+  words: Array<{ word: string }>,
+  fontSizeScale = 1,
+  activeScale = 1.08
+): number => {
+  let totalWeight = 0;
+  let maxWordWeight = 0;
+  for (let i = 0; i < words.length; i += 1) {
+    if (i > 0) totalWeight += 0.45;
+    const w = viralCaptionWordWeight(words[i]?.word || '');
+    totalWeight += w;
+    if (w > maxWordWeight) maxWordWeight = w;
+  }
+  // Baseline calibration already includes ~1.08x active scale; account for extra expansion on wider animations (e.g. pop 1.26x).
+  const extraPeak = Math.max(0, (Number(activeScale) || 1.08) - 1.08) * maxWordWeight;
+  const effectiveWeight = totalWeight + extraPeak;
+  const safeMax = viralCaptionSafeChars(fontSizeScale);
+  return effectiveWeight > safeMax ? safeMax / effectiveWeight : 1;
 };
 /** Silence between two words (seconds) from which they never share a line */
 export const VIRAL_CAPTION_PAUSE_SEC = 0.35;
