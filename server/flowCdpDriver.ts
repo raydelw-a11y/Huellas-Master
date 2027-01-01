@@ -2831,7 +2831,7 @@ export class FlowCdpDriver {
         const composerHasStartFrameChip = Boolean(composerRoot && startChips.length === 1);
         return { hasSettings: true, modeConfirmed, framesConfirmed, x1Confirmed, lowerSelected, finalStTxt, composerHasStartFrameChip };
       })()`);
-      const runNativeCdpConfigureAttempt = async (): Promise<{ hasSettings: boolean; modeConfirmed: boolean; framesConfirmed: boolean; x1Confirmed: boolean; lowerSelected: boolean; finalStTxt: string; composerHasStartFrameChip?: boolean }> => {
+      const runNativeCdpConfigureAttempt = async (): Promise<{ hasSettings: boolean; modeConfirmed: boolean; framesConfirmed: boolean; x1Confirmed: boolean; lowerSelected: boolean; finalStTxt: string; composerHasStartFrameChip?: boolean; blockedByUnknownDialog?: boolean }> => {
         const sendEscape = async () => {
           await this.cdp
             .send('Input.dispatchKeyEvent', { type: 'keyDown', key: 'Escape', code: 'Escape', windowsVirtualKeyCode: 27 }, this.sessionId)
@@ -2913,30 +2913,33 @@ export class FlowCdpDriver {
           };
           const stripIcon = (t) => clean(t).replace(/^(?:image|videocam|photo|photo_library|add_photo_alternate|image_search|collections|movie|movie_creation|smart_display|crop_free|crop_16_9|crop_9_16|crop_portrait|crop_landscape|aspect_ratio|chrome_extension|[a-z][a-z0-9]*(?:_[a-z0-9]+)+)\\s+(?=\\S)/i, '').trim();
         `;
-        // 0) Scroll Settings trigger into view first; ONLY dismiss a CDK overlay backdrop if elementFromPoint proves it actually occludes Settings trigger (Skeptic R1 #3)
-        const preTrig = await this.evalJson<{ hasSettings: boolean; open: boolean; occludedByBackdrop: boolean; pt?: { x: number; y: number } }>(`(() => {
+        // 0) Scroll Settings trigger into view first; ONLY dismiss a CDK overlay backdrop if elementFromPoint proves it actually occludes Settings trigger and no unknown dialog is visible (Skeptic R1 #3, R2 #2, R3 #2)
+        const preTrig = await this.evalJson<{ hasSettings: boolean; open: boolean; occludedByBackdrop: boolean; hasUnknownDialog?: boolean; pt?: { x: number; y: number } }>(`(() => {
           ${sharedHelpersJs}
           const stBtn = document.querySelector('button[aria-label="Settings trigger"]');
-          if (!stBtn || !visible(stBtn)) return { hasSettings: false, open: false, occludedByBackdrop: false };
+          if (!stBtn || !visible(stBtn)) return { hasSettings: false, open: false, occludedByBackdrop: false, hasUnknownDialog: false };
           try { stBtn.scrollIntoView({ block: 'center', inline: 'center' }); } catch {}
+          const hasUnknownDialog = Array.from(document.querySelectorAll('[role="dialog"], [role="alertdialog"]')).some(
+            (d) => visible(d) && !isSettingsModePane(d)
+          );
+          if (hasUnknownDialog) return { hasSettings: true, open: false, occludedByBackdrop: false, hasUnknownDialog: true };
           const open = activePanes().length > 0;
           const pt = centerOf(stBtn);
-          if (open || pt) return { hasSettings: true, open, occludedByBackdrop: false, pt: pt || undefined };
+          if (open || pt) return { hasSettings: true, open, occludedByBackdrop: false, hasUnknownDialog: false, pt: pt || undefined };
           const r = stBtn.getBoundingClientRect();
           const cx = Math.round(r.left + r.width / 2);
           const cy = Math.round(r.top + r.height / 2);
           const hit = typeof document.elementFromPoint === 'function' ? document.elementFromPoint(cx, cy) : null;
-          // Never send Escape if an unknown confirmation dialog ([role="dialog"] / [role="alertdialog"]) is visible (Skeptic R2 #2)
-          const hasUnknownDialog = Array.from(document.querySelectorAll('[role="dialog"], [role="alertdialog"]')).some(
-            (d) => visible(d) && !isSettingsModePane(d)
-          );
           const occludedByBackdrop = Boolean(
-            !hasUnknownDialog && hit && typeof hit.matches === 'function' && hit.matches('.cdk-overlay-backdrop') && visible(hit)
+            hit && typeof hit.matches === 'function' && hit.matches('.cdk-overlay-backdrop') && visible(hit)
           );
-          return { hasSettings: true, open: false, occludedByBackdrop };
+          return { hasSettings: true, open: false, occludedByBackdrop, hasUnknownDialog: false };
         })()`);
         if (!preTrig?.hasSettings) {
           return { hasSettings: false, modeConfirmed: false, framesConfirmed: false, x1Confirmed: false, lowerSelected: false, finalStTxt: '' };
+        }
+        if (preTrig.hasUnknownDialog) {
+          return { hasSettings: true, modeConfirmed: false, framesConfirmed: false, x1Confirmed: false, lowerSelected: false, finalStTxt: '', blockedByUnknownDialog: true };
         }
         let trigInfo: { hasSettings: boolean; open: boolean; pt?: { x: number; y: number } } = preTrig;
         if (preTrig.occludedByBackdrop && !preTrig.open) {
@@ -3204,8 +3207,8 @@ export class FlowCdpDriver {
         cfg = this.cdp ? await runNativeCdpConfigureAttempt() : await runConfigureAttempt();
         // If Settings trigger is STILL stuck in the opposite mode (e.g. "🍌 Nano Banana 3" when video was requested),
         // use Flow's composer slash command (/animate / /video / /image) strictly on the active project's EMPTY composer textbox,
-        // selecting ONLY a newly-opened exact slash option (Skeptic R1 #1/#2), then re-confirm AR/x1/Lower Priority.
-        if (this.cdp && cfg?.hasSettings && !triggerMatchesMode(cfg)) {
+        // selecting ONLY a newly-opened exact slash option (Skeptic R1 #1/#2, R3 #1/#2), then re-confirm AR/x1/Lower Priority.
+        if (this.cdp && cfg?.hasSettings && !(cfg as any).blockedByUnknownDialog && !triggerMatchesMode(cfg)) {
           const switchedViaSlash = await this.evalJson<boolean>(`(async () => {
             const clean = (s) => String(s || '').replace(/\\s+/g, ' ').trim();
             const visible = (el) => {
@@ -3262,9 +3265,13 @@ export class FlowCdpDriver {
               for (let i = 0; i < 10; i += 1) {
                 await new Promise(r => setTimeout(r, 150));
                 const verifiedMenus = Array.from(document.querySelectorAll(menuSel)).filter(isVerifiedFlowSlashMenu);
+                // Deduplicate by DOM element identity so nested .cdk-overlay-pane > [role="listbox"] never double-counts the same option (Skeptic R3 #1)
+                const seenOpts = new Set();
                 const newOpts = [];
                 for (const m of verifiedMenus) {
                   for (const el of m.querySelectorAll(optSel)) {
+                    if (seenOpts.has(el)) continue;
+                    seenOpts.add(el);
                     if (visible(el) && el.getAttribute('data-hm-pre-slash') !== preTag) newOpts.push(el);
                   }
                 }

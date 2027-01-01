@@ -1002,7 +1002,16 @@ test('ensureDirectPromptMode recovers from stuck Nano Banana 3 via verified Flow
       getBoundingClientRect: () => ({ left: 50, top: 50, width: 160, height: 60 }),
     };
     const imgOpt = mkOpt('/image Generate an image', () => {});
-    const animOpt = mkOpt('/animate Animate a frame', () => { animateClicked = true; });
+    let animateClickCount = 0;
+    const animOpt = mkOpt('/animate Animate a frame', () => { animateClicked = true; animateClickCount += 1; });
+    // Nested menu (.cdk-overlay-pane > [role="listbox"]) sharing the exact same DOM options (Skeptic R3 #1)
+    const flowListbox: any = {
+      isConnected: true,
+      innerText: '/image Generate an image /animate Animate a frame',
+      textContent: '/image Generate an image /animate Animate a frame',
+      querySelectorAll: () => [imgOpt, animOpt],
+      getBoundingClientRect: () => ({ left: 50, top: 50, width: 220, height: 100 }),
+    };
     const flowMenu: any = {
       isConnected: true,
       innerText: 'Direct generation · skips agent /image Generate an image /animate Animate a frame',
@@ -1016,7 +1025,7 @@ test('ensureDirectPromptMode recovers from stuck Nano Banana 3 via verified Flow
         if (sel.includes('data-hm-pre-slash')) return [foreignOpt];
         if (sel.includes('.cdk-overlay-pane')) {
           if (!slashInserted) return [foreignMenu];
-          return opts.onSlashMenu === 'flow_menu' ? [foreignMenu, flowMenu] : [foreignMenu];
+          return opts.onSlashMenu === 'flow_menu' ? [foreignMenu, flowMenu, flowListbox] : [foreignMenu];
         }
         if (sel.includes('role="option"')) {
           if (!slashInserted) return [foreignOpt];
@@ -1041,7 +1050,7 @@ test('ensureDirectPromptMode recovers from stuck Nano Banana 3 via verified Flow
     return {
       mockDocument,
       mockGetComputedStyle,
-      getState: () => ({ execCalls, foreignClicked, animateClicked, finalTbText: tb.innerText }),
+      getState: () => ({ execCalls, foreignClicked, animateClicked, animateClickCount, finalTbText: tb.innerText }),
     };
   };
 
@@ -1107,8 +1116,9 @@ test('ensureDirectPromptMode recovers from stuck Nano Banana 3 via verified Flow
     preferLowerPriority: true,
     aspectRatio: '9:16',
   });
-  // Assert outside evalJson/.catch (Skeptic R2 #3)
-  assert.equal(domA.getState().animateClicked, true, 'must click /animate inside verified Flow slash menu');
+  // Assert outside evalJson/.catch (Skeptic R2 #3 + R3 #1 nested menu single click)
+  assert.equal(domA.getState().animateClicked, true, 'must click /animate inside nested verified Flow slash menu');
+  assert.equal(domA.getState().animateClickCount, 1, 'nested .cdk-overlay-pane > [role="listbox"] must click /animate strictly ONCE');
   assert.equal(domA.getState().foreignClicked, false, 'must NEVER click foreign /animate menu option');
   assert.ok(escapeCountA >= 1, 'must dismiss backdrop when occludedByBackdrop is true without unknown dialog');
   assert.equal(okRes.ok, true, 'must succeed once Video + Lower Priority + 9:16 + x1 + Frames are confirmed');
@@ -1196,4 +1206,63 @@ test('ensureDirectPromptMode recovers from stuck Nano Banana 3 via verified Flow
   assert.equal(domC.getState().finalTbText, '', 'must clean up the "/" it inserted when no verified Flow slash menu appeared');
   assert.equal(foreignRes.ok, false);
   assert.match(String(foreignRes.reason || ''), /Lower Priority/i);
+
+  // Case D (Skeptic R3 #2 + #3): Real visible [role="dialog"] covering Settings trigger -> executes REAL preTrig script, sends 0 Escape across entire call, skips slash fallback, and fails closed
+  let totalEscapesD = 0;
+  let slashInvokedD = false;
+  const drvD: any = Object.create(FlowCdpDriver.prototype);
+  drvD.sessionId = 'sess-unknown-dialog';
+  drvD.sleep = async () => {};
+  drvD.nativeClickPoint = async () => {};
+  drvD.cdp = {
+    send: async (method: string, params?: any) => {
+      if (method === 'Input.dispatchKeyEvent' && params?.key === 'Escape') totalEscapesD += 1;
+      return {};
+    },
+  };
+  drvD.evalJson = async (expr: string) => {
+    if (expr.includes('location.href')) return 'https://flow.google.com/project/p1';
+    if (expr.includes('hasAgent')) return false;
+    if (expr.includes('stNow') && expr.includes('return visible(stNow)')) return true;
+    if (expr.includes('hm_pre_direct_')) {
+      return { hasSettings: true, modeConfirmed: false, framesConfirmed: false, x1Confirmed: true, lowerSelected: false, finalStTxt: '🍌 Nano Banana 3 crop_9_16 x1' };
+    }
+    if (expr.includes('hasUnknownDialog')) {
+      const stBtn: any = {
+        isConnected: true,
+        scrollIntoView: () => {},
+        getBoundingClientRect: () => ({ left: 10, top: 60, width: 120, height: 32 }),
+      };
+      const unknownDialog: any = {
+        isConnected: true,
+        innerText: 'Confirm delete project?',
+        textContent: 'Confirm delete project?',
+        querySelector: () => null,
+        querySelectorAll: () => [],
+        getBoundingClientRect: () => ({ left: 100, top: 100, width: 320, height: 180 }),
+      };
+      const mockDocument: any = {
+        querySelector: (sel: string) => (sel.includes('Settings trigger') ? stBtn : null),
+        querySelectorAll: (sel: string) => (sel.includes('[role="dialog"]') ? [unknownDialog] : []),
+        elementFromPoint: () => unknownDialog,
+      };
+      const mockGetComputedStyle = () => ({ display: 'block', visibility: 'visible', opacity: '1' });
+      const fn = new Function('document', 'getComputedStyle', `return ${expr};`);
+      return fn(mockDocument, mockGetComputedStyle);
+    }
+    if (expr.includes('hm_pre_slash_')) {
+      slashInvokedD = true;
+      return false;
+    }
+    return false;
+  };
+  const dialogRes = await drvD.ensureDirectPromptMode({
+    projectUrl: 'https://flow.google.com/project/p1',
+    mode: 'video',
+    preferLowerPriority: true,
+    aspectRatio: '9:16',
+  });
+  assert.equal(totalEscapesD, 0, 'unknown [role="dialog"] MUST result in ZERO Escape presses across the entire ensureDirectPromptMode call');
+  assert.equal(slashInvokedD, false, 'unknown [role="dialog"] MUST also skip the slash-command fallback');
+  assert.equal(dialogRes.ok, false);
 });
