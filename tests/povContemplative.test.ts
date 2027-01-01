@@ -1046,4 +1046,77 @@ test('POV Contemplativo groupReview warn override: requires anyway+confirmedBy+c
     body: JSON.stringify({ only: [2] }),
   });
   assert.equal(rSecondNoAnyway.status, 409);
+
+  // 8) Audited override for minor inconsistentScenes in `warn` (NEVER `bad`):
+  // 8a) `bad` with inconsistentScenes [3, 6] and full independent override MUST STILL return 409
+  writeState('bad', [3, 6]);
+  const rBadInc = await fetch(`${base}/api/pov-contemplative/doc-35/scenes/generate`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      anyway: true,
+      reviewedBy: 'Continuity Director',
+      approvedInconsistentScenes: [3, 6],
+      reason: 'Intento de override en bad debe fallar siempre.',
+      confirmedReviewAt: 20261230,
+    }),
+  });
+  assert.equal(rBadInc.status, 409);
+
+  // 8b) `warn` with inconsistentScenes [3, 6] + non-independent or invented reviewedBy ("Viral Clips", "Viral Clips 2", "123") -> 400
+  writeState('warn', [3, 6]);
+  for (const badReviewer of ['Viral Clips', 'Viral Clips 2', '123', 'Generador principal']) {
+    const rBadRev = await fetch(`${base}/api/pov-contemplative/doc-35/scenes/generate`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        anyway: true,
+        reviewedBy: badReviewer,
+        approvedInconsistentScenes: [3, 6],
+        reason: 'El generador o un revisor no reconocido no puede aprobar escenas inconsistentes.',
+        confirmedReviewAt: 20261230,
+      }),
+    });
+    assert.equal(rBadRev.status, 400, `reviewedBy="${badReviewer}" must be rejected`);
+  }
+
+  // 8c) `warn` with partial [3] OR duplicate [3, 3, 6] approvedInconsistentScenes -> 409
+  for (const badScenes of [[3], [3, 3, 6], [1, 2, 3, 4, 5, 6, 7]]) {
+    const rBadList = await fetch(`${base}/api/pov-contemplative/doc-35/scenes/generate`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        anyway: true,
+        reviewedBy: 'Video Auditor',
+        approvedInconsistentScenes: badScenes,
+        reason: 'Lista parcial, duplicada o sobredimensionada debe fallar.',
+        confirmedReviewAt: 20261230,
+      }),
+    });
+    assert.equal(rBadList.status, 409, `approvedInconsistentScenes=${JSON.stringify(badScenes)} must be rejected`);
+  }
+
+  // 8d) `warn` with full audited override (independent reviewedBy + exact [3, 6] + reason + confirmedReviewAt) -> 200 & persisted in state.json
+  const rMinorOk = await fetch(`${base}/api/pov-contemplative/doc-35/scenes/generate`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      anyway: true,
+      reviewedBy: 'Continuity Director',
+      approvedInconsistentScenes: [6, 3],
+      reason: 'Diferencia menor de reflejo en S3 y S6 verificada fotograma a fotograma; continuidad histórica intacta.',
+      confirmedReviewAt: 20261230,
+    }),
+  });
+  assert.equal(rMinorOk.status, 200);
+  const savedMinor = JSON.parse(fs.readFileSync(path.join(stDir, 'state.json'), 'utf8'));
+  assert.equal(savedMinor.groupWarnOverride?.reviewedBy, 'Continuity Director');
+  assert.deepEqual(savedMinor.groupWarnOverride?.approvedInconsistentScenes, [3, 6]);
+  assert.equal(savedMinor.groupWarnOverride?.reviewAt, 20261230);
+  assert.equal(startedCount, 2);
+
+  await new Promise((r) => setTimeout(r, 20));
+  const rGetMinor = await fetch(`${base}/api/pov-contemplative/doc-35`);
+  assert.equal(rGetMinor.status, 200);
+  assert.equal((await rGetMinor.json()).groupReviewValid, true);
 });

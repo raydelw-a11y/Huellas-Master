@@ -120,6 +120,10 @@ export interface PovContemplativeGroupWarnOverride {
   reviewAt: number;
   summary: string;
   recipeVersion: number;
+  /** Independent reviewer who did NOT generate the images (e.g. Video Auditor, Continuity Director) when approving minor `inconsistentScenes` in a `warn` review. */
+  reviewedBy?: string;
+  /** Exact sorted scene numbers (`1..7`) explicitly approved when `groupReview.inconsistentScenes.length > 0`. */
+  approvedInconsistentScenes?: number[];
 }
 
 export interface PovContemplativeState {
@@ -814,20 +818,64 @@ export function hasUnapprovedGroupReviewForCurrentImages(
 }
 
 /**
- * Despachador 12/30/2026 12:05 PM:
- * A `warn` group review can be overridden ONLY via explicit `anyway: true` + `confirmedBy` + `confirmedReason` + `confirmedReviewAt`
- * when there are ZERO `bad` verdicts, ZERO `inconsistentScenes`, all 7 images were seen, and every SHA-256 mark & recipeVersion match.
- * A `bad` verdict or any inconsistent scene is NEVER eligible for override.
+ * Canonical allowlist of independent reviewers who NEVER generate POV opening images.
+ * Rejects arbitrary strings ("123", "Viral Clips 2", "Generador principal") fail-closed.
+ */
+const INDEPENDENT_POV_REVIEWER_RE =
+  /^(?:video\s+auditor|continuity\s+director|historiador|skeptic|raydel|despachador(?:\s+(?:agy|antigravity|claude))?)(?:\s*\([^)]{1,40}\))?$/i;
+
+/**
+ * Returns true ONLY for a recognized independent reviewer identity (never the image generator
+ * and never arbitrary unverified strings).
+ */
+export function isIndependentPovReviewer(raw: unknown): boolean {
+  if (typeof raw !== 'string') return false;
+  const clean = raw.trim();
+  if (clean.length < 3 || clean.length > 120) return false;
+  return INDEPENDENT_POV_REVIEWER_RE.test(clean);
+}
+
+/**
+ * Normalizes and validates a strict scene-number list (`1..7`, finite integers, sorted unique).
+ * When `rejectDuplicates` is true, any duplicate entry causes rejection (`null`).
+ */
+function normalizeStrictSceneNumberList(raw: unknown, opts: { rejectDuplicates?: boolean } = {}): number[] | null {
+  if (!Array.isArray(raw)) return null;
+  const out: number[] = [];
+  for (const item of raw) {
+    if (typeof item !== 'number' || !Number.isInteger(item) || item < 1 || item > POV_CONTEMPLATIVE_SCENE_COUNT) {
+      return null;
+    }
+    if (out.includes(item)) {
+      if (opts.rejectDuplicates) return null;
+      continue;
+    }
+    out.push(item);
+  }
+  return out.sort((a, b) => a - b);
+}
+
+/**
+ * Despachador 12/30/2026 12:05 PM + 01/01/2027 7:27 AM:
+ * - Default (`allowMinorInconsistent` false/omitted): a `warn` group review with ZERO `inconsistentScenes`,
+ *   all 7 images seen, and matching SHA-256 marks + `recipeVersion` is eligible for explicit confirmation.
+ * - With `{ allowMinorInconsistent: true }`: a `warn` group review WITH minor `inconsistentScenes` (`1..7`)
+ *   is eligible ONLY for an explicit audited override carrying an independent `reviewedBy`, exact
+ *   `approvedInconsistentScenes`, non-empty `reason`, and matching `confirmedReviewAt`.
+ * - A `bad` (fail) verdict is NEVER eligible for override.
  */
 export function isGroupReviewWarnEligibleFor(
   review: PovContemplativeGroupReview | null,
   recipe: PovContemplativeRecipe | null,
-  currentMarks: Record<string, string>
+  currentMarks: Record<string, string>,
+  opts: { allowMinorInconsistent?: boolean } = {}
 ): boolean {
   if (!review || !recipe) return false;
   if (review.verdict !== 'warn') return false;
-  // Skeptic #3: require inconsistentScenes to be an explicit empty array (never missing/null/non-array)
-  if (!Array.isArray(review.inconsistentScenes) || review.inconsistentScenes.length > 0) return false;
+  // Skeptic #3: require inconsistentScenes to be an explicit array of valid scene integers
+  const normalizedInconsistent = normalizeStrictSceneNumberList(review.inconsistentScenes);
+  if (!normalizedInconsistent) return false;
+  if (!opts.allowMinorInconsistent && normalizedInconsistent.length > 0) return false;
   if (!Array.isArray(review.imagesSeen) || ![1, 2, 3, 4, 5, 6, 7].every((n) => review.imagesSeen.includes(n))) return false;
   if (review.recipeVersion !== recipe.version) return false;
   for (let n = 1; n <= POV_CONTEMPLATIVE_SCENE_COUNT; n++) {
@@ -846,13 +894,23 @@ export function isGroupReviewApprovedWithOverride(
 ): boolean {
   if (isGroupReviewValidFor(review, recipe, currentMarks)) return true;
   if (!override || !review || !recipe) return false;
-  if (!isGroupReviewWarnEligibleFor(review, recipe, currentMarks)) return false;
   if (override.reviewAt !== review.at) return false;
   if (override.recipeVersion !== recipe.version) return false;
   // Skeptic #2: require real strings (never String({}) -> "[object Object]")
   if (typeof override.by !== 'string' || typeof override.reason !== 'string') return false;
   if (!override.by.trim() || override.reason.trim().length < 10) return false;
-  return true;
+
+  const reviewInconsistent = normalizeStrictSceneNumberList(review.inconsistentScenes);
+  if (!reviewInconsistent) return false;
+  if (reviewInconsistent.length === 0) {
+    return isGroupReviewWarnEligibleFor(review, recipe, currentMarks);
+  }
+  // Minor inconsistentScenes override: strictly `warn` (never `bad`), independent `reviewedBy`, and exact scene list match.
+  if (!isGroupReviewWarnEligibleFor(review, recipe, currentMarks, { allowMinorInconsistent: true })) return false;
+  if (!isIndependentPovReviewer(override.reviewedBy)) return false;
+  const approved = normalizeStrictSceneNumberList(override.approvedInconsistentScenes, { rejectDuplicates: true });
+  if (!approved || approved.length !== reviewInconsistent.length) return false;
+  return reviewInconsistent.every((n, i) => approved[i] === n);
 }
 
 // ---------------------------------------------------------------------------
@@ -1685,21 +1743,32 @@ export function registerPovContemplativeRoutes(app: any, deps: PovContemplativeR
     }
     // Skeptic #1: EVERY scenes/generate call against a `warn` MUST confirm explicitly (never reuse saved groupWarnOverride silently)
     if (!isGroupReviewValidFor(state.groupReview, state.recipe, currentMarks)) {
-      const warnEligible = isGroupReviewWarnEligibleFor(state.groupReview, state.recipe, currentMarks);
-      if (warnEligible && req.body?.anyway === true) {
-        if (typeof req.body?.confirmedBy !== 'string' || typeof req.body?.confirmedReason !== 'string') {
+      const warnEligibleClean = isGroupReviewWarnEligibleFor(state.groupReview, state.recipe, currentMarks);
+      const warnEligibleMinorInconsistent =
+        !warnEligibleClean &&
+        isGroupReviewWarnEligibleFor(state.groupReview, state.recipe, currentMarks, { allowMinorInconsistent: true });
+      const warnEligible = warnEligibleClean || warnEligibleMinorInconsistent;
+      const reviewInconsistent = normalizeStrictSceneNumberList(state.groupReview?.inconsistentScenes) || [];
+
+      const hasMinorInconsistentPayload =
+        req.body?.reviewedBy !== undefined || req.body?.approvedInconsistentScenes !== undefined;
+
+      if (warnEligible && req.body?.anyway === true && (!warnEligibleMinorInconsistent || hasMinorInconsistentPayload)) {
+        const rawReason = req.body?.confirmedReason !== undefined ? req.body.confirmedReason : req.body?.reason;
+        const rawBy = req.body?.confirmedBy !== undefined ? req.body.confirmedBy : req.body?.reviewedBy;
+        if (typeof rawBy !== 'string' || typeof rawReason !== 'string') {
           return res.status(400).json({
             ok: false,
-            error: 'confirmedBy y confirmedReason deben ser cadenas de texto reales.',
+            error: 'confirmedBy/reviewedBy y reason/confirmedReason deben ser cadenas de texto reales.',
           });
         }
-        const confirmedBy = req.body.confirmedBy.trim().slice(0, 120);
-        const confirmedReason = req.body.confirmedReason.trim().slice(0, 500);
+        const confirmedBy = rawBy.trim().slice(0, 120);
+        const confirmedReason = rawReason.trim().slice(0, 500);
         const confirmedReviewAt = Number(req.body?.confirmedReviewAt);
         if (!confirmedBy || confirmedReason.length < 10) {
           return res.status(400).json({
             ok: false,
-            error: 'Para continuar con un warn de revisión conjunta debes indicar confirmedBy y confirmedReason (mín. 10 caracteres tras leer el aviso y revisar las imágenes).',
+            error: 'Para continuar con un warn de revisión conjunta debes indicar confirmedBy/reviewedBy y reason (mín. 10 caracteres tras leer el aviso y revisar las imágenes).',
           });
         }
         if (!Number.isFinite(confirmedReviewAt) || confirmedReviewAt !== state.groupReview!.at) {
@@ -1710,23 +1779,66 @@ export function registerPovContemplativeRoutes(app: any, deps: PovContemplativeR
             error: 'confirmedReviewAt no coincide con la revisión conjunta actual: lee el motivo actual del warn antes de confirmar.',
           });
         }
-        state.groupWarnOverride = {
-          at: nowFn(),
-          by: confirmedBy,
-          reason: confirmedReason,
-          reviewAt: state.groupReview!.at,
-          summary: String(state.groupReview!.summary || '').slice(0, 300),
-          recipeVersion: state.recipe.version,
-        };
-        saveState(state);
+
+        if (warnEligibleMinorInconsistent) {
+          if (typeof req.body?.reviewedBy !== 'string' || !isIndependentPovReviewer(req.body.reviewedBy)) {
+            return res.status(400).json({
+              ok: false,
+              error:
+                'Para aprobar escenas inconsistentes menores en un warn debes indicar reviewedBy de un revisor independiente (p. ej. Video Auditor o Continuity Director, nunca quien generó las imágenes).',
+            });
+          }
+          const approvedScenes = normalizeStrictSceneNumberList(req.body?.approvedInconsistentScenes, { rejectDuplicates: true });
+          const exactMatch =
+            Boolean(approvedScenes) &&
+            approvedScenes!.length === reviewInconsistent.length &&
+            reviewInconsistent.every((n, i) => approvedScenes![i] === n);
+          if (!exactMatch) {
+            return res.status(409).json({
+              ok: false,
+              conflict: true,
+              inconsistentScenes: reviewInconsistent,
+              error: `approvedInconsistentScenes debe coincidir exactamente con las escenas inconsistentes de la revisión actual (${reviewInconsistent.join(', ')}).`,
+            });
+          }
+          state.groupWarnOverride = {
+            at: nowFn(),
+            by: confirmedBy,
+            reviewedBy: req.body.reviewedBy.trim().slice(0, 120),
+            approvedInconsistentScenes: approvedScenes!,
+            reason: confirmedReason,
+            reviewAt: state.groupReview!.at,
+            summary: String(state.groupReview!.summary || '').slice(0, 300),
+            recipeVersion: state.recipe.version,
+          };
+          saveState(state);
+        } else {
+          state.groupWarnOverride = {
+            at: nowFn(),
+            by: confirmedBy,
+            reason: confirmedReason,
+            reviewAt: state.groupReview!.at,
+            summary: String(state.groupReview!.summary || '').slice(0, 300),
+            recipeVersion: state.recipe.version,
+          };
+          saveState(state);
+        }
       } else {
         return res.status(409).json({
           ok: false,
           warnEligible,
-          ...(warnEligible ? { reviewAt: state.groupReview!.at, reviewSummary: state.groupReview!.summary } : {}),
-          error: warnEligible
-            ? 'La revisión conjunta dio «warn» (0 escenas inconsistentes): lee el motivo, revisa las imágenes y confirma con anyway: true + confirmedBy + confirmedReason + confirmedReviewAt, o rehace la imagen si es fallo real.'
-            : 'Primero ejecuta «Revisar las 7 imágenes juntas» y confirma coherencia con las imágenes y receta actuales.',
+          ...(warnEligible
+            ? {
+                reviewAt: state.groupReview!.at,
+                reviewSummary: state.groupReview!.summary,
+                ...(reviewInconsistent.length > 0 ? { inconsistentScenes: reviewInconsistent } : {}),
+              }
+            : {}),
+          error: warnEligibleMinorInconsistent
+            ? `La revisión conjunta dio «warn» con escenas inconsistentes menores (${reviewInconsistent.join(', ')}): requiere override explícito auditado con anyway: true + reviewedBy (revisor independiente) + approvedInconsistentScenes + reason + confirmedReviewAt, o rehacer las imágenes.`
+            : warnEligibleClean
+              ? 'La revisión conjunta dio «warn» (0 escenas inconsistentes): lee el motivo, revisa las imágenes y confirma con anyway: true + confirmedBy + confirmedReason + confirmedReviewAt, o rehace la imagen si es fallo real.'
+              : 'Primero ejecuta «Revisar las 7 imágenes juntas» y confirma coherencia con las imágenes y receta actuales.',
         });
       }
     }
