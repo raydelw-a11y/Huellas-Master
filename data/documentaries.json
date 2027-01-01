@@ -6,7 +6,7 @@
     "productionType": "DOCUMENTAL_16X9",
     "status": "planificacion",
     "createdAt": "2026-12-19T17:06:14.933Z",
-    "updatedAt": "2027-01-01T18:28:43.415Z",
+    "updatedAt": "2027-01-01T18:31:29.757Z",
     "primaryLanguage": "en",
     "primaryLanguageLocked": true,
     "promptConfig": {
@@ -7971,9 +7971,9 @@
         "reviewedForEditor": false,
         "recreated": false,
         "auditStatus": "ok",
-        "auditReason": "Sincronizado con el tramo de voz narrativa.",
+        "auditReason": "Rehecho en Flow Omni 1.2 Flash (24 cr, Deep Thinking ON, imagen inicial nueva): rostros hiperrealistas en zoom, miradas/parpadeos/respiración natural continua, bocas cerradas, audio limpio de puerto y grillos (-43.4 dB).",
         "videoSavedFileName": "153_Clip_Flow_1080p_shadowed_dusk_tavern_porch_4K.mp4",
-        "videoSavedAt": 1798233972059,
+        "videoSavedAt": 1798828287000,
         "videoDiscardOverriddenAt": 1798233972059,
         "videoAuditReason": "",
         "videoAuditIssues": [],
@@ -7986,7 +7986,16 @@
         "userReframed9x16": true,
         "promptUpdatedAt": 1798233972059,
         "reframeUpdatedAt": 1798233972059,
-        "reviewedUpdatedAt": 1798432624308
+        "reviewedUpdatedAt": 1798432624308,
+        "videoAuditStatus": "ok",
+        "agentReviews": [
+          {
+            "by": "Video 36",
+            "atMs": 1798828289757,
+            "note": "Rehecho con imagen inicial limpia nueva (0 cr) + Flow Omni 1.2 Flash (24 cr, Deep Thinking ON): rostros cinematográficos nítidos (zoom verificado), vida natural continua (giros de cabeza, parpadeos, postura), bocas cerradas, audio limpio de",
+            "versionKey": "file:153_Clip_Flow_1080p_shadowed_dusk_tavern_porch_4K.mp4|saved:1798828287000"
+          }
+        ]
       },
       {
         "id": "clip-154-1797829971195-154",
@@ -20374,7 +20383,7 @@
         "at": 1798243626771
       }
     },
-    "rev": 1798827300414
+    "rev": 1798827300416
   },
   {
     "id": "doc-1795401867074-v32r",
