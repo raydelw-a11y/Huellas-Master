@@ -5941,14 +5941,25 @@ export class FlowCdpDriver {
         ${visibleHelperJs}
         const pt = ${JSON.stringify(pt)};
         const allowDisabledWhenEmpty = ${JSON.stringify(allowDisabledWhenEmpty)};
+        const isExactStartGenerationBtn = (b) => /^start generation$/i.test(clean(b.getAttribute('aria-label')));
         const isComposerSubmitBtn = (b) => {
           const aria = clean(b.getAttribute('aria-label'));
           const txt = clean(b.innerText);
+          if (isExactStartGenerationBtn(b)) return true;
+          // Never confuse Flow's gallery/helper button "Generate video generation prompt" with the composer submit button!
+          if (/prompt|suggestion|idea|example|helper/i.test(aria + ' ' + txt)) return false;
           return (
-            /^start generation$/i.test(aria) ||
             (/\\bgenerate\\b/i.test(aria + ' ' + txt) && !/settings|download|approve|cancel/i.test(aria)) ||
             txt === 'arrow_forward'
           );
+        };
+        const isSubmitEligible = (b) => {
+          if (!visible(b) || isInsideEditor(b)) return false;
+          if (!b.disabled) return true;
+          if (!allowDisabledWhenEmpty) return false;
+          const bScope = b.closest('form, flow-base-prompt-box, [role="dialog"], [data-composer], main') || document;
+          const localBox = bScope.querySelector('[role="textbox"][contenteditable="true"]');
+          return Boolean(localBox && clean(localBox.innerText || localBox.textContent || '').length === 0);
         };
         let btn = null;
         if (pt) {
@@ -5957,17 +5968,18 @@ export class FlowCdpDriver {
           if (!candidate || !visible(candidate) || candidate.disabled || isInsideEditor(candidate) || !isComposerSubmitBtn(candidate)) return null;
           btn = candidate;
         } else {
-          const candidates = Array.from(document.querySelectorAll('button')).filter((b) => {
-            if (!visible(b) || isInsideEditor(b) || !isComposerSubmitBtn(b)) return false;
-            if (!b.disabled) return true;
-            if (!allowDisabledWhenEmpty) return false;
-            const bScope = b.closest('form, flow-base-prompt-box, [role="dialog"], [data-composer], main') || document;
-            const localBox = bScope.querySelector('[role="textbox"][contenteditable="true"]');
-            return Boolean(localBox && clean(localBox.innerText || localBox.textContent || '').length === 0);
-          });
-          // Fail closed if multiple generation buttons exist and no exact click coordinates were provided.
-          if (candidates.length !== 1) return null;
-          btn = candidates[0];
+          const allButtons = Array.from(document.querySelectorAll('button'));
+          const exactStartCandidates = allButtons.filter((b) => isExactStartGenerationBtn(b) && isSubmitEligible(b));
+          if (exactStartCandidates.length === 1) {
+            btn = exactStartCandidates[0];
+          } else if (exactStartCandidates.length > 1) {
+            return null;
+          } else {
+            const candidates = allButtons.filter((b) => isComposerSubmitBtn(b) && isSubmitEligible(b));
+            // Fail closed if multiple generation buttons exist and no exact click coordinates were provided.
+            if (candidates.length !== 1) return null;
+            btn = candidates[0];
+          }
         }
         if (!btn) return null;
         const bRect = btn.getBoundingClientRect();
