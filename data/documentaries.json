@@ -6,7 +6,7 @@
     "productionType": "DOCUMENTAL_16X9",
     "status": "planificacion",
     "createdAt": "2026-12-19T17:06:14.933Z",
-    "updatedAt": "2026-12-31T23:59:47.855Z",
+    "updatedAt": "2027-01-01T00:00:18.337Z",
     "primaryLanguage": "en",
     "primaryLanguageLocked": true,
     "promptConfig": {
@@ -8758,13 +8758,13 @@
         "reviewedForEditor": false,
         "recreated": true,
         "auditStatus": "ok",
-        "auditReason": "Sincronizado con el tramo de voz narrativa.",
+        "auditReason": "Rehecho en Flow Veo 3.1 Lite (0 cr): escritorio soleado en Nassau sin personas, sin velas, sin humo, acercamiento suave al sello; música sustituida por ambiente interior limpio.",
         "videoSavedFileName": "176_Clip_Flow_1080p_over_wool_shoulder_adult_4K.mp4",
-        "videoSavedAt": 1798435635121,
+        "videoSavedAt": 1798761615000,
         "videoDiscardOverriddenAt": 1798410368331,
         "videoAuditReason": "",
         "videoAuditIssues": [],
-        "videoAuditStatus": "idle",
+        "videoAuditStatus": "ok",
         "reframe9x16Mode": "auto_focus",
         "reframeFocusXStart": 18,
         "reframeFocusXEnd": 18,
@@ -8772,7 +8772,15 @@
         "reframeConfidence": 0.92,
         "reframeReason": "Persona detectada (Vision): ventana sobre ella (18%)",
         "promptUpdatedAt": 1798410301992,
-        "reviewedUpdatedAt": 1798433688377
+        "reviewedUpdatedAt": 1798433688377,
+        "agentReviews": [
+          {
+            "by": "Video 36",
+            "atMs": 1798761618337,
+            "note": "Rehecho en Flow Veo 3.1 Lite LP (0 cr): escritorio soleado de Nassau sin personas, sin velas ni volutas de humo, acercamiento limpio a la proclama sellada; pista musical reemplazada por ambiente interior limpio (#345). Miniatura refrescada",
+            "versionKey": "file:176_Clip_Flow_1080p_over_wool_shoulder_adult_4K.mp4|saved:1798761615000"
+          }
+        ]
       },
       {
         "id": "clip-177-1797829971198-177",
@@ -20347,7 +20355,7 @@
         "at": 1798243626771
       }
     },
-    "rev": 1798757572205
+    "rev": 1798757572207
   },
   {
     "id": "doc-1795644959273-rmqo",
