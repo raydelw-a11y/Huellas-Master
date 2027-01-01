@@ -48003,14 +48003,37 @@ app.post('/api/short-lane-queue/cancel', (req, res) => {
   }
   const id = String(req.body?.id || '').trim();
   if (!id) return res.status(400).json({ ok: false, error: 'Falta id.' });
-  const rawBy = String(req.body?.cancelledBy || '').trim().toLowerCase();
-  const cancelledBy: 'raydel' | 'agent' | 'system' =
+  const rawBy = typeof req.body?.cancelledBy === 'string' ? req.body.cancelledBy.trim().toLowerCase() : '';
+  // Never silently attribute an unspecified agent/system cancellation to Raydel (Despachador 12/31 8:11 PM)
+  const cancelledBy: 'raydel' | 'agent' | 'system' | null =
     req.body?.byRaydel === true
       ? 'raydel'
-      : rawBy === 'agent' || rawBy === 'system'
+      : rawBy === 'raydel' || rawBy === 'agent' || rawBy === 'system'
         ? rawBy
-        : 'raydel';
+        : null;
+  if (!cancelledBy) {
+    return res.status(400).json({
+      ok: false,
+      error: 'Indica cancelledBy ("agent" | "system" | "raydel") o byRaydel: true para no atribuir cancelaciones internas a Raydel.',
+    });
+  }
   const r = shortLaneQueue.cancel(id, { cancelledBy });
+  if (r.ok === false) return res.status(r.statusCode).json({ ok: false, error: r.error });
+  return res.json({ ok: true, item: r.item });
+});
+
+app.post('/api/short-lane-queue/reclassify-cancel', (req, res) => {
+  if (!isDirectLocalRequest(req)) {
+    return res.status(403).json({ ok: false, error: 'Solo peticiones locales directas desde la Mac.' });
+  }
+  const id = String(req.body?.id || '').trim();
+  if (!id) return res.status(400).json({ ok: false, error: 'Falta id.' });
+  const rawBy = typeof req.body?.cancelledBy === 'string' ? req.body.cancelledBy.trim().toLowerCase() : '';
+  if (rawBy !== 'agent' && rawBy !== 'system') {
+    return res.status(400).json({ ok: false, error: 'cancelledBy debe ser "agent" o "system".' });
+  }
+  const reason = typeof req.body?.reason === 'string' ? req.body.reason : '';
+  const r = shortLaneQueue.reclassifyCancel(id, { cancelledBy: rawBy, reason });
   if (r.ok === false) return res.status(r.statusCode).json({ ok: false, error: r.error });
   return res.json({ ok: true, item: r.item });
 });

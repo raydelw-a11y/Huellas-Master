@@ -1384,6 +1384,35 @@ export class ShortLaneQueue {
     return { ok: true, item };
   }
 
+  /**
+   * Reclassifies a misattributed `cancelled` item (e.g. legacy or agent cancel that lacked `cancelledBy`)
+   * to `'agent'` or `'system'` with an explicit audit reason, persisting atomically.
+   */
+  reclassifyCancel(
+    id: string,
+    opts: { cancelledBy: 'agent' | 'system'; reason: string }
+  ): { ok: true; item: ShortLaneQueueItem } | { ok: false; statusCode: number; error: string } {
+    const item = this.state.items.find((x) => x.id === id);
+    if (!item) return { ok: false, statusCode: 404, error: `No existe el pedido «${id}».` };
+    if (item.status !== 'cancelled') {
+      return { ok: false, statusCode: 409, error: `Solo se puede reclasificar un pedido cancelado (actual: ${item.status}).` };
+    }
+    const cleanReason = typeof opts?.reason === 'string' ? opts.reason.replace(/\s+/g, ' ').trim().slice(0, 240) : '';
+    if (cleanReason.length < 3) {
+      return { ok: false, statusCode: 400, error: 'Indica reason (texto, mínimo 3 caracteres) para reclasificar la cancelación.' };
+    }
+    if (opts?.cancelledBy !== 'agent' && opts?.cancelledBy !== 'system') {
+      return { ok: false, statusCode: 400, error: 'cancelledBy debe ser "agent" o "system".' };
+    }
+    const prevCancelledBy = item.cancelledBy;
+    item.cancelledBy = opts.cancelledBy;
+    if (!this.persist()) {
+      item.cancelledBy = prevCancelledBy;
+      return { ok: false, statusCode: 500, error: 'No se pudo guardar la reclasificación de cancelación en disco.' };
+    }
+    return { ok: true, item };
+  }
+
   retry(id: string): { ok: true; item: ShortLaneQueueItem } | { ok: false; statusCode: number; error: string } {
     const item = this.state.items.find((x) => x.id === id);
     if (!item) return { ok: false, statusCode: 404, error: `No existe el pedido «${id}».` };

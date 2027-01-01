@@ -193,3 +193,47 @@ test('VIDS monthly quota exhaustion pauses VIDS until 1st of next month 00:00 PT
   assert.deepEqual(sel.candidates[0].allowedLanes, ['FLOW', 'GEMINI']);
   assert.equal(sel.candidates[0].preferredLane, 'auto');
 });
+
+test('reclassifyCancel unblocks misattributed cancelled items cleanly and validates inputs', () => {
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'hm-reclassify-'));
+  const onFile = path.join(tmp, 'on');
+  const killFile = path.join(tmp, 'off');
+  fs.writeFileSync(onFile, '1');
+  const q = new ShortLaneQueue({
+    queueFile: path.join(tmp, 'q.json'),
+    enableSwitchPath: onFile,
+    killSwitchPath: killFile,
+    getLaneBusy: () => null,
+    checkMacLoad: () => ({ ok: true, pressure: 1 }),
+    dispatchToLane: async () => ({ ok: true as const, waitCompletion: Promise.resolve({ ok: true }) }),
+    now: () => 1798765000000,
+  });
+  q.enqueue({
+    id: 'item-false-raydel',
+    docId: 'doc-1798053715725-3e1a',
+    clipId: 'vc-1798055084881-3',
+    pieceKind: 'viral_clip',
+    label: '#20 Tsunami',
+    baseAt: 500,
+    preferredLane: 'FLOW',
+    allowedLanes: ['FLOW'],
+    authorized: true,
+    authorizedBy: 'Test',
+  });
+  // Cancel as raydel initially
+  const cRes = q.cancel('item-false-raydel', { byRaydel: true });
+  assert.equal(cRes.ok, true);
+  assert.equal(q.status().items[0].cancelledBy, 'raydel');
+
+  // Reclassify rejects missing/short reason
+  const badReason = q.reclassifyCancel('item-false-raydel', { cancelledBy: 'agent', reason: 'no' });
+  assert.equal(badReason.ok, false);
+
+  // Reclassify succeeds and persists cancelledBy: 'agent'
+  const okRes = q.reclassifyCancel('item-false-raydel', { cancelledBy: 'agent', reason: 'Cancelado por agente sin parametro cancelledBy' });
+  assert.equal(okRes.ok, true);
+  assert.equal(q.status().items[0].cancelledBy, 'agent');
+  const persisted = JSON.parse(fs.readFileSync(path.join(tmp, 'q.json'), 'utf8'));
+  assert.equal(persisted.items[0].cancelledBy, 'agent');
+  fs.rmSync(tmp, { recursive: true, force: true });
+});

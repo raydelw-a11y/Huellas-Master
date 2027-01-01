@@ -4254,13 +4254,23 @@ export class FlowCdpDriver {
                 (hit.className && typeof hit.className === 'string'
                   ? '.' + hit.className.trim().split(/\\s+/).slice(0, 2).join('.')
                   : '');
+              const overlaySummary = Array.from(document.querySelectorAll('.cdk-overlay-pane, [role="dialog"], [role="alertdialog"]'))
+                .filter(visible)
+                .map((p) => clean(p.innerText || p.textContent || '').slice(0, 120))
+                .filter(Boolean)
+                .slice(0, 2)
+                .join(' | ');
               return {
                 ok: false,
                 occluded: true,
                 hitIsBackdrop,
                 x,
                 y,
-                error: 'El control Start en Flow está cubierto por otra capa (' + hitTag + '): se detiene sin adjuntar.',
+                error:
+                  'El control Start en Flow está cubierto por otra capa (' +
+                  hitTag +
+                  (overlaySummary ? ' · overlay: «' + overlaySummary + '»' : '') +
+                  '): se detiene sin adjuntar.',
               };
             }
           }
