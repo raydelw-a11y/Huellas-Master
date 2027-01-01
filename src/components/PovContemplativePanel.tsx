@@ -18,6 +18,7 @@ export interface PovContemplativeRecipeUI {
   dayArc: string;
   openingText: string;
   openingTextSec: number;
+  sceneSec?: number;
   riskyFirst: number | null;
   scenes: PovContemplativeSceneUI[];
   notes?: string;
@@ -301,14 +302,20 @@ export function PovContemplativePanel(props: {
 
   const latestRender = data?.renders && data.renders.length > 0 ? data.renders[data.renders.length - 1] : null;
   const statusByN = new Map((data?.scenesStatus || []).map((s) => [s.n, s]));
+  const activeSceneCount = draft?.scenes.length || data?.recipe?.scenes.length || 14;
+  const activeSceneSec = draft?.sceneSec || data?.recipe?.sceneSec || (activeSceneCount >= 10 ? 5 : 10);
+  const activeCrossfadeSec = activeSceneCount >= 10 ? 0.18 : 0.4;
+  const activeTotalSec = Math.round(activeSceneCount * activeSceneSec - Math.max(0, activeSceneCount - 1) * activeCrossfadeSec);
 
   return (
     <div className="bg-[#14110d] border border-amber-500/25 rounded-2xl p-4 space-y-4 shadow-xl text-slate-100">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div>
-          <h2 className="text-sm font-black text-amber-300">👁️ POV Contemplativo (9:16 · 7 escenas × 10 s = 70 s)</h2>
+          <h2 className="text-sm font-black text-amber-300">
+            👁️ POV Contemplativo (9:16 · {activeSceneCount} escenas × {activeSceneSec} s ≈ {activeTotalSec} s)
+          </h2>
           <p className="text-[11px] text-slate-400">
-            Sin voz, sin música, sin subtítulos y sin aviso final. Un único texto inicial (~4 s) y sonido ambiente continuo. Independiente del Tráiler 3.
+            Sin voz, sin música, sin subtítulos y sin aviso final. Un único texto inicial (~4 s), más interacciones físicas/gestuales y audio propio por escena. Independiente del Tráiler 3.
           </p>
         </div>
         <select
@@ -327,7 +334,7 @@ export function PovContemplativePanel(props: {
       {/* 1. Receta Gemini editable */}
       <section className="border border-slate-800 rounded-xl p-3 bg-slate-950/60 space-y-3">
         <div className="flex flex-wrap items-center justify-between gap-2">
-          <span className="text-xs font-black text-amber-200">1. Receta (7 escenas desde el documental)</span>
+          <span className="text-xs font-black text-amber-200">1. Receta ({activeSceneCount} escenas desde el documental)</span>
           <div className="flex flex-wrap items-center gap-2">
             <input
               type="text"
@@ -395,7 +402,7 @@ export function PovContemplativePanel(props: {
                   onChange={(e) => editDraft((cur) => ({ ...cur, riskyFirst: e.target.value ? Number(e.target.value) : null }))}
                   className="w-full bg-slate-900 border border-slate-700 rounded-lg px-2 py-1 text-xs text-white"
                 >
-                  <option value="">En orden (1..7)</option>
+                  <option value="">En orden (1..{activeSceneCount})</option>
                   {draft.scenes.map((s) => (
                     <option key={s.n} value={s.n}>Escena {s.n}</option>
                   ))}
@@ -489,7 +496,7 @@ export function PovContemplativePanel(props: {
       {data?.recipe && (
         <section className="border border-slate-800 rounded-xl p-3 bg-slate-950/60 space-y-2.5">
           <div className="flex flex-wrap items-center justify-between gap-2">
-            <span className="text-xs font-black text-amber-200">2. Imágenes iniciales y 3. Revisión de las 7 juntas</span>
+            <span className="text-xs font-black text-amber-200">2. Imágenes iniciales y 3. Revisión de las {activeSceneCount} juntas</span>
             <div className="flex flex-wrap items-center gap-2">
               {jobRunning ? (
                 <button
@@ -507,7 +514,7 @@ export function PovContemplativePanel(props: {
                     onClick={() => void triggerAction('img-gen', '/images/generate', { engine }, 'Creando imágenes iniciales (0 cr)…')}
                     className="px-3 py-1 rounded-lg bg-emerald-600/20 border border-emerald-500/40 text-emerald-200 text-xs font-bold cursor-pointer disabled:opacity-50"
                   >
-                    🖼️ Crear 7 imágenes (9:16 · 0 cr)
+                    🖼️ Crear {activeSceneCount} imágenes (9:16 · 0 cr)
                   </button>
                   <button
                     type="button"
@@ -515,7 +522,7 @@ export function PovContemplativePanel(props: {
                     onClick={() => void triggerAction('img-rev', '/images/review-group', {}, 'Revisión conjunta completada.')}
                     className="px-3 py-1 rounded-lg bg-sky-600/20 border border-sky-500/40 text-sky-200 text-xs font-bold cursor-pointer disabled:opacity-50"
                   >
-                    {busy === 'img-rev' ? 'Revisando 7 juntas…' : '🔎 Revisar las 7 imágenes juntas'}
+                    {busy === 'img-rev' ? `Revisando ${activeSceneCount} juntas…` : `🔎 Revisar las ${activeSceneCount} imágenes juntas`}
                   </button>
                 </>
               )}
@@ -528,7 +535,7 @@ export function PovContemplativePanel(props: {
             </p>
           )}
 
-          <div className="grid grid-cols-2 sm:grid-cols-4 md:grid-cols-7 gap-2">
+          <div className={`grid grid-cols-2 sm:grid-cols-4 ${activeSceneCount > 7 ? 'md:grid-cols-6' : 'md:grid-cols-7'} gap-2`}>
             {data.scenesStatus.map((s) => (
               <div key={s.n} className="rounded-lg border border-slate-800 bg-slate-900 overflow-hidden text-center">
                 {s.hasImage && s.imageFile ? (
@@ -567,20 +574,20 @@ export function PovContemplativePanel(props: {
         </section>
       )}
 
-      {/* 4. Animar (10 s · 9:16) & 5. Montaje sin voz */}
+      {/* 4. Animar & 5. Montaje sin voz */}
       {data?.recipe && (
         <section className="border border-slate-800 rounded-xl p-3 bg-slate-950/60 space-y-3">
           <div className="flex flex-wrap items-center justify-between gap-2">
-            <span className="text-xs font-black text-amber-200">4. Animar (10 s · 9:16) y 5. Montaje sin voz</span>
+            <span className="text-xs font-black text-amber-200">4. Animar ({activeSceneSec} s · 9:16) y 5. Montaje sin voz</span>
             <div className="flex flex-wrap items-center gap-2">
               <select
                 value={engine}
                 onChange={(e) => setEngine(e.target.value === 'FLOW' ? 'FLOW' : e.target.value === 'GEMINI' ? 'GEMINI' : 'VIDS')}
                 className="bg-slate-900 border border-slate-700 rounded-lg px-2 py-1 text-[11px] text-white"
               >
-                <option value="VIDS">Vids (9:16 · 10 s · 0 cr)</option>
-                <option value="FLOW">Flow (solo si da 10 s · 0 cr)</option>
-                <option value="GEMINI">Gemini (solo si da 10 s · 0 cr)</option>
+                <option value="VIDS">Vids (9:16 · {activeSceneSec} s · 0 cr)</option>
+                <option value="FLOW">Flow (9:16 · {activeSceneSec} s · 0 cr)</option>
+                <option value="GEMINI">Gemini (9:16 · {activeSceneSec} s · 0 cr)</option>
               </select>
               <button
                 type="button"
@@ -588,7 +595,7 @@ export function PovContemplativePanel(props: {
                 onClick={() => void triggerAction('vid-gen', '/scenes/generate', { engine }, 'Animando escenas (más arriesgada primero)…')}
                 className="px-3 py-1.5 rounded-lg bg-amber-500/20 border border-amber-500/40 text-amber-200 text-xs font-bold cursor-pointer disabled:opacity-50"
               >
-                🎞️ Animar 7 escenas
+                🎞️ Animar {activeSceneCount} escenas
               </button>
               <button
                 type="button"
@@ -596,7 +603,7 @@ export function PovContemplativePanel(props: {
                 onClick={() => void triggerAction('clip-rev', '/scenes/review', {}, '✅ Audio y contenido de las escenas revisados.')}
                 className="px-3 py-1.5 rounded-lg bg-sky-600/20 border border-sky-500/40 text-sky-200 text-xs font-bold cursor-pointer disabled:opacity-50"
               >
-                {busy === 'clip-rev' ? 'Revisando clips…' : '🎧 Revisar audio y texto (7)'}
+                {busy === 'clip-rev' ? 'Revisando clips…' : `🎧 Revisar audio y texto (${activeSceneCount})`}
               </button>
               <button
                 type="button"

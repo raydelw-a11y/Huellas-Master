@@ -24,11 +24,18 @@ import type { ShortPiece, ShortReviewResult } from './shortReview';
 import type { ViewerReviewResult, ViewerReviewTarget } from './viewerReview';
 
 export const POV_CONTEMPLATIVE_SCENE_COUNT = 7;
+export const POV_CONTEMPLATIVE_MIN_SCENES = 7;
+export const POV_CONTEMPLATIVE_MAX_SCENES = 16;
+export const POV_CONTEMPLATIVE_DEFAULT_SCENE_COUNT = 14;
+export const POV_CONTEMPLATIVE_MIN_EFFECTIVE_SEC = 62;
 export const POV_CONTEMPLATIVE_SCENE_SEC = 10;
+export const POV_CONTEMPLATIVE_V2_SCENE_SEC = 5;
 export const POV_CONTEMPLATIVE_TOTAL_SEC = POV_CONTEMPLATIVE_SCENE_COUNT * POV_CONTEMPLATIVE_SCENE_SEC;
 export const POV_CONTEMPLATIVE_TITLE_SEC = 4;
 export const POV_CONTEMPLATIVE_MIN_SCENE_SEC = 9.5;
+export const POV_CONTEMPLATIVE_V2_MIN_SCENE_SEC = 4.5;
 export const POV_CONTEMPLATIVE_CROSSFADE_SEC = 0.4;
+export const POV_CONTEMPLATIVE_V2_CROSSFADE_SEC = 0.18;
 export const POV_CONTEMPLATIVE_WIDTH = 1080;
 export const POV_CONTEMPLATIVE_HEIGHT = 1920;
 export const POV_CONTEMPLATIVE_FPS = 30;
@@ -36,8 +43,8 @@ export const POV_CONTEMPLATIVE_FOLDER = 'POV_Contemplativo';
 
 const SAFE_ID_RE = /^[A-Za-z0-9_-]{1,120}$/;
 const SAFE_OUTPUT_FILE_RE = /^v\d+\.mp4$/;
-const SAFE_IMAGE_FILE_RE = /^Escena_0[1-7]_Imagen\.jpg$/;
-const SAFE_VIDEO_FILE_RE = /^Escena_0[1-7]\.mp4$/;
+const SAFE_IMAGE_FILE_RE = /^Escena_(?:0[1-9]|1[0-6])_Imagen\.jpg$/;
+const SAFE_VIDEO_FILE_RE = /^Escena_(?:0[1-9]|1[0-6])\.mp4$/;
 const SLOGAN_RE = /\b(every story leaves a trace|cada historia deja una huella|follow its trail|in the next few minutes|en los pr[oó]ximos minutos|full documentary out now|documental completo)\b/i;
 
 export type PovContemplativeEngine = 'VIDS' | 'FLOW' | 'GEMINI';
@@ -58,11 +65,45 @@ export interface PovContemplativeRecipe {
   dayArc: string;
   openingText: string;
   openingTextSec: number;
+  /** Target duration per scene in seconds (e.g. 5 for v2 12-scene recipes, 10 for legacy 7-scene recipes). */
+  sceneSec?: number;
   riskyFirst: number | null;
   scenes: PovContemplativeScene[];
   notes?: string;
   updatedAt: number;
   version: number;
+}
+
+/** Returns the active scene count for a recipe (`7..16`), defaulting to `7` for legacy callers without a recipe. */
+export function povSceneCount(recipe: Pick<PovContemplativeRecipe, 'scenes'> | null | undefined): number {
+  const len = Array.isArray(recipe?.scenes) ? recipe!.scenes.length : 0;
+  if (len >= POV_CONTEMPLATIVE_MIN_SCENES && len <= POV_CONTEMPLATIVE_MAX_SCENES) return len;
+  return POV_CONTEMPLATIVE_SCENE_COUNT;
+}
+
+/** Returns the target duration per scene (`4..12 s`): explicit `recipe.sceneSec`, or `5 s` for >= 10 scenes, `10 s` for legacy 7-scene recipes. */
+export function povTargetSceneSec(recipe: Pick<PovContemplativeRecipe, 'scenes' | 'sceneSec'> | null | undefined): number {
+  const raw = Number(recipe?.sceneSec);
+  if (Number.isFinite(raw) && raw >= 4 && raw <= 12) return Math.round(raw * 10) / 10;
+  return povSceneCount(recipe) >= 10 ? POV_CONTEMPLATIVE_V2_SCENE_SEC : POV_CONTEMPLATIVE_SCENE_SEC;
+}
+
+/** Returns the minimum valid clip duration on disk for a recipe (allows 0.5 s tolerance below target). */
+export function povMinSceneSec(
+  recipe: Pick<PovContemplativeRecipe, 'scenes' | 'sceneSec'> | null | undefined,
+  explicitMinSec?: number
+): number {
+  if (typeof explicitMinSec === 'number' && Number.isFinite(explicitMinSec) && explicitMinSec > 0) return explicitMinSec;
+  const target = povTargetSceneSec(recipe);
+  return Math.max(3.5, Math.round((target - 0.5) * 10) / 10);
+}
+
+/** Returns the crossfade duration between scenes (shorter `0.18 s` for v2 >= 10-scene recipes so each scene's distinct foley stands out). */
+export function povCrossfadeSec(sceneCount: number, explicitCrossfadeSec?: number): number {
+  if (typeof explicitCrossfadeSec === 'number' && Number.isFinite(explicitCrossfadeSec)) {
+    return Math.max(0, Math.min(1.5, explicitCrossfadeSec));
+  }
+  return sceneCount >= 10 ? POV_CONTEMPLATIVE_V2_CROSSFADE_SEC : POV_CONTEMPLATIVE_CROSSFADE_SEC;
 }
 
 export interface PovContemplativeGroupReview {
@@ -362,8 +403,25 @@ export function normalizeContemplativeRecipe(
   }
 
   const rawScenes = Array.isArray(obj.scenes) ? obj.scenes : [];
-  if (rawScenes.length !== POV_CONTEMPLATIVE_SCENE_COUNT) {
-    throw new Error(`La receta debe tener exactamente ${POV_CONTEMPLATIVE_SCENE_COUNT} escenas (llegaron ${rawScenes.length}).`);
+  if (rawScenes.length < POV_CONTEMPLATIVE_MIN_SCENES || rawScenes.length > POV_CONTEMPLATIVE_MAX_SCENES) {
+    throw new Error(
+      `La receta debe tener entre ${POV_CONTEMPLATIVE_MIN_SCENES} y ${POV_CONTEMPLATIVE_MAX_SCENES} escenas (llegaron ${rawScenes.length}).`
+    );
+  }
+  const sceneCount = rawScenes.length;
+  const rawSceneSec = Number(obj.sceneSec);
+  const sceneSec =
+    Number.isFinite(rawSceneSec) && rawSceneSec >= 4 && rawSceneSec <= 12
+      ? Math.round(rawSceneSec * 10) / 10
+      : sceneCount >= 10
+        ? POV_CONTEMPLATIVE_V2_SCENE_SEC
+        : POV_CONTEMPLATIVE_SCENE_SEC;
+
+  const effectiveTotalSec = sceneCount * sceneSec - Math.max(0, sceneCount - 1) * povCrossfadeSec(sceneCount);
+  if (effectiveTotalSec < POV_CONTEMPLATIVE_MIN_EFFECTIVE_SEC) {
+    throw new Error(
+      `La duración efectiva estimada (${effectiveTotalSec.toFixed(1)} s) queda por debajo del mínimo de ${POV_CONTEMPLATIVE_MIN_EFFECTIVE_SEC} s para verticales monetizables: usa al menos 13-14 escenas de 5 s o aumenta los segundos por escena.`
+    );
   }
 
   const prevByN = new Map((prevRecipe?.scenes || []).map((s) => [s.n, s]));
@@ -372,7 +430,7 @@ export function normalizeContemplativeRecipe(
   for (let i = 0; i < rawScenes.length; i++) {
     const r = rawScenes[i] || {};
     const n = Number(r.n ?? i + 1);
-    if (!Number.isInteger(n) || n < 1 || n > POV_CONTEMPLATIVE_SCENE_COUNT || seen.has(n)) {
+    if (!Number.isInteger(n) || n < 1 || n > sceneCount || seen.has(n)) {
       throw new Error(`Número de escena inválido o repetido: ${r.n}.`);
     }
     seen.add(n);
@@ -389,7 +447,7 @@ export function normalizeContemplativeRecipe(
     if (sound.length < 3) throw new Error(`La escena ${n} necesita describir su sonido ambiente.`);
 
     const prev = prevByN.get(n);
-    const changed = Boolean(prev && (prev.image !== image || prev.motion !== motion));
+    const changed = Boolean(prev && (prev.image !== image || prev.motion !== motion || prev.interaction !== interaction));
     const editedAt = changed ? now : prev?.editedAt;
     scenes.push({
       n,
@@ -404,6 +462,19 @@ export function normalizeContemplativeRecipe(
   }
   scenes.sort((a, b) => a.n - b.n);
 
+  // Skeptic #1 (POV v2): in >= 10-scene v2 recipes, forbid identical consecutive scene sound descriptions
+  // so every cut has its own distinct diegetic audio plan.
+  if (sceneCount >= 10) {
+    const normSound = (s: string) => s.toLowerCase().replace(/[^a-z0-9áéíóúñü]+/gi, ' ').trim();
+    for (let i = 1; i < scenes.length; i++) {
+      if (normSound(scenes[i].sound) === normSound(scenes[i - 1].sound)) {
+        throw new Error(
+          `Las escenas ${scenes[i - 1].n} y ${scenes[i].n} repiten exactamente el mismo sonido («${scenes[i].sound}»): cada escena debe tener su propio audio diegético.`
+        );
+      }
+    }
+  }
+
   const brandFindings = checkTextsForForbiddenWords([{ where: 'openingText', text: openingText }]);
   if (brandFindings.length > 0) {
     const words = brandFindings.flatMap((f) => f.words);
@@ -413,7 +484,7 @@ export function normalizeContemplativeRecipe(
   let riskyFirst: number | null = null;
   if (obj.riskyFirst !== undefined && obj.riskyFirst !== null && obj.riskyFirst !== '') {
     const rf = Number(obj.riskyFirst);
-    if (Number.isInteger(rf) && rf >= 1 && rf <= POV_CONTEMPLATIVE_SCENE_COUNT) riskyFirst = rf;
+    if (Number.isInteger(rf) && rf >= 1 && rf <= sceneCount) riskyFirst = rf;
   }
   if (riskyFirst === null) {
     const flagged = scenes.find((s) => s.risky);
@@ -425,6 +496,7 @@ export function normalizeContemplativeRecipe(
     dayArc,
     openingText,
     openingTextSec,
+    sceneSec,
     riskyFirst,
     scenes,
     ...(notes ? { notes } : {}),
@@ -447,27 +519,43 @@ export function buildContemplativeRecipePrompt(opts: {
   docTitle: string;
   narrationSummary: string;
   placeHint?: string;
+  sceneCount?: number;
+  sceneSec?: number;
 }): string {
   const cleanTitle = oneLine(opts.docTitle, 140).replace(/[|"]/g, "'");
   const cleanSummary = oneLine(opts.narrationSummary, 3000).replace(/[|"]/g, "'");
   const hint = opts.placeHint ? `Suggested place/moment: "${oneLine(opts.placeHint, 160)}".` : '';
+  const count =
+    typeof opts.sceneCount === 'number' &&
+    Number.isInteger(opts.sceneCount) &&
+    opts.sceneCount >= POV_CONTEMPLATIVE_MIN_SCENES &&
+    opts.sceneCount <= POV_CONTEMPLATIVE_MAX_SCENES
+      ? opts.sceneCount
+      : POV_CONTEMPLATIVE_DEFAULT_SCENE_COUNT;
+  const sec =
+    typeof opts.sceneSec === 'number' && Number.isFinite(opts.sceneSec) && opts.sceneSec >= 4 && opts.sceneSec <= 12
+      ? Math.round(opts.sceneSec * 10) / 10
+      : POV_CONTEMPLATIVE_V2_SCENE_SEC;
+  const effectiveTotalSec = Math.round(count * sec - Math.max(0, count - 1) * povCrossfadeSec(count));
+  const minInteractions = Math.ceil(count * 0.6);
   return [
     `Design a NEW vertical 9:16 "POV Contemplativo" short video based ONLY on the historical facts of the documentary "${cleanTitle}".`,
     hint,
     `FORMAT (UNBREAKABLE):`,
-    `- Exactly ${POV_CONTEMPLATIVE_SCENE_COUNT} contemplative scenes of ${POV_CONTEMPLATIVE_SCENE_SEC} seconds each (${POV_CONTEMPLATIVE_TOTAL_SEC} s total).`,
+    `- Exactly ${count} brisk, varied contemplative scenes of ~${sec} seconds each (~${effectiveTotalSec} s effective total, always >= ${POV_CONTEMPLATIVE_MIN_EFFECTIVE_SEC} s) — shorter cuts and richer progression, NEVER long static drags.`,
     `- NO voice narration, NO music, NO subtitles, NO end notice/CTA, NO channel slogan.`,
     `- ONE single opening text ("openingText", English, max 160 chars, shown for ~${POV_CONTEMPLATIVE_TITLE_SEC} s at 0:00 describing the place/date/tension). If an exact day is uncertain in the facts, write only month/year.`,
-    `- Camera is strictly first-person eye-level (slow or still, NO violent pans or impossible angles).`,
+    `- Camera is strictly first-person eye-level (natural walking/observing POV, NO violent pans or impossible angles).`,
     `- Scene 1 MUST be the strongest visual hook (since there is no voice).`,
-    `- Some people may interact through GESTURES ONLY (nodding, gesturing aside, offering an item) — ZERO intelligible spoken words.`,
-    `- Hands may appear only when the scene requires it, with consistent skin tone and sleeve fabric.`,
-    `- All 7 scenes share the EXACT same place, historical period, weather, architecture, and a coherent single-day light arc (e.g. dawn to dusk).`,
+    `- RICH INTERACTIONS (MANDATORY): At least ${minInteractions} of the ${count} scenes MUST feature a concrete, tangible first-person or gesture-only interaction with people or objects (e.g. pushing open a heavy wooden latch, receiving a folded paper/coin/lantern, stepping aside as a loaded cart passes, lifting a clay cup, nodding to a guard who waves you through, touching wet stone/rope/parchment). Still ZERO intelligible spoken words.`,
+    `- Hands may appear naturally during interactions, with consistent skin tone and period sleeve fabric across all scenes.`,
+    `- DISTINCT PER-SCENE DIEGETIC AUDIO (CRITICAL): Every single scene MUST define 2-3 specific, action-synced local foley sounds unique to that shot (e.g. "crujido de puerta de madera al abrirse, pasos sobre adoquín húmedo y tintineo de llaves" vs "chisporroteo de leña, golpe seco de taza de barro sobre mesa y roce de lino"). NEVER repeat the same generic wind/sea hiss or flat ambient noise bed across consecutive scenes — each cut must bring a distinct acoustic shift tied to what happens on screen.`,
+    `- All ${count} scenes share the EXACT same place, historical period, weather, architecture, and a coherent single-day light arc (e.g. dawn to dusk).`,
     `- Zero modern objects, zero violence/blood/disasters, zero text/signs/watermarks inside images.`,
     `- Mark the single hardest/riskiest scene (e.g. hands handing an object) with "risky": true and set "riskyFirst" to its scene number.`,
     `- Every image and motion prompt MUST be completely NEW (never repeat any shot from the documentary).`,
     `Return ONLY valid JSON (no markdown, no commentary):`,
-    `{"povContemplative":{"place":"...","dayArc":"...","openingText":"...","openingTextSec":4,"riskyFirst":3,"scenes":[{"n":1,"image":"English 25-45 words, vertical 9:16 opening frame, period-accurate","motion":"English 12-25 words, slow contemplative POV motion, ambient action, no speech","interaction":"No or short Spanish description of gesture","hasPeople":false,"sound":"Spanish description of ambient place sound only","risky":false}]}}`,
+    `{"povContemplative":{"place":"...","dayArc":"...","openingText":"...","openingTextSec":4.6,"sceneSec":${sec},"riskyFirst":3,"scenes":[{"n":1,"image":"English 25-45 words, vertical 9:16 opening frame, period-accurate","motion":"English 12-25 words, natural POV motion with concrete physical/gesture action, no speech","interaction":"Short Spanish description of physical/gesture interaction (or No)","hasPeople":false,"sound":"Spanish description of 2-3 distinct action-synced diegetic foley sounds for THIS scene (no generic wind/hiss bed)","risky":false}]}}`,
     `DOCUMENTARY FACTS (do NOT repeat wording or framing): ${cleanSummary || cleanTitle}`,
   ]
     .filter(Boolean)
@@ -500,13 +588,22 @@ export function parseContemplativeRecipeAnswer(
   return normalizeContemplativeRecipe(payload, prevRecipe, now);
 }
 
-export function buildContemplativeMotionPrompt(scene: Pick<PovContemplativeScene, 'motion' | 'sound'>): string {
+export function buildContemplativeMotionPrompt(
+  scene: Pick<PovContemplativeScene, 'motion' | 'sound'> & { interaction?: string }
+): string {
   const motion = oneLine(scene.motion, 700);
   const sound = oneLine(scene.sound, 260);
-  return `${motion} Ambient sound only: ${sound}. NO spoken words, NO intelligible speech, NO narration, NO music, NO singing, NO subtitles, NO on-screen text, NO logos.`.trim();
+  const interaction = oneLine(scene.interaction, 260);
+  const hasInteraction = Boolean(interaction && !/^(no|ningun[ao]?|none|-)$/i.test(interaction));
+  const interactionPart = hasInteraction
+    ? ` Visible wordless physical/gesture interaction: ${interaction}.`
+    : '';
+  return `${motion}${interactionPart} Distinct action-synced diegetic foley for this scene only: ${sound} (crisp, natural local sounds tied to the visible action; NO generic continuous wind/hiss white-noise bed). NO spoken words, NO intelligible speech, NO narration, NO music, NO singing, NO subtitles, NO on-screen text, NO logos.`.trim();
 }
 
-export function contemplativeScenePromptMark(scene: Pick<PovContemplativeScene, 'image' | 'motion' | 'sound'>): string {
+export function contemplativeScenePromptMark(
+  scene: Pick<PovContemplativeScene, 'image' | 'motion' | 'sound'> & { interaction?: string }
+): string {
   return crypto
     .createHash('sha256')
     .update(JSON.stringify([oneLine(scene.image, 900), buildContemplativeMotionPrompt(scene)]))
@@ -514,15 +611,19 @@ export function contemplativeScenePromptMark(scene: Pick<PovContemplativeScene, 
     .slice(0, 24);
 }
 
-export function buildClipAudioVisualReviewPrompt(scene: PovContemplativeScene): string {
+export function buildClipAudioVisualReviewPrompt(scene: PovContemplativeScene, sceneSec?: number): string {
+  const sec = Number.isFinite(Number(sceneSec)) && Number(sceneSec) > 0 ? Math.round(Number(sceneSec)) : POV_CONTEMPLATIVE_V2_SCENE_SEC;
+  const hasInteraction = Boolean(scene.interaction && !/^(no|ningun[ao]?|none|-)$/i.test(scene.interaction.trim()));
   return [
-    `Revisa con audio y video completos este clip de la escena ${scene.n} de «POV Contemplativo» (~10 s, vertical 9:16).`,
-    `Debe contener ÚNICAMENTE sonido ambiente: "${scene.sound}".`,
+    `Revisa con audio y video completos este clip de la escena ${scene.n} de «POV Contemplativo» (~${sec} s, vertical 9:16).`,
+    `Debe contener sonido diegético propio y concreto de esta escena: "${scene.sound}" (NO un simple ruido blanco o zumbido genérico continuo).`,
+    ...(hasInteraction ? [`Interacción esperada (sin hablar): "${scene.interaction}".`] : []),
     `Comprueba estrictamente:`,
     `1. ¿Se oye alguna voz hablada entendible o narración?`,
     `2. ¿Se oye música, melodía o canto?`,
     `3. ¿Aparecen subtítulos, textos, marcas de agua o logotipos incrustados en el video?`,
     `4. ¿Se ven manos/objetos deformados o saltos raros?`,
+    `5. ¿El sonido coincide con la acción concreta de esta escena en lugar de sonar a ruido blanco/estático genérico?`,
     '',
     'Responde en español claro y termina EXACTAMENTE con estas 5 líneas (sin markdown):',
     'VEREDICTO | OK  (o AVISOS o MAL)',
@@ -667,14 +768,16 @@ export function isClipReviewMinorWarnOverrideEligible(
 }
 
 export function buildGroupImagesReviewPrompt(recipe: PovContemplativeRecipe): string {
+  const count = povSceneCount(recipe);
+  const numsList = Array.from({ length: count }, (_, i) => i + 1).join(', ');
   const list = recipe.scenes
     .map((s) => `Imagen ${s.n}: ${s.image}${s.interaction && s.interaction !== 'No' ? ` (interacción: ${s.interaction})` : ''}`)
     .join('\n');
   return [
-    `Estás revisando las 7 imágenes iniciales JUNTAS (en orden 1 a 7) de un video vertical 9:16 «POV Contemplativo» ambientado en: "${recipe.place}" (${recipe.dayArc}).`,
+    `Estás revisando las ${count} imágenes iniciales JUNTAS (en orden 1 a ${count}) de un video vertical 9:16 «POV Contemplativo» ambientado en: "${recipe.place}" (${recipe.dayArc}).`,
     `Antes de animarlas, comprueba la coherencia visual DEL CONJUNTO:`,
     `1. ¿Pertenecen todas al MISMO lugar, arquitectura, clima y época histórica (sin saltos raros de ciudad ni edificios modernos)?`,
-    `2. ¿El arco de luz / hora del día fluye de forma creíble de la imagen 1 a la 7?`,
+    `2. ¿El arco de luz / hora del día fluye de forma creíble de la imagen 1 a la ${count}?`,
     `3. ¿Las manos, mangas y vestuario (cuando aparecen) se ven compatibles entre sí y realistas?`,
     `4. ¿La imagen 1 es un gancho visual fuerte (recuerda que el video NO lleva voz ni música)?`,
     `5. ¿Hay texto colado, marcas de agua, objetos modernos o deformaciones graves en alguna?`,
@@ -683,7 +786,7 @@ export function buildGroupImagesReviewPrompt(recipe: PovContemplativeRecipe): st
     list,
     '',
     'Responde en español claro y termina EXACTAMENTE con estas 5 líneas (sin markdown):',
-    'IMAGENES_VISTAS | 1, 2, 3, 4, 5, 6, 7',
+    `IMAGENES_VISTAS | ${numsList}`,
     'VEREDICTO | OK  (o AVISOS o MAL)',
     'INCONSISTENTES | ninguno  (o números separados por coma, ej: 3, 6)',
     'RESUMEN | una o dos frases',
@@ -695,8 +798,45 @@ export function parseGroupImagesReviewAnswer(
   text: string,
   imageMarks: Record<string, string>,
   recipeVersion: number,
-  now = Date.now()
+  now = Date.now(),
+  expectedSceneCount?: number
 ): PovContemplativeGroupReview {
+  const inferredCount =
+    typeof expectedSceneCount === 'number' &&
+    expectedSceneCount >= POV_CONTEMPLATIVE_MIN_SCENES &&
+    expectedSceneCount <= POV_CONTEMPLATIVE_MAX_SCENES
+      ? expectedSceneCount
+      : (() => {
+          const markKeys = Object.keys(imageMarks || {}).length;
+          return markKeys >= POV_CONTEMPLATIVE_MIN_SCENES && markKeys <= POV_CONTEMPLATIVE_MAX_SCENES
+            ? markKeys
+            : POV_CONTEMPLATIVE_SCENE_COUNT;
+        })();
+  // Skeptic #2: expand explicit numeric ranges (`8-12`, `8–12`, `8 a 12`, `8 to 12`) and reject malformed/out-of-range
+  // scene specs fail-closed so `INCONSISTENTES | 8-12` never silently drops 9, 10, 11!
+  const extractSceneNumsStrict = (raw: string): { nums: number[]; ambiguous: boolean } => {
+    const set = new Set<number>();
+    let ambiguous = false;
+    const withoutRanges = raw.replace(/\b(\d+)\s*(?:-|–|—|\ba\b|\bal\b|\bto\b)\s*(\d+)\b/gi, (_m, aStr, bStr) => {
+      const a = Number(aStr);
+      const b = Number(bStr);
+      if (!Number.isInteger(a) || !Number.isInteger(b) || a < 1 || b > inferredCount || a > b) {
+        ambiguous = true;
+        return ' ';
+      }
+      for (let k = a; k <= b; k++) set.add(k);
+      return ' ';
+    });
+    for (const m of withoutRanges.matchAll(/\b(\d+)\b/g)) {
+      const n = Number(m[1]);
+      if (!Number.isInteger(n) || n < 1 || n > inferredCount) {
+        ambiguous = true;
+      } else {
+        set.add(n);
+      }
+    }
+    return { nums: [...set].sort((a, b) => a - b), ambiguous };
+  };
   const lines = String(text || '').split(/\r?\n/).map((l) => l.trim()).filter(Boolean);
   let verdict: 'ok' | 'warn' | 'bad' = 'bad';
   let verdictCount = 0;
@@ -704,6 +844,7 @@ export function parseGroupImagesReviewAnswer(
   let imagesSeen: number[] = [];
   let sawInconsistent = false;
   let inconsistentScenes: number[] = [];
+  let sawAmbiguousNumbers = false;
   let sawSummary = false;
   let summary = '';
   let sawNotes = false;
@@ -714,7 +855,9 @@ export function parseGroupImagesReviewAnswer(
     const imgLine = /^IMAGENES_VISTAS\s*[|:]\s*(.+)$/i.exec(clean);
     if (imgLine) {
       sawImagesSeen = true;
-      imagesSeen = [...new Set((imgLine[1].match(/\b[1-7]\b/g) || []).map(Number))].sort((a, b) => a - b);
+      const parsedNums = extractSceneNumsStrict(imgLine[1]);
+      imagesSeen = parsedNums.nums;
+      if (parsedNums.ambiguous) sawAmbiguousNumbers = true;
       continue;
     }
     const vm = /^VEREDICTO\s*[|:]\s*(OK|AVISOS?|WARN|MAL|BAD)\b/i.exec(clean);
@@ -728,7 +871,9 @@ export function parseGroupImagesReviewAnswer(
     if (im) {
       sawInconsistent = true;
       if (!/ningun/i.test(im[1])) {
-        inconsistentScenes = [...new Set((im[1].match(/\b[1-7]\b/g) || []).map(Number))].sort((a, b) => a - b);
+        const parsedNums = extractSceneNumsStrict(im[1]);
+        inconsistentScenes = parsedNums.nums;
+        if (parsedNums.ambiguous || inconsistentScenes.length === 0) sawAmbiguousNumbers = true;
       } else {
         inconsistentScenes = [];
       }
@@ -747,12 +892,12 @@ export function parseGroupImagesReviewAnswer(
     }
   }
 
-  const sawAllSeven = [1, 2, 3, 4, 5, 6, 7].every((n) => imagesSeen.includes(n));
-  if (verdictCount !== 1 || !sawImagesSeen || !sawAllSeven || !sawInconsistent || !sawSummary || !sawNotes) {
+  const sawAllExpected = Array.from({ length: inferredCount }, (_, i) => i + 1).every((n) => imagesSeen.includes(n));
+  if (verdictCount !== 1 || !sawImagesSeen || !sawAllExpected || !sawInconsistent || sawAmbiguousNumbers || !sawSummary || !sawNotes) {
     return {
       ok: false,
       verdict: 'bad',
-      summary: 'La respuesta de Gemini llegó incompleta, ambigua o sin confirmar las 7 imágenes: repite la revisión conjunta.',
+      summary: `La respuesta de Gemini llegó incompleta, ambigua o sin confirmar las ${inferredCount} imágenes: repite la revisión conjunta.`,
       imagesSeen,
       inconsistentScenes,
       notes,
@@ -786,9 +931,10 @@ export function isGroupReviewValidFor(
   if (!review || !recipe) return false;
   if (!review.ok || review.verdict !== 'ok') return false;
   if (Array.isArray(review.inconsistentScenes) && review.inconsistentScenes.length > 0) return false;
-  if (!Array.isArray(review.imagesSeen) || ![1, 2, 3, 4, 5, 6, 7].every((n) => review.imagesSeen.includes(n))) return false;
+  const count = povSceneCount(recipe);
+  if (!Array.isArray(review.imagesSeen) || !Array.from({ length: count }, (_, i) => i + 1).every((n) => review.imagesSeen.includes(n))) return false;
   if (review.recipeVersion !== recipe.version) return false;
-  for (let n = 1; n <= POV_CONTEMPLATIVE_SCENE_COUNT; n++) {
+  for (let n = 1; n <= count; n++) {
     const k = String(n);
     const cur = currentMarks[k];
     if (!cur || review.imageMarks[k] !== cur) return false;
@@ -809,7 +955,8 @@ export function hasUnapprovedGroupReviewForCurrentImages(
   if (!review || !recipe) return false;
   if (isGroupReviewValidFor(review, recipe, currentMarks)) return false;
   if (review.recipeVersion !== recipe.version) return false;
-  for (let n = 1; n <= POV_CONTEMPLATIVE_SCENE_COUNT; n++) {
+  const count = povSceneCount(recipe);
+  for (let n = 1; n <= count; n++) {
     const k = String(n);
     const cur = currentMarks[k];
     if (!cur || review.imageMarks?.[k] !== cur) return false;
@@ -839,11 +986,15 @@ export function isIndependentPovReviewer(raw: unknown): boolean {
  * Normalizes and validates a strict scene-number list (`1..7`, finite integers, sorted unique).
  * When `rejectDuplicates` is true, any duplicate entry causes rejection (`null`).
  */
-function normalizeStrictSceneNumberList(raw: unknown, opts: { rejectDuplicates?: boolean } = {}): number[] | null {
+function normalizeStrictSceneNumberList(
+  raw: unknown,
+  opts: { rejectDuplicates?: boolean; maxScene?: number } = {}
+): number[] | null {
   if (!Array.isArray(raw)) return null;
+  const maxScene = opts.maxScene ?? POV_CONTEMPLATIVE_MAX_SCENES;
   const out: number[] = [];
   for (const item of raw) {
-    if (typeof item !== 'number' || !Number.isInteger(item) || item < 1 || item > POV_CONTEMPLATIVE_SCENE_COUNT) {
+    if (typeof item !== 'number' || !Number.isInteger(item) || item < 1 || item > maxScene) {
       return null;
     }
     if (out.includes(item)) {
@@ -858,8 +1009,8 @@ function normalizeStrictSceneNumberList(raw: unknown, opts: { rejectDuplicates?:
 /**
  * Despachador 12/30/2026 12:05 PM + 01/01/2027 7:27 AM:
  * - Default (`allowMinorInconsistent` false/omitted): a `warn` group review with ZERO `inconsistentScenes`,
- *   all 7 images seen, and matching SHA-256 marks + `recipeVersion` is eligible for explicit confirmation.
- * - With `{ allowMinorInconsistent: true }`: a `warn` group review WITH minor `inconsistentScenes` (`1..7`)
+ *   all images seen, and matching SHA-256 marks + `recipeVersion` is eligible for explicit confirmation.
+ * - With `{ allowMinorInconsistent: true }`: a `warn` group review WITH minor `inconsistentScenes` (`1..N`)
  *   is eligible ONLY for an explicit audited override carrying an independent `reviewedBy`, exact
  *   `approvedInconsistentScenes`, non-empty `reason`, and matching `confirmedReviewAt`.
  * - A `bad` (fail) verdict is NEVER eligible for override.
@@ -872,13 +1023,14 @@ export function isGroupReviewWarnEligibleFor(
 ): boolean {
   if (!review || !recipe) return false;
   if (review.verdict !== 'warn') return false;
+  const count = povSceneCount(recipe);
   // Skeptic #3: require inconsistentScenes to be an explicit array of valid scene integers
-  const normalizedInconsistent = normalizeStrictSceneNumberList(review.inconsistentScenes);
+  const normalizedInconsistent = normalizeStrictSceneNumberList(review.inconsistentScenes, { maxScene: count });
   if (!normalizedInconsistent) return false;
   if (!opts.allowMinorInconsistent && normalizedInconsistent.length > 0) return false;
-  if (!Array.isArray(review.imagesSeen) || ![1, 2, 3, 4, 5, 6, 7].every((n) => review.imagesSeen.includes(n))) return false;
+  if (!Array.isArray(review.imagesSeen) || !Array.from({ length: count }, (_, i) => i + 1).every((n) => review.imagesSeen.includes(n))) return false;
   if (review.recipeVersion !== recipe.version) return false;
-  for (let n = 1; n <= POV_CONTEMPLATIVE_SCENE_COUNT; n++) {
+  for (let n = 1; n <= count; n++) {
     const k = String(n);
     const cur = currentMarks[k];
     if (!cur || review.imageMarks[k] !== cur) return false;
@@ -900,7 +1052,8 @@ export function isGroupReviewApprovedWithOverride(
   if (typeof override.by !== 'string' || typeof override.reason !== 'string') return false;
   if (!override.by.trim() || override.reason.trim().length < 10) return false;
 
-  const reviewInconsistent = normalizeStrictSceneNumberList(review.inconsistentScenes);
+  const count = povSceneCount(recipe);
+  const reviewInconsistent = normalizeStrictSceneNumberList(review.inconsistentScenes, { maxScene: count });
   if (!reviewInconsistent) return false;
   if (reviewInconsistent.length === 0) {
     return isGroupReviewWarnEligibleFor(review, recipe, currentMarks);
@@ -908,7 +1061,7 @@ export function isGroupReviewApprovedWithOverride(
   // Minor inconsistentScenes override: strictly `warn` (never `bad`), independent `reviewedBy`, and exact scene list match.
   if (!isGroupReviewWarnEligibleFor(review, recipe, currentMarks, { allowMinorInconsistent: true })) return false;
   if (!isIndependentPovReviewer(override.reviewedBy)) return false;
-  const approved = normalizeStrictSceneNumberList(override.approvedInconsistentScenes, { rejectDuplicates: true });
+  const approved = normalizeStrictSceneNumberList(override.approvedInconsistentScenes, { rejectDuplicates: true, maxScene: count });
   if (!approved || approved.length !== reviewInconsistent.length) return false;
   return reviewInconsistent.every((n, i) => approved[i] === n);
 }
@@ -977,7 +1130,8 @@ export async function probeContemplativeClip(ffmpegBin: string, file: string): P
 
 export function validateContemplativeClip(
   probe: PovContemplativeClipProbe,
-  minSec = POV_CONTEMPLATIVE_MIN_SCENE_SEC
+  minSec = POV_CONTEMPLATIVE_MIN_SCENE_SEC,
+  opts: { requireAudio?: boolean } = {}
 ): { ok: boolean; errors: string[]; warnings: string[] } {
   const errors: string[] = [];
   const warnings: string[] = [];
@@ -993,7 +1147,11 @@ export function validateContemplativeClip(
     errors.push(`Dura ${probe.seconds.toFixed(1)} s (mínimo ${minSec.toFixed(1)} s).`);
   }
   if (!probe.hasAudio) {
-    warnings.push('No trae pista de sonido ambiente; se usará silencio en ese tramo.');
+    if (opts.requireAudio) {
+      errors.push('No trae pista de sonido propio (POV v2 exige audio diegético en cada escena).');
+    } else {
+      warnings.push('No trae pista de sonido ambiente; se usará silencio en ese tramo.');
+    }
   }
   return { ok: errors.length === 0, errors, warnings };
 }
@@ -1040,14 +1198,17 @@ export function buildContemplativeFfmpegPlan(opts: {
   height?: number;
   fps?: number;
 }): ContemplativeFfmpegPlan {
-  if (opts.clips.length !== POV_CONTEMPLATIVE_SCENE_COUNT) {
-    throw new Error(`Se necesitan exactamente ${POV_CONTEMPLATIVE_SCENE_COUNT} clips para montar POV Contemplativo.`);
+  if (opts.clips.length < POV_CONTEMPLATIVE_MIN_SCENES || opts.clips.length > POV_CONTEMPLATIVE_MAX_SCENES) {
+    throw new Error(
+      `Se necesitan entre ${POV_CONTEMPLATIVE_MIN_SCENES} y ${POV_CONTEMPLATIVE_MAX_SCENES} clips para montar POV Contemplativo.`
+    );
   }
   const W = opts.width ?? POV_CONTEMPLATIVE_WIDTH;
   const H = opts.height ?? POV_CONTEMPLATIVE_HEIGHT;
   const fps = opts.fps ?? POV_CONTEMPLATIVE_FPS;
-  const targetSceneSec = opts.sceneSec ?? POV_CONTEMPLATIVE_SCENE_SEC;
-  const fade = Math.max(0, Math.min(1.5, opts.crossfadeSec ?? POV_CONTEMPLATIVE_CROSSFADE_SEC));
+  const targetSceneSec =
+    opts.sceneSec ?? (opts.clips.length >= 10 ? POV_CONTEMPLATIVE_V2_SCENE_SEC : POV_CONTEMPLATIVE_SCENE_SEC);
+  const fade = povCrossfadeSec(opts.clips.length, opts.crossfadeSec);
   // Raydel 12/31: opening card must stay SOLID/STILL for at least 4.0 s NOT counting fade-in (0.4 s) or fade-out (0.6 s).
   const rawOpeningSec = Number(opts.openingTextSec);
   const solidTextSec = Math.max(
@@ -1072,8 +1233,11 @@ export function buildContemplativeFfmpegPlan(opts: {
       `[${i}:v]trim=0:${d.toFixed(3)},setpts=PTS-STARTPTS,scale=${W}:${H}:force_original_aspect_ratio=increase,crop=${W}:${H},setsar=1,fps=${fps},format=yuv420p[v${i}]`
     );
     if (opts.clips[i].hasAudio) {
+      // POV v2 (01/01/2027): process each scene's diegetic foley individually (gentle rumble highpass +
+      // broadband hiss denoise + clean peak limiter) and DO NOT apply global loudnorm across the merged track
+      // so quiet floors are never pumped up into a single continuous white-noise wall.
       filters.push(
-        `[${i}:a]atrim=0:${d.toFixed(3)},asetpts=PTS-STARTPTS,aresample=48000,aformat=sample_fmts=fltp:channel_layouts=stereo[a${i}]`
+        `[${i}:a]atrim=0:${d.toFixed(3)},asetpts=PTS-STARTPTS,aresample=48000,aformat=sample_fmts=fltp:channel_layouts=stereo,highpass=f=65,afftdn=nr=10:nf=-32,alimiter=limit=0.89[a${i}]`
       );
     } else {
       filters.push(
@@ -1082,7 +1246,7 @@ export function buildContemplativeFfmpegPlan(opts: {
     }
   }
 
-  // Chain video (xfade) and ambient audio (acrossfade) in lockstep
+  // Chain video (xfade) and per-scene diegetic audio (short acrossfade) in lockstep
   let curV = 'v0';
   let curA = 'a0';
   let timelineLen = durations[0];
@@ -1098,9 +1262,9 @@ export function buildContemplativeFfmpegPlan(opts: {
     timelineLen = offset + durations[i];
   }
 
-  const fadeOutStart = Math.max(0.5, timelineLen - 1.0);
+  const fadeOutStart = Math.max(0.5, timelineLen - 0.8);
   filters.push(
-    `[${curA}]afade=t=in:st=0:d=0.6,afade=t=out:st=${fadeOutStart.toFixed(3)}:d=1.0,loudnorm=I=-18:TP=-1.5:LRA=11[aout]`
+    `[${curA}]afade=t=in:st=0:d=0.4,afade=t=out:st=${fadeOutStart.toFixed(3)}:d=0.8[aout]`
   );
 
   // EXACTLY ONE text overlay: opening card with >= 4.0 s SOLID/STILL (not counting 0.4 s fade-in / 0.6 s fade-out)
@@ -1364,9 +1528,9 @@ export function registerPovContemplativeRoutes(app: any, deps: PovContemplativeR
   };
 
   /** Unified image fingerprint format matching `runPovShots` (`sceneFileMark`). */
-  const readImageMarks = (dir: string): Record<string, string> => {
+  const readImageMarks = (dir: string, count = POV_CONTEMPLATIVE_SCENE_COUNT): Record<string, string> => {
     const marks: Record<string, string> = {};
-    for (let n = 1; n <= POV_CONTEMPLATIVE_SCENE_COUNT; n++) {
+    for (let n = 1; n <= count; n++) {
       const f = path.join(dir, sceneImageFileName(n));
       if (isRegularFileConfined(dir, f)) {
         const m = sceneFileMark(f);
@@ -1378,20 +1542,22 @@ export function registerPovContemplativeRoutes(app: any, deps: PovContemplativeR
 
   const buildPayload = async (docId: string, doc: any) => {
     const state = loadState(docId);
+    const sceneCount = povSceneCount(state.recipe);
     const dirs = getContemplativeDir(docId, false);
     const hasDir = !('error' in dirs);
     const ffmpeg = resolveContemplativeFfmpegBin(deps.ffmpegBin ? deps.ffmpegBin() : undefined);
-    const minSec = deps.minSceneSec ?? POV_CONTEMPLATIVE_MIN_SCENE_SEC;
-    const imageMarks = hasDir ? readImageMarks(dirs.dir) : {};
+    const minSec = povMinSceneSec(state.recipe, deps.minSceneSec);
+    const requireAudio = sceneCount >= 10;
+    const imageMarks = hasDir ? readImageMarks(dirs.dir, sceneCount) : {};
     const scenesStatus = [];
-    for (let n = 1; n <= POV_CONTEMPLATIVE_SCENE_COUNT; n++) {
+    for (let n = 1; n <= sceneCount; n++) {
       const imgExists = Boolean(imageMarks[String(n)]);
       const vidFile = hasDir ? path.join(dirs.dir, sceneVideoFileName(n)) : '';
       const vidSafe = Boolean(hasDir && isRegularFileConfined(dirs.dir, vidFile));
       const probe = vidSafe
         ? await probeContemplativeClip(ffmpeg, vidFile)
         : { exists: false, seconds: 0, width: 0, height: 0, hasAudio: false };
-      const check = vidSafe ? validateContemplativeClip(probe, minSec) : { ok: false, errors: ['Falta el video.'], warnings: [] };
+      const check = vidSafe ? validateContemplativeClip(probe, minSec, { requireAudio }) : { ok: false, errors: ['Falta el video.'], warnings: [] };
       const vidMark = vidSafe && probe.exists ? sceneFileMark(vidFile) : '';
       const sceneDef = state.recipe?.scenes.find((s) => s.n === n) || null;
       const clipReview = state.clipReviews[String(n)] || null;
@@ -1500,6 +1666,8 @@ export function registerPovContemplativeRoutes(app: any, deps: PovContemplativeR
       docTitle: String(ctx.doc.publishTitle || ctx.doc.title || ''),
       narrationSummary: narration,
       placeHint: typeof req.body?.placeHint === 'string' ? req.body.placeHint : undefined,
+      sceneCount: typeof req.body?.sceneCount === 'number' ? req.body.sceneCount : undefined,
+      sceneSec: typeof req.body?.sceneSec === 'number' ? req.body.sceneSec : undefined,
     });
     const out = await deps.askGemini(ctx.docId, prompt, 300_000, { newChat: true, taskType: 'POV_CONTEMPLATIVE_RECIPE' });
     if (!out.ok || !out.response) {
@@ -1531,10 +1699,10 @@ export function registerPovContemplativeRoutes(app: any, deps: PovContemplativeR
     }
     try {
       const prevImgs = (state.recipe?.scenes || []).map((s) => `${s.n}:${s.image}`).join('|');
-      const prevPrompts = (state.recipe?.scenes || []).map((s) => `${s.n}:${s.image}|${s.motion}|${s.sound}`).join('||');
+      const prevPrompts = (state.recipe?.scenes || []).map((s) => `${s.n}:${s.image}|${s.motion}|${s.interaction}|${s.sound}`).join('||');
       const next = normalizeContemplativeRecipe(req.body?.recipe ?? req.body, state.recipe, nowFn());
       const nextImgs = next.scenes.map((s) => `${s.n}:${s.image}`).join('|');
-      const nextPrompts = next.scenes.map((s) => `${s.n}:${s.image}|${s.motion}|${s.sound}`).join('||');
+      const nextPrompts = next.scenes.map((s) => `${s.n}:${s.image}|${s.motion}|${s.interaction}|${s.sound}`).join('||');
       state.recipe = next;
       if (prevImgs !== nextImgs) state.groupReview = null;
       if (prevPrompts !== nextPrompts) state.clipReviews = {};
@@ -1550,7 +1718,9 @@ export function registerPovContemplativeRoutes(app: any, deps: PovContemplativeR
     const ctx = requireDoc(req, res);
     if (!ctx) return;
     const state = loadState(ctx.docId);
-    if (!state.recipe) return res.status(400).json({ ok: false, error: 'Primero pide o guarda la receta de 7 escenas.' });
+    if (!state.recipe) return res.status(400).json({ ok: false, error: 'Primero pide o guarda la receta de escenas.' });
+    const sceneCount = povSceneCount(state.recipe);
+    const targetSec = povTargetSceneSec(state.recipe);
     if (req.body?.baseVersion !== undefined && Number(req.body.baseVersion) !== state.recipe.version) {
       return res.status(409).json({ ok: false, conflict: true, error: 'La receta cambió en otra pestaña: recarga antes de crear imágenes.' });
     }
@@ -1562,7 +1732,7 @@ export function registerPovContemplativeRoutes(app: any, deps: PovContemplativeR
     const dirs = getContemplativeDir(ctx.docId, true);
     if ('error' in dirs) return res.status(dirs.status).json({ ok: false, error: dirs.error });
 
-    const onlyRaw = Array.isArray(req.body?.only) ? req.body.only.map(Number).filter((n: number) => n >= 1 && n <= POV_CONTEMPLATIVE_SCENE_COUNT) : [];
+    const onlyRaw = Array.isArray(req.body?.only) ? req.body.only.map(Number).filter((n: number) => n >= 1 && n <= sceneCount) : [];
     const requested = onlyRaw.length > 0 ? state.recipe.scenes.filter((s) => onlyRaw.includes(s.n)) : state.recipe.scenes;
     const ordered = orderScenesRiskyFirst(requested, state.recipe.riskyFirst);
     const requestedEngine: PovContemplativeEngine =
@@ -1574,7 +1744,7 @@ export function registerPovContemplativeRoutes(app: any, deps: PovContemplativeR
     const tid = `povc-${ctx.docId}`;
     const stateFile = path.join(dirs.dir, 'escenas_estado.json');
 
-    const job: PovContemplativeJob = { docId: ctx.docId, kind: 'images', status: 'running', step: 'Creando las 7 imágenes iniciales…', pct: 0, startedAt: nowFn() };
+    const job: PovContemplativeJob = { docId: ctx.docId, kind: 'images', status: 'running', step: `Creando las ${sceneCount} imágenes iniciales…`, pct: 0, startedAt: nowFn() };
     jobs.set(ctx.docId, job);
 
     void deps
@@ -1592,7 +1762,7 @@ export function registerPovContemplativeRoutes(app: any, deps: PovContemplativeR
           n: s.n,
           imagePrompt: s.image,
           videoPrompt: buildContemplativeMotionPrompt(s),
-          seconds: POV_CONTEMPLATIVE_SCENE_SEC,
+          seconds: targetSec,
           hasPeople: s.hasPeople,
           imageOnly: true,
         })),
@@ -1612,7 +1782,7 @@ export function registerPovContemplativeRoutes(app: any, deps: PovContemplativeR
         if (r.error) job.error = r.error;
         else {
           job.pct = 100;
-          job.step = r.warnings?.length ? `Imágenes listas con avisos: ${r.warnings.join(' ')}`.slice(0, 400) : '7 imágenes listas para revisión conjunta';
+          job.step = r.warnings?.length ? `Imágenes listas con avisos: ${r.warnings.join(' ')}`.slice(0, 400) : `${sceneCount} imágenes listas para revisión conjunta`;
         }
       });
 
@@ -1638,10 +1808,11 @@ export function registerPovContemplativeRoutes(app: any, deps: PovContemplativeR
     const dirs = getContemplativeDir(docId, false);
     if ('error' in dirs) return { ok: false, status: dirs.status, error: dirs.error };
 
-    const marksBefore = readImageMarks(dirs.dir);
+    const sceneCount = povSceneCount(state.recipe);
+    const marksBefore = readImageMarks(dirs.dir, sceneCount);
     const missing: number[] = [];
     const paths: string[] = [];
-    for (let n = 1; n <= POV_CONTEMPLATIVE_SCENE_COUNT; n++) {
+    for (let n = 1; n <= sceneCount; n++) {
       if (!marksBefore[String(n)]) missing.push(n);
       else paths.push(path.join(dirs.dir, sceneImageFileName(n)));
     }
@@ -1670,7 +1841,7 @@ export function registerPovContemplativeRoutes(app: any, deps: PovContemplativeR
       if (groupReviewSeq.get(docId) !== mySeq) {
         return { ok: false, status: 409, error: 'Se descartó esta revisión porque había una solicitud más reciente.' };
       }
-      const marksAfter = readImageMarks(dirs.dir);
+      const marksAfter = readImageMarks(dirs.dir, sceneCount);
       const changed = Object.keys(marksBefore).some((k) => marksBefore[k] !== marksAfter[k]);
       const latest = loadState(docId);
       if (changed || (latest.recipe?.version || 0) !== recipeVersion) {
@@ -1682,7 +1853,7 @@ export function registerPovContemplativeRoutes(app: any, deps: PovContemplativeR
           return { ok: false, status: 409, error: 'La receta de POV Contemplativo cambió durante la revisión conjunta.' };
         }
       }
-      const parsed = parseGroupImagesReviewAnswer(out.response, marksBefore, recipeVersion, nowFn());
+      const parsed = parseGroupImagesReviewAnswer(out.response, marksBefore, recipeVersion, nowFn(), sceneCount);
       const wasApprovedBefore = isGroupReviewValidFor(latest.groupReview, latest.recipe, marksBefore);
       latest.groupReview = parsed;
       // Skeptic R4 #1: atomically mark any scene whose existing MP4 wasn't already verified against `marksBefore`
@@ -1690,7 +1861,7 @@ export function registerPovContemplativeRoutes(app: any, deps: PovContemplativeR
       // or an `only` filter can NEVER mistake an old MP4 for a video animated from the new opening images!
       if (parsed.ok && parsed.verdict === 'ok' && !wasApprovedBefore) {
         latest.animatedImageMarks = { ...(latest.animatedImageMarks || {}) };
-        for (let n = 1; n <= POV_CONTEMPLATIVE_SCENE_COUNT; n++) {
+        for (let n = 1; n <= sceneCount; n++) {
           const k = String(n);
           if (latest.animatedImageMarks[k] !== marksBefore[k]) {
             latest.animatedImageMarks[k] = 'pending-reanimation';
@@ -1732,10 +1903,13 @@ export function registerPovContemplativeRoutes(app: any, deps: PovContemplativeR
     const dirs = getContemplativeDir(ctx.docId, true);
     if ('error' in dirs) return res.status(dirs.status).json({ ok: false, error: dirs.error });
 
-    // HARD GATE: require all 7 images present AND passing group review with matching SHA-256 marks
-    const currentMarks = readImageMarks(dirs.dir);
+    // HARD GATE: require all opening images present AND passing group review with matching SHA-256 marks
+    const sceneCount = povSceneCount(state.recipe);
+    const targetSec = povTargetSceneSec(state.recipe);
+    const minSec = povMinSceneSec(state.recipe, deps.minSceneSec);
+    const currentMarks = readImageMarks(dirs.dir, sceneCount);
     const missingImages = [];
-    for (let n = 1; n <= POV_CONTEMPLATIVE_SCENE_COUNT; n++) {
+    for (let n = 1; n <= sceneCount; n++) {
       if (!currentMarks[String(n)]) missingImages.push(n);
     }
     if (missingImages.length > 0) {
@@ -1748,7 +1922,7 @@ export function registerPovContemplativeRoutes(app: any, deps: PovContemplativeR
         !warnEligibleClean &&
         isGroupReviewWarnEligibleFor(state.groupReview, state.recipe, currentMarks, { allowMinorInconsistent: true });
       const warnEligible = warnEligibleClean || warnEligibleMinorInconsistent;
-      const reviewInconsistent = normalizeStrictSceneNumberList(state.groupReview?.inconsistentScenes) || [];
+      const reviewInconsistent = normalizeStrictSceneNumberList(state.groupReview?.inconsistentScenes, { maxScene: sceneCount }) || [];
 
       const hasMinorInconsistentPayload =
         req.body?.reviewedBy !== undefined || req.body?.approvedInconsistentScenes !== undefined;
@@ -1788,7 +1962,7 @@ export function registerPovContemplativeRoutes(app: any, deps: PovContemplativeR
                 'Para aprobar escenas inconsistentes menores en un warn debes indicar reviewedBy de un revisor independiente (p. ej. Video Auditor o Continuity Director, nunca quien generó las imágenes).',
             });
           }
-          const approvedScenes = normalizeStrictSceneNumberList(req.body?.approvedInconsistentScenes, { rejectDuplicates: true });
+          const approvedScenes = normalizeStrictSceneNumberList(req.body?.approvedInconsistentScenes, { rejectDuplicates: true, maxScene: sceneCount });
           const exactMatch =
             Boolean(approvedScenes) &&
             approvedScenes!.length === reviewInconsistent.length &&
@@ -1838,12 +2012,12 @@ export function registerPovContemplativeRoutes(app: any, deps: PovContemplativeR
             ? `La revisión conjunta dio «warn» con escenas inconsistentes menores (${reviewInconsistent.join(', ')}): requiere override explícito auditado con anyway: true + reviewedBy (revisor independiente) + approvedInconsistentScenes + reason + confirmedReviewAt, o rehacer las imágenes.`
             : warnEligibleClean
               ? 'La revisión conjunta dio «warn» (0 escenas inconsistentes): lee el motivo, revisa las imágenes y confirma con anyway: true + confirmedBy + confirmedReason + confirmedReviewAt, o rehace la imagen si es fallo real.'
-              : 'Primero ejecuta «Revisar las 7 imágenes juntas» y confirma coherencia con las imágenes y receta actuales.',
+              : `Primero ejecuta «Revisar las ${sceneCount} imágenes juntas» y confirma coherencia con las imágenes y receta actuales.`,
         });
       }
     }
 
-    const onlyRaw = Array.isArray(req.body?.only) ? req.body.only.map(Number).filter((n: number) => n >= 1 && n <= POV_CONTEMPLATIVE_SCENE_COUNT) : [];
+    const onlyRaw = Array.isArray(req.body?.only) ? req.body.only.map(Number).filter((n: number) => n >= 1 && n <= sceneCount) : [];
     const requested = onlyRaw.length > 0 ? state.recipe.scenes.filter((s) => onlyRaw.includes(s.n)) : state.recipe.scenes;
     const ordered = orderScenesRiskyFirst(requested, state.recipe.riskyFirst);
     const requestedEngine: PovContemplativeEngine =
@@ -1885,7 +2059,7 @@ export function registerPovContemplativeRoutes(app: any, deps: PovContemplativeR
           n: s.n,
           imagePrompt: s.image,
           videoPrompt: buildContemplativeMotionPrompt(s),
-          seconds: POV_CONTEMPLATIVE_SCENE_SEC,
+          seconds: targetSec,
           hasPeople: s.hasPeople,
           imageOnly: false,
           // Skeptic #3: pass the SAVED mark from the approved groupReview directly (never recompute after validation!).
@@ -1915,7 +2089,7 @@ export function registerPovContemplativeRoutes(app: any, deps: PovContemplativeR
             const markAfter = sceneFileMark(vidPath);
             const expectedMark = savedMarks[String(s.n)] || '';
             const neededReplacement = !markBefore || state.animatedImageMarks?.[String(s.n)] !== expectedMark;
-            const isValid = Boolean(markAfter) && (await hasValidSceneVideoOnDiskAsync(dirs.dir, s.n));
+            const isValid = Boolean(markAfter) && (await hasValidSceneVideoOnDiskAsync(dirs.dir, s.n, minSec, sceneCount >= 10));
             if (isValid && markAfter !== markBefore) {
               verifiedNums.push(s.n);
             } else if (!isValid || neededReplacement) {
@@ -1924,7 +2098,7 @@ export function registerPovContemplativeRoutes(app: any, deps: PovContemplativeR
           }
           if (verifiedNums.length > 0 && !job.cancelRequested) {
             const latest = loadState(ctx.docId);
-            const liveMarks = readImageMarks(dirs.dir);
+            const liveMarks = readImageMarks(dirs.dir, sceneCount);
             if (latest.recipe && latest.recipe.version === state.recipe!.version) {
               latest.animatedImageMarks = { ...(latest.animatedImageMarks || {}) };
               let dirty = false;
@@ -1953,7 +2127,7 @@ export function registerPovContemplativeRoutes(app: any, deps: PovContemplativeR
         if (finalErr) job.error = finalErr;
         else {
           job.pct = 100;
-          job.step = r.warnings?.length ? `Escenas listas con avisos: ${r.warnings.join(' ')}`.slice(0, 400) : '7 escenas animadas';
+          job.step = r.warnings?.length ? `Escenas listas con avisos: ${r.warnings.join(' ')}`.slice(0, 400) : `${sceneCount} escenas animadas`;
         }
       });
 
@@ -1986,11 +2160,13 @@ export function registerPovContemplativeRoutes(app: any, deps: PovContemplativeR
     const dirs = getContemplativeDir(ctx.docId, false);
     if ('error' in dirs) return res.status(dirs.status).json({ ok: false, error: dirs.error });
 
-    const currentMarks = readImageMarks(dirs.dir);
+    const sceneCount = povSceneCount(state.recipe);
+    const targetSec = povTargetSceneSec(state.recipe);
+    const currentMarks = readImageMarks(dirs.dir, sceneCount);
     if (!isGroupReviewApprovedWithOverride(state.groupReview, state.groupWarnOverride, state.recipe, currentMarks)) {
-      return res.status(409).json({ ok: false, error: 'La revisión conjunta de las 7 imágenes no está vigente.' });
+      return res.status(409).json({ ok: false, error: `La revisión conjunta de las ${sceneCount} imágenes no está vigente.` });
     }
-    const onlyRaw = Array.isArray(req.body?.only) ? req.body.only.map(Number).filter((n: number) => n >= 1 && n <= POV_CONTEMPLATIVE_SCENE_COUNT) : [];
+    const onlyRaw = Array.isArray(req.body?.only) ? req.body.only.map(Number).filter((n: number) => n >= 1 && n <= sceneCount) : [];
     const targetScenes = onlyRaw.length > 0 ? state.recipe.scenes.filter((s) => onlyRaw.includes(s.n)) : state.recipe.scenes;
     const recipeVersion = state.recipe.version;
     activeClipReviews.add(ctx.docId);
@@ -2005,7 +2181,7 @@ export function registerPovContemplativeRoutes(app: any, deps: PovContemplativeR
         if (onlyRaw.length === 0 && isClipReviewValidFor(existing, { videoMark: vidMarkBefore, imageMark: imgMarkBefore, promptMark, recipeVersion })) {
           continue;
         }
-        const out = await deps.askGemini(ctx.docId, buildClipAudioVisualReviewPrompt(s), 300_000, {
+        const out = await deps.askGemini(ctx.docId, buildClipAudioVisualReviewPrompt(s, targetSec), 300_000, {
           newChat: true,
           attachPaths: [vidFile],
           taskType: 'POV_CONTEMPLATIVE_CLIP_REVIEW',
@@ -2046,6 +2222,8 @@ export function registerPovContemplativeRoutes(app: any, deps: PovContemplativeR
     }
     const state = loadState(ctx.docId);
     if (!state.recipe) return res.status(400).json({ ok: false, error: 'Primero pide o guarda la receta.' });
+    const sceneCount = povSceneCount(state.recipe);
+    const targetSec = deps.sceneSec ?? povTargetSceneSec(state.recipe);
     const allowMinorWarn = req.body?.allowMinorWarn === true;
     const rawReviewedBy = req.body?.reviewedBy;
     const rawReviewNote = req.body?.reviewNote;
@@ -2072,7 +2250,7 @@ export function registerPovContemplativeRoutes(app: any, deps: PovContemplativeR
         const n = Number(entry?.n);
         const videoMark = typeof entry?.videoMark === 'string' ? entry.videoMark.trim() : '';
         const reviewAt = typeof entry?.reviewAt === 'number' && Number.isFinite(entry.reviewAt) && entry.reviewAt > 0 ? entry.reviewAt : 0;
-        if (!Number.isInteger(n) || n < 1 || n > POV_CONTEMPLATIVE_SCENE_COUNT || !videoMark || !reviewAt || approvedWarnByScene.has(n)) {
+        if (!Number.isInteger(n) || n < 1 || n > sceneCount || !videoMark || !reviewAt || approvedWarnByScene.has(n)) {
           return res.status(400).json({
             ok: false,
             error: 'approvedWarnScenes contiene una escena inválida, repetida o sin videoMark/reviewAt.',
@@ -2091,12 +2269,12 @@ export function registerPovContemplativeRoutes(app: any, deps: PovContemplativeR
     let snapshotDir = '';
     try {
       const ffmpeg = resolveContemplativeFfmpegBin(deps.ffmpegBin ? deps.ffmpegBin() : undefined);
-      const minSec = deps.minSceneSec ?? POV_CONTEMPLATIVE_MIN_SCENE_SEC;
-      const currentMarks = readImageMarks(dirs.dir);
-      // Skeptic #4: require valid, approved groupReview (or explicitly confirmed warn with 0 inconsistent scenes) before mounting!
+      const minSec = povMinSceneSec(state.recipe, deps.minSceneSec);
+      const currentMarks = readImageMarks(dirs.dir, sceneCount);
+      // Skeptic #4: require valid, approved groupReview (or explicitly confirmed warn) before mounting!
       if (!isGroupReviewApprovedWithOverride(state.groupReview, state.groupWarnOverride, state.recipe, currentMarks)) {
         job.status = 'error';
-        job.error = 'La revisión conjunta de las 7 imágenes no está vigente o no está en OK: repítela antes de montar.';
+        job.error = `La revisión conjunta de las ${sceneCount} imágenes no está vigente o no está en OK: repítela antes de montar.`;
         job.finishedAt = nowFn();
         return res.status(409).json({ ok: false, error: job.error });
       }
@@ -2105,7 +2283,7 @@ export function registerPovContemplativeRoutes(app: any, deps: PovContemplativeR
       const problems: string[] = [];
       const warnOverrideScenes: Array<{ n: number; summary: string; videoMark: string; reviewAt: number }> = [];
       const checkedReviewParams = new Map<number, { videoMark: string; imageMark: string; promptMark: string; recipeVersion: number }>();
-      for (let n = 1; n <= POV_CONTEMPLATIVE_SCENE_COUNT; n++) {
+      for (let n = 1; n <= sceneCount; n++) {
         const sceneDef = state.recipe.scenes.find((s) => s.n === n);
         const f = path.join(dirs.dir, sceneVideoFileName(n));
         if (!sceneDef || !isRegularFileConfined(dirs.dir, f)) {
@@ -2122,7 +2300,7 @@ export function registerPovContemplativeRoutes(app: any, deps: PovContemplativeR
           continue;
         }
         const probe = await probeContemplativeClip(ffmpeg, snapFile);
-        const check = validateContemplativeClip(probe, minSec);
+        const check = validateContemplativeClip(probe, minSec, { requireAudio: sceneCount >= 10 });
         if (!check.ok) {
           problems.push(`Escena ${n}: ${check.errors.join(' ')}`);
           continue;
@@ -2171,7 +2349,7 @@ export function registerPovContemplativeRoutes(app: any, deps: PovContemplativeR
         openingText: state.recipe.openingText,
         openingTextSec: state.recipe.openingTextSec,
         ffmpegBin: ffmpeg,
-        sceneSec: deps.sceneSec,
+        sceneSec: targetSec,
         crossfadeSec: deps.crossfadeSec,
         recipeVersion: state.recipe.version,
         now: nowFn,
@@ -2188,7 +2366,7 @@ export function registerPovContemplativeRoutes(app: any, deps: PovContemplativeR
       // Re-verify recipe version and clip reviews before persisting render so a mid-render adverse review cannot be bypassed (Skeptic R2)
       let staleDuringRender = (latest.recipe?.version || 0) !== state.recipe.version;
       if (!staleDuringRender) {
-        for (let n = 1; n <= POV_CONTEMPLATIVE_SCENE_COUNT; n++) {
+        for (let n = 1; n <= sceneCount; n++) {
           const rp = checkedReviewParams.get(n);
           const latestRev = latest.clipReviews[String(n)];
           if (!rp) { staleDuringRender = true; break; }
@@ -2250,8 +2428,9 @@ export function registerPovContemplativeRoutes(app: any, deps: PovContemplativeR
     if (!curSha || (latest.fileSha256 && latest.fileSha256 !== curSha)) {
       return res.status(409).json({ ok: false, error: 'El video montado cambió en disco desde el render: vuelve a montarlo.' });
     }
+    const targetSec = povTargetSceneSec(state.recipe);
     const scenesText = state.recipe.scenes
-      .map((s) => `- Escena ${s.n} (~10 s): ${s.image} | Interacción: ${s.interaction} | Sonido: ${s.sound}`)
+      .map((s) => `- Escena ${s.n} (~${targetSec} s): ${s.image} | Interacción: ${s.interaction} | Sonido: ${s.sound}`)
       .join('\n');
     const added = deps.shortReview.add({
       kind: 'pov_contemplative',
@@ -2357,34 +2536,44 @@ export function registerPovContemplativeRoutes(app: any, deps: PovContemplativeR
   };
 
   // Skeptic R1 #3 + R2 #1: validate scene MP4 via `probeContemplativeClip` + `validateContemplativeClip`
-  // (catches truncated/corrupt/wrong-orientation MP4s even if > 8 KB!), cached by (path, mtimeMs, size).
+  // (catches truncated/corrupt/wrong-orientation MP4s even if > 8 KB!), cached by (path, mtimeMs, size, minSec).
   const clipProbeCache = new Map<string, { fp: string; ok: boolean }>();
   const getFfmpeg = () => deps.ffmpegBin?.() || 'ffmpeg';
-  const hasValidSceneVideoOnDiskAsync = async (dir: string, sceneN: number): Promise<boolean> => {
+  const hasValidSceneVideoOnDiskAsync = async (
+    dir: string,
+    sceneN: number,
+    minSec = POV_CONTEMPLATIVE_MIN_SCENE_SEC,
+    requireAudio = false
+  ): Promise<boolean> => {
     if (!dir) return false;
     const vidPath = path.join(dir, sceneVideoFileName(sceneN));
     let fp = '';
     try {
       const st = fs.statSync(vidPath);
       if (!st.isFile() || st.size < 8192) return false;
-      fp = `${Math.floor(st.mtimeMs)}:${st.size}`;
+      fp = `${Math.floor(st.mtimeMs)}:${st.size}:${minSec}:${requireAudio ? 1 : 0}`;
     } catch {
       return false;
     }
     const cached = clipProbeCache.get(vidPath);
     if (cached && cached.fp === fp) return cached.ok;
     const probe = await probeContemplativeClip(getFfmpeg(), vidPath);
-    const val = validateContemplativeClip(probe);
+    const val = validateContemplativeClip(probe, minSec, { requireAudio });
     clipProbeCache.set(vidPath, { fp, ok: val.ok });
     return val.ok;
   };
-  const hasValidSceneVideoCachedSync = (dir: string, sceneN: number): boolean => {
+  const hasValidSceneVideoCachedSync = (
+    dir: string,
+    sceneN: number,
+    minSec = POV_CONTEMPLATIVE_MIN_SCENE_SEC,
+    requireAudio = false
+  ): boolean => {
     if (!dir) return false;
     const vidPath = path.join(dir, sceneVideoFileName(sceneN));
     try {
       const st = fs.statSync(vidPath);
       if (!st.isFile() || st.size < 8192) return false;
-      const fp = `${Math.floor(st.mtimeMs)}:${st.size}`;
+      const fp = `${Math.floor(st.mtimeMs)}:${st.size}:${minSec}:${requireAudio ? 1 : 0}`;
       const cached = clipProbeCache.get(vidPath);
       return cached && cached.fp === fp ? cached.ok : false;
     } catch {
@@ -2418,7 +2607,8 @@ export function registerPovContemplativeRoutes(app: any, deps: PovContemplativeR
         notReadyReason: dirError || 'No se encontró la carpeta del documental en esta Mac.',
       };
     }
-    const currentMarks = readImageMarks(dir);
+    const sceneCount = povSceneCount(state.recipe);
+    const currentMarks = readImageMarks(dir, sceneCount);
     const missingImages: number[] = [];
     for (const s of state.recipe!.scenes) {
       if (!currentMarks[String(s.n)]) missingImages.push(s.n);
@@ -2474,9 +2664,11 @@ export function registerPovContemplativeRoutes(app: any, deps: PovContemplativeR
     if ('error' in dirs) {
       return buildQueueCandidate(docId, state, '', state.recipe.scenes, dirs.error);
     }
+    const minSec = povMinSceneSec(state.recipe, deps.minSceneSec);
+    const requireAudio = povSceneCount(state.recipe) >= 10;
     const missingVideos: PovContemplativeScene[] = [];
     for (const s of state.recipe.scenes) {
-      if (!(await hasValidSceneVideoOnDiskAsync(dirs.dir, s.n))) missingVideos.push(s);
+      if (!(await hasValidSceneVideoOnDiskAsync(dirs.dir, s.n, minSec, requireAudio))) missingVideos.push(s);
     }
     return buildQueueCandidate(docId, state, dirs.dir, missingVideos);
   };
@@ -2491,7 +2683,9 @@ export function registerPovContemplativeRoutes(app: any, deps: PovContemplativeR
     if ('error' in dirs) {
       return buildQueueCandidate(docId, state, '', state.recipe.scenes, dirs.error);
     }
-    const missingVideos = state.recipe.scenes.filter((s) => !hasValidSceneVideoCachedSync(dirs.dir, s.n));
+    const minSec = povMinSceneSec(state.recipe, deps.minSceneSec);
+    const requireAudio = povSceneCount(state.recipe) >= 10;
+    const missingVideos = state.recipe.scenes.filter((s) => !hasValidSceneVideoCachedSync(dirs.dir, s.n, minSec, requireAudio));
     return buildQueueCandidate(docId, state, dirs.dir, missingVideos);
   };
 
@@ -2524,8 +2718,12 @@ export function registerPovContemplativeRoutes(app: any, deps: PovContemplativeR
         error: 'Ya hay una revisión conjunta en curso para este documental: esperando a que termine.',
       };
     }
+    const sceneCount = povSceneCount(state.recipe);
+    const targetSec = povTargetSceneSec(state.recipe);
+    const minSec = povMinSceneSec(state.recipe, deps.minSceneSec);
+    const requireAudio = sceneCount >= 10;
     const onlySet = Array.isArray(opts?.only) && opts!.only.length > 0 ? new Set(opts!.only.map(Number)) : null;
-    const initialMarks = readImageMarks(dirs.dir);
+    const initialMarks = readImageMarks(dirs.dir, sceneCount);
     const approvedBeforeRun = isQueueGroupApproved(state, initialMarks);
     const pendingScenes: PovContemplativeScene[] = [];
     for (const s of state.recipe.scenes) {
@@ -2533,7 +2731,7 @@ export function registerPovContemplativeRoutes(app: any, deps: PovContemplativeR
       const curMark = initialMarks[String(s.n)];
       const prevAnimMark = state.animatedImageMarks?.[String(s.n)];
       const imageUnverifiedOrChanged = !curMark || (prevAnimMark ? prevAnimMark !== curMark : !approvedBeforeRun);
-      if (imageUnverifiedOrChanged || !(await hasValidSceneVideoOnDiskAsync(dirs.dir, s.n))) {
+      if (imageUnverifiedOrChanged || !(await hasValidSceneVideoOnDiskAsync(dirs.dir, s.n, minSec, requireAudio))) {
         pendingScenes.push(s);
       }
     }
@@ -2582,7 +2780,7 @@ export function registerPovContemplativeRoutes(app: any, deps: PovContemplativeR
         error: 'Ya hay una revisión conjunta en curso para este documental: esperando a que termine.',
       };
     }
-    const freshMarks = readImageMarks(dirs.dir);
+    const freshMarks = readImageMarks(dirs.dir, sceneCount);
     const missingImageScenes = freshState.recipe.scenes.filter((s) => !freshMarks[String(s.n)]);
     if (
       missingImageScenes.length === 0 &&
@@ -2606,7 +2804,7 @@ export function registerPovContemplativeRoutes(app: any, deps: PovContemplativeR
         missingImageScenes.length > 0
           ? `Creando ${missingImageScenes.length} imagen(es) inicial(es) faltante(s) (${engine})…`
           : !isQueueGroupApproved(freshState, freshMarks)
-            ? 'Revisando las 7 imágenes iniciales juntas en Gemini…'
+            ? `Revisando las ${sceneCount} imágenes iniciales juntas en Gemini…`
             : ordered[0]
               ? `Animando escena ${ordered[0].n} primero (${engine})…`
               : 'Animando escenas…',
@@ -2644,7 +2842,7 @@ export function registerPovContemplativeRoutes(app: any, deps: PovContemplativeR
                 n: s.n,
                 imagePrompt: s.image,
                 videoPrompt: buildContemplativeMotionPrompt(s),
-                seconds: POV_CONTEMPLATIVE_SCENE_SEC,
+                seconds: targetSec,
                 hasPeople: s.hasPeople,
                 imageOnly: true,
               })),
@@ -2663,21 +2861,21 @@ export function registerPovContemplativeRoutes(app: any, deps: PovContemplativeR
           for (const s of orderedImages) generatedImageNums.add(s.n);
         }
 
-        // Verify recipe unchanged & all 7 opening images now exist on disk.
+        // Verify recipe unchanged & all opening images now exist on disk.
         let curState = loadState(docId);
         if (!curState.recipe) return failJob('La receta de POV Contemplativo desapareció antes de revisar imágenes.');
         const curBaseAt = Number(curState.recipe.updatedAt) || Number(curState.updatedAt) || 0;
         if (Number(baseAt) !== curBaseAt) return failJob('La receta de POV Contemplativo cambió durante la preparación de imágenes.');
-        let curMarks = readImageMarks(dirs.dir);
+        let curMarks = readImageMarks(dirs.dir, sceneCount);
         const stillMissingImgs: number[] = [];
-        for (let n = 1; n <= POV_CONTEMPLATIVE_SCENE_COUNT; n++) {
+        for (let n = 1; n <= sceneCount; n++) {
           if (!curMarks[String(n)]) stillMissingImgs.push(n);
         }
         if (stillMissingImgs.length > 0) {
           return failJob(`No se pudieron generar todas las imágenes iniciales faltantes (${stillMissingImgs.join(', ')}).`);
         }
 
-        // Phase B: Hard gate — auto-run Gemini group review of ALL 7 images together if not yet cleanly approved.
+        // Phase B: Hard gate — auto-run Gemini group review of ALL images together if not yet cleanly approved.
         if (!isQueueGroupApproved(curState, curMarks)) {
           // Skeptic R1 #4: if a manual review started while Phase A ran, wait for it and reuse its result!
           const inFlight = activeGroupReviewPromises.get(docId);
@@ -2688,7 +2886,7 @@ export function registerPovContemplativeRoutes(app: any, deps: PovContemplativeR
             if (job.cancelRequested) return failJob('Producción cancelada esperando la revisión conjunta de imágenes.');
             curState = loadState(docId);
             if (!curState.recipe) return failJob('La receta de POV Contemplativo desapareció durante la revisión conjunta.');
-            curMarks = readImageMarks(dirs.dir);
+            curMarks = readImageMarks(dirs.dir, sceneCount);
           }
         }
         if (!isQueueGroupApproved(curState, curMarks)) {
@@ -2701,31 +2899,31 @@ export function registerPovContemplativeRoutes(app: any, deps: PovContemplativeR
           }
           if (job.cancelRequested) return failJob('Producción cancelada antes de la revisión conjunta de imágenes.');
           job.kind = 'images';
-          job.step = 'Revisando las 7 imágenes iniciales juntas en Gemini…';
+          job.step = `Revisando las ${sceneCount} imágenes iniciales juntas en Gemini…`;
           job.pct = Math.max(job.pct, 42);
           const rev = await runGroupImagesReviewInternal(docId, { expectedBaseAt: baseAt });
           if (job.cancelRequested) return failJob('Producción cancelada durante la revisión conjunta de imágenes.');
           if (rev.ok === false) return failJob(rev.error);
           curState = loadState(docId);
-          curMarks = readImageMarks(dirs.dir);
+          curMarks = readImageMarks(dirs.dir, sceneCount);
           if (!isQueueGroupApproved(curState, curMarks)) {
             const verdict = rev.review.verdict;
             const summary = rev.review.summary ? ` (${String(rev.review.summary).slice(0, 160)})` : '';
             const errMsg =
               verdict === 'warn'
-                ? `La revisión conjunta de las 7 imágenes dio «warn»${summary}: requiere confirmación manual explícita en su pestaña.`
-                : `La revisión conjunta de las 7 imágenes rechazó alguna escena${summary}: revísalas en su pestaña antes de animar.`;
+                ? `La revisión conjunta de las ${sceneCount} imágenes dio «warn»${summary}: requiere confirmación manual explícita en su pestaña.`
+                : `La revisión conjunta de las ${sceneCount} imágenes rechazó alguna escena${summary}: revísalas en su pestaña antes de animar.`;
             return failJob(errMsg);
           }
         }
 
-        // Phase C: All 7 opening images exist AND clean `ok` group review is verified -> animate pending/stale video scenes!
+        // Phase C: All opening images exist AND clean `ok` group review is verified -> animate pending/stale video scenes!
         if (job.cancelRequested) return failJob('Producción cancelada antes de animar las escenas.');
         const animState = loadState(docId);
         if (!animState.recipe) return failJob('La receta de POV Contemplativo desapareció antes de animar.');
         const animBaseAt = Number(animState.recipe.updatedAt) || Number(animState.updatedAt) || 0;
         if (Number(baseAt) !== animBaseAt) return failJob('La receta de POV Contemplativo cambió antes de animar.');
-        const animMarks = readImageMarks(dirs.dir);
+        const animMarks = readImageMarks(dirs.dir, sceneCount);
         if (!isQueueGroupApproved(animState, animMarks)) {
           return failJob('Las imágenes aprobadas de POV Contemplativo cambiaron antes de animar.');
         }
@@ -2744,7 +2942,7 @@ export function registerPovContemplativeRoutes(app: any, deps: PovContemplativeR
           if (staleImage) {
             staleSceneNums.add(s.n);
             scenesToAnimate.push(s);
-          } else if (!(await hasValidSceneVideoOnDiskAsync(dirs.dir, s.n))) {
+          } else if (!(await hasValidSceneVideoOnDiskAsync(dirs.dir, s.n, minSec, requireAudio))) {
             scenesToAnimate.push(s);
           }
         }
@@ -2756,7 +2954,7 @@ export function registerPovContemplativeRoutes(app: any, deps: PovContemplativeR
         if (!preLaunchState.recipe) return failJob('La receta de POV Contemplativo desapareció antes de finalizar la preparación.');
         const preLaunchBaseAt = Number(preLaunchState.recipe.updatedAt) || Number(preLaunchState.updatedAt) || 0;
         if (Number(baseAt) !== preLaunchBaseAt) return failJob('La receta de POV Contemplativo cambió durante la inspección.');
-        const preLaunchMarks = readImageMarks(dirs.dir);
+        const preLaunchMarks = readImageMarks(dirs.dir, sceneCount);
         if (!isQueueGroupApproved(preLaunchState, preLaunchMarks)) {
           return failJob('Las imágenes aprobadas de POV Contemplativo cambiaron durante la inspección.');
         }
@@ -2767,7 +2965,7 @@ export function registerPovContemplativeRoutes(app: any, deps: PovContemplativeR
           job.finishedAt = nowFn();
           job.status = 'done';
           job.pct = 100;
-          job.step = '7 imágenes aprobadas y escenas verificadas';
+          job.step = `${sceneCount} imágenes aprobadas y escenas verificadas`;
           return { ok: true };
         }
 
@@ -2838,7 +3036,7 @@ export function registerPovContemplativeRoutes(app: any, deps: PovContemplativeR
                 n: s.n,
                 imagePrompt: s.image,
                 videoPrompt: buildContemplativeMotionPrompt(s),
-                seconds: POV_CONTEMPLATIVE_SCENE_SEC,
+                seconds: targetSec,
                 hasPeople: s.hasPeople,
                 imageOnly: false,
                 approvedImageMark: preLaunchState.groupReview!.imageMarks[String(s.n)],
@@ -2858,14 +3056,14 @@ export function registerPovContemplativeRoutes(app: any, deps: PovContemplativeR
           // Validate the candidate MP4 FIRST (async), THEN synchronously re-verify cancellation, recipe/baseAt,
           // and approved image marks with ZERO async gap before atomic install & state persistence!
           for (const s of orderedToAnimate) {
-            const candidateValid = await hasValidSceneVideoOnDiskAsync(animOutDir, s.n);
+            const candidateValid = await hasValidSceneVideoOnDiskAsync(animOutDir, s.n, minSec, requireAudio);
             if (!candidateValid || job.cancelRequested) {
               stillMissing.push(s.n);
               continue;
             }
             const curInstallState = loadState(docId);
             const curInstallBaseAt = Number(curInstallState.recipe?.updatedAt) || Number(curInstallState.updatedAt) || 0;
-            const curInstallMarks = readImageMarks(dirs.dir);
+            const curInstallMarks = readImageMarks(dirs.dir, sceneCount);
             if (
               !curInstallState.recipe ||
               Number(baseAt) !== curInstallBaseAt ||
@@ -2910,17 +3108,17 @@ export function registerPovContemplativeRoutes(app: any, deps: PovContemplativeR
 
         job.status = 'done';
         job.pct = 100;
-        let all7Done = true;
+        let allDone = true;
         for (const s of animState.recipe.scenes) {
-          if (!(await hasValidSceneVideoOnDiskAsync(dirs.dir, s.n))) {
-            all7Done = false;
+          if (!(await hasValidSceneVideoOnDiskAsync(dirs.dir, s.n, minSec, requireAudio))) {
+            allDone = false;
             break;
           }
         }
         job.step = r.warnings?.length
           ? `Escenas listas con avisos: ${r.warnings.join(' ')}`.slice(0, 400)
-          : all7Done
-            ? '7 escenas animadas'
+          : allDone
+            ? `${sceneCount} escenas animadas`
             : `${orderedToAnimate.length} escena(s) animada(s)`;
         return { ok: true };
       } catch (err: any) {

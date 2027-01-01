@@ -17,6 +17,7 @@ import {
   contemplativeScenePromptMark,
   isClipReviewValidFor,
   isGroupReviewValidFor,
+  isSafeMediaFileName,
   normalizeContemplativeRecipe,
   orderScenesRiskyFirst,
   parseClipAudioVisualReviewAnswer,
@@ -87,8 +88,8 @@ test('recipe normalization validates 7 scenes, clamps openingTextSec, rejects sl
   assert.equal(r2.scenes.find((s) => s.n === 3)?.editedAt, 2000);
   assert.equal(r2.scenes.find((s) => s.n === 1)?.editedAt, undefined);
 
-  // Reject wrong scene count
-  assert.throws(() => normalizeContemplativeRecipe(makeRawRecipe({ scenes: sampleScenes().slice(0, 6) })), /exactamente 7/);
+  // Reject wrong scene count (< 7 or > 16)
+  assert.throws(() => normalizeContemplativeRecipe(makeRawRecipe({ scenes: sampleScenes().slice(0, 6) })), /entre 7 y 16/);
   // Reject channel slogan / CTA
   assert.throws(() => normalizeContemplativeRecipe(makeRawRecipe({ openingText: 'Every story leaves a trace in Havana' })), /eslogan/);
   // Reject brand-unsafe words
@@ -152,7 +153,8 @@ test('buildContemplativeFfmpegPlan uses only 7 scene clips, ZERO voice/music/CTA
   assert.match(planDef.filterComplex, /enable='between\(t,0,5\.600\)'/);
   assert.equal((plan.filterComplex.match(/acrossfade=/g) || []).length, 6, '6 audio crossfades across 7 scenes');
   assert.match(plan.filterComplex, /anullsrc=/, 'injects silence when a clip lacks audio');
-  assert.doesNotMatch(plan.filterComplex, /subtitles=|ass=/);
+  assert.doesNotMatch(plan.filterComplex, /\b(?:subtitles|ass)=/);
+  assert.doesNotMatch(plan.filterComplex, /loudnorm=/, 'must NOT apply global loudnorm across merged scenes');
   assert.doesNotMatch(plan.filterComplex, /OUT NOW|DOCUMENTAL COMPLETO/i);
 });
 
@@ -1119,4 +1121,239 @@ test('POV Contemplativo groupReview warn override: requires anyway+confirmedBy+c
   const rGetMinor = await fetch(`${base}/api/pov-contemplative/doc-35`);
   assert.equal(rGetMinor.status, 200);
   assert.equal((await rGetMinor.json()).groupReviewValid, true);
+});
+
+test('POV Contemplativo v2: 14 scenes x 5 s (~67.7 s >= 62 s) recipe, interactions in motion prompt, per-scene diegetic audio without global loudnorm, and real FFmpeg render', async (t) => {
+  // 1) Recipe prompt asks for 14 scenes x 5 s (~68 s >= 62 s), rich interactions, and distinct per-scene diegetic audio
+  const recipePrompt = buildContemplativeRecipePrompt({
+    docTitle: 'The 1715 Treasure Fleet',
+    narrationSummary: 'Havana harbor in July 1715 before the fleet sailed.',
+    placeHint: 'La Habana, julio 1715',
+  });
+  assert.match(recipePrompt, /Exactly 14 brisk, varied contemplative scenes of ~5 seconds/);
+  assert.match(recipePrompt, />= 62 s/);
+  assert.match(recipePrompt, /RICH INTERACTIONS/i);
+  assert.match(recipePrompt, /DISTINCT PER-SCENE DIEGETIC AUDIO/i);
+
+  // 2) Safe media filenames allow scenes 01..16 and reject 00 / 17
+  assert.equal(isSafeMediaFileName('Escena_14_Imagen.jpg'), true);
+  assert.equal(isSafeMediaFileName('Escena_14.mp4'), true);
+  assert.equal(isSafeMediaFileName('Escena_16.mp4'), true);
+  assert.equal(isSafeMediaFileName('Escena_00.mp4'), false);
+  assert.equal(isSafeMediaFileName('Escena_17.mp4'), false);
+
+  // 3) 14-scene recipe normalizes cleanly with default sceneSec = 5 (~67.7 s >= 62 s); 12x5 s (~58 s < 62 s) is rejected
+  const makeV2Scenes = (count: number) =>
+    Array.from({ length: count }, (_, idx) => {
+      const n = idx + 1;
+      return {
+        n,
+        image: `Vertical 9:16 eye-level POV shot ${n} in July 1715 Havana harbor with weathered limestone walls and period detail.`,
+        motion: `Natural eye-level POV step forward in scene ${n} with concrete physical detail and zero speech.`,
+        interaction: n % 2 === 1 ? `Mano empuja el pestillo de madera en escena ${n}` : 'No',
+        hasPeople: n % 3 === 0,
+        sound: `Sonido diegético concreto ${n}: golpes de madera, pasos sobre piedra húmeda`,
+        ...(n === 5 ? { risky: true } : {}),
+      };
+    });
+  assert.throws(
+    () =>
+      normalizeContemplativeRecipe({
+        place: 'La Habana, julio 1715',
+        dayArc: 'Amanecer a atardecer',
+        openingText: 'Havana, July 1715. Days before the fleet sailed.',
+        openingTextSec: 4.6,
+        scenes: makeV2Scenes(12),
+      }),
+    /mínimo de 62 s/
+  );
+  const fourteenScenes = makeV2Scenes(14);
+  const recipe14 = normalizeContemplativeRecipe({
+    place: 'La Habana, julio 1715',
+    dayArc: 'Amanecer a atardecer',
+    openingText: 'Havana, July 1715. Days before the fleet sailed.',
+    openingTextSec: 4.6,
+    scenes: fourteenScenes,
+  });
+  assert.equal(recipe14.scenes.length, 14);
+  assert.equal(recipe14.sceneSec, 5);
+  assert.equal(recipe14.riskyFirst, 5);
+
+  // 4) Motion prompt includes physical/gesture interaction when non-'No', omits when 'No', and demands distinct foley
+  const motionWithInt = buildContemplativeMotionPrompt(recipe14.scenes[0]);
+  assert.match(motionWithInt, /Visible wordless physical\/gesture interaction: Mano empuja el pestillo/);
+  assert.match(motionWithInt, /Distinct action-synced diegetic foley for this scene only/);
+  const motionNoInt = buildContemplativeMotionPrompt(recipe14.scenes[1]);
+  assert.doesNotMatch(motionNoInt, /Visible wordless physical\/gesture interaction:/);
+
+  // 5) Clip audio/visual review prompt reflects 5 s duration and checks against flat white-noise wall
+  const clipRevPrompt = buildClipAudioVisualReviewPrompt(recipe14.scenes[0], recipe14.sceneSec);
+  assert.match(clipRevPrompt, /~5 s/);
+  assert.match(clipRevPrompt, /ruido blanco/i);
+
+  // 6) Group review prompt & parser validate all 14 images (and reject missing #14)
+  const grpPrompt = buildGroupImagesReviewPrompt(recipe14);
+  assert.match(grpPrompt, /14 imágenes iniciales JUNTAS/);
+  assert.match(grpPrompt, /IMAGENES_VISTAS \| 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14/);
+  const marks14: Record<string, string> = {};
+  for (let n = 1; n <= 14; n++) marks14[String(n)] = `mark-${n}`;
+  const revMissing14 = parseGroupImagesReviewAnswer(
+    [
+      'IMAGENES_VISTAS | 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13',
+      'VEREDICTO | OK',
+      'INCONSISTENTES | ninguno',
+      'RESUMEN | Faltó la 14.',
+      'NOTAS | ninguna',
+    ].join('\n'),
+    marks14,
+    recipe14.version,
+    1000,
+    14
+  );
+  assert.equal(revMissing14.ok, false);
+  const revOk14 = parseGroupImagesReviewAnswer(
+    [
+      'IMAGENES_VISTAS | 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14',
+      'VEREDICTO | OK',
+      'INCONSISTENTES | ninguno',
+      'RESUMEN | Las 14 imágenes mantienen continuidad perfecta.',
+      'NOTAS | ninguna',
+    ].join('\n'),
+    marks14,
+    recipe14.version,
+    1000,
+    14
+  );
+  assert.equal(revOk14.ok, true);
+  assert.equal(isGroupReviewValidFor(revOk14, recipe14, marks14), true);
+
+  // 7) 14-scene FFmpeg plan uses 5 s target, 0.18 s acrossfade (~67.7 s >= 62 s), per-scene highpass+afftdn+alimiter, and NO global loudnorm
+  const plan14 = buildContemplativeFfmpegPlan({
+    clips: Array.from({ length: 14 }, (_, i) => ({
+      filePath: `/tmp/Escena_${String(i + 1).padStart(2, '0')}.mp4`,
+      hasAudio: true,
+      durationSec: 5,
+    })),
+    openingText: recipe14.openingText,
+    openingTextFilePath: '/tmp/opening.txt',
+    openingTextSec: 4.6,
+    fontFilePath: '/tmp/font.ttf',
+  });
+  assert.equal(plan14.args.filter((a) => a === '-i').length, 14);
+  assert.equal((plan14.filterComplex.match(/acrossfade=d=0\.180:/g) || []).length, 13);
+  assert.equal((plan14.filterComplex.match(/highpass=f=65,afftdn=nr=10:nf=-32,alimiter=limit=0\.89/g) || []).length, 14);
+  assert.doesNotMatch(plan14.filterComplex, /loudnorm=/);
+  assert.ok(plan14.totalDurationSec >= 62, `expected >= 62 s, got ${plan14.totalDurationSec}`);
+
+  // 8) Real FFmpeg render with 14 short vertical clips produces valid v1.mp4 with audio
+  const ffmpeg = resolveContemplativeFfmpegBin();
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'hm-povc-v2-render-'));
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+  const outputDir = path.join(dir, 'output');
+  fs.mkdirSync(outputDir, { recursive: true });
+  const clips14: Array<{ filePath: string; hasAudio: boolean; durationSec: number }> = [];
+  for (let i = 1; i <= 14; i++) {
+    const f = path.join(dir, sceneVideoFileName(i));
+    execFileSync(
+      ffmpeg,
+      [
+        '-hide_banner',
+        '-loglevel',
+        'error',
+        '-y',
+        '-f',
+        'lavfi',
+        '-i',
+        `color=c=0x223344:s=180x320:d=1.2:r=24`,
+        '-f',
+        'lavfi',
+        '-i',
+        `sine=frequency=${200 + i * 35}:duration=1.2`,
+        '-c:v',
+        'libx264',
+        '-pix_fmt',
+        'yuv420p',
+        '-c:a',
+        'aac',
+        '-shortest',
+        f,
+      ],
+      { stdio: 'pipe' }
+    );
+    clips14.push({ filePath: f, hasAudio: true, durationSec: 1.2 });
+  }
+  const rendered = await renderContemplativeVideo({
+    outputDir,
+    clips: clips14,
+    openingText: recipe14.openingText,
+    openingTextSec: 4.0,
+    ffmpegBin: ffmpeg,
+    sceneSec: 1.2,
+    crossfadeSec: 0.18,
+    width: 180,
+    height: 320,
+    fps: 24,
+    recipeVersion: recipe14.version,
+  });
+  assert.equal(rendered.fileName, 'v1.mp4');
+  assert.equal(rendered.width, 180);
+  assert.equal(rendered.height, 320);
+  assert.equal(rendered.audioStream, true);
+  assert.ok(rendered.durationSec > 13 && rendered.durationSec < 17, `expected ~14.5 s, got ${rendered.durationSec}`);
+
+  // 9) Skeptic #1 & #2 fixes:
+  // 9a) v2 requireAudio rejects silent clips (while legacy requireAudio=false keeps warning only)
+  const silentV2 = validateContemplativeClip({ exists: true, seconds: 5.0, width: 1080, height: 1920, hasAudio: false }, 4.5, { requireAudio: true });
+  assert.equal(silentV2.ok, false);
+  assert.match(silentV2.errors.join(' '), /sonido propio/i);
+  const silentLegacy = validateContemplativeClip({ exists: true, seconds: 10.0, width: 1080, height: 1920, hasAudio: false }, 9.5);
+  assert.equal(silentLegacy.ok, true);
+
+  // 9b) v2 rejects identical consecutive scene sound descriptions
+  const dupSoundScenes = fourteenScenes.map((s) =>
+    s.n === 2 ? { ...s, sound: fourteenScenes[0].sound } : s
+  );
+  assert.throws(
+    () =>
+      normalizeContemplativeRecipe({
+        place: 'La Habana, julio 1715',
+        dayArc: 'Amanecer a atardecer',
+        openingText: 'Havana, July 1715. Days before the fleet sailed.',
+        openingTextSec: 4.6,
+        scenes: dupSoundScenes,
+      }),
+    /repiten exactamente el mismo sonido/
+  );
+
+  // 9c) Group review expands numeric ranges `8-14` into [8..14] and rejects reversed/out-of-range specs fail-closed
+  const revRange = parseGroupImagesReviewAnswer(
+    [
+      'IMAGENES_VISTAS | 1-14',
+      'VEREDICTO | AVISOS',
+      'INCONSISTENTES | 8-14',
+      'RESUMEN | Diferencias menores entre las escenas 8 y 14.',
+      'NOTAS | Revisar luz.',
+    ].join('\n'),
+    marks14,
+    recipe14.version,
+    1000,
+    14
+  );
+  assert.equal(revRange.verdict, 'warn');
+  assert.deepEqual(revRange.inconsistentScenes, [8, 9, 10, 11, 12, 13, 14]);
+  const revBadRange = parseGroupImagesReviewAnswer(
+    [
+      'IMAGENES_VISTAS | 1-14',
+      'VEREDICTO | AVISOS',
+      'INCONSISTENTES | 14-8',
+      'RESUMEN | Rango invertido.',
+      'NOTAS | ninguna',
+    ].join('\n'),
+    marks14,
+    recipe14.version,
+    1000,
+    14
+  );
+  assert.equal(revBadRange.ok, false);
+  assert.equal(revBadRange.verdict, 'bad');
 });
