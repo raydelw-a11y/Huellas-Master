@@ -6,7 +6,7 @@
     "productionType": "DOCUMENTAL_16X9",
     "status": "planificacion",
     "createdAt": "2026-12-19T17:06:14.933Z",
-    "updatedAt": "2027-01-01T18:49:43.811Z",
+    "updatedAt": "2027-01-01T18:51:15.776Z",
     "primaryLanguage": "en",
     "primaryLanguageLocked": true,
     "promptConfig": {
@@ -8584,7 +8584,7 @@
         "pauseNotes": "",
         "imageReady": true,
         "videoReady": true,
-        "reviewedForEditor": true,
+        "reviewedForEditor": false,
         "recreated": true,
         "auditStatus": "ok",
         "auditReason": "Rehecho en Flow Omni 1.2 Flash (24 cr, Deep Thinking ON): física de sogas sólida (rollo firme sobre barril y cabo tenso recto), 4 tripulantes distintos con rostros nítidos y bocas cerradas, audio limpio de mar y madera.",
@@ -20391,7 +20391,7 @@
         "at": 1798243626771
       }
     },
-    "rev": 1798827300425
+    "rev": 1798827300426
   },
   {
     "id": "doc-1795401867074-v32r",
