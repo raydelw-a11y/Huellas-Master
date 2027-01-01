@@ -6,7 +6,7 @@
     "productionType": "DOCUMENTAL_16X9",
     "status": "planificacion",
     "createdAt": "2026-12-19T17:06:14.933Z",
-    "updatedAt": "2027-01-01T19:39:12.765Z",
+    "updatedAt": "2027-01-01T19:41:03.883Z",
     "primaryLanguage": "en",
     "primaryLanguageLocked": true,
     "promptConfig": {
@@ -9147,12 +9147,12 @@
         "pauseNotes": "",
         "imageReady": true,
         "videoReady": true,
-        "reviewedForEditor": true,
+        "reviewedForEditor": false,
         "recreated": false,
         "auditStatus": "ok",
-        "auditReason": "Sincronizado con el tramo de voz narrativa.",
+        "auditReason": "Animación IA reemplazada por ligero acercamiento y paneo suave 4K→1080p sobre el fotograma 0 fijo (0 cr): páginas del libro y objetos 100 % inmóviles, ambiente interior limpio (#345).",
         "videoSavedFileName": "186_Clip_Flow_1080p_sunlit_mahogany_governor_s_4K.mp4",
-        "videoSavedAt": 1797984683132,
+        "videoSavedAt": 1798832459000,
         "videoAuditReason": "",
         "videoAuditIssues": [],
         "reframe9x16Mode": "auto_center",
@@ -9161,7 +9161,8 @@
         "reframeFocusY": 50,
         "reframeConfidence": 0.8,
         "reframeReason": "Plano sin personas: encuadre central fijo (50%), sin paneo ni enfoque lateral",
-        "reviewedUpdatedAt": 1798434005135
+        "reviewedUpdatedAt": 1798434005135,
+        "videoAuditStatus": "ok"
       },
       {
         "id": "clip-187-1797829971199-187",
@@ -20407,7 +20408,7 @@
         "at": 1798243626771
       }
     },
-    "rev": 1798827300464
+    "rev": 1798827300465
   },
   {
     "id": "doc-1795222673241-r5vg",
