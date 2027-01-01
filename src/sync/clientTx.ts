@@ -6,7 +6,8 @@
  * Pure and unit-testable: no DOM/React/server.ts imports.
  */
 import { hashValue } from './core/canonical';
-import type { Path } from './core/paths';
+import { collectionSlots } from './core/leaves';
+import { CLIPS_FIELD, KEYED_FIELDS, segmentKey, type Path } from './core/paths';
 import { inferOps, UNKNOWN, type InferContext, type InferredOp } from './inferOps';
 import { PUT_RETRY_DELAYS_MS, isRetryableStatus } from './putRetry';
 
@@ -23,12 +24,20 @@ export const CLIENT_LEGACY_SET_CONTAINERS: ReadonlySet<string> = new Set([
   'audioTracks',
 ]);
 
+/** P7.2: keyed & clip array collections eligible for granular `set`/`del`/`insert`/`remove`/`order` ops when `granularCollections: true`. */
+export const CLIENT_GRANULAR_COLLECTION_FIELDS: ReadonlySet<string> = new Set([
+  CLIPS_FIELD,
+  ...KEYED_FIELDS,
+]);
+
 export interface ClientTxOp {
-  op: 'set' | 'del' | 'legacySet';
+  op: 'set' | 'del' | 'insert' | 'remove' | 'order' | 'legacySet';
   path: Path;
   value?: unknown;
   prevHash?: string;
   prevAbsent?: boolean;
+  /** P7.2 `insert`: predecessor segment key (`null` = first) */
+  after?: string | null;
   srcRev?: number;
   stamp?: unknown;
 }
@@ -73,6 +82,8 @@ export interface BuildClientTxInput {
   updatedDoc: Record<string, unknown>;
   inferCtx: InferContext;
   stamp?: unknown;
+  /** P7.2 opt-in: emit granular `set`/`del`/`insert`/`remove`/`order` ops for tagged `clips` and `KEYED_FIELDS` instead of `legacySet`. */
+  granularCollections?: boolean;
 }
 
 function sanitizeSrc(raw: string): string {
@@ -97,6 +108,49 @@ function translateScalarOp(op: InferredOp): ClientTxOp | null {
   return out;
 }
 
+function predecessorKeyForInsert(updatedDoc: Record<string, unknown>, field: string, targetSegKey: string): string | null {
+  const arr = updatedDoc[field];
+  if (!Array.isArray(arr)) return null;
+  const slots = collectionSlots(field, arr);
+  if (!slots) return null;
+  const idx = slots.findIndex((s) => s.key === targetSegKey);
+  if (idx <= 0) return null;
+  return slots[idx - 1].key;
+}
+
+function translateGranularCollectionOp(op: InferredOp, updatedDoc: Record<string, unknown>): ClientTxOp | null {
+  if (op.op === 'set' || op.op === 'del') return translateScalarOp(op);
+  if (op.op === 'insert') {
+    const field = typeof op.path[0] === 'string' ? op.path[0] : '';
+    const seg = op.path[1];
+    if (!field || !seg) return null;
+    const after = predecessorKeyForInsert(updatedDoc, field, segmentKey(seg));
+    return {
+      op: 'insert',
+      path: op.path,
+      value: op.value,
+      prevAbsent: true,
+      after,
+    };
+  }
+  if (op.op === 'remove') {
+    const out: ClientTxOp = { op: 'remove', path: op.path };
+    if (op.prev !== UNKNOWN && op.prev !== undefined) {
+      out.prevHash = hashValue(op.prev);
+    }
+    return out;
+  }
+  if (op.op === 'order') {
+    const out: ClientTxOp = { op: 'order', path: op.path, value: op.value };
+    if (op.prev !== UNKNOWN) {
+      if (op.prev === undefined) out.prevAbsent = true;
+      else out.prevHash = hashValue(op.prev);
+    }
+    return out;
+  }
+  return null;
+}
+
 /**
  * Infers minimal ops from `patch` and translates them into a `POST /api/docs/:id/tx` payload.
  * Complex/collection containers in `CLIENT_LEGACY_SET_CONTAINERS` are coalesced into a single
@@ -114,6 +168,8 @@ export function buildClientTxRequest(input: BuildClientTxInput): BuildClientTxRe
   const allowClearSet = new Set<string>(
     Array.isArray(input.inferCtx.options?.allowClearFields) ? input.inferCtx.options!.allowClearFields : []
   );
+  const untaggedArrays = new Set<string>(Array.isArray(diag.untaggedArrays) ? diag.untaggedArrays : []);
+  const useGranularCollections = input.granularCollections === true;
   const baseRev =
     typeof input.baseRev === 'number' && Number.isSafeInteger(input.baseRev) && input.baseRev >= 0
       ? input.baseRev
@@ -133,6 +189,21 @@ export function buildClientTxRequest(input: BuildClientTxInput): BuildClientTxRe
     for (const op of ig.ops) {
       const top = typeof op.path[0] === 'string' ? op.path[0] : '';
       if (!top) continue;
+
+      const canBeGranularCollection =
+        useGranularCollections &&
+        CLIENT_GRANULAR_COLLECTION_FIELDS.has(top) &&
+        !untaggedArrays.has(top) &&
+        op.path.length >= 2;
+
+      if (canBeGranularCollection) {
+        const translated = translateGranularCollectionOp(op, input.updatedDoc);
+        if (!translated) continue;
+        sentTopKeysSet.add(top);
+        if (allowClearSet.has(top)) clearFieldsInGroup.add(top);
+        ops.push(translated);
+        continue;
+      }
 
       if (CLIENT_LEGACY_SET_CONTAINERS.has(top)) {
         if (!legacyAddedInGroup.has(top)) {

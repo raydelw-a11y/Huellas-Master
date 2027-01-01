@@ -89,7 +89,7 @@ export const LEGACY_SET_CONTAINERS: ReadonlySet<string> = new Set([
 
 export interface ExplicitOpTouch {
   path: Path;
-  op: 'set' | 'del' | 'line' | 'setLine' | 'splice' | 'legacySet';
+  op: 'set' | 'del' | 'line' | 'setLine' | 'splice' | 'legacySet' | 'insert' | 'remove' | 'order';
 }
 
 export interface LegacyMergers {

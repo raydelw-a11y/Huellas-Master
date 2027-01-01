@@ -10,9 +10,18 @@
  */
 import { applyOps } from '../../src/sync/core/apply';
 import { canonicalJson, hashValue } from '../../src/sync/core/canonical';
-import { diffLeaves, getLeafValue, isPlainObject, type LeafOp } from '../../src/sync/core/leaves';
+import { collectionSlots, diffLeaves, getLeafValue, isPlainObject, type LeafOp } from '../../src/sync/core/leaves';
 import { parsePathArg, PathSyntaxError } from '../../src/sync/core/pathParse';
-import { isLineSelector, RAW_CLIPS_FIELD, type Path } from '../../src/sync/core/paths';
+import {
+  fieldFamily,
+  isClipSelector,
+  isIdSelector,
+  isLineSelector,
+  ORDER_SEGMENT,
+  RAW_CLIPS_FIELD,
+  segmentKey,
+  type Path,
+} from '../../src/sync/core/paths';
 import { joinRawClipsText, parseRawClipsText, splitRawLineLabel } from '../../src/sync/core/rawLines';
 import {
   isServerOwnedOpPath,
@@ -37,7 +46,7 @@ import { reapplyOps } from './reapply';
 type AnyObj = Record<string, unknown>;
 
 export interface TxOpIn {
-  op: 'set' | 'del' | 'line' | 'setLine' | 'splice' | 'legacySet';
+  op: 'set' | 'del' | 'line' | 'setLine' | 'splice' | 'legacySet' | 'insert' | 'remove' | 'order';
   /** a CLI path (`clips#12.videoPrompt`) or the JSON array form */
   path: unknown;
   value?: unknown;
@@ -46,6 +55,8 @@ export interface TxOpIn {
   prevAbsent?: boolean;
   /** hashValue of the value the caller read */
   prevHash?: string;
+  /** P7.1 `insert`: predecessor segment key in the collection (`null` = first) */
+  after?: string | null;
   /** P6.1 `splice` fields */
   start?: number;
   deleteCount?: number;
@@ -299,7 +310,7 @@ export function planGroup(
   const prompts: ChangedPrompt[] = [];
   for (let i = 0; i < group.ops.length; i++) {
     const op = group.ops[i];
-    if (!op || !['set', 'del', 'line', 'setLine', 'splice', 'legacySet'].includes(op.op)) {
+    if (!op || !['set', 'del', 'line', 'setLine', 'splice', 'legacySet', 'insert', 'remove', 'order'].includes(op.op)) {
       return { status: 'invalid', error: `operación ${i}: tipo desconocido` };
     }
     const isLineOp = op.op === 'line' || op.op === 'setLine';
@@ -344,6 +355,156 @@ export function planGroup(
       touches.push({ path: p, op: 'legacySet' });
       // Keep raw incoming value so `stored` reports any stale-echo/merge adjustments back to the client.
       sentValues.push({ path: p, value: op.value });
+      changed++;
+      continue;
+    }
+    // P7.1: granular collection ops (`insert`, `remove`, `order`) for `clips` and `KEYED_FIELDS`.
+    if (op.op === 'insert' || op.op === 'remove' || op.op === 'order') {
+      const top = typeof p[0] === 'string' ? p[0] : '';
+      const fam = top ? fieldFamily(top) : 'whole';
+      if (p.length !== 2 || (fam !== 'clips' && fam !== 'keyed')) {
+        return { status: 'invalid', error: `operación ${i}: ${op.op} solo se admite en colecciones (clips o listas con id)` };
+      }
+      if (op.op === 'order') {
+        if (p[1] !== ORDER_SEGMENT) {
+          return { status: 'invalid', error: `operación ${i}: order requiere la ruta [colección, "@order"]` };
+        }
+        if (!Array.isArray(op.value) || !op.value.every((k) => typeof k === 'string')) {
+          return { status: 'invalid', error: `operación ${i}: order requiere una lista de claves en value` };
+        }
+        const cur = getLeafValue(working, p);
+        const initOrder = getLeafValue(current, p);
+        touches.push({ path: p, op: 'order' });
+        if (sameValue(cur, op.value)) {
+          noops++;
+          continue;
+        }
+        if (!group.force) {
+          // Skeptic #1 (P07): allow prev/prevHash to match either the current working order (post earlier
+          // insert/remove in this same group) OR the initial pre-group order, preventing self-conflicts
+          // while still catching any concurrent reorder by another client.
+          const matchesCurOrInit = (check: (v: unknown) => boolean) => check(cur) || check(initOrder);
+          let expectedOk: boolean;
+          if ('prev' in op || op.prevAbsent) {
+            expectedOk = op.prevAbsent
+              ? matchesCurOrInit((v) => v === undefined)
+              : matchesCurOrInit((v) => sameValue(v, op.prev));
+          } else if (typeof op.prevHash === 'string' && op.prevHash) {
+            expectedOk = matchesCurOrInit((v) => hashValue(v) === op.prevHash);
+          } else if (group.prevCurrent) {
+            expectedOk = true;
+          } else {
+            const at = valueAtBase(p);
+            if (!at) return { status: 'invalid', error: `operación ${i}: falta el valor leído (prev, prevHash o baseRev)` };
+            expectedOk = matchesCurOrInit((v) => sameValue(v, at.value));
+          }
+          if (!expectedOk) {
+            conflicts.push({ i, path: p, current: cur, currentHash: hashValue(cur) });
+            reasons.add('prev');
+            continue;
+          }
+        }
+        const curKeys = Array.isArray(cur) ? (cur as string[]) : [];
+        const nextKeys = op.value as string[];
+        const isPerm =
+          nextKeys.length === curKeys.length &&
+          new Set(nextKeys).size === curKeys.length &&
+          nextKeys.every((k) => curKeys.includes(k));
+        if (!isPerm) {
+          return { status: 'invalid', error: `operación ${i}: order debe contener exactamente las mismas claves actuales sin duplicados` };
+        }
+        const res = applyOps(working, [{ k: 'order', p, pv: cur, nv: nextKeys }]);
+        if (res.skipped.length) return { status: 'invalid', error: `operación ${i}: no se pudo reordenar (${res.skipped[0].reason})` };
+        working = res.doc as AnyObj;
+        sentValues.push({ path: p, value: nextKeys });
+        changed++;
+        continue;
+      }
+      if (op.op === 'insert') {
+        if (!isPlainObject(op.value)) {
+          return { status: 'invalid', error: `operación ${i}: insert requiere un objeto en value` };
+        }
+        if (fam === 'clips') {
+          if (!isClipSelector(p[1]) || Number((op.value as AnyObj).clipNumber) !== p[1].n) {
+            return { status: 'invalid', error: `operación ${i}: insert en clips requiere selector {n} que coincida con value.clipNumber` };
+          }
+        } else {
+          if (!isIdSelector(p[1]) || String((op.value as AnyObj).id || '') !== p[1].id) {
+            return { status: 'invalid', error: `operación ${i}: insert en lista con id requiere selector {id} que coincida con value.id` };
+          }
+        }
+        const cur = getLeafValue(working, p);
+        touches.push({ path: p, op: 'insert' });
+        if (cur !== undefined) {
+          // Skeptic #2 (P07): an already-existing identical element is a no-op ONLY when its actual
+          // predecessor position in the collection also matches the requested `after` position!
+          let posMatches = op.after === undefined;
+          if (!posMatches && Array.isArray(working[top])) {
+            const slots = collectionSlots(top, working[top] as unknown[]);
+            const targetKey = segmentKey(p[1]);
+            const idx = slots ? slots.findIndex((s) => s.key === targetKey) : -1;
+            const actualAfter = idx > 0 && slots ? slots[idx - 1].key : null;
+            posMatches = idx >= 0 && actualAfter === op.after;
+          }
+          if (sameValue(cur, op.value) && posMatches) {
+            noops++;
+            continue;
+          }
+          conflicts.push({ i, path: p, current: cur, currentHash: hashValue(cur) });
+          reasons.add('prev');
+          continue;
+        }
+        const after = op.after === undefined ? null : op.after;
+        if (after !== null && typeof after !== 'string') {
+          return { status: 'invalid', error: `operación ${i}: after debe ser una clave de segmento o null` };
+        }
+        const res = applyOps(working, [{ k: 'insert', p, nv: op.value, after }]);
+        if (res.skipped.length) return { status: 'invalid', error: `operación ${i}: no se pudo insertar (${res.skipped[0].reason})` };
+        working = res.doc as AnyObj;
+        sentValues.push({ path: p, value: op.value });
+        changed++;
+        continue;
+      }
+      // op.op === 'remove'
+      if (fam === 'clips') {
+        const resolvedRemove = resolveClipPath(working, p, false);
+        if ('reason' in resolvedRemove) {
+          reasons.add(resolvedRemove.reason);
+          continue;
+        }
+        p = resolvedRemove.path;
+      } else if (!isIdSelector(p[1])) {
+        return { status: 'invalid', error: `operación ${i}: remove en lista con id requiere selector {id}` };
+      }
+      const cur = getLeafValue(working, p);
+      touches.push({ path: p, op: 'remove' });
+      if (cur === undefined) {
+        noops++;
+        continue;
+      }
+      if (!group.force) {
+        let expectedOk: boolean;
+        if ('prev' in op || op.prevAbsent) {
+          expectedOk = op.prevAbsent ? false : sameValue(cur, op.prev);
+        } else if (typeof op.prevHash === 'string' && op.prevHash) {
+          expectedOk = hashValue(cur) === op.prevHash;
+        } else if (group.prevCurrent) {
+          expectedOk = true;
+        } else {
+          const at = valueAtBase(p);
+          if (!at) return { status: 'invalid', error: `operación ${i}: falta el valor leído (prev, prevHash o baseRev)` };
+          expectedOk = sameValue(cur, at.value);
+        }
+        if (!expectedOk) {
+          conflicts.push({ i, path: p, current: cur, currentHash: hashValue(cur) });
+          reasons.add('prev');
+          continue;
+        }
+      }
+      const res = applyOps(working, [{ k: 'remove', p, pv: cur, after: null }]);
+      if (res.skipped.length) return { status: 'invalid', error: `operación ${i}: no se pudo eliminar (${res.skipped[0].reason})` };
+      working = res.doc as AnyObj;
+      sentValues.push({ path: p, value: undefined });
       changed++;
       continue;
     }
