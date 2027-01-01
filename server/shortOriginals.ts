@@ -538,10 +538,19 @@ export function trailerIssues(
 export interface ViralOriginalRecipe {
   /** Scenes its sentences named and it did not describe */
   lostScenes?: number[];
+  /** Piece kind when saved from a specific vertical format (e.g. 'did_you_know'). */
+  pieceKind?: 'viral_clip' | 'did_you_know';
   title: string;
   hook: string;
   /** What the voice says, sentence by sentence, each with the scenes seen under it */
-  lines: Array<{ text: string; display?: string; clips: number[]; en?: { text: string; display?: string } }>;
+  lines: Array<{
+    text: string;
+    display?: string;
+    clips: number[];
+    /** For Did You Know shorts: 1-based fact number (1, 2, 3...) rendered as an on-screen badge. */
+    factNumber?: number;
+    en?: { text: string; display?: string };
+  }>;
   shots: TrailerOwnShot[];
   musicPrompt: string;
   socialCaption: string;
@@ -585,10 +594,14 @@ export function normalizeViralOriginal(raw: any, safe: (t: string) => string = (
       const enText = oneLine(l?.en?.text ?? en.lines?.[i]?.text, 500);
       const enDisplay = oneLine(l?.en?.display ?? en.lines?.[i]?.display, 500);
       const display = es(l?.display, 500);
+      const rawFactNum = Number(l?.factNumber);
+      const factNumber =
+        Number.isInteger(rawFactNum) && rawFactNum >= 1 && rawFactNum <= 12 ? rawFactNum : undefined;
       return {
         text: es(l?.text, 500),
         ...(display ? { display } : {}),
         clips: (Array.isArray(l?.clips) ? (l.clips as unknown[]) : []).map(Number).filter((n) => known.has(n) || (n > 0 && lost.add(n) && false)),
+        ...(factNumber !== undefined ? { factNumber } : {}),
         ...(enText ? { en: { text: enText, ...(enDisplay ? { display: enDisplay } : {}) } } : {}),
       };
     })
@@ -600,7 +613,9 @@ export function normalizeViralOriginal(raw: any, safe: (t: string) => string = (
     hashtags: oneLine(kept.hashtags, 200) || undefined,
     pinnedComment: oneLine(kept.pinnedComment, 300) || undefined,
   };
+  const pieceKind = raw?.pieceKind === 'did_you_know' || raw?.pieceKind === 'viral_clip' ? raw.pieceKind : undefined;
   return {
+    ...(pieceKind ? { pieceKind } : {}),
     title: es(raw?.title, 120),
     hook: es(raw?.hook, 300) || lines[0]?.text || '',
     lines,
@@ -621,6 +636,104 @@ export function normalizeViralOriginal(raw: any, safe: (t: string) => string = (
   };
 }
 
+/** True when a clipId or recipe belongs to the "Did You Know" vertical format. */
+export function isDidYouKnowClip(clipId: string, recipe?: { pieceKind?: unknown } | null): boolean {
+  if (String(recipe?.pieceKind || '').trim().toLowerCase() === 'did_you_know') return true;
+  return /(?:^|[-_])(dyk|did[_-]?you[_-]?know|sabias[_-]?que)(?:[-_\d]|$)/i.test(String(clipId || '').trim());
+}
+
+/**
+ * Checks whether a Did You Know opening hook line explicitly teases the LAST fact
+ * (Raydel, 01/01/2027 2:29 PM: "estamos diciendo al principio the last one will shock you?").
+ * Skeptic 0101-144732: never accept generic "will shock you" without referencing the last/final fact,
+ * and only accept "number N" / "número N" when N matches `lastFactNumber` (when known).
+ */
+export function hasDykLastFactHook(text: unknown, lastFactNumber?: number): boolean {
+  const s = String(text || '').trim();
+  if (!s) return false;
+  if (
+    /\b(?:last\s+(?:one|fact)|final\s+(?:one|fact)|wait\s+(?:until|till|for)\s+(?:the\s+)?(?:last|final|end)|save(?:d|ing)?\s+the\s+best|best\s+(?:one\s+)?(?:for\s+)?last)\b/i.test(
+      s
+    ) ||
+    /\b(?:el\s+[uú]ltimo|la\s+[uú]ltima|espera\s+al\s+(?:[uú]ltimo|final)|hasta\s+el\s+(?:[uú]ltimo|final)|lo\s+mejor\s+(?:al|para\s+el)\s+final)\b/i.test(
+      s
+    )
+  ) {
+    return true;
+  }
+  const wordToNum: Record<string, number> = {
+    three: 3, tres: 3, four: 4, cuatro: 4, five: 5, cinco: 5, six: 6, seis: 6, seven: 7, siete: 7,
+  };
+  const m = s.match(/\b(?:number|n[uú]mero|#)\s*(three|four|five|six|seven|tres|cuatro|cinco|seis|siete|\d{1,2})\b/i);
+  if (m) {
+    const raw = m[1].toLowerCase();
+    const mentioned = wordToNum[raw] ?? Number(raw);
+    if (Number.isInteger(mentioned) && mentioned >= 3) {
+      if (lastFactNumber && lastFactNumber >= 3) return mentioned === lastFactNumber;
+      return true;
+    }
+  }
+  return false;
+}
+
+/**
+ * Builds ASS content rendering on-screen fact number badges (#1, #2, #3...) for Did You Know shorts
+ * in the upper safe zone so each fact is clearly enumerated on screen (Raydel, 01/01/2027 2:29 PM).
+ */
+export function buildDykFactNumberAss(
+  outW: number,
+  outH: number,
+  placed: ReadonlyArray<{ line: number; startSec: number; endSec: number }>,
+  lines: ReadonlyArray<{ factNumber?: number }>,
+  opts?: { fontName?: string; accentBgr?: string }
+): string {
+  const fmtAssTime = (secRaw: number): string => {
+    const sec = Math.max(0, Number(secRaw) || 0);
+    const h = Math.floor(sec / 3600);
+    const m = Math.floor((sec % 3600) / 60);
+    const s = Math.floor(sec % 60);
+    const cs = Math.min(99, Math.round((sec - Math.floor(sec)) * 100));
+    return `${h}:${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')}.${String(cs).padStart(2, '0')}`;
+  };
+  const spans = new Map<number, { start: number; end: number }>();
+  for (const p of placed) {
+    const fn = Number(lines[p.line]?.factNumber);
+    if (!Number.isInteger(fn) || fn < 1) continue;
+    const prev = spans.get(fn);
+    if (!prev) spans.set(fn, { start: p.startSec, end: p.endSec });
+    else {
+      prev.start = Math.min(prev.start, p.startSec);
+      prev.end = Math.max(prev.end, p.endSec);
+    }
+  }
+  const fontName = String(opts?.fontName || 'Montserrat').replace(/[\r\n,]/g, '');
+  const accentBgr = String(opts?.accentBgr || '00D7FF').replace(/[^0-9A-Fa-f]/g, '').slice(0, 6) || '00D7FF';
+  const fontSize = Math.round(outH * 0.036); // ~92px at 2560H, crisp and well inside top safe zone
+  const posX = Math.round(outW / 2);
+  const posY = Math.round(outH * 0.28); // Strictly below 24% title safe zone (+ border/margin) and well above 64% captions (Skeptic #3)
+  const header = [
+    '[Script Info]',
+    'ScriptType: v4.00+',
+    `PlayResX: ${outW}`,
+    `PlayResY: ${outH}`,
+    '',
+    '[V4+ Styles]',
+    'Format: Name, Fontname, Fontsize, PrimaryColour, SecondaryColour, OutlineColour, BackColour, Bold, Italic, Underline, StrikeOut, ScaleX, ScaleY, Spacing, Angle, BorderStyle, Outline, Shadow, Alignment, MarginL, MarginR, MarginV, Encoding',
+    `Style: DykNum,${fontName},${fontSize},&H00${accentBgr},&H00FFFFFF,&H00101010,&H80000000,-1,0,0,0,100,100,2,0,3,18,0,5,80,80,80,1`,
+    '',
+    '[Events]',
+    'Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text',
+  ];
+  const events: string[] = [];
+  for (const [fn, span] of [...spans.entries()].sort((a, b) => a[0] - b[0])) {
+    if (!(span.end > span.start + 0.1)) continue;
+    events.push(
+      `Dialogue: 2,${fmtAssTime(span.start)},${fmtAssTime(span.end)},DykNum,,0,0,0,,{\\an5\\pos(${posX},${posY})\\fad(140,140)}#${fn}`
+    );
+  }
+  return `${[...header, ...events].join('\n')}\n`;
+}
+
 /** The order for a viral clip's new recipe: one line, as every order to Gemini's box. */
 export function buildViralOriginalOrder(o: {
   clipId: string;
@@ -635,12 +748,19 @@ export function buildViralOriginalOrder(o: {
   story: string[];
   others: OtherShort[];
   wordRules: string;
+  /** Optional format override ('dyk' activates numbered facts + last-fact hook + best fact last). */
+  kind?: 'viral' | 'dyk';
 }): string {
   const q = (t: unknown, max: number) => oneLine(t, max).replace(/[|"]/g, "'");
+  const isDyk = o.kind === 'dyk' || isDidYouKnowClip(o.clipId);
+  const dykRule = isDyk
+    ? `DID YOU KNOW FORMAT (MANDATORY): (1) LINE 1 MUST open with a strong hook teasing the final fact — e.g. in English "The last one will shock you" / "Wait until number three", and in Spanish "El último te va a sorprender" / "Espera al último". (2) Present AT LEAST 3 distinct historical facts ordered in ASCENDING impact so the strongest, most surprising fact is ALWAYS the LAST one. (3) ENUMERATE every fact explicitly and tag EVERY line belonging to fact 1, 2, 3... with "factNumber": 1, "factNumber": 2, "factNumber": 3 (sequential integers without gaps; omit "factNumber" on the opening hook line and closing question line) so the page renders the on-screen #1, #2, #3 badges automatically. Include "pieceKind":"did_you_know" in the JSON.`
+    : '';
   return [
     `Act as the writer and director of a viral short video for Reels, Shorts and TikTok. Write the COMPLETE RECIPE of an ORIGINAL vertical short, 65 to 80 seconds long, about one thread of the history documentary "${q(o.docTitle, 120)}", in neutral Latin American Spanish.`,
     `THE SHORT: its subject is "${q(o.topic || o.title, 200)}"; its on-screen title starts from "${q(o.title, 120)}"${o.hook ? ` and its opening idea is "${q(o.hook, 240)}"` : ''}. Keep that promise and tell it better.`,
     `GOAL: stop the thumb in the first two seconds and hold the viewer to the last one. One single story with a beginning, a turn and a consequence, that a person who knows nothing of the channel understands.`,
+    dykRule,
     ORIGINAL_MATERIAL_RULE,
     NO_SLOGAN_RULE,
     o.now ? `THE STRETCH OF THE DOCUMENTARY THAT TELLS IT NOW (its facts are useful; its sentences are forbidden): "${q(o.now, 2600)}".` : '',
@@ -654,7 +774,7 @@ export function buildViralOriginalOrder(o: {
     `PUBLICATION TEXTS (Spanish): "socialCaption" is 2 or 3 short sentences ending in an open question; "hashtags" are EXACTLY 3, each of two Spanish words in CamelCase, no word repeated; "pinnedComment" starts with one emoji and asks a concrete question.`,
     `ENGLISH VERSION: add "en" with "title" (STRICTLY at most ${SHORT_TITLE_MAX_CHARS} characters AND fitting on at most ${SHORT_TITLE_MAX_LINES} lines on screen at normal poster size), "lines" (the SAME lines in the SAME order, each {"text","display"}, written natively in American English for a narrator, at least 175 words in all), "socialCaption", "hashtags" (3, two English words each) and "pinnedComment".`,
     oneLine(o.wordRules, 6000).replace(/\|/g, '/'),
-    `Return ONLY a valid JSON object (no markdown, no commentary) with this single top-level key: {"viralOriginal":{"order":"${o.token}","clipId":"${o.clipId}","title":"...","hook":"...","shots":[{"n":1,"image":"...","motion":"...","hasPeople":true}],"lines":[{"text":"...","display":"...","clips":[1,2]}],"musicPrompt":"...","socialCaption":"...","hashtags":"...","pinnedComment":"...","en":{"title":"...","lines":[{"text":"...","display":"..."}],"socialCaption":"...","hashtags":"...","pinnedComment":"..."}}}`,
+    `Return ONLY a valid JSON object (no markdown, no commentary) with this single top-level key: {"viralOriginal":{"order":"${o.token}","clipId":"${o.clipId}",${isDyk ? '"pieceKind":"did_you_know",' : ''}"title":"...","hook":"...","shots":[{"n":1,"image":"...","motion":"...","hasPeople":true}],"lines":[${isDyk ? '{"text":"Hook teasing the last fact...","display":"...","clips":[1,2]},{"text":"First fact...","display":"...","clips":[3,4],"factNumber":1}' : '{"text":"...","display":"...","clips":[1,2]}'}],"musicPrompt":"...","socialCaption":"...","hashtags":"...","pinnedComment":"...","en":{"title":"...","lines":[{"text":"...","display":"..."}],"socialCaption":"...","hashtags":"...","pinnedComment":"..."}}}`,
     `THE DOCUMENTARY, SCENE BY SCENE (only for its facts: IMAGE is a picture already used, never repeat it; VOICE is a sentence already said, never repeat it): ${o.story.join('   ')}`,
   ]
     .filter(Boolean)
@@ -759,6 +879,63 @@ export function viralOriginalIssues(
       must: true,
       text: `${m.message} La voz y el subtítulo deben decir exactamente las mismas palabras (solo se permite convertir números a cifras).`,
     });
+  }
+  const isDyk = ctx.kind === 'dyk' || r.pieceKind === 'did_you_know';
+  if (isDyk) {
+    // Skeptic 0101-144732 #2: opening line (0) and closing question (last) MUST NOT carry factNumber;
+    // EVERY middle line MUST carry a contiguous, non-decreasing factNumber 1..K (K >= 3, zero unnumbered holes).
+    const firstLine = r.lines[0];
+    const lastLine = r.lines.length > 1 ? r.lines[r.lines.length - 1] : undefined;
+    const middleLines = r.lines.length >= 3 ? r.lines.slice(1, -1) : [];
+    const openingHasNum = firstLine?.factNumber !== undefined;
+    const closingHasNum = lastLine?.factNumber !== undefined;
+    const distinctOrdered: number[] = [];
+    let bodyValid = middleLines.length >= 3;
+    for (const ml of middleLines) {
+      const fn = ml.factNumber;
+      if (!Number.isInteger(fn) || Number(fn) < 1) {
+        bodyValid = false;
+        break;
+      }
+      const prev = distinctOrdered[distinctOrdered.length - 1];
+      if (prev === undefined) distinctOrdered.push(Number(fn));
+      else if (Number(fn) < prev) {
+        bodyValid = false;
+        break;
+      } else if (Number(fn) !== prev) {
+        distinctOrdered.push(Number(fn));
+      }
+    }
+    const lastFactNum = distinctOrdered.length ? distinctOrdered[distinctOrdered.length - 1] : undefined;
+    const sequentialFromOne =
+      !openingHasNum &&
+      !closingHasNum &&
+      bodyValid &&
+      distinctOrdered.length >= 3 &&
+      distinctOrdered.every((fn, idx) => fn === idx + 1);
+    if (!sequentialFromOne) {
+      out.push({
+        code: 'guion',
+        stops: true,
+        text: 'Este Did You Know debe dejar apertura y cierre sin número y enumerar en orden todos los bloques intermedios (factNumber 1, 2, 3...) para mostrar el número en pantalla y dejar el mejor para el final.',
+      });
+    }
+    // Skeptic 0101-144732 #1: validate Spanish AND English opening hooks independently, requiring explicit reference to the last fact.
+    const hasEsHook = hasDykLastFactHook(firstLine?.text, lastFactNum) || hasDykLastFactHook(r.hook, lastFactNum);
+    if (!hasEsHook) {
+      out.push({
+        code: 'guion',
+        stops: true,
+        text: 'Falta el gancho inicial del último dato en español en este Did You Know (ej. «El último te va a sorprender»).',
+      });
+    }
+    if (firstLine?.en?.text && !hasDykLastFactHook(firstLine.en.text, lastFactNum)) {
+      out.push({
+        code: 'guion',
+        stops: true,
+        text: 'La primera frase en inglés de este Did You Know debe incluir el gancho del último dato (ej. «The last one will shock you»).',
+      });
+    }
   }
   return out;
 }

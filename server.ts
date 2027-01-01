@@ -247,8 +247,10 @@ import {
 import {
   NO_SLOGAN_RULE,
   ORIGINAL_MATERIAL_RULE,
+  buildDykFactNumberAss,
   buildOwnScenesOrder,
   buildViralOriginalOrder,
+  isDidYouKnowClip,
   isOwnShotsFolder,
   isViralOriginalFolder,
   markEditedShots,
@@ -40555,7 +40557,11 @@ async function renderViralOriginal(docId: string, clipId: string, lang: ViralLan
       `[Viral] Diseño del documental ${origDocId}: ${ensuredOriginal.design.posterFont}/${ensuredOriginal.design.textFont} (${ensuredOriginal.design.accent} / ${ensuredOriginal.design.paper})`
     );
   }
-  const lines = recipe.lines.map((l) => (lang === 'en' ? { clips: l.clips, text: l.en?.text || '', display: l.en?.display } : { clips: l.clips, text: l.text, display: l.display }));
+  const lines = recipe.lines.map((l) =>
+    lang === 'en'
+      ? { clips: l.clips, text: l.en?.text || '', display: l.en?.display, ...(l.factNumber !== undefined ? { factNumber: l.factNumber } : {}) }
+      : { clips: l.clips, text: l.text, display: l.display, ...(l.factNumber !== undefined ? { factNumber: l.factNumber } : {}) }
+  );
   if (lines.some((l) => !l.text)) throw new Error('Esta receta no trae la versión en inglés entera: pídela otra vez.');
   const title = resolveViralOriginalTitle(recipe as any, lang);
   if (lang === 'en' && !title) {
@@ -40665,11 +40671,20 @@ async function renderViralOriginal(docId: string, clipId: string, lang: ViralLan
     const outH = 2560;
     const look916 = getViral916Look(docId);
     const assFile = path.join(workDir, 'vacio.ass');
-    fs.writeFileSync(
-      assFile,
-      `[Script Info]\nScriptType: v4.00+\nPlayResX: ${outW}\nPlayResY: ${outH}\n\n[V4+ Styles]\nFormat: Name, Fontname, Fontsize\nStyle: Default,Arial,40\n\n[Events]\nFormat: Layer, Start, End, Style, Text\n`,
-      'utf8'
-    );
+    const isDykRender = isDidYouKnowClip(clipId, recipe);
+    const hasDykNumbers = isDykRender && lines.some((l) => Number.isInteger((l as any).factNumber) && Number((l as any).factNumber) >= 1);
+    if (hasDykNumbers) {
+      const docDesign = docDesignForDoc(docId);
+      const badgeFont = docDesign ? viralFontById(docDesign.posterFont)?.ass || 'Montserrat' : 'Montserrat';
+      const placedRanges = placed.map((p) => ({ line: p.line, startSec: p.startSec, endSec: p.startSec + p.durSec }));
+      fs.writeFileSync(assFile, buildDykFactNumberAss(outW, outH, placedRanges, lines, { fontName: badgeFont }), 'utf8');
+    } else {
+      fs.writeFileSync(
+        assFile,
+        `[Script Info]\nScriptType: v4.00+\nPlayResX: ${outW}\nPlayResY: ${outH}\n\n[V4+ Styles]\nFormat: Name, Fontname, Fontsize\nStyle: Default,Arial,40\n\n[Events]\nFormat: Layer, Start, End, Style, Text\n`,
+        'utf8'
+      );
+    }
     let logo: TrailerGraphInput['logo'] = null;
     const logoData = (resolveViralPlanetLogoPayloadServer().logoDataUrl || '').match(/^data:image\/(png|jpeg|jpg|webp);base64,(.+)$/);
     if (logoData) {
@@ -41427,6 +41442,7 @@ async function viralOriginalIssuesNow(doc: any, clipId: string, recipe: ViralOri
   const issues = viralOriginalIssues(recipe, {
     narration: viralDocNarration(doc),
     otherShorts: viralOtherShortLines(docId, '', clipId),
+    kind: isDidYouKnowClip(clipId, recipe) ? 'dyk' : 'viral',
     titleWidthFactor: titleFontDef ? titleFontDef.widthFactor : 1,
   });
   const fontWarn = checkCaptionFontOldstyle(doc?.design?.captionFont);
@@ -41760,6 +41776,8 @@ app.post('/api/viral-clips/original/order', (req, res) => {
     if (!doc) return res.status(404).json({ ok: false, error: 'No se encontró el documental.' });
     const story = viralDocStoryLines(doc);
     if (story.length < 10) return res.status(400).json({ ok: false, error: 'Este documental todavía no tiene su guion.' });
+    const orderKind =
+      req.body?.pieceKind === 'did_you_know' || req.body?.kind === 'dyk' || isDidYouKnowClip(clipId) ? 'dyk' : 'viral';
     const prompt = buildViralOriginalOrder({
       clipId,
       token: viralGeminiAsked.ask(docId, 'viral', clipId).token,
@@ -41771,6 +41789,7 @@ app.post('/api/viral-clips/original/order', (req, res) => {
       story,
       others: viralOtherShorts(docId, '', clipId),
       wordRules: `${properNamesRule('English')} ${BRAND_SAFETY_LEXICAL_RULE_EN}`,
+      kind: orderKind,
     });
     res.json({ ok: true, prompt });
   } catch (err: any) {
@@ -41930,6 +41949,8 @@ app.post('/api/viral-clips/original/order-from-text', (req, res) => {
     }
     const rawClipId = String(req.body?.clipId || '').trim().slice(0, 120);
     const clipId = rawClipId && /^[\w.:~-]+$/.test(rawClipId) ? rawClipId : `vc-txt-${slug}-${Date.now()}`;
+    const orderKind =
+      req.body?.pieceKind === 'did_you_know' || req.body?.kind === 'dyk' || isDidYouKnowClip(clipId) ? 'dyk' : 'viral';
     const prompt = buildViralOriginalOrder({
       clipId,
       token: viralGeminiAsked.ask(sourceId, 'viral', clipId).token,
@@ -41941,6 +41962,7 @@ app.post('/api/viral-clips/original/order-from-text', (req, res) => {
       story,
       others: viralOtherShorts(sourceId, '', clipId),
       wordRules: `${properNamesRule('English')} ${BRAND_SAFETY_LEXICAL_RULE_EN}`,
+      kind: orderKind,
     });
     res.json({ ok: true, prompt, sourceId, clipId, title: docTitle, lineCount: story.length });
   } catch (err: any) {
