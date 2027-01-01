@@ -36,7 +36,49 @@ const UNCERTAIN_OUTCOME_RE =
 
 /** Allowlist of recognized definite generation rejections/errors where Google did not accept/generate the clip. */
 const DEFINITE_ENGINE_FAILURE_RE =
-  /(error\s+interno\s+de\s+(?:gemini|vids)|no\s+pudo\s+generar|couldn['’]?t\s+generate|unable\s+to\s+generate|generation\s+failed|failed\s+to\s+generate|invalid\s+prompt|prompt\s+inv[aá]lido|model\s+error|quota|l[ií]mite|rate\s*limit|too\s+many\s+requests|\b429\b)/i;
+  /(error\s+interno\s+de\s+(?:gemini|vids)|no\s+pudo\s+generar|couldn['’]?t\s+generate|unable\s+to\s+generate|generation\s+failed|failed\s+to\s+generate|invalid\s+prompt|prompt\s+inv[aá]lido|model\s+error|quota|cuota|agotada|exceeds\s+your\s+remaining\s+quota|you\s+have\s+\d+\s*s\s+left|l[ií]mite|rate\s*limit|too\s+many\s+requests|\b429\b)/i;
+
+const VIDS_QUOTA_EXHAUSTED_RE =
+  /(cuota\s+(?:mensual\s+|diaria\s+)?de\s+(?:google\s+)?vids\s+agotada|exceeds\s+your\s+remaining\s+quota|you\s+have\s+\d+\s*s\s+left|vids[^\n]{0,60}(?:quota|cuota)[^\n]{0,40}(?:exhausted|agotada|exceeded))/i;
+
+/** Returns true ONLY for recognized Google Vids quota-exhaustion errors (never uncertain network/timeout or CAPTCHA/login). */
+export function isVidsQuotaExhaustedError(errorText?: string): boolean {
+  const txt = String(errorText || '').trim();
+  if (!txt) return false;
+  if (CAPTCHA_OR_LOGIN_RE.test(txt) || UNCERTAIN_OUTCOME_RE.test(txt)) return false;
+  return VIDS_QUOTA_EXHAUSTED_RE.test(txt);
+}
+
+/** Next monthly Vids quota reset timestamp (1st of next month at 00:00 America/Los_Angeles ≈ 03:00 America/New_York; fallback +30d). */
+function nextVidsMonthlyResetMs(nowMs: number): number {
+  try {
+    const parts = new Intl.DateTimeFormat('en-US', {
+      timeZone: 'America/Los_Angeles',
+      year: 'numeric',
+      month: '2-digit',
+    }).formatToParts(new Date(nowMs));
+    const y = Number(parts.find((p) => p.type === 'year')?.value || new Date(nowMs).getUTCFullYear());
+    const m = Number(parts.find((p) => p.type === 'month')?.value || new Date(nowMs).getUTCMonth() + 1);
+    const nextYear = m === 12 ? y + 1 : y;
+    const nextMonth = m === 12 ? 1 : m + 1;
+    // Start from 08:00 UTC on the 1st of next month (~00:00 PST / 01:00 PDT) and nudge to exact 00:00 LA
+    let candidate = Date.UTC(nextYear, nextMonth - 1, 1, 8, 0, 0, 0);
+    const checkHour = Number(
+      new Intl.DateTimeFormat('en-US', {
+        timeZone: 'America/Los_Angeles',
+        hour12: false,
+        hour: '2-digit',
+      })
+        .formatToParts(new Date(candidate))
+        .find((p) => p.type === 'hour')?.value || 0
+    ) % 24;
+    if (checkHour === 1) candidate -= 3600_000;
+    else if (checkHour === 23) candidate += 3600_000;
+    return Math.max(nowMs + 60_000, candidate + 60_000);
+  } catch {
+    return nowMs + 30 * 24 * 60 * 60 * 1000;
+  }
+}
 
 export interface ThreeLaneSwitchState {
   enabled: boolean;
@@ -216,8 +258,10 @@ export type ClipLaneRoutingDecision =
 export function chooseLaneForClip(
   req: ClipRouteRequest,
   isLaneBusy: (lane: VideoLane) => boolean,
-  excludedLanes: Set<VideoLane> = new Set()
+  excludedLanes: Set<VideoLane> = new Set(),
+  opts: { vidsQuotaExhausted?: boolean } = {}
 ): ClipLaneRoutingDecision {
+  const vidsQuotaExhausted = opts.vidsQuotaExhausted === true;
   if (req.isPeopleClip) {
     const failed = Math.max(0, Math.floor(Number(req.peopleFailedAttempts) || 0));
     if (failed === 2 && !req.flowPaidFailed) {
@@ -226,18 +270,40 @@ export function chooseLaneForClip(
         reason: 'Intento 3 de clip con personas (Flow pagado) queda fuera de Entrega 1 gratuita; historial intacto.',
       };
     }
+    if (vidsQuotaExhausted) {
+      return {
+        action: 'wait',
+        lane: 'vids',
+        reason:
+          'Cuota de Google Vids agotada en clip con personas: se detiene el envío a Vids sin cambiar la regla de intentos con personas.',
+      };
+    }
     if (isLaneBusy('vids')) {
       return { action: 'wait', lane: 'vids', reason: 'Clip con personas: espera a que quede libre Google Vids (no salta a otra vía).' };
     }
     return { action: 'dispatch', lane: 'vids' };
   }
 
-  const order: VideoLane[] = req.preferredLanes && req.preferredLanes.length ? req.preferredLanes : ['flow', 'vids', 'gemini'];
+  const baseOrder: VideoLane[] =
+    req.preferredLanes && req.preferredLanes.length ? [...req.preferredLanes] : ['flow', 'vids', 'gemini'];
+  let order = baseOrder;
+  if (vidsQuotaExhausted) {
+    const withoutVids = baseOrder.filter((l) => l !== 'vids');
+    // When Vids quota is exhausted on a non-people clip, prioritize Flow Lower Priority (0 cr) first.
+    order = withoutVids.includes('flow')
+      ? (['flow', ...withoutVids.filter((l) => l !== 'flow')] as VideoLane[])
+      : withoutVids;
+  }
   for (const lane of order) {
     if (excludedLanes.has(lane)) continue;
     if (!isLaneBusy(lane)) return { action: 'dispatch', lane };
   }
-  return { action: 'no_free_lane', reason: 'Las 3 vías de video están ocupadas o descartadas para este clip.' };
+  return {
+    action: 'no_free_lane',
+    reason: vidsQuotaExhausted
+      ? 'Cuota de Google Vids agotada y sin vía gratuita alternativa libre (Flow Lower Priority 0 cr / Gemini).'
+      : 'Las 3 vías de video están ocupadas o descartadas para este clip.',
+  };
 }
 
 export interface LanePreSendValidation {
@@ -456,6 +522,14 @@ export interface ThreeLaneDispatcherOptions {
   switchPath?: string;
   maxVidsShortPromptChars?: number;
   isPidAlive?: (pid: number) => boolean;
+  /** Optional external signal (e.g. ShortLaneQueue.isVidsQuotaExhausted) sharing Vids quota-exhausted state. */
+  isVidsQuotaExhausted?: () => boolean;
+  /** Optional callback to propagate Vids quota exhaustion bidirectionally (e.g. into ShortLaneQueue persistent state). */
+  onVidsQuotaExhausted?: (reason: string, untilMs: number) => void;
+  /** Optional clock override for deterministic unit tests. */
+  now?: () => number;
+  /** Optional fixed cooldown duration (ms) when Vids quota exhaustion is detected; defaults to next 1st-of-month 00:00 PT reset. */
+  vidsQuotaCooldownMs?: number;
 }
 
 export interface DispatchClipResult {
@@ -470,6 +544,7 @@ export interface DispatchClipResult {
   captchaOrLogin?: boolean;
   waiting?: boolean;
   outOfScopePaid?: boolean;
+  vidsQuotaExhausted?: boolean;
   inFlightRecovered?: boolean;
   savePendingRecovered?: boolean;
   retriesUsed?: number;
@@ -479,7 +554,79 @@ export interface DispatchClipResult {
 export function createThreeLaneDispatcher(opts: ThreeLaneDispatcherOptions) {
   const switchPath = opts.switchPath ?? DEFAULT_THREE_LANE_SWITCH_PATH;
   const journalDir = path.join(opts.baseDir, 'lane-journal');
+  const vidsQuotaFile = path.join(opts.baseDir, 'lane-vids-quota.json');
   const maxVidsChars = opts.maxVidsShortPromptChars ?? MAX_VIDS_SHORT_PROMPT_CHARS;
+  const nowFn = opts.now ?? (() => Date.now());
+
+  let vidsQuotaPausedUntilMs = 0;
+  let vidsQuotaReason: string | null = null;
+
+  // Restore persisted Vids quota exhaustion across restarts (Skeptic #2)
+  try {
+    if (fs.existsSync(vidsQuotaFile)) {
+      const parsed = JSON.parse(fs.readFileSync(vidsQuotaFile, 'utf8')) as { untilMs?: number; reason?: string };
+      const until = Number(parsed?.untilMs) || 0;
+      if (until > nowFn()) {
+        vidsQuotaPausedUntilMs = until;
+        vidsQuotaReason = String(parsed?.reason || 'Cuota mensual de Google Vids agotada').slice(0, 200);
+      } else {
+        try {
+          fs.unlinkSync(vidsQuotaFile);
+        } catch {}
+      }
+    }
+  } catch {}
+
+  const persistVidsQuotaState = (): void => {
+    try {
+      if (vidsQuotaPausedUntilMs > nowFn()) {
+        writeJsonAtomic(vidsQuotaFile, {
+          untilMs: vidsQuotaPausedUntilMs,
+          reason: vidsQuotaReason || 'Cuota mensual de Google Vids agotada',
+          updatedAt: nowFn(),
+        });
+      } else if (fs.existsSync(vidsQuotaFile)) {
+        fs.unlinkSync(vidsQuotaFile);
+      }
+    } catch {}
+  };
+
+  const isVidsQuotaExhausted = (): boolean => {
+    const nowMs = nowFn();
+    if (vidsQuotaPausedUntilMs > 0 && nowMs >= vidsQuotaPausedUntilMs) {
+      vidsQuotaPausedUntilMs = 0;
+      vidsQuotaReason = null;
+      persistVidsQuotaState();
+    }
+    if (vidsQuotaPausedUntilMs > nowMs) return true;
+    try {
+      return opts.isVidsQuotaExhausted?.() === true;
+    } catch {
+      return false;
+    }
+  };
+
+  const markVidsQuotaExhausted = (reason: string, untilMs?: number): void => {
+    const nowMs = nowFn();
+    const targetUntil =
+      typeof untilMs === 'number' && Number.isFinite(untilMs) && untilMs > nowMs
+        ? untilMs
+        : typeof opts.vidsQuotaCooldownMs === 'number' && opts.vidsQuotaCooldownMs > 0
+          ? nowMs + opts.vidsQuotaCooldownMs
+          : nextVidsMonthlyResetMs(nowMs);
+    vidsQuotaPausedUntilMs = Math.max(vidsQuotaPausedUntilMs, targetUntil);
+    vidsQuotaReason = String(reason || 'Cuota mensual de Google Vids agotada').slice(0, 200);
+    persistVidsQuotaState();
+    try {
+      opts.onVidsQuotaExhausted?.(vidsQuotaReason, vidsQuotaPausedUntilMs);
+    } catch {}
+  };
+
+  const clearVidsQuotaExhausted = (): void => {
+    vidsQuotaPausedUntilMs = 0;
+    vidsQuotaReason = null;
+    persistVidsQuotaState();
+  };
 
   const lanes: Record<VideoLane, SingleLaneLock> = {
     flow: createSingleLaneLock('flow', { isPidAlive: opts.isPidAlive }),
@@ -549,12 +696,17 @@ export function createThreeLaneDispatcher(opts: ThreeLaneDispatcherOptions) {
 
   const status = () => {
     const sw = readThreeLaneSwitch(switchPath);
+    const vidsQuotaNow = isVidsQuotaExhausted();
+    const nowMs = nowFn();
     return {
       switchPath,
       enabled: sw.enabled,
       scope: sw.scope,
       draining: !sw.enabled && activeOrders.size > 0,
       activeOrders: activeOrders.size,
+      vidsQuotaExhausted: vidsQuotaNow,
+      vidsQuotaUntilMs: vidsQuotaPausedUntilMs > nowMs ? vidsQuotaPausedUntilMs : null,
+      vidsQuotaReason: vidsQuotaPausedUntilMs > nowMs ? vidsQuotaReason : null,
       lanes: {
         flow: lanes.flow.activeOwner(),
         vids: lanes.vids.activeOwner(),
@@ -716,15 +868,29 @@ export function createThreeLaneDispatcher(opts: ThreeLaneDispatcherOptions) {
     let geminiRetries = 0;
 
     for (let hop = 0; hop < 4; hop++) {
-      const route = chooseLaneForClip(req, (l) => Boolean(lanes[l].busyReason()), excluded);
+      const vidsQuotaNow = isVidsQuotaExhausted();
+      const route = chooseLaneForClip(req, (l) => Boolean(lanes[l].busyReason()), excluded, {
+        vidsQuotaExhausted: vidsQuotaNow,
+      });
       if (route.action === 'out_of_scope_paid') {
         return { ok: false, outOfScopePaid: true, reason: route.reason };
       }
       if (route.action === 'wait') {
-        return { ok: false, waiting: true, lane: route.lane, reason: route.reason };
+        return {
+          ok: false,
+          waiting: true,
+          lane: route.lane,
+          ...(vidsQuotaNow && route.lane === 'vids' ? { vidsQuotaExhausted: true } : {}),
+          reason: route.reason,
+        };
       }
       if (route.action === 'no_free_lane') {
-        return { ok: false, needsHelp: hop > 0, reason: route.reason };
+        return {
+          ok: false,
+          needsHelp: hop > 0 || vidsQuotaNow,
+          ...(vidsQuotaNow ? { vidsQuotaExhausted: true } : {}),
+          reason: route.reason,
+        };
       }
 
       const lane = route.lane;
@@ -823,7 +989,10 @@ export function createThreeLaneDispatcher(opts: ThreeLaneDispatcherOptions) {
         }
 
         // Skeptic #1: uncertain outcome (disconnect / thrown exception / no definite failure proof) NEVER marks failed or resends blindly!
-        const isUncertain = threw || out.uncertain === true || (!out.definiteFailure && !out.rateLimited);
+        const vidsQuotaHit =
+          lane === 'vids' && !threw && out.uncertain !== true && isVidsQuotaExhaustedError(out.error);
+        const isUncertain =
+          threw || out.uncertain === true || (!out.definiteFailure && !out.rateLimited && !vidsQuotaHit);
         if (isUncertain) {
           return {
             ok: false,
@@ -837,9 +1006,20 @@ export function createThreeLaneDispatcher(opts: ThreeLaneDispatcherOptions) {
 
         markOrderResolved(journalDir, orderId, { status: 'failed', error: out.error || 'lane_failed' });
 
-        // People clips NEVER fail over to another lane in Entrega 1
+        if (vidsQuotaHit) {
+          markVidsQuotaExhausted(out.error || 'Cuota de Google Vids agotada');
+        }
+
+        // People clips NEVER fail over to another lane in Entrega 1 (people-clip attempt rule unchanged)
         if (req.isPeopleClip) {
-          return { ok: false, lane, orderId, needsHelp: true, reason: out.error || 'Falló la vía Vids en clip con personas.' };
+          return {
+            ok: false,
+            lane,
+            orderId,
+            needsHelp: true,
+            ...(vidsQuotaHit ? { vidsQuotaExhausted: true } : {}),
+            reason: out.error || 'Falló la vía Vids en clip con personas.',
+          };
         }
 
         // Gemini definite generic error: 1 unique retry before jumping to another free 0 cr lane
@@ -874,6 +1054,44 @@ export function createThreeLaneDispatcher(opts: ThreeLaneDispatcherOptions) {
     isEnabledForDoc: (docId: string, docTitle = ''): boolean =>
       readThreeLaneSwitch(switchPath, docId, docTitle).allowedForDoc,
 
+    isVidsQuotaExhausted,
+    markVidsQuotaExhausted,
+    clearVidsQuotaExhausted,
+
+    /** Read-only check: true ONLY when a matching downloaded_pending_save MP4 already exists on disk for this clip. */
+    hasRecoverableSavedOrder: (input: {
+      docId: string;
+      docTitle?: string;
+      clipNumber: number;
+      prompt: string;
+      imagePrompt?: string;
+      startFrameHash?: string;
+      referenceHashes?: ReferenceImageInput[];
+      isPeopleClip: boolean;
+    }): boolean => {
+      const existing = findInFlightOrder(journalDir, input.docId, input.clipNumber);
+      if (!existing || existing.status !== 'downloaded_pending_save') return false;
+      const fp = computeOrderFingerprint({
+        docId: input.docId,
+        docTitle: input.docTitle,
+        clipNumber: input.clipNumber,
+        prompt: input.prompt,
+        imagePrompt: input.imagePrompt,
+        startFrameHash: input.startFrameHash,
+        referenceHashes: input.referenceHashes,
+        isPeopleClip: input.isPeopleClip,
+      });
+      if (existing.orderFingerprint !== fp) return false;
+      try {
+        return (
+          Boolean(existing.pairedFile && fs.existsSync(existing.pairedFile)) &&
+          crypto.createHash('sha256').update(fs.readFileSync(existing.pairedFile!)).digest('hex') === existing.pairedSha256
+        );
+      } catch {
+        return false;
+      }
+    },
+
     beforeSend: (input: {
       docId: string;
       docTitle?: string;
@@ -887,7 +1105,7 @@ export function createThreeLaneDispatcher(opts: ThreeLaneDispatcherOptions) {
     }):
       | { action: 'proceed'; orderId: string; downloadDir: string; orderFingerprint: string }
       | { action: 'recover_saved'; orderId: string; lane: VideoLane; savedPath: string; sha256: string }
-      | { action: 'needs_help'; orderId: string; lane: VideoLane; reason: string } => {
+      | { action: 'needs_help'; orderId: string; lane: VideoLane; reason: string; vidsQuotaExhausted?: boolean } => {
       const orderFingerprint = computeOrderFingerprint({
         docId: input.docId,
         docTitle: input.docTitle,
@@ -933,6 +1151,18 @@ export function createThreeLaneDispatcher(opts: ThreeLaneDispatcherOptions) {
             reason: `Ya existe un pedido en vuelo registrado (${existing.orderId} en ${existing.lane}) para este clip; comprueba si Google lo entregó antes de repetir.`,
           };
         }
+      }
+
+      if (input.lane === 'vids' && isVidsQuotaExhausted()) {
+        return {
+          action: 'needs_help',
+          orderId: '',
+          lane: 'vids',
+          vidsQuotaExhausted: true,
+          reason: input.isPeopleClip
+            ? 'Cuota de Google Vids agotada: clip con personas frenado antes de enviar a Vids (la regla de intentos con personas no cambia).'
+            : 'Cuota de Google Vids agotada: no se envía a Vids; reasigna a Flow Lower Priority (0 cr) o Gemini.',
+        };
       }
 
       const orderId = `live-${input.lane}-${Date.now()}-${crypto.randomBytes(4).toString('hex')}`;
@@ -983,10 +1213,12 @@ export function createThreeLaneDispatcher(opts: ThreeLaneDispatcherOptions) {
     ): {
       disposition: 'captcha_or_login' | 'uncertain' | 'content_refused' | 'cancelled' | 'definite_failure';
       canFailover: boolean;
+      vidsQuotaExhausted?: boolean;
       reason: string;
     } => {
       activeOrders.delete(orderId);
       const errText = String(info.error || '').trim();
+      const entry = readJournalEntry(journalDir, orderId);
       if (info.cancelledBeforeSend) {
         markOrderResolved(journalDir, orderId, { status: 'failed', error: errText || 'cancelled_before_send' });
         return { disposition: 'cancelled', canFailover: false, reason: errText || 'Pedido cancelado antes de enviarse.' };
@@ -1008,10 +1240,12 @@ export function createThreeLaneDispatcher(opts: ThreeLaneDispatcherOptions) {
       }
       // Skeptic #1: fail closed by default — ONLY recognized definite engine failures or explicit rateLimit may retry/failover.
       const explicitlyUncertain = Boolean(errText && UNCERTAIN_OUTCOME_RE.test(errText));
+      const vidsQuotaHit = entry?.lane === 'vids' && !explicitlyUncertain && isVidsQuotaExhaustedError(errText);
       const recognizedDefinite =
         !explicitlyUncertain &&
         (Boolean(info.rateLimited) ||
           info.definiteFailure === true ||
+          vidsQuotaHit ||
           Boolean(errText && DEFINITE_ENGINE_FAILURE_RE.test(errText)));
       if (!recognizedDefinite) {
         // Unknown or uncertain outcome stays in 'sent' — NEVER blindly retried or failed over.
@@ -1022,7 +1256,15 @@ export function createThreeLaneDispatcher(opts: ThreeLaneDispatcherOptions) {
         };
       }
       markOrderResolved(journalDir, orderId, { status: 'failed', error: errText || 'definite_failure' });
-      return { disposition: 'definite_failure', canFailover: true, reason: errText || 'Fallo definitivo de la vía.' };
+      if (vidsQuotaHit) {
+        markVidsQuotaExhausted(errText);
+      }
+      return {
+        disposition: 'definite_failure',
+        canFailover: true,
+        ...(vidsQuotaHit ? { vidsQuotaExhausted: true } : {}),
+        reason: errText || 'Fallo definitivo de la vía.',
+      };
     },
 
     chooseLiveFailover: (input: {
@@ -1036,10 +1278,14 @@ export function createThreeLaneDispatcher(opts: ThreeLaneDispatcherOptions) {
       triedLanes: Set<VideoLane>;
       vidsBusy: boolean;
       geminiBusy: boolean;
+      /** Caller must explicitly set BOTH flowAvailable & flowLowerPriority0CrConfirmed to allow failover to Flow Lower Priority (0 cr). */
+      flowAvailable?: boolean;
+      flowBusy?: boolean;
+      flowLowerPriority0CrConfirmed?: boolean;
       reason: string;
     }):
       | { action: 'retry_same'; lane: 'gemini'; reason: string }
-      | { action: 'failover'; lane: 'vids' | 'gemini'; reason: string }
+      | { action: 'failover'; lane: 'flow' | 'vids' | 'gemini'; reason: string }
       | { action: 'stop'; reason: string } => {
       if (input.isPeopleClip) {
         return { action: 'stop', reason: 'Clip con personas: no salta de vía gratuita automáticamente.' };
@@ -1050,30 +1296,78 @@ export function createThreeLaneDispatcher(opts: ThreeLaneDispatcherOptions) {
       if (input.currentLane === 'gemini' && !input.rateLimited && input.geminiRetriesUsed < 1) {
         return { action: 'retry_same', lane: 'gemini', reason: 'Reintento único en Gemini web ante fallo genérico.' };
       }
-      const target: 'vids' | 'gemini' = input.currentLane === 'gemini' ? 'vids' : 'gemini';
-      if (input.triedLanes.has(target)) {
+      const vidsQuotaNow = isVidsQuotaExhausted() || (input.currentLane === 'vids' && isVidsQuotaExhaustedError(input.reason));
+      const canUseFlow0Cr =
+        input.flowAvailable === true &&
+        input.flowLowerPriority0CrConfirmed === true &&
+        !input.flowBusy &&
+        !input.triedLanes.has('flow');
+
+      const recordAndReturnFailover = (target: 'flow' | 'vids' | 'gemini', label?: string) => {
+        liveFailoverCount += 1;
+        lastLiveFailover = {
+          at: nowFn(),
+          docId: input.docId,
+          clipNumber: input.clipNumber,
+          from: input.currentLane,
+          to: target,
+          reason: String(input.reason || '').slice(0, 160),
+        };
+        return {
+          action: 'failover' as const,
+          lane: target,
+          reason:
+            label ||
+            `Salto automático 0 cr de ${input.currentLane} a ${target} (${String(input.reason || 'fallo de vía').slice(0, 100)}).`,
+        };
+      };
+
+      if (input.currentLane === 'vids') {
+        if (vidsQuotaNow && canUseFlow0Cr) {
+          return recordAndReturnFailover(
+            'flow',
+            `Salto automático 0 cr de vids a flow (Lower Priority 0 cr; cuota de Google Vids agotada).`
+          );
+        }
+        if (!input.triedLanes.has('gemini') && !input.geminiBusy) {
+          return recordAndReturnFailover('gemini');
+        }
+        if (canUseFlow0Cr) {
+          return recordAndReturnFailover(
+            'flow',
+            `Salto automático 0 cr de vids a flow (Lower Priority 0 cr; ${String(input.reason || 'fallo de vía').slice(0, 100)}).`
+          );
+        }
+        return {
+          action: 'stop',
+          reason: vidsQuotaNow
+            ? 'Cuota de Google Vids agotada y sin vía gratuita libre (Flow Lower Priority 0 cr / Gemini).'
+            : input.triedLanes.has('gemini')
+              ? `Todas las vías gratuitas ya se probaron para el clip ${input.clipNumber}.`
+              : 'Gemini web ocupado en este momento; no se salta automáticamente.',
+        };
+      }
+
+      // currentLane === 'gemini'
+      if (!vidsQuotaNow && !input.triedLanes.has('vids') && !input.vidsBusy) {
+        return recordAndReturnFailover('vids');
+      }
+      if (canUseFlow0Cr) {
+        return recordAndReturnFailover(
+          'flow',
+          `Salto automático 0 cr de gemini a flow (Lower Priority 0 cr; ${vidsQuotaNow ? 'cuota de Vids agotada' : String(input.reason || 'fallo de vía').slice(0, 100)}).`
+        );
+      }
+      if (vidsQuotaNow) {
+        return {
+          action: 'stop',
+          reason: 'Cuota de Google Vids agotada y Flow Lower Priority (0 cr) no disponible; no se salta automáticamente.',
+        };
+      }
+      if (input.triedLanes.has('vids')) {
         return { action: 'stop', reason: `Todas las vías gratuitas ya se probaron para el clip ${input.clipNumber}.` };
       }
-      if (target === 'vids' && input.vidsBusy) {
-        return { action: 'stop', reason: 'Google Vids ocupado en este momento; no se salta automáticamente.' };
-      }
-      if (target === 'gemini' && input.geminiBusy) {
-        return { action: 'stop', reason: 'Gemini web ocupado en este momento; no se salta automáticamente.' };
-      }
-      liveFailoverCount += 1;
-      lastLiveFailover = {
-        at: Date.now(),
-        docId: input.docId,
-        clipNumber: input.clipNumber,
-        from: input.currentLane,
-        to: target,
-        reason: String(input.reason || '').slice(0, 160),
-      };
-      return {
-        action: 'failover',
-        lane: target,
-        reason: `Salto automático 0 cr de ${input.currentLane} a ${target} (${String(input.reason || 'fallo de vía').slice(0, 100)}).`,
-      };
+      return { action: 'stop', reason: 'Google Vids ocupado en este momento; no se salta automáticamente.' };
     },
 
     telemetry: liveTelemetry,
@@ -1085,6 +1379,9 @@ export function createThreeLaneDispatcher(opts: ThreeLaneDispatcherOptions) {
     withDocWriteLock,
     activeCount,
     isDraining,
+    isVidsQuotaExhausted,
+    markVidsQuotaExhausted,
+    clearVidsQuotaExhausted,
     status,
     dispatchClip,
     liveBridge,

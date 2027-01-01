@@ -8,6 +8,7 @@ import {
   computeOrderFingerprint,
   createThreeLaneDispatcher,
   findInFlightOrder,
+  isVidsQuotaExhaustedError,
   pairDownloadToOrder,
   readJournalEntry,
   readThreeLaneSwitch,
@@ -696,6 +697,249 @@ test('Hoja 1 Skeptic R2 #3: dos solicitudes concurrentes sobre downloaded_pendin
     assert.equal(r2.ok, true);
     assert.equal(saveCalls, 1);
     assert.equal(readJournalEntry(disp.journalDir, 'ord-pend')?.status, 'completed');
+  } finally {
+    env.cleanup();
+  }
+});
+
+test('Hoja 1 cuota Vids agotada: detecta error real, salta a Flow Lower Priority (0 cr) y evita fallos repetidos en clips siguientes', async () => {
+  assert.equal(
+    isVidsQuotaExhaustedError('Cuota de Google Vids agotada (You have 1s left / Exceeds your remaining quota; pre-generate)'),
+    true
+  );
+  assert.equal(isVidsQuotaExhaustedError('Cuota mensual de Google Vids agotada'), true);
+  assert.equal(isVidsQuotaExhaustedError('timeout esperando descarga'), false);
+  assert.equal(isVidsQuotaExhaustedError('Sign in required to check quota'), false);
+
+  const env = mkEnv('prueba');
+  let fakeNow = 1_800_000_000_000;
+  try {
+    const disp = createThreeLaneDispatcher({
+      baseDir: env.dir,
+      switchPath: env.switchPath,
+      now: () => fakeNow,
+      vidsQuotaCooldownMs: 60_000,
+    });
+    const calls: Array<{ clip: number; lane: VideoLane }> = [];
+    const baseReq = {
+      docId: 'prueba',
+      docTitle: 'Prueba',
+      prompt: 'Empty wooden pier at dawn',
+      isPeopleClip: false,
+      preferredLanes: ['vids', 'gemini', 'flow'] as VideoLane[],
+      vidsFreshDoc: true,
+      flowDeepThinkingOn: true,
+      flowLowerPriorityOn: true,
+      flowChatNewLoaded: true,
+      flowVisibleCredits: 0,
+    };
+
+    // Clip 335: Vids fails with exact pre-generate quota message -> auto-latches & hops to Flow Lower Priority (0 cr)
+    const r1 = await disp.dispatchClip({ ...baseReq, clipNumber: 335 }, async (lane) => {
+      calls.push({ clip: 335, lane });
+      if (lane === 'vids') {
+        return {
+          ok: false,
+          error: 'Cuota de Google Vids agotada (You have 1s left / Exceeds your remaining quota; pre-generate)',
+        };
+      }
+      return { ok: true, fileName: 'clip335.mp4', bytes: Buffer.from('FLOW_0CR_335') };
+    });
+    assert.equal(r1.ok, true);
+    assert.equal(r1.lane, 'flow');
+    assert.equal(disp.isVidsQuotaExhausted(), true);
+    assert.equal(disp.status().vidsQuotaExhausted, true);
+    assert.deepEqual(calls, [
+      { clip: 335, lane: 'vids' },
+      { clip: 335, lane: 'flow' },
+    ]);
+
+    // Clip 340: skips Vids BEFORE sending (0 new Vids calls / 0 wasted journal failures) -> goes straight to Flow Lower Priority (0 cr)
+    const r2 = await disp.dispatchClip({ ...baseReq, clipNumber: 340 }, async (lane) => {
+      calls.push({ clip: 340, lane });
+      return { ok: true, fileName: 'clip340.mp4', bytes: Buffer.from('FLOW_0CR_340') };
+    });
+    assert.equal(r2.ok, true);
+    assert.equal(r2.lane, 'flow');
+    assert.deepEqual(calls.filter((c) => c.clip === 340), [{ clip: 340, lane: 'flow' }]);
+
+    // Flow fail-closed guard: if Flow shows 24 cr, NEVER presses generate even under Vids quota failover
+    const rPaidBlocked = await disp.dispatchClip(
+      { ...baseReq, clipNumber: 341, flowVisibleCredits: 24 },
+      async (lane) => {
+        calls.push({ clip: 341, lane });
+        return { ok: true, fileName: 'bad.mp4', bytes: Buffer.from('BAD') };
+      }
+    );
+    assert.equal(rPaidBlocked.ok, false);
+    assert.equal(rPaidBlocked.lane, 'flow');
+    assert.equal(rPaidBlocked.needsHelp, true);
+    assert.equal(calls.filter((c) => c.clip === 341).length, 0);
+
+    // People clips: attempt rule DOES NOT change under Vids quota exhaustion (never jumps to Flow/Gemini, never spends credits)
+    const rPeople1 = await disp.dispatchClip(
+      { ...baseReq, clipNumber: 349, isPeopleClip: true, peopleFailedAttempts: 0 },
+      async (lane) => {
+        calls.push({ clip: 349, lane });
+        return { ok: true, fileName: 'no.mp4', bytes: Buffer.from('NO') };
+      }
+    );
+    assert.equal(rPeople1.ok, false);
+    assert.equal(rPeople1.waiting, true);
+    assert.equal(rPeople1.lane, 'vids');
+    assert.equal(rPeople1.vidsQuotaExhausted, true);
+    assert.equal(calls.filter((c) => c.clip === 349).length, 0);
+
+    // People attempt 3 still stays out_of_scope_paid
+    const rPeople3 = await disp.dispatchClip(
+      { ...baseReq, clipNumber: 361, isPeopleClip: true, peopleFailedAttempts: 2, flowPaidFailed: false },
+      async (lane) => {
+        calls.push({ clip: 361, lane });
+        return { ok: true, fileName: 'no.mp4', bytes: Buffer.from('NO') };
+      }
+    );
+    assert.equal(rPeople3.ok, false);
+    assert.equal(rPeople3.outOfScopePaid, true);
+    assert.equal(calls.filter((c) => c.clip === 361).length, 0);
+
+    // After cooldown expires, Vids is eligible again
+    fakeNow += 61_000;
+    assert.equal(disp.isVidsQuotaExhausted(), false);
+  } finally {
+    env.cleanup();
+  }
+});
+
+test('Hoja 1 liveBridge cuota Vids: salta a Flow Lower Priority solo con 0 cr confirmado, conserva recover_saved y respeta señal externa', () => {
+  const env = mkEnv('prueba');
+  let externalVidsQuota = false;
+  try {
+    const disp = createThreeLaneDispatcher({
+      baseDir: env.dir,
+      switchPath: env.switchPath,
+      isVidsQuotaExhausted: () => externalVidsQuota,
+      vidsQuotaCooldownMs: 60_000,
+    });
+    const b = disp.liveBridge;
+
+    // 1. Pre-existing downloaded_pending_save must still recover even after Vids quota is exhausted
+    const pre0 = b.beforeSend({
+      docId: 'prueba',
+      docTitle: 'Prueba',
+      clipNumber: 10,
+      lane: 'vids',
+      prompt: 'Harbor lantern',
+      isPeopleClip: false,
+    });
+    assert.equal(pre0.action, 'proceed');
+    b.recordDownloaded(pre0.orderId, 'clip10.mp4', Buffer.from('READY_MP4'));
+
+    // 2. Vids fails on clip 11 with real quota error -> latches vidsQuotaExhausted
+    const pre1 = b.beforeSend({
+      docId: 'prueba',
+      docTitle: 'Prueba',
+      clipNumber: 11,
+      lane: 'vids',
+      prompt: 'Foggy coast',
+      isPeopleClip: false,
+    });
+    assert.equal(pre1.action, 'proceed');
+    const rec = b.recordFailure(pre1.orderId, {
+      error: 'Cuota de Google Vids agotada (You have 1s left / Exceeds your remaining quota; pre-generate)',
+    });
+    assert.equal(rec.disposition, 'definite_failure');
+    assert.equal(rec.canFailover, true);
+    assert.equal(rec.vidsQuotaExhausted, true);
+    assert.equal(b.isVidsQuotaExhausted(), true);
+
+    // 3. Recovery of clip 10 STILL succeeds even though Vids quota is now exhausted
+    const pre0Recover = b.beforeSend({
+      docId: 'prueba',
+      docTitle: 'Prueba',
+      clipNumber: 10,
+      lane: 'vids',
+      prompt: 'Harbor lantern',
+      isPeopleClip: false,
+    });
+    assert.equal(pre0Recover.action, 'recover_saved');
+
+    // 4. New Vids order on clip 12 is blocked before writing a 'sent' journal entry
+    const pre2 = b.beforeSend({
+      docId: 'prueba',
+      docTitle: 'Prueba',
+      clipNumber: 12,
+      lane: 'vids',
+      prompt: 'Stone wall',
+      isPeopleClip: false,
+    });
+    assert.equal(pre2.action, 'needs_help');
+    if (pre2.action === 'needs_help') assert.equal(pre2.vidsQuotaExhausted, true);
+
+    // 5. chooseLiveFailover: jumps to Flow ONLY when BOTH flowAvailable & flowLowerPriority0CrConfirmed are true
+    const toFlow = b.chooseLiveFailover({
+      docId: 'prueba',
+      docTitle: 'Prueba',
+      clipNumber: 11,
+      currentLane: 'vids',
+      isPeopleClip: false,
+      rateLimited: true,
+      geminiRetriesUsed: 0,
+      triedLanes: new Set(),
+      vidsBusy: false,
+      geminiBusy: false,
+      flowAvailable: true,
+      flowBusy: false,
+      flowLowerPriority0CrConfirmed: true,
+      reason: 'Cuota de Google Vids agotada (You have 1s left)',
+    });
+    assert.equal(toFlow.action, 'failover');
+    if (toFlow.action === 'failover') assert.equal(toFlow.lane, 'flow');
+
+    // Without 0 cr confirmation, fails closed away from Flow (falls back to Gemini if free)
+    const no0Cr = b.chooseLiveFailover({
+      docId: 'prueba',
+      docTitle: 'Prueba',
+      clipNumber: 11,
+      currentLane: 'vids',
+      isPeopleClip: false,
+      rateLimited: true,
+      geminiRetriesUsed: 0,
+      triedLanes: new Set(),
+      vidsBusy: false,
+      geminiBusy: false,
+      flowAvailable: true,
+      flowBusy: false,
+      flowLowerPriority0CrConfirmed: false,
+      reason: 'Cuota de Google Vids agotada (You have 1s left)',
+    });
+    assert.equal(no0Cr.action, 'failover');
+    if (no0Cr.action === 'failover') assert.equal(no0Cr.lane, 'gemini');
+
+    // People clip NEVER fails over even with Flow 0 cr confirmed
+    const peopleStop = b.chooseLiveFailover({
+      docId: 'prueba',
+      docTitle: 'Prueba',
+      clipNumber: 13,
+      currentLane: 'vids',
+      isPeopleClip: true,
+      rateLimited: true,
+      geminiRetriesUsed: 0,
+      triedLanes: new Set(),
+      vidsBusy: false,
+      geminiBusy: false,
+      flowAvailable: true,
+      flowBusy: false,
+      flowLowerPriority0CrConfirmed: true,
+      reason: 'Cuota de Google Vids agotada (You have 1s left)',
+    });
+    assert.equal(peopleStop.action, 'stop');
+
+    // 6. External signal (e.g. ShortLaneQueue) also drives isVidsQuotaExhausted()
+    b.clearVidsQuotaExhausted();
+    assert.equal(b.isVidsQuotaExhausted(), false);
+    externalVidsQuota = true;
+    assert.equal(b.isVidsQuotaExhausted(), true);
+    assert.equal(disp.status().vidsQuotaExhausted, true);
   } finally {
     env.cleanup();
   }

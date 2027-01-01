@@ -858,3 +858,310 @@ test('Entrega B Skeptic R2 #1-#4: download HTTP 502 stays pending, and Clip 2 wi
     fs.rmSync(tmp, { recursive: true, force: true });
   }
 });
+
+test('Entrega B E2E Skeptic: cuota Vids agotada en doc 35 salta a Flow 0 cr (0 Gemini, 0 segundo Vids), frena personas, sincroniza cortos y sobrevive reinicio', async () => {
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'hm-delivery-b-vids-flow-'));
+  try {
+    const switchPath = path.join(tmp, 'reparto-vias-activo');
+    fs.writeFileSync(switchPath, 'prueba');
+    const storeDir = path.join(tmp, 'store');
+    let shortQueueVidsPaused = false;
+    let shortQueueUntilMs = 0;
+
+    const disp = createThreeLaneDispatcher({
+      baseDir: storeDir,
+      switchPath,
+      isVidsQuotaExhausted: () => shortQueueVidsPaused,
+      onVidsQuotaExhausted: (_reason, untilMs) => {
+        shortQueueVidsPaused = true;
+        shortQueueUntilMs = untilMs;
+      },
+    });
+
+    const docFolder = path.join(tmp, 'doc-35-sim');
+    const clipsDir = path.join(docFolder, '05_Clips_Video');
+    const refsDir = path.join(docFolder, '02_Referencias');
+    fs.mkdirSync(clipsDir, { recursive: true });
+    fs.mkdirSync(refsDir, { recursive: true });
+    fs.writeFileSync(path.join(clipsDir, '01_Imagen_Inicial_Muelle.jpg'), makeFakeJpeg(0x51));
+    fs.writeFileSync(path.join(clipsDir, '02_Imagen_Inicial_Barco.jpg'), makeFakeJpeg(0x52));
+    fs.writeFileSync(path.join(clipsDir, '03_Imagen_Inicial_Capitan.jpg'), makeFakeJpeg(0x53));
+
+    const doc = {
+      id: 'doc-prueba-vids-flow',
+      title: 'Prueba',
+      topic: 'Prueba',
+      downloadFolderPath: docFolder,
+      references: [{ tag: '@Capitan_Rojas', category: 'persona', description: 'Captain in 1883 coat' }],
+      clips: [
+        { clipNumber: 1, imagePrompt: 'Empty wooden pier at dawn, zero people.', videoPrompt: 'Empty wooden pier at dawn, zero people.' },
+        { clipNumber: 2, imagePrompt: 'Empty wooden ship deck at sea, zero people.', videoPrompt: 'Empty wooden ship deck at sea, zero people.' },
+        { clipNumber: 3, imagePrompt: '@Capitan_Rojas stands on the deck.', videoPrompt: '@Capitan_Rojas turns his head.' },
+      ],
+    };
+
+    const pending = new Map<string, any>();
+    const vidsLane = createVidsLaneController({ pendingCommands: pending, initialLimit: 1, maxLimit: 1 });
+    const app = express();
+    app.use(express.json({ limit: '50mb' }));
+    app.post('/api/flow/save-asset-to-folder', (req, res) => {
+      const { folderPath, subFolder, fileName, dataUrl } = req.body || {};
+      const dir = path.join(String(folderPath || docFolder), String(subFolder || '05_Clips_Video'));
+      fs.mkdirSync(dir, { recursive: true });
+      const base = String(fileName || 'clip').replace(/\.(mp4|jpg|jpeg|png|webp)$/i, '');
+      const outName = `${base}.mp4`;
+      const comma = String(dataUrl || '').indexOf(',');
+      const buf = comma > 0 ? Buffer.from(String(dataUrl).slice(comma + 1), 'base64') : Buffer.alloc(0);
+      fs.writeFileSync(path.join(dir, outName), buf);
+      res.json({ ok: true, fileName: outName });
+    });
+
+    const server = await new Promise<any>((resolve) => {
+      const s = app.listen(0, '127.0.0.1', () => resolve(s));
+    });
+    const port = server.address().port;
+    const vidsCalls: string[] = [];
+    const geminiCalls: string[] = [];
+    const flowCalls: number[] = [];
+
+    registerGeminiProductionRoutes(app, {
+      dataDir: path.join(tmp, 'data-vids-flow'),
+      port,
+      readDocumentaries: () => [doc],
+      resolveDocFolder: () => docFolder,
+      threeLaneSwitchPath: switchPath,
+      threeLaneBridge: disp.liveBridge,
+      acquireGeminiLane: (owner, opts) => disp.lanes.gemini.acquire(owner, opts),
+      acquireVidsLane: (owner, opts) => vidsLane.acquire(owner, opts),
+      externalVidsBusyReason: () => vidsLane.busyReason(),
+      acquireFlowLane: (owner, opts) => disp.lanes.flow.acquire(owner, opts),
+      externalFlowBusyReason: () => disp.lanes.flow.busyReason(),
+      runFlowLowerPriorityDocClip: async (input) => {
+        flowCalls.push(input.clipNumber);
+        const mp4 = makeFakeMp4(`flow-0cr-clip-${input.clipNumber}`).toString('base64');
+        return { ok: true, dataUrl: `data:video/mp4;base64,${mp4}` };
+      },
+      extensionSeenAgoMs: () => 1000,
+      ffmpegPath: () => 'ffmpeg',
+      geminiOrderGapMs: 0,
+      enqueueGeminiOrder: (cmd: any) => {
+        pending.set(String(cmd.commandId), cmd);
+        if (cmd.vidsOrder) {
+          vidsCalls.push(String(cmd.prompt || ''));
+          setImmediate(() => {
+            fetch(`http://127.0.0.1:${port}/api/gemini-prod/order-result`, {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({
+                commandId: String(cmd.commandId),
+                ok: false,
+                limit: true,
+                error: 'Cuota de Google Vids agotada (You have 1s left / Exceeds your remaining quota; pre-generate)',
+              }),
+            }).catch(() => {});
+          });
+        } else {
+          geminiCalls.push(String(cmd.prompt || ''));
+          setImmediate(() => {
+            fetch(`http://127.0.0.1:${port}/api/gemini-prod/order-result`, {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({
+                commandId: String(cmd.commandId),
+                ok: true,
+                dataUrl: `data:video/mp4;base64,${makeFakeMp4('unexpected-gemini').toString('base64')}`,
+              }),
+            }).catch(() => {});
+          });
+        }
+      },
+      dropGeminiOrder: (id) => pending.delete(id),
+    });
+
+    try {
+      await fetch(`http://127.0.0.1:${port}/api/gemini-prod/engine`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ docId: 'doc-prueba-vids-flow', engine: 'VIDS' }),
+      });
+      const startRes = await fetch(`http://127.0.0.1:${port}/api/gemini-prod/start`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          docId: 'doc-prueba-vids-flow',
+          scope: 'clips',
+          onlyClips: [1, 2, 3],
+          review: false,
+          imageCheck: false,
+        }),
+      });
+      assert.equal(startRes.status, 200);
+      for (let i = 0; i < 80; i++) {
+        await new Promise((r) => setTimeout(r, 50));
+        const st = await fetch(`http://127.0.0.1:${port}/api/gemini-prod/status?docId=doc-prueba-vids-flow`).then((r) => r.json());
+        if (st && st.running === false) break;
+      }
+
+      // 1. Exactly 1 Vids call (Clip 1 hits quota); 0 second Vids calls; 0 Gemini calls; Flow 0 cr completes Clips 1 & 2; Clip 3 (people) stops cleanly
+      assert.equal(vidsCalls.length, 1, 'Solo Clip 1 debe tocar Vids antes de activar el bloqueo de cuota');
+      assert.equal(geminiCalls.length, 0, 'Con Flow Lower Priority 0 cr libre no debe enviarse a Gemini');
+      assert.deepEqual(flowCalls, [1, 2], 'Clips 1 y 2 sin personas deben completarse en Flow Lower Priority 0 cr; Clip 3 con personas NO');
+      assert.equal(shortQueueVidsPaused, true, 'La detección en Hoja 1 debe propagarse bidireccionalmente a la cola de cortos');
+      assert.ok(shortQueueUntilMs > Date.now(), 'La pausa mensual de Vids debe tener fecha de renovación futura');
+
+      // 2. Restart persistence: a brand-new dispatcher on the same baseDir STILL sees vidsQuotaExhausted === true
+      const dispAfterRestart = createThreeLaneDispatcher({ baseDir: storeDir, switchPath });
+      assert.equal(dispAfterRestart.isVidsQuotaExhausted(), true, 'El estado de cuota mensual de Vids debe sobrevivir a un reinicio');
+      assert.equal(dispAfterRestart.status().vidsQuotaExhausted, true);
+    } finally {
+      await new Promise((r) => server.close(r));
+    }
+  } finally {
+    fs.rmSync(tmp, { recursive: true, force: true });
+  }
+});
+
+test('Entrega B E2E Skeptic R2: recupera downloaded_pending_save con cuota Vids agotada y NO incrementa videoAttempts en rechazo pre-generate con personas', async () => {
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'hm-delivery-b-r2-guards-'));
+  try {
+    const switchPath = path.join(tmp, 'reparto-vias-activo');
+    fs.writeFileSync(switchPath, 'prueba');
+    const storeDir = path.join(tmp, 'store');
+    const disp = createThreeLaneDispatcher({ baseDir: storeDir, switchPath });
+
+    const docFolder = path.join(tmp, 'doc-r2-guards');
+    const clipsDir = path.join(docFolder, '05_Clips_Video');
+    const refsDir = path.join(docFolder, '02_Referencias');
+    fs.mkdirSync(clipsDir, { recursive: true });
+    fs.mkdirSync(refsDir, { recursive: true });
+    const img1 = path.join(clipsDir, '01_Imagen_Inicial_CapitanA.jpg');
+    const img2 = path.join(clipsDir, '02_Imagen_Inicial_CapitanB.jpg');
+    fs.writeFileSync(img1, makeFakeJpeg(0x61));
+    fs.writeFileSync(img2, makeFakeJpeg(0x62));
+
+    const doc = {
+      id: 'doc-prueba-r2-guards',
+      title: 'Prueba',
+      topic: 'Prueba',
+      downloadFolderPath: docFolder,
+      references: [{ tag: '@Capitan_Rojas', category: 'persona', description: 'Captain in 1883 coat' }],
+      clips: [
+        { clipNumber: 1, imagePrompt: '@Capitan_Rojas looks toward the horizon.', videoPrompt: '@Capitan_Rojas blinks slowly.' },
+        { clipNumber: 2, imagePrompt: '@Capitan_Rojas holds a brass compass.', videoPrompt: '@Capitan_Rojas glances down.' },
+      ],
+    };
+
+    // Pre-seed Clip 2 (people) with a downloaded_pending_save MP4 BEFORE Vids quota runs out!
+    const img2Hash = crypto.createHash('sha256').update(fs.readFileSync(img2)).digest('hex').slice(0, 24);
+    const seeded = disp.liveBridge.beforeSend({
+      docId: doc.id,
+      docTitle: doc.title,
+      clipNumber: 2,
+      lane: 'vids',
+      prompt: doc.clips[1].videoPrompt,
+      imagePrompt: doc.clips[1].imagePrompt,
+      startFrameHash: img2Hash,
+      referenceHashes: [{ role: 'durationSec', hash: '10' }],
+      isPeopleClip: true,
+    });
+    assert.equal(seeded.action, 'proceed');
+    if (seeded.action !== 'proceed') throw new Error('expected proceed');
+    disp.liveBridge.recordDownloaded(seeded.orderId, '02_CapitanB.mp4', makeFakeMp4('recovered-people-clip-2'));
+
+    const pending = new Map<string, any>();
+    const vidsLane = createVidsLaneController({ pendingCommands: pending, initialLimit: 1, maxLimit: 1 });
+    const app = express();
+    app.use(express.json({ limit: '50mb' }));
+    const savedFiles: string[] = [];
+    app.post('/api/flow/save-asset-to-folder', (req, res) => {
+      const { folderPath, subFolder, fileName, dataUrl } = req.body || {};
+      const dir = path.join(String(folderPath || docFolder), String(subFolder || '05_Clips_Video'));
+      fs.mkdirSync(dir, { recursive: true });
+      const base = String(fileName || 'clip').replace(/\.(mp4|jpg|jpeg|png|webp)$/i, '');
+      const outName = `${base}.mp4`;
+      const comma = String(dataUrl || '').indexOf(',');
+      const buf = comma > 0 ? Buffer.from(String(dataUrl).slice(comma + 1), 'base64') : Buffer.alloc(0);
+      fs.writeFileSync(path.join(dir, outName), buf);
+      savedFiles.push(outName);
+      res.json({ ok: true, fileName: outName });
+    });
+
+    const server = await new Promise<any>((resolve) => {
+      const s = app.listen(0, '127.0.0.1', () => resolve(s));
+    });
+    const port = server.address().port;
+    let vidsOrderCount = 0;
+
+    registerGeminiProductionRoutes(app, {
+      dataDir: path.join(tmp, 'data-r2-guards'),
+      port,
+      readDocumentaries: () => [doc],
+      resolveDocFolder: () => docFolder,
+      threeLaneSwitchPath: switchPath,
+      threeLaneBridge: disp.liveBridge,
+      acquireGeminiLane: (owner, opts) => disp.lanes.gemini.acquire(owner, opts),
+      acquireVidsLane: (owner, opts) => vidsLane.acquire(owner, opts),
+      externalVidsBusyReason: () => vidsLane.busyReason(),
+      extensionSeenAgoMs: () => 1000,
+      ffmpegPath: () => 'ffmpeg',
+      geminiOrderGapMs: 0,
+      enqueueGeminiOrder: (cmd: any) => {
+        pending.set(String(cmd.commandId), cmd);
+        vidsOrderCount += 1;
+        setImmediate(() => {
+          fetch(`http://127.0.0.1:${port}/api/gemini-prod/order-result`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+              commandId: String(cmd.commandId),
+              ok: false,
+              limit: true,
+              error: 'Cuota de Google Vids agotada (You have 1s left / Exceeds your remaining quota; pre-generate)',
+            }),
+          }).catch(() => {});
+        });
+      },
+      dropGeminiOrder: (id) => pending.delete(id),
+    });
+
+    try {
+      await fetch(`http://127.0.0.1:${port}/api/gemini-prod/engine`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ docId: doc.id, engine: 'VIDS' }),
+      });
+      const startRes = await fetch(`http://127.0.0.1:${port}/api/gemini-prod/start`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          docId: doc.id,
+          scope: 'clips',
+          onlyClips: [1, 2],
+          review: false,
+          imageCheck: false,
+        }),
+      });
+      assert.equal(startRes.status, 200);
+      let finalSt: any = null;
+      for (let i = 0; i < 80; i++) {
+        await new Promise((r) => setTimeout(r, 50));
+        finalSt = await fetch(`http://127.0.0.1:${port}/api/gemini-prod/status?docId=${doc.id}`).then((r) => r.json());
+        if (finalSt && finalSt.running === false) break;
+      }
+
+      // 1. Clip 1 (people) hit pre-generate Vids quota -> videoAttempts MUST remain 0 (not incremented!)
+      assert.equal(vidsOrderCount, 1, 'Solo Clip 1 intentó Vids; Clip 2 recuperó del disco sin llamar a ningún motor');
+      const clip1State = Array.isArray(finalSt?.clips)
+        ? finalSt.clips.find((c: any) => Number(c?.n ?? c?.clipNumber) === 1)
+        : finalSt?.clips?.['1'];
+      assert.equal(clip1State?.videoAttempts, 0, 'Un rechazo pre-generate por cuota NO debe consumir un intento en clips con personas');
+      // 2. Clip 2 (people, downloaded_pending_save) STILL recovered cleanly even though Vids quota is now exhausted!
+      assert.equal(savedFiles.some((f) => f.startsWith('02_')), true, 'Clip 2 pendiente de guardar debe recuperarse aunque la cuota de Vids esté agotada');
+      assert.equal(readJournalEntry(disp.journalDir, seeded.orderId)?.status, 'completed');
+    } finally {
+      await new Promise((r) => server.close(r));
+    }
+  } finally {
+    fs.rmSync(tmp, { recursive: true, force: true });
+  }
+});

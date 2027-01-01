@@ -47360,6 +47360,18 @@ const flowLane = createFlowLaneController();
 // Hoja 1 — Reparto automático de 3 vías (Entrega A conectada bajo interruptor reparto-vias-activo)
 const threeLaneDispatcher = createThreeLaneDispatcher({
   baseDir: HUELLAS_STORE_ROOT,
+  isVidsQuotaExhausted: () => Boolean(typeof shortLaneQueue !== 'undefined' && shortLaneQueue?.isVidsQuotaExhausted?.()),
+  onVidsQuotaExhausted: (reason, untilMs) => {
+    if (typeof shortLaneQueue === 'undefined') return;
+    // Preserve any existing manual VIDS pause; otherwise propagate monthly Vids quota pause persistently to Hoja 2.
+    const vidsPaused = Boolean(shortLaneQueue.status()?.lanes?.VIDS?.paused);
+    if (!vidsPaused) {
+      shortLaneQueue.setLanePaused('VIDS', true, reason, {
+        quotaExhausted: true,
+        autoResumeAtMs: untilMs,
+      });
+    }
+  },
 });
 const geminiProdHandlers = registerGeminiProductionRoutes(app, {
   geminiTabsNow,

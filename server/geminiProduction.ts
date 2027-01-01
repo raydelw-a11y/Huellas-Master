@@ -488,6 +488,17 @@ export interface GeminiProdDeps {
   noteVidsIssue?: (reason: string) => void;
   /** Hoja 1 (Entrega B): write-ahead recovery + automatic 0 cr free-lane failover bridge (opt-in via reparto-vias-activo). */
   threeLaneBridge?: ThreeLaneLiveBridge;
+  /** Optional test/override executor for a single 0 cr Flow Lower Priority documentary clip failover. */
+  runFlowLowerPriorityDocClip?: (input: {
+    docId: string;
+    docTitle: string;
+    clipNumber: number;
+    prompt: string;
+    imagePath: string;
+    durationSec: number;
+    aspectRatio: '16:9' | '9:16';
+    shouldStop: () => boolean;
+  }) => Promise<{ ok: boolean; dataUrl?: string; error?: string; limit?: boolean; contentRefused?: boolean }>;
 }
 
 export const AUDIT_PROMPT_MAX_ATTACHMENTS = 4;
@@ -5345,7 +5356,7 @@ export function registerGeminiProductionRoutes(app: any, deps: GeminiProdDeps) {
         let finished = false;
         const triedFreeLanes = new Set<VideoLane>();
         let geminiGenericRetries = 0;
-        let overrideFreeLane: 'vids' | 'gemini' | null = null;
+        let overrideFreeLane: VideoLane | null = null;
         while (!finished) {
           if (stopNow()) return;
           imageFile = initialImageOf(listDir(clipsDir), n);
@@ -5383,15 +5394,6 @@ export function registerGeminiProductionRoutes(app: any, deps: GeminiProdDeps) {
               overrideFreeLane = null;
               say(job, `ℹ️ Clip ${n}: interruptor de reparto apagado; se anula el salto de vía alternativa.`);
             }
-            // Skeptic R2 #2: people clips under three-lane NEVER silently fall into Gemini when an earlier clip set vidsOff.
-            if (useThreeLaneLive && isPeopleClip && job.engine === 'VIDS' && vidsOff) {
-              st.video = 'error';
-              st.note = 'Google Vids está pausado por límite o fallos previos; este clip tiene personas y no se envía automáticamente a Gemini.';
-              say(job, `⚠️ Clip ${n}: ${st.note}`);
-              break;
-            }
-            const useVids = overrideFreeLane ? overrideFreeLane === 'vids' : job.engine === 'VIDS' && !vidsOff;
-            const activeLane: 'vids' | 'gemini' = useVids ? 'vids' : 'gemini';
             // Skeptic #2: resolve actual reference attachments & final prompt before fingerprinting.
             const beforeClipPrompt = docClips.find((c) => Number(c?.clipNumber) === n - 1)?.imagePrompt;
             const namedRefs = refAttachments(
@@ -5408,17 +5410,101 @@ export function registerGeminiProductionRoutes(app: any, deps: GeminiProdDeps) {
             const finalVidsPrompt = vidsPromptFor(clip, fallbackSec);
             const finalGeminiPrompt = videoPromptFor(clip, attachedRefs);
 
+            let startFrameHashForBridge = '';
+            let referenceHashesForBridge: Array<{ role: string; hash: string }> = [];
+            if (useThreeLaneLive) {
+              try {
+                startFrameHashForBridge = crypto.createHash('sha256').update(fs.readFileSync(imagePath)).digest('hex').slice(0, 24);
+              } catch {}
+              referenceHashesForBridge = attachedRefs.map((a, idx) => {
+                let h = '';
+                try {
+                  h = crypto.createHash('sha256').update(fs.readFileSync(a.file)).digest('hex').slice(0, 24);
+                } catch {
+                  h = `missing:${path.basename(a.file)}`;
+                }
+                return { role: `${idx}:${a.tag || path.basename(a.file)}`, hash: h };
+              });
+              referenceHashesForBridge.push({ role: 'durationSec', hash: String(fallbackSec) });
+            }
+            // Skeptic R2 #1: check for an already-downloaded recoverable MP4 BEFORE any Vids-quota short-circuit!
+            const hasRecoverableSaved = Boolean(
+              useThreeLaneLive &&
+                deps.threeLaneBridge?.hasRecoverableSavedOrder?.({
+                  docId: job.docId,
+                  docTitle: String(doc.title || ''),
+                  clipNumber: n,
+                  prompt: String(clip.videoPrompt || clip.imagePrompt || ''),
+                  imagePrompt: String(clip.imagePrompt || ''),
+                  startFrameHash: startFrameHashForBridge,
+                  referenceHashes: referenceHashesForBridge,
+                  isPeopleClip,
+                })
+            );
+
+            // Skeptic R2 #2: people clips under three-lane NEVER silently fall into Gemini or Flow when Vids is paused/quota-exhausted.
+            const vidsQuotaNow = Boolean(useThreeLaneLive && deps.threeLaneBridge?.isVidsQuotaExhausted?.());
+            if (!hasRecoverableSaved && useThreeLaneLive && isPeopleClip && job.engine === 'VIDS' && (vidsOff || vidsQuotaNow)) {
+              st.video = 'error';
+              st.note = vidsQuotaNow
+                ? 'Cuota mensual de Google Vids agotada; este clip tiene personas y no se envía a Vids ni cambia la regla de intentos con personas.'
+                : 'Google Vids está pausado por límite o fallos previos; este clip tiene personas y no se envía automáticamente a Gemini.';
+              say(job, `⚠️ Clip ${n}: ${st.note}`);
+              break;
+            }
+            const isFlowFailoverAvailable = () =>
+              Boolean(deps.runFlowLowerPriorityDocClip) || Boolean(flowCdpCache.ready);
+            // If Vids quota is already known exhausted before sending a non-people clip (and no downloaded MP4 is waiting to recover), jump immediately to Flow Lower Priority (0 cr) or Gemini without a wasted Vids pre-generate failure.
+            if (!hasRecoverableSaved && useThreeLaneLive && !isPeopleClip && !overrideFreeLane && job.engine === 'VIDS' && vidsQuotaNow) {
+              const preJump = deps.threeLaneBridge!.chooseLiveFailover({
+                docId: job.docId,
+                docTitle: String(doc.title || ''),
+                clipNumber: n,
+                currentLane: 'vids',
+                isPeopleClip: false,
+                rateLimited: true,
+                geminiRetriesUsed: geminiGenericRetries,
+                triedLanes: triedFreeLanes,
+                vidsBusy: true,
+                geminiBusy: Boolean(geminiMediaOwner),
+                flowAvailable: isFlowFailoverAvailable(),
+                flowBusy: Boolean(deps.externalFlowBusyReason?.()),
+                flowLowerPriority0CrConfirmed: isFlowFailoverAvailable(),
+                reason: 'Cuota mensual de Google Vids agotada',
+              });
+              if (preJump.action === 'failover') {
+                vidsOff = true;
+                triedFreeLanes.add('vids');
+                overrideFreeLane = preJump.lane;
+                say(job, `🔀 Clip ${n}: ${preJump.reason}`);
+              } else {
+                vidsOff = true;
+                st.video = 'error';
+                st.note = preJump.reason;
+                say(job, `⚠️ Clip ${n}: ${st.note}`);
+                break;
+              }
+            }
+            const activeLane: VideoLane = overrideFreeLane
+              ? overrideFreeLane
+              : job.engine === 'VIDS' && !vidsOff
+                ? 'vids'
+                : 'gemini';
+            const useVids = activeLane === 'vids';
+            const useFlow = activeLane === 'flow';
+
             let out: OrderOutcome = { ok: false, error: '' };
             let liveOrderId = '';
             let recoveredOrderId = '';
             let recoveredSha256 = '';
             let recoveredLane: VideoLane | '' = '';
             let vidsLaneClaim: { release: () => void } | null = null;
+            let flowLaneClaim: { release?: () => void } | null = null;
             st.video = 'working';
             st.videoAttempts += 1;
             job.current = { kind: 'video', clip: n, since: Date.now() };
             try {
-              // Skeptic #3: acquire Vids lane BEFORE recording a 'sent' journal entry so busy waits never leave orphan 'sent' records.
+              // Skeptic #3: acquire Vids or Flow lane BEFORE recording a 'sent' journal entry so busy waits never leave orphan 'sent' records.
               if (useVids) {
                 const lane = tryAcquireVidsLane(`vids-engine:${job.docId}:${n}`, { isAlive: () => activeDocId === job.docId });
                 if (!lane.ok) {
@@ -5430,6 +5516,16 @@ export function registerGeminiProductionRoutes(app: any, deps: GeminiProdDeps) {
                   continue;
                 }
                 vidsLaneClaim = lane;
+              } else if (useFlow && deps.acquireFlowLane) {
+                const lane = deps.acquireFlowLane(`flow-failover:${job.docId}:${n}`, { isAlive: () => activeDocId === job.docId });
+                if (!lane.ok) {
+                  st.videoAttempts -= 1;
+                  st.video = 'pending';
+                  say(job, `⏳ Clip ${n}: esperando Google Flow Lower Priority (${lane.busyReason || 'ocupado'}).`);
+                  await pause(15_000);
+                  continue;
+                }
+                flowLaneClaim = lane;
               }
               // Skeptic R2 #3: prepare Vids image BEFORE recording 'sent' in the journal so any prep failure never leaves an orphan 'sent' entry.
               const preparedVidsImage = useVids ? await vidsReadyImage(imagePath) : '';
@@ -5442,20 +5538,6 @@ export function registerGeminiProductionRoutes(app: any, deps: GeminiProdDeps) {
                 continue;
               }
               if (useThreeLaneLive) {
-                let startFrameHash = '';
-                try {
-                  startFrameHash = crypto.createHash('sha256').update(fs.readFileSync(imagePath)).digest('hex').slice(0, 24);
-                } catch {}
-                const referenceHashes = attachedRefs.map((a, idx) => {
-                  let h = '';
-                  try {
-                    h = crypto.createHash('sha256').update(fs.readFileSync(a.file)).digest('hex').slice(0, 24);
-                  } catch {
-                    h = `missing:${path.basename(a.file)}`;
-                  }
-                  return { role: `${idx}:${a.tag || path.basename(a.file)}`, hash: h };
-                });
-                referenceHashes.push({ role: 'durationSec', hash: String(fallbackSec) });
                 const pre = deps.threeLaneBridge!.beforeSend({
                   docId: job.docId,
                   docTitle: String(doc.title || ''),
@@ -5463,8 +5545,8 @@ export function registerGeminiProductionRoutes(app: any, deps: GeminiProdDeps) {
                   lane: activeLane,
                   prompt: String(clip.videoPrompt || clip.imagePrompt || ''),
                   imagePrompt: String(clip.imagePrompt || ''),
-                  startFrameHash,
-                  referenceHashes,
+                  startFrameHash: startFrameHashForBridge,
+                  referenceHashes: referenceHashesForBridge,
                   isPeopleClip,
                 });
                 if (pre.action === 'recover_saved') {
@@ -5513,26 +5595,57 @@ export function registerGeminiProductionRoutes(app: any, deps: GeminiProdDeps) {
                     if (liveOrderId) deps.threeLaneBridge?.recordFailure(liveOrderId, { cancelled: true, error: 'Producción detenida.' });
                     return;
                   }
-                  // Vids at its usage limit: people clips under three-lane NEVER jump to Gemini (Skeptic #4).
+                  // Vids at its usage limit: people clips under three-lane NEVER jump to Gemini or Flow (Skeptic #4).
                   if (!out.ok && isLimit(out)) {
                     if (liveOrderId) {
                       deps.threeLaneBridge?.recordFailure(liveOrderId, { error: String(out.error || ''), rateLimited: true });
                       liveOrderId = '';
                     }
                     if (useThreeLaneLive && isPeopleClip) {
+                      // Skeptic R2 #2: a pre-generate quota/limit rejection never generated a clip — rollback videoAttempts so paid attempts are never prematurely unlocked.
+                      st.videoAttempts = Math.max(0, st.videoAttempts - 1);
                       st.video = 'error';
-                      st.note = `Vids llegó a su límite en un clip con personas («${String(out.error || '').slice(0, 120)}»); no se cambia automáticamente a Gemini.`;
+                      st.note = `Vids llegó a su límite en un clip con personas («${String(out.error || '').slice(0, 120)}»); no se cambia automáticamente de vía.`;
                       say(job, `⚠️ Clip ${n}: ${st.note}`);
                       break;
                     }
                     vidsOff = true;
+                    triedFreeLanes.add('vids');
+                    if (useThreeLaneLive && deps.threeLaneBridge) {
+                      const next = deps.threeLaneBridge.chooseLiveFailover({
+                        docId: job.docId,
+                        docTitle: String(doc.title || ''),
+                        clipNumber: n,
+                        currentLane: 'vids',
+                        isPeopleClip: false,
+                        rateLimited: true,
+                        geminiRetriesUsed: geminiGenericRetries,
+                        triedLanes: triedFreeLanes,
+                        vidsBusy: true,
+                        geminiBusy: Boolean(geminiMediaOwner),
+                        flowAvailable: isFlowFailoverAvailable(),
+                        flowBusy: Boolean(deps.externalFlowBusyReason?.()),
+                        flowLowerPriority0CrConfirmed: isFlowFailoverAvailable(),
+                        reason: String(out.error || 'Vids llegó a su límite'),
+                      });
+                      if (next.action === 'failover') {
+                        overrideFreeLane = next.lane;
+                        st.videoAttempts -= 1;
+                        st.video = 'pending';
+                        say(job, `🔀 Clip ${n}: ${next.reason}`);
+                        continue;
+                      }
+                      st.video = 'error';
+                      st.note = next.reason;
+                      say(job, `⚠️ Clip ${n}: ${st.note}`);
+                      break;
+                    }
                     if (triedFreeLanes.has('gemini')) {
                       st.video = 'error';
                       st.note = `Vids llegó a su límite tras fallar Gemini («${String(out.error || '').slice(0, 120)}»); sin vía gratuita libre.`;
                       say(job, `⚠️ Clip ${n}: ${st.note}`);
                       break;
                     }
-                    triedFreeLanes.add('vids');
                     overrideFreeLane = null;
                     st.videoAttempts -= 1;
                     st.video = 'pending';
@@ -5546,6 +5659,124 @@ export function registerGeminiProductionRoutes(app: any, deps: GeminiProdDeps) {
                     vidsOff = true;
                     say(job, `⚠️ Vids falló dos veces seguidas («${String(out.error || '').slice(0, 120)}»); los videos siguientes se hacen en Gemini.`);
                   }
+                } else if (useFlow) {
+                  const docAspect: '16:9' | '9:16' =
+                    String(doc.productionType || '').toUpperCase().includes('9X16') ||
+                    String(doc.promptConfig?.SUB_OPCION_REELS || '').toUpperCase() === '9X16'
+                      ? '9:16'
+                      : '16:9';
+                  const flowMotion = `${cleanFlowPrompt(clip.videoPrompt || clip.imagePrompt)} ${VIDEO_STABILITY_RULES}`;
+                  say(job, `🎬 Clip ${n}: Flow (Lower Priority · 0 cr) está creando el video (intento ${st.videoAttempts})…`);
+                  if (deps.runFlowLowerPriorityDocClip) {
+                    out = await deps.runFlowLowerPriorityDocClip({
+                      docId: job.docId,
+                      docTitle: String(doc.title || ''),
+                      clipNumber: n,
+                      prompt: flowMotion,
+                      imagePath,
+                      durationSec: fallbackSec,
+                      aspectRatio: docAspect,
+                      shouldStop: stopNow,
+                    });
+                  } else {
+                    const openDriver = deps.openOwnFlowDriver || FlowCdpDriver.open;
+                    let drv: FlowCdpDriver | null = null;
+                    const dlDir = fs.mkdtempSync(path.join(os.tmpdir(), 'hm-doc-flow-0cr-'));
+                    try {
+                      drv = await openDriver(deps.dataDir, { keepBehind: Boolean(deps.closeIdleFlowChrome) && flowAutoCloseOn() });
+                      drv.refuseCredits = true;
+                      drv.approveOnce = true;
+                      drv.activeOrderBudget = { expectedFree: true, expectedCount: 1, maxCreditsPerItem: 0 };
+                      await drv.attachToFlowTab(job.flowProjectUrl);
+                      const proj = await drv.ensureProject(
+                        `Huellas · ${String(doc.title || job.docId).slice(0, 60)}`,
+                        docAspect,
+                        job.flowProjectUrl
+                      );
+                      if (proj.blocked?.blocked) {
+                        out = { ok: false, error: proj.blocked.reason };
+                      } else {
+                        if (proj.projectUrl && proj.projectUrl !== job.flowProjectUrl) {
+                          job.flowProjectUrl = proj.projectUrl;
+                          saveJob(job);
+                        }
+                        const projUrl = job.flowProjectUrl || proj.projectUrl || '';
+                        const dm = await drv.ensureDirectPromptMode?.({
+                          projectUrl: projUrl,
+                          mode: 'video',
+                          preferLowerPriority: true,
+                          aspectRatio: docAspect,
+                        });
+                        if (dm && !dm.ok) {
+                          out = { ok: false, error: dm.reason || 'No se pudo confirmar modo directo Video Lower Priority en Flow.' };
+                        } else {
+                          const preCheck = await drv.verifyCreditsDisplayed({
+                            maxCredits: 0,
+                            requireLowerPriority: true,
+                            requireVideoMode: true,
+                            allowDisabledWhenEmpty: true,
+                          });
+                          if ('reason' in preCheck) {
+                            out = { ok: false, error: preCheck.reason };
+                          } else {
+                            const att = await drv.attachApprovedOpeningImageDirect(imagePath, { projectUrl: projUrl });
+                            if ('error' in att) {
+                              out = { ok: false, error: att.error };
+                            } else {
+                              const snap = await drv.snapshotDirectGalleryKeys(projUrl);
+                              if ('error' in snap) {
+                                out = { ok: false, error: snap.error };
+                              } else {
+                                const sendRes = await drv.sendPromptAndWait(flowMotion, {
+                                  timeoutMs: 10 * 60 * 1000,
+                                  shouldStop: stopNow,
+                                  projectUrl: projUrl,
+                                  maxTotalCredits: 0,
+                                  maxCreditsPerItem: 0,
+                                  preferDirectMode: true,
+                                  beforeClickCheck: (pt) =>
+                                    drv!.verifyCreditsDisplayed({
+                                      maxCredits: 0,
+                                      requireLowerPriority: true,
+                                      requireVideoMode: true,
+                                      ...(pt ? { point: pt } : {}),
+                                    }),
+                                });
+                                if (sendRes.blocked) {
+                                  out = { ok: false, error: sendRes.blockedReason || 'Google Flow pidió verificación en Chrome.' };
+                                } else if (drv.creditsRefused || drv.creditsExceededReason) {
+                                  out = { ok: false, error: drv.creditsExceededReason || 'Flow no mostró 0 créditos: detenido antes de generar.' };
+                                } else if (!sendRes.ok) {
+                                  out = { ok: false, error: sendRes.error || 'Flow no devolvió el video.' };
+                                } else {
+                                  const dl = await drv.waitAndDownloadNewDirectVideo1080p(snap.keys, dlDir, {
+                                    projectUrl: projUrl,
+                                    timeoutMs: 10 * 60 * 1000,
+                                    shouldStop: stopNow,
+                                  });
+                                  if (!dl.ok || !('filePath' in dl) || !dl.filePath || !fs.existsSync(dl.filePath)) {
+                                    out = { ok: false, error: String(('error' in dl && dl.error) || 'No se pudo descargar el video 1080p de Flow.') };
+                                  } else {
+                                    const mp4Buf = fs.readFileSync(dl.filePath);
+                                    out = { ok: true, dataUrl: `data:video/mp4;base64,${mp4Buf.toString('base64')}` };
+                                  }
+                                }
+                              }
+                            }
+                          }
+                        }
+                      }
+                    } catch (e: any) {
+                      out = { ok: false, error: String(e?.message || e) };
+                    } finally {
+                      try {
+                        drv?.close();
+                      } catch {}
+                      try {
+                        fs.rmSync(dlDir, { recursive: true, force: true });
+                      } catch {}
+                    }
+                  }
                 } else {
                   say(job, `🎬 Clip ${n}: Gemini está creando el video de 10 s (intento ${st.videoAttempts}; tarda 2-4 min)…`);
                   out = await orderWithPatience('VIDEO', finalGeminiPrompt, [imagePath, ...attachedRefs.map((a) => a.file)], VIDEO_TIMEOUT_MS);
@@ -5554,6 +5785,8 @@ export function registerGeminiProductionRoutes(app: any, deps: GeminiProdDeps) {
             } finally {
               vidsLaneClaim?.release();
               vidsLaneClaim = null;
+              flowLaneClaim?.release?.();
+              flowLaneClaim = null;
             }
             if (stopNow()) {
               if (liveOrderId) deps.threeLaneBridge?.recordFailure(liveOrderId, { cancelled: true, error: 'Producción detenida.' });
@@ -5573,7 +5806,7 @@ export function registerGeminiProductionRoutes(app: any, deps: GeminiProdDeps) {
                   say(job, `⚠️ Clip ${n}: ${failRec.reason}`);
                   break;
                 }
-                if (failRec.canFailover && !isPeopleClip) {
+                if (failRec.canFailover && !isPeopleClip && activeLane !== 'flow') {
                   const next = deps.threeLaneBridge.chooseLiveFailover({
                     docId: job.docId,
                     docTitle: String(doc.title || ''),
@@ -5585,6 +5818,9 @@ export function registerGeminiProductionRoutes(app: any, deps: GeminiProdDeps) {
                     triedLanes: triedFreeLanes,
                     vidsBusy: Boolean(deps.externalVidsBusyReason?.()),
                     geminiBusy: Boolean(geminiMediaOwner),
+                    flowAvailable: isFlowFailoverAvailable(),
+                    flowBusy: Boolean(deps.externalFlowBusyReason?.()),
+                    flowLowerPriority0CrConfirmed: isFlowFailoverAvailable(),
                     reason: failRec.reason,
                   });
                   if (next.action === 'retry_same') {
