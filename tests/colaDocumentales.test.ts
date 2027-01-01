@@ -105,6 +105,39 @@ test('buildColaDocumentalesSnapshot marks FB <= 4GB as ready, > 4GB as needs_com
     const v15 = snap.items.find((x) => x.docId === 'doc-15')!;
     assert.equal(v15.networks.facebook.status, 'published');
     assert.equal(v15.facebookReadiness, 'published');
+    assert.equal(v31.rumbleReadiness, 'ready');
+    assert.equal(snap.counts.readyForFbOrRumble, 2);
+  } finally {
+    fs.rmSync(tmpDir, { recursive: true, force: true });
+  }
+});
+
+test('buildColaDocumentalesSnapshot parses rumble-documentales-completos.md automatically when present', () => {
+  const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'cola-docs-rb-'));
+  try {
+    fs.writeFileSync(
+      path.join(tmpDir, 'rumble-documentales-completos.md'),
+      [
+        '**Fecha y hora de auditoría:** `01/01/2027`',
+        '| # | Fecha | Dur. | Idioma | Título | Enlace |',
+        '| ---: | :--- | :---: | :---: | :--- | :--- |',
+        '| 1 | 26 dic 2026 | 08:55 | EN | Construcción del Titanic | [v7kjo1g](https://rumble.com/v7kjo1g) |',
+      ].join('\n')
+    );
+    const snap = buildColaDocumentalesSnapshot({
+      docs: [
+        { id: 'doc-16', title: 'Video 16 Construcción del Titanic', downloadFolderPath: '' },
+        { id: 'doc-35', title: 'Video 35 1715 Treasure Fleet', downloadFolderPath: '' },
+      ],
+      inventoriesDir: tmpDir,
+      scanCopies: () => [],
+    });
+    const v16 = snap.items.find((x) => x.docId === 'doc-16')!;
+    assert.equal(v16.networks.rumble.status, 'published');
+    assert.equal(v16.networks.rumble.url, 'https://rumble.com/v7kjo1g');
+    assert.equal(v16.rumbleReadiness, 'published');
+    const v35 = snap.items.find((x) => x.docId === 'doc-35')!;
+    assert.equal(v35.networks.rumble.status, 'not_published');
   } finally {
     fs.rmSync(tmpDir, { recursive: true, force: true });
   }

@@ -3,7 +3,8 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 type DocNetworkKey = 'youtube' | 'facebook' | 'rumble' | 'tiktok';
 type DocNetworkStatus = 'published' | 'not_published' | 'unverified';
 type DocFacebookReadiness = 'ready' | 'needs_compression' | 'published' | 'in_icloud' | 'no_copy';
-type DocFilterKey = 'all' | 'ready_fb' | 'missing_fb' | 'over_4gb' | 'missing_ok' | 'published_yt';
+type DocRumbleReadiness = 'ready' | 'published' | 'in_icloud' | 'no_copy';
+type DocFilterKey = 'all' | 'ready_fb_rumble' | 'published_rumble' | 'missing_fb' | 'over_4gb' | 'missing_ok' | 'published_yt';
 
 interface DocNetworkRecord {
   status: DocNetworkStatus;
@@ -35,6 +36,8 @@ interface ColaDocumentalEntry {
   raydelOkBy: string;
   facebookReadiness: DocFacebookReadiness;
   facebookReadyCopy: DocExportFileInfo | null;
+  rumbleReadiness?: DocRumbleReadiness;
+  rumbleReadyCopy?: DocExportFileInfo | null;
   copies: DocExportFileInfo[];
   networks: Record<DocNetworkKey, DocNetworkRecord>;
   notes: string;
@@ -53,7 +56,10 @@ interface ColaDocumentalesSnapshot {
   counts?: {
     total: number;
     readyForFacebook: number;
+    readyForRumble?: number;
+    readyForFbOrRumble?: number;
     missingOnFacebook: number;
+    missingOnRumble?: number;
     needsCompressionForFacebook: number;
     missingRaydelOk: number;
     publishedYoutube: number;
@@ -167,10 +173,18 @@ export const ColaDocumentalesSection: React.FC<ColaDocumentalesSectionProps> = (
   const filtered = useMemo(() => {
     const q = search.trim().toLowerCase();
     return items.filter((it) => {
-      if (filter === 'ready_fb' && it.facebookReadiness !== 'ready') return false;
+      if (
+        filter === 'ready_fb_rumble' &&
+        it.facebookReadiness !== 'ready' &&
+        it.rumbleReadiness !== 'ready' &&
+        it.networks.rumble.status !== 'published'
+      ) {
+        return false;
+      }
+      if (filter === 'published_rumble' && it.networks.rumble.status !== 'published') return false;
       if (filter === 'missing_fb' && it.networks.facebook.status === 'published') return false;
       if (filter === 'over_4gb' && it.facebookReadiness !== 'needs_compression') return false;
-      if (filter === 'missing_ok' && (it.raydelOk || it.facebookReadiness !== 'ready')) return false;
+      if (filter === 'missing_ok' && (it.raydelOk || (it.facebookReadiness !== 'ready' && it.rumbleReadiness !== 'ready'))) return false;
       if (filter === 'published_yt' && it.networks.youtube.status !== 'published') return false;
       if (q) {
         const hay = `${it.title} ${it.docId} ${it.videoNumber ?? ''} ${it.notes} ${it.copies.map((c) => c.fileName).join(' ')}`.toLowerCase();
@@ -180,9 +194,13 @@ export const ColaDocumentalesSection: React.FC<ColaDocumentalesSectionProps> = (
     });
   }, [items, filter, search]);
 
+  const readyFbRumbleCount = items.filter(
+    (it) => it.facebookReadiness === 'ready' || it.rumbleReadiness === 'ready' || it.networks.rumble.status === 'published'
+  ).length;
   const filterPills: Array<{ key: DocFilterKey; label: string; count: number }> = [
     { key: 'all', label: 'Todos', count: counts?.total ?? items.length },
-    { key: 'ready_fb', label: '✅ Listos para FB', count: counts?.readyForFacebook ?? 0 },
+    { key: 'ready_fb_rumble', label: '✅ Listos para FB / Rumble', count: readyFbRumbleCount },
+    { key: 'published_rumble', label: '🟢 Subidos a Rumble', count: counts?.publishedRumble ?? 0 },
     { key: 'missing_fb', label: '⬜ Falta en FB', count: counts?.missingOnFacebook ?? 0 },
     { key: 'over_4gb', label: '⚠️ Pesa > 4 GB', count: counts?.needsCompressionForFacebook ?? 0 },
     { key: 'missing_ok', label: '⏳ Falta OK', count: counts?.missingRaydelOk ?? 0 },
@@ -291,6 +309,15 @@ export const ColaDocumentalesSection: React.FC<ColaDocumentalesSectionProps> = (
                     <span className={`text-[11px] font-bold px-2 py-0.5 rounded-full border ${fbMeta.badgeClass}`}>
                       {fbMeta.label}
                     </span>
+                    {doc.networks.rumble.status === 'published' ? (
+                      <span className="text-[10px] font-bold px-2 py-0.5 rounded-full border bg-emerald-500/20 text-emerald-200 border-emerald-400/40">
+                        🟢 En Rumble{doc.networks.rumble.lang ? ` (${doc.networks.rumble.lang})` : ''}
+                      </span>
+                    ) : doc.rumbleReadiness === 'ready' && doc.rumbleReadyCopy ? (
+                      <span className="text-[10px] font-bold px-2 py-0.5 rounded-full border bg-teal-500/15 text-teal-200 border-teal-400/35">
+                        📦 Copia lista Rumble ({doc.rumbleReadyCopy.sizeGb.toFixed(2)} GB)
+                      </span>
+                    ) : null}
                     <span
                       className={`text-[10px] font-bold px-2 py-0.5 rounded-full border ${
                         doc.raydelOk

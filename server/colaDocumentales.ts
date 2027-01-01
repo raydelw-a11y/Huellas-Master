@@ -24,6 +24,7 @@ import path from 'node:path';
 export type DocNetworkKey = 'youtube' | 'facebook' | 'rumble' | 'tiktok';
 export type DocNetworkStatus = 'published' | 'not_published' | 'unverified';
 export type DocFacebookReadiness = 'ready' | 'needs_compression' | 'published' | 'in_icloud' | 'no_copy';
+export type DocRumbleReadiness = 'ready' | 'published' | 'in_icloud' | 'no_copy';
 
 export const FACEBOOK_MAX_BYTES = 4_000_000_000; // 4.00 GB conservative decimal Facebook hard limit (Skeptic #2)
 
@@ -57,6 +58,8 @@ export interface ColaDocumentalEntry {
   raydelOkBy: string;
   facebookReadiness: DocFacebookReadiness;
   facebookReadyCopy: DocExportFileInfo | null;
+  rumbleReadiness: DocRumbleReadiness;
+  rumbleReadyCopy: DocExportFileInfo | null;
   copies: DocExportFileInfo[];
   networks: Record<DocNetworkKey, DocNetworkRecord>;
   notes: string;
@@ -75,7 +78,10 @@ export interface ColaDocumentalesSnapshot {
   counts: {
     total: number;
     readyForFacebook: number;
+    readyForRumble: number;
+    readyForFbOrRumble: number;
     missingOnFacebook: number;
+    missingOnRumble: number;
     needsCompressionForFacebook: number;
     missingRaydelOk: number;
     publishedYoutube: number;
@@ -96,7 +102,7 @@ export interface DocStoreDocLike {
 }
 
 export interface ParsedInventoryRow {
-  network: 'youtube' | 'facebook' | 'tiktok';
+  network: 'youtube' | 'facebook' | 'rumble' | 'tiktok';
   date: string;
   duration: string;
   lang: string;
@@ -174,14 +180,15 @@ function extractAuditDate(md: string): string {
   return '';
 }
 
-/** Parses `youtube-documentales-completos.md`, `facebook-documentales-completos.md`, or `tiktok-documentales-completos.md`. */
+/** Parses `youtube`, `facebook`, `rumble`, or `tiktok` documentary inventory markdown tables. */
 export function parseDocumentalesInventoryMd(
   md: string,
-  network: 'youtube' | 'facebook' | 'tiktok'
+  network: 'youtube' | 'facebook' | 'rumble' | 'tiktok'
 ): { auditDate: string; rows: ParsedInventoryRow[] } {
   const auditDate = extractAuditDate(md);
   const rows: ParsedInventoryRow[] = [];
-  let inBlock1 = network === 'youtube';
+  const hasBlock1Heading = /^##\s+Bloque\s+1\b/im.test(String(md || ''));
+  let inBlock1 = network === 'youtube' || !hasBlock1Heading;
   for (const rawLine of String(md || '').split(/\r?\n/)) {
     const line = rawLine.trim();
     if (/^##\s+Bloque\s+1\b/i.test(line)) {
@@ -216,7 +223,7 @@ export function parseDocumentalesInventoryMd(
         url,
         explicitDocId: '',
       });
-    } else if (network === 'facebook') {
+    } else if (network === 'facebook' || network === 'rumble') {
       // | # | Fecha | Dur. | Idioma | Título | Enlace |
       if (parts.length < 6) continue;
       const date = parts[1].replace(/`/g, '').trim();
@@ -355,7 +362,7 @@ export function buildColaDocumentalesSnapshot(opts: {
   const invDir = opts.inventoriesDir || path.join(os.homedir(), 'claude', 'despachador', 'copias');
   const scanner = opts.scanCopies || scanDocExportCopies;
 
-  const readInv = (file: string, net: 'youtube' | 'facebook' | 'tiktok') => {
+  const readInv = (file: string, net: 'youtube' | 'facebook' | 'rumble' | 'tiktok') => {
     const p = path.join(invDir, file);
     if (!fs.existsSync(p)) return { exists: false, auditDate: '', rows: [] as ParsedInventoryRow[] };
     try {
@@ -368,6 +375,7 @@ export function buildColaDocumentalesSnapshot(opts: {
 
   const ytInv = readInv('youtube-documentales-completos.md', 'youtube');
   const fbInv = readInv('facebook-documentales-completos.md', 'facebook');
+  const rbInv = readInv('rumble-documentales-completos.md', 'rumble');
   const ttInv = readInv('tiktok-documentales-completos.md', 'tiktok');
 
   const emptyNet = (audited: boolean): DocNetworkRecord => ({
@@ -412,11 +420,13 @@ export function buildColaDocumentalesSnapshot(opts: {
       raydelOkBy: '',
       facebookReadiness: 'no_copy',
       facebookReadyCopy: null,
+      rumbleReadiness: 'no_copy',
+      rumbleReadyCopy: null,
       copies,
       networks: {
         youtube: emptyNet(ytInv.exists),
         facebook: emptyNet(fbInv.exists),
-        rumble: emptyNet(false), // Rumble has no full audit yet -> always 'unverified' unless verified in cola/overrides
+        rumble: emptyNet(rbInv.exists),
         tiktok: emptyNet(ttInv.exists),
       },
       notes: '',
@@ -478,11 +488,13 @@ export function buildColaDocumentalesSnapshot(opts: {
         raydelOkBy: '',
         facebookReadiness: 'no_copy',
         facebookReadyCopy: null,
+        rumbleReadiness: 'no_copy',
+        rumbleReadyCopy: null,
         copies: [],
         networks: {
           youtube: emptyNet(ytInv.exists),
           facebook: emptyNet(fbInv.exists),
-          rumble: emptyNet(false),
+          rumble: emptyNet(rbInv.exists),
           tiktok: emptyNet(ttInv.exists),
         },
         notes: 'Histórico (sin carpeta activa en la página)',
@@ -500,10 +512,11 @@ export function buildColaDocumentalesSnapshot(opts: {
     };
   };
 
-  // Attach in order: TikTok first (has explicit docIds!), then YouTube, then Facebook
+  // Attach in order: TikTok first (has explicit docIds!), then YouTube, then Facebook, then Rumble
   for (const r of ttInv.rows) attachInventoryRow(r);
   for (const r of ytInv.rows) attachInventoryRow(r);
   for (const r of fbInv.rows) attachInventoryRow(r);
+  for (const r of rbInv.rows) attachInventoryRow(r);
 
   // 2) Overlay documentary items from cola.json
   for (const item of Array.isArray(opts.colaItems) ? opts.colaItems : []) {
@@ -615,6 +628,31 @@ export function buildColaDocumentalesSnapshot(opts: {
       e.facebookReadiness = 'no_copy';
       e.facebookReadyCopy = null;
     }
+
+    // Rumble readiness: prefer explicit rumble MP4 (EN first), else any local <= 15 GB MP4 (e.g. 4K Facebook EN/ES copy)
+    const rumbleMaxBytes = 15_000_000_000;
+    const rbLocal = e.copies
+      .filter((c) => !c.inIcloud && c.sizeBytes <= rumbleMaxBytes)
+      .sort(
+        (a, b) =>
+          (b.network === 'rumble' ? 1 : 0) - (a.network === 'rumble' ? 1 : 0) ||
+          (b.lang === 'EN' ? 1 : 0) - (a.lang === 'EN' ? 1 : 0) ||
+          b.sizeBytes - a.sizeBytes
+      );
+    const rbIcloud = e.copies.filter((c) => c.inIcloud && (c.network === 'rumble' || c.network === 'facebook'));
+    if (e.networks.rumble.status === 'published') {
+      e.rumbleReadiness = 'published';
+      e.rumbleReadyCopy = rbLocal[0] || null;
+    } else if (rbLocal.length > 0) {
+      e.rumbleReadiness = 'ready';
+      e.rumbleReadyCopy = rbLocal[0];
+    } else if (rbIcloud.length > 0) {
+      e.rumbleReadiness = 'in_icloud';
+      e.rumbleReadyCopy = rbIcloud[0];
+    } else {
+      e.rumbleReadiness = 'no_copy';
+      e.rumbleReadyCopy = null;
+    }
   }
 
   // Sort: Ready for FB first, then needs_compression, then docstore newest videoNumber desc, then inventory_only
@@ -642,14 +680,17 @@ export function buildColaDocumentalesSnapshot(opts: {
       youtube: ytInv.auditDate || 'Sin auditoría',
       facebook: fbInv.auditDate || 'Sin auditoría',
       tiktok: ttInv.auditDate || 'Sin auditoría',
-      rumble: 'Sin auditoría completa (solo enlaces verificados)',
+      rumble: rbInv.exists ? rbInv.auditDate || 'Auditado' : 'Sin auditoría completa (solo enlaces verificados)',
     },
     counts: {
       total: entries.length,
       readyForFacebook: entries.filter((e) => e.facebookReadiness === 'ready').length,
+      readyForRumble: entries.filter((e) => e.rumbleReadiness === 'ready').length,
+      readyForFbOrRumble: entries.filter((e) => e.facebookReadiness === 'ready' || e.rumbleReadiness === 'ready').length,
       missingOnFacebook: entries.filter((e) => e.networks.facebook.status !== 'published').length,
+      missingOnRumble: entries.filter((e) => e.networks.rumble.status !== 'published').length,
       needsCompressionForFacebook: entries.filter((e) => e.facebookReadiness === 'needs_compression').length,
-      missingRaydelOk: entries.filter((e) => !e.raydelOk && e.facebookReadiness === 'ready').length,
+      missingRaydelOk: entries.filter((e) => !e.raydelOk && (e.facebookReadiness === 'ready' || e.rumbleReadiness === 'ready')).length,
       publishedYoutube: entries.filter((e) => e.networks.youtube.status === 'published').length,
       publishedFacebook: entries.filter((e) => e.networks.facebook.status === 'published').length,
       publishedRumble: entries.filter((e) => e.networks.rumble.status === 'published').length,
