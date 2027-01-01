@@ -29714,14 +29714,25 @@ function ensureDocDesignForShort(
 
     const built = buildUniqueAutoDocDesign(resolvedDocId, [...latestList, ...latestTextDesigns], legacyDocStyle);
     const now = Date.now();
-    const nextList = latestList.slice();
     const savedDesign = { ...built.design, editedAt: now };
-    nextList[latestIdx] = {
-      ...latestList[latestIdx],
-      docGraphicsDesign: savedDesign,
-      updatedAt: new Date(now).toISOString(),
-    };
-    writeDocumentaries(nextList);
+    const designSaved = patchDocFieldsExact(
+      liveDocs,
+      resolvedDocId,
+      [{ p: ['docGraphicsDesign'], k: 'set', nv: savedDesign }],
+      { origin: { kind: 'server', actor: 'ensure-doc-design' } },
+      () => {
+        const nextList = latestList.slice();
+        nextList[latestIdx] = {
+          ...latestList[latestIdx],
+          docGraphicsDesign: savedDesign,
+          updatedAt: new Date(now).toISOString(),
+        };
+        return Boolean(writeDocumentaries(nextList));
+      }
+    );
+    if (!designSaved.ok) {
+      return { docId: resolvedDocId, design: savedDesign, created: false, error: designSaved.reason || 'writes_paused' };
+    }
     console.log(
       `[DocDesign] ${resolvedDocId}: creado y guardado (${savedDesign.posterFont}/${savedDesign.textFont}, ` +
         `${savedDesign.accent}/${savedDesign.paper}` +
@@ -45670,22 +45681,42 @@ app.post('/api/system/confirm-remote-rename', (req, res) => {
     try {
       const list = readDocumentaries();
       const idx = list.findIndex((d) => d && d.id === docId);
-      if (idx !== -1) {
-        list[idx] = {
-          ...list[idx],
-          ...(videoName ? { geminiChatTitle: videoName } : {}),
-          promptConfig: {
-            ...(list[idx].promptConfig || {}),
-            ...(commandId ? { REMOTE_RENAME_ACK_ID: commandId } : {}),
-            REMOTE_RENAME_ACK_STATUS: 'all_completed',
-            REMOTE_RENAME_MAIN_OK: String(mainRenamed),
-            REMOTE_RENAME_DEEP_OK: String(deepRenamed),
-          },
-          updatedAt: new Date().toISOString(),
-        };
-        ackNotSaved = writeDocumentaries(list) === null;
+      if (idx === -1) {
+        ackNotSaved = true;
+      } else {
+        const renameOps: Array<{ p: string[]; k: 'set'; nv: unknown }> = [
+          ...(videoName ? [{ p: ['geminiChatTitle'], k: 'set' as const, nv: videoName }] : []),
+          ...(commandId ? [{ p: ['promptConfig', 'REMOTE_RENAME_ACK_ID'], k: 'set' as const, nv: commandId }] : []),
+          { p: ['promptConfig', 'REMOTE_RENAME_ACK_STATUS'], k: 'set', nv: 'all_completed' },
+          { p: ['promptConfig', 'REMOTE_RENAME_MAIN_OK'], k: 'set', nv: String(mainRenamed) },
+          { p: ['promptConfig', 'REMOTE_RENAME_DEEP_OK'], k: 'set', nv: String(deepRenamed) },
+        ];
+        const renameRes = patchDocFieldsExact(
+          liveDocs,
+          docId,
+          renameOps,
+          { origin: { kind: 'server', actor: 'confirm-remote-rename' } },
+          () => {
+            list[idx] = {
+              ...list[idx],
+              ...(videoName ? { geminiChatTitle: videoName } : {}),
+              promptConfig: {
+                ...(list[idx].promptConfig || {}),
+                ...(commandId ? { REMOTE_RENAME_ACK_ID: commandId } : {}),
+                REMOTE_RENAME_ACK_STATUS: 'all_completed',
+                REMOTE_RENAME_MAIN_OK: String(mainRenamed),
+                REMOTE_RENAME_DEEP_OK: String(deepRenamed),
+              },
+              updatedAt: new Date().toISOString(),
+            };
+            return writeDocumentaries(list) !== null;
+          }
+        );
+        ackNotSaved = !renameRes.ok;
       }
-    } catch {}
+    } catch {
+      ackNotSaved = true;
+    }
   }
   // J10 (§3.2): the «all_completed» ACK and ok:true only once the documentary says so
   if (ackNotSaved) {
@@ -45722,39 +45753,63 @@ function expireStaleRunningStage3JobsServer(): void {
     // status that is never saved); a stale job is expired once writes are accepted again
     if (!docsWritesAccepted()) return;
     const list = readDocumentaries();
-    let mutated = false;
+    let anySaved = false;
+    let legacyMutated = false;
+    const legacyAckQueue: Array<{ commandId: string; docId: string; stageNumber: number }> = [];
+    const clearPendingForDocStage = (targetDocId: string, stageNum: number) => {
+      for (const [k, v] of pendingGeminiCommands.entries()) {
+        if (v.docId === targetDocId && (v.stageNumber === stageNum || v.stageNumber === 505)) {
+          pendingGeminiCommands.delete(k);
+        }
+      }
+    };
     for (let i = 0; i < list.length; i++) {
       const d = list[i];
       const stale = staleStage3Job(d, now);
       if (!stale) continue;
       try {
         const { cmd, stageNumber: stNum } = stale;
-        {
-          for (const [k, v] of pendingGeminiCommands.entries()) {
-            if (v.docId === d.id && (v.stageNumber === stNum || v.stageNumber === 505)) {
-              pendingGeminiCommands.delete(k);
-            }
+        const errMsg = 'Tiempo agotado esperando respuesta de Gemini Web (auto-recuperado).';
+        const ackCmdId = String(cmd?.commandId || d.promptConfig?.REMOTE_GEMINI_STAGE_ACK_ID || '');
+        if (liveDocs.storeOn) {
+          const patchRes = patchDocFieldsExact(
+            liveDocs,
+            d.id,
+            [
+              { p: ['promptConfig', 'REMOTE_GEMINI_STAGE_STATUS'], k: 'set', nv: 'failed' },
+              { p: ['promptConfig', 'REMOTE_GEMINI_STAGE_ERROR'], k: 'set', nv: errMsg },
+            ],
+            { origin: { kind: 'server', actor: 'expire-stale-stage3' } },
+            () => false
+          );
+          if (patchRes.ok) {
+            clearPendingForDocStage(d.id, stNum);
+            anySaved = true;
+            publishRemoteMacAck({ commandId: ackCmdId, docId: d.id, status: 'gemini_stage_failed' });
           }
+        } else {
           list[i] = {
             ...d,
             promptConfig: {
               ...(d.promptConfig || {}),
               REMOTE_GEMINI_STAGE_STATUS: 'failed',
-              REMOTE_GEMINI_STAGE_ERROR: 'Tiempo agotado esperando respuesta de Gemini Web (auto-recuperado).',
+              REMOTE_GEMINI_STAGE_ERROR: errMsg,
             },
             updatedAt: new Date().toISOString(),
           };
-          mutated = true;
-          publishRemoteMacAck({
-            commandId: String(cmd?.commandId || d.promptConfig?.REMOTE_GEMINI_STAGE_ACK_ID || ''),
-            docId: d.id,
-            status: 'gemini_stage_failed',
-          });
+          legacyMutated = true;
+          legacyAckQueue.push({ commandId: ackCmdId, docId: d.id, stageNumber: stNum });
         }
       } catch {}
     }
-    if (mutated) {
-      writeDocumentaries(list);
+    if (legacyMutated && writeDocumentaries(list) !== null) {
+      anySaved = true;
+      for (const a of legacyAckQueue) {
+        clearPendingForDocStage(a.docId, a.stageNumber);
+        publishRemoteMacAck({ commandId: a.commandId, docId: a.docId, status: 'gemini_stage_failed' });
+      }
+    }
+    if (anySaved) {
       pushStageResultNow().catch(() => null);
     }
   } catch {}
@@ -45788,18 +45843,25 @@ function enqueueRemoteGeminiStageFromDoc(doc: any): boolean {
       processedRemoteCommandIds.add(cmd.commandId);
       if (docsWritesAccepted()) {
         try {
-          const list = readDocumentaries();
-          const idx = list.findIndex((d) => d && d.id === doc.id);
-          if (idx !== -1) {
-            list[idx] = {
-              ...list[idx],
-              promptConfig: {
-                ...(list[idx].promptConfig || {}),
-                REMOTE_GEMINI_STAGE_ACK_ID: cmd.commandId,
-              },
-            };
-            writeDocumentaries(list);
-          }
+          patchDocFieldsExact(
+            liveDocs,
+            doc.id,
+            [{ p: ['promptConfig', 'REMOTE_GEMINI_STAGE_ACK_ID'], k: 'set', nv: cmd.commandId }],
+            { origin: { kind: 'server', actor: 'remote-stage-burst-ack' } },
+            () => {
+              const list = readDocumentaries();
+              const idx = list.findIndex((d) => d && d.id === doc.id);
+              if (idx === -1) return false;
+              list[idx] = {
+                ...list[idx],
+                promptConfig: {
+                  ...(list[idx].promptConfig || {}),
+                  REMOTE_GEMINI_STAGE_ACK_ID: cmd.commandId,
+                },
+              };
+              return writeDocumentaries(list) !== null;
+            }
+          );
         } catch {}
       }
       console.log(`[RemoteGeminiStage] Ignorado duplicado en ráfaga ${cmd.commandId} (${burstKey})`);
@@ -45819,24 +45881,38 @@ function enqueueRemoteGeminiStageFromDoc(doc: any): boolean {
     }
 
     // Persist idempotency (survives server restarts) + status for the phone
-    let statusSaved = true;
+    let statusSaved = false;
     try {
-      const list = readDocumentaries();
-      const idx = list.findIndex((d) => d && d.id === doc.id);
-      if (idx !== -1) {
-        list[idx] = {
-          ...list[idx],
-          promptConfig: {
-            ...(list[idx].promptConfig || {}),
-            REMOTE_GEMINI_STAGE_ACK_ID: cmd.commandId,
-            REMOTE_GEMINI_STAGE_STATUS: 'running',
-            REMOTE_GEMINI_STAGE_ERROR: '',
-          },
-          updatedAt: new Date().toISOString(),
-        };
-        statusSaved = writeDocumentaries(list) !== null;
-      }
-    } catch {}
+      const saveRes = patchDocFieldsExact(
+        liveDocs,
+        doc.id,
+        [
+          { p: ['promptConfig', 'REMOTE_GEMINI_STAGE_ACK_ID'], k: 'set', nv: cmd.commandId },
+          { p: ['promptConfig', 'REMOTE_GEMINI_STAGE_STATUS'], k: 'set', nv: 'running' },
+          { p: ['promptConfig', 'REMOTE_GEMINI_STAGE_ERROR'], k: 'set', nv: '' },
+        ],
+        { origin: { kind: 'server', actor: 'remote-stage-enqueue' } },
+        () => {
+          const list = readDocumentaries();
+          const idx = list.findIndex((d) => d && d.id === doc.id);
+          if (idx === -1) return true;
+          list[idx] = {
+            ...list[idx],
+            promptConfig: {
+              ...(list[idx].promptConfig || {}),
+              REMOTE_GEMINI_STAGE_ACK_ID: cmd.commandId,
+              REMOTE_GEMINI_STAGE_STATUS: 'running',
+              REMOTE_GEMINI_STAGE_ERROR: '',
+            },
+            updatedAt: new Date().toISOString(),
+          };
+          return writeDocumentaries(list) !== null;
+        }
+      );
+      statusSaved = saveRes.ok;
+    } catch {
+      statusSaved = false;
+    }
     if (!statusSaved) {
       // Not saved (J10): no ACK, not enqueued, not processed; the burst guard goes back to what it was, so the retry on
       // a later tick is not taken for a duplicate of itself
