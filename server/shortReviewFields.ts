@@ -101,6 +101,39 @@ export function viralQuestionFields(deps: ShortFieldsDeps, piece: { id: string; 
   const fileName = path.basename(piece.file);
   const n = fileName.match(/(?:^|_)Viral_Clip_0*(\d+)_/i);
   if (n) fields.CLIP_NUMBER = n[1];
+
+  // 0-repetition original viral recipe (`data/viral-clips/originals/<docId>/<clipId>.json`):
+  // when the video being reviewed is the mounted original video built from this recipe version,
+  // use the original recipe's title + script (never the legacy 1:1 documentary excerpt/title!).
+  const original = readJson(path.join(deps.viralDir, 'originals', piece.docId, `${piece.id}.json`));
+  const origVideoFile = original?.video?.fileName ? path.basename(String(original.video.fileName)) : '';
+  const origMatchesFile = Boolean(origVideoFile && origVideoFile === fileName);
+  const origRecipeAt = Number(original?.video?.recipeAt || 0);
+  const origSavedAt = Number(original?.at || 0);
+  const origMatchesVersion = !origRecipeAt || !origSavedAt || origRecipeAt === origSavedAt;
+  if (origMatchesFile && origMatchesVersion && original?.recipe && typeof original.recipe === 'object') {
+    const rec = original.recipe;
+    const origTitle = clean(
+      original.video?.title || (lang === 'en' ? rec.textsEn?.title || rec.title : rec.title),
+      200
+    );
+    if (origTitle) {
+      fields.HOOK_BANNER_TITLE = deps.onScreenTitle ? clean(deps.onScreenTitle(origTitle, lang), 200) || origTitle : origTitle;
+    }
+    const lines = Array.isArray(rec.lines) ? rec.lines : [];
+    const said = lines
+      .map((l: any) => String(lang === 'en' ? l?.en?.text || '' : l?.text || '').trim())
+      .filter(Boolean)
+      .join(' ')
+      .replace(/\s+/g, ' ')
+      .trim();
+    if (said && said.length <= 4000) {
+      fields.EXPECTED_TRANSCRIPT = said;
+      fields.LAST_WORDS = said.split(/\s+/).slice(-5).join(' ');
+    }
+    return { question: 'viral', fields, title: origTitle };
+  }
+
   if (!clip) return { question: 'viral', fields, title: '' };
 
   const texts = clip.textsByLang?.[lang] || {};
