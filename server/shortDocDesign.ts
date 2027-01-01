@@ -1,13 +1,18 @@
 // Pure helpers ensuring every documentary short (Viral Clips, original-material virals, and trailers)
 // always uses its own unique `DocGraphicsDesign` — recovering from legacy saved clip styles when present,
 // or generating and persisting a distinct non-colliding design when a documentary has none yet.
+import crypto from 'node:crypto';
+import fs from 'node:fs';
 import path from 'node:path';
 import {
+  buildDocDesignRequest,
   CLASSIC_GRAPHICS_MOTION,
   DEFAULT_DOC_DESIGN_FORMATS,
+  docGraphicsDesignOf,
   docGraphicsFontsFor,
   makeDocGraphicsDesignUnique,
   normalizeDocGraphicsDesign,
+  parseDocGraphicsDesignAnswer,
   usedDocGraphicsSignatures,
   type DocGraphicsDesign,
 } from '../src/utils/docGraphicsDesign';
@@ -290,5 +295,170 @@ export function summarizeDocDesign(design: DocGraphicsDesign | null | undefined)
     texture: design.look?.texture || 'none',
     source: design.source || 'hand',
     locked: Boolean(design.locked),
+  };
+}
+
+// ---------------------------------------------------------------------------
+// Text-source (`texto-*`) design persistence & automatic Gemini design request
+// ---------------------------------------------------------------------------
+
+const SAFE_TEXT_DOC_ID_RE = /^texto-[a-z0-9._-]{1,120}$/i;
+
+export function isTextSourceDocId(docId: unknown): docId is string {
+  const s = String(docId || '').trim();
+  return SAFE_TEXT_DOC_ID_RE.test(s) && !s.includes('..');
+}
+
+/**
+ * Extracts a `texto-*` source id from a folder path when a caller passes only `docRootFolder`
+ * (e.g. `.../text-workspaces/texto-ep-02-video-mariel-1980` or `.../texto-ep-04-alcatraz-1962/07_Viral_Clips/...`).
+ */
+export function resolveTextSourceIdFromFolder(docRootFolder?: string): string {
+  const norm = String(docRootFolder || '').trim().replace(/\\/g, '/');
+  if (!norm) return '';
+  const segs = norm.split('/').filter(Boolean);
+  for (let i = segs.length - 1; i >= 0; i--) {
+    if (isTextSourceDocId(segs[i])) return segs[i];
+  }
+  return '';
+}
+
+export function textDocDesignPath(storeDir: string, docId: string): string {
+  const clean = String(docId || '').trim();
+  if (!isTextSourceDocId(clean)) {
+    throw new Error(`Identificador de fuente texto-* inválido: ${clean}`);
+  }
+  const absDir = path.resolve(storeDir);
+  const file = path.resolve(absDir, `${clean}.json`);
+  if (path.dirname(file) !== absDir) {
+    throw new Error('Ruta de diseño texto-* fuera de la carpeta permitida.');
+  }
+  return file;
+}
+
+export function readSavedTextDocDesign(storeDir: string, docId: string): DocGraphicsDesign | null {
+  if (!isTextSourceDocId(docId)) return null;
+  try {
+    const file = textDocDesignPath(storeDir, docId);
+    if (!fs.existsSync(file)) return null;
+    const st = fs.lstatSync(file);
+    if (!st.isFile() || st.isSymbolicLink()) return null;
+    const parsed = JSON.parse(fs.readFileSync(file, 'utf8'));
+    return docGraphicsDesignOf({ docGraphicsDesign: parsed?.design ?? parsed });
+  } catch {
+    return null;
+  }
+}
+
+export function writeSavedTextDocDesign(
+  storeDir: string,
+  docId: string,
+  design: DocGraphicsDesign,
+  title?: string,
+  now = Date.now()
+): DocGraphicsDesign {
+  const file = textDocDesignPath(storeDir, docId);
+  fs.mkdirSync(path.dirname(file), { recursive: true });
+  const saved: DocGraphicsDesign & { editedAt: number } = {
+    ...design,
+    editedAt: now,
+  };
+  const payload = {
+    docId: docId.trim(),
+    title: String(title || docId).trim().slice(0, 180),
+    design: saved,
+    updatedAt: new Date(now).toISOString(),
+  };
+  const tmp = `${file}.${process.pid}.${crypto.randomBytes(4).toString('hex')}.tmp`;
+  const fd = fs.openSync(tmp, 'w');
+  try {
+    fs.writeFileSync(fd, JSON.stringify(payload, null, 2), 'utf8');
+    fs.fsyncSync(fd);
+  } finally {
+    fs.closeSync(fd);
+  }
+  fs.renameSync(tmp, file);
+  return saved;
+}
+
+export function listSavedTextDocDesigns(
+  storeDir: string
+): Array<{ id: string; title: string; docGraphicsDesign: DocGraphicsDesign }> {
+  const out: Array<{ id: string; title: string; docGraphicsDesign: DocGraphicsDesign }> = [];
+  try {
+    if (!fs.existsSync(storeDir)) return out;
+    for (const entry of fs.readdirSync(storeDir)) {
+      if (!entry.endsWith('.json')) continue;
+      const id = entry.slice(0, -5);
+      if (!isTextSourceDocId(id)) continue;
+      const file = path.join(storeDir, entry);
+      try {
+        const st = fs.lstatSync(file);
+        if (!st.isFile() || st.isSymbolicLink()) continue;
+        const parsed = JSON.parse(fs.readFileSync(file, 'utf8'));
+        const design = docGraphicsDesignOf({ docGraphicsDesign: parsed?.design ?? parsed });
+        if (!design) continue;
+        out.push({
+          id,
+          title: String(parsed?.title || id),
+          docGraphicsDesign: design,
+        });
+      } catch {
+        /* ignore corrupt file when scanning sibling signatures */
+      }
+    }
+  } catch {
+    /* store dir does not exist yet */
+  }
+  return out;
+}
+
+/**
+ * Asks Gemini Web for a documentary-specific `DocGraphicsDesign` tailored to `title`/`summary`,
+ * explicitly passing ALL existing documentary + `texto-*` designs so the result is unique.
+ * Fails closed (`ok: false`) if Gemini fails or returns an unparseable answer.
+ */
+export async function requestAndBuildGeminiDocDesign(opts: {
+  docId: string;
+  title: string;
+  summary?: string;
+  docs: DocLikeForDesign[];
+  textDesigns?: Array<{ id: string; title?: string; docGraphicsDesign?: any }>;
+  askGemini: (prompt: string) => Promise<{ ok: boolean; response?: string; error?: string }>;
+}): Promise<
+  | { ok: true; design: DocGraphicsDesign; changed: boolean }
+  | { ok: false; error: string }
+> {
+  const allEntries: Array<{ id?: string; title?: string; docGraphicsDesign?: any }> = [
+    ...(Array.isArray(opts.docs) ? opts.docs : []),
+    ...(Array.isArray(opts.textDesigns) ? opts.textDesigns : []),
+  ];
+  const others: Array<{ title: string; design: DocGraphicsDesign }> = [];
+  for (const entry of allEntries) {
+    if (!entry || entry.id === opts.docId) continue;
+    const d = docGraphicsDesignOf(entry);
+    if (!d) continue;
+    others.push({ title: String(entry.title || entry.id || 'Documental'), design: d });
+  }
+  const prompt = buildDocDesignRequest({
+    title: String(opts.title || opts.docId).trim(),
+    summary: String(opts.summary || '').trim().slice(0, 1200) || undefined,
+    others,
+  });
+  const asked = await opts.askGemini(prompt);
+  if (!asked?.ok || !asked.response) {
+    return { ok: false, error: asked?.error || 'Gemini no devolvió una respuesta para el diseño.' };
+  }
+  const parsed = parseDocGraphicsDesignAnswer(String(asked.response));
+  const proposed = parsed ? normalizeDocGraphicsDesign(parsed) : null;
+  if (!proposed) {
+    return { ok: false, error: 'La respuesta de Gemini no contiene un diseño gráfico válido.' };
+  }
+  const used = usedDocGraphicsSignatures(allEntries, opts.docId);
+  const { design, changed } = makeDocGraphicsDesignUnique(proposed, used);
+  return {
+    ok: true,
+    design: { ...design, source: 'gemini' },
+    changed,
   };
 }

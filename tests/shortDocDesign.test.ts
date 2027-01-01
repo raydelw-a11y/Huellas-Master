@@ -4,6 +4,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
+import os from 'node:os';
 import path from 'node:path';
 import {
   docGraphicsDesignSignature,
@@ -13,9 +14,16 @@ import {
 import { viralStyleFromDocDesign } from '../src/utils/sharedDocDesign';
 import {
   buildUniqueAutoDocDesign,
+  isTextSourceDocId,
+  listSavedTextDocDesigns,
+  readSavedTextDocDesign,
+  requestAndBuildGeminiDocDesign,
   resolveDocIdByFolder,
   resolveDocIdByFolderDetailed,
+  resolveTextSourceIdFromFolder,
   summarizeDocDesign,
+  textDocDesignPath,
+  writeSavedTextDocDesign,
 } from '../server/shortDocDesign';
 
 test('distinct documentaries keep their own unique ViralDocStyle (Tsunami 2004 vs Empire State)', () => {
@@ -162,19 +170,121 @@ test('resolveDocIdByFolder prioritizes exact full path, rejects ambiguous basena
   assert.equal(resolveDocIdByFolder(docs, '', '/other/Unknown Folder'), '');
 });
 
-test('server.ts wires ensureDocDesignForShort safely (conflict abort, confined cover-candidates, both GET summaries, propagated docId/design, legacy_unreadable abort)', () => {
+test('texto-* design persistence & requestAndBuildGeminiDocDesign keep Mariel and Alcatraz distinct and fail closed on Gemini error', async (t) => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'hm-text-design-'));
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+
+  assert.equal(isTextSourceDocId('texto-ep-02-video-mariel-1980'), true);
+  assert.equal(isTextSourceDocId('texto-ep-04-alcatraz-1962'), true);
+  assert.equal(isTextSourceDocId('doc-1798053715725-3e1a'), false);
+  assert.equal(isTextSourceDocId('texto-../escape'), false);
+  assert.throws(() => textDocDesignPath(dir, 'texto-../escape'));
+  assert.equal(
+    resolveTextSourceIdFromFolder('/Users/raydelsantana/Library/Application Support/HuellasMaster/viral-text-workspaces/texto-ep-02-video-mariel-1980/07_Viral_Clips/vc1'),
+    'texto-ep-02-video-mariel-1980'
+  );
+  assert.equal(resolveTextSourceIdFromFolder('/iCloud/Ep. 07 Tsunami 2004'), '');
+
+  const identicalGeminiPayload = JSON.stringify({
+    design: {
+      posterFont: 'archivo_black',
+      textFont: 'barlow_condensed',
+      accent: '#22D3EE',
+      paper: '#EEF6F9',
+      tape: '#0C1F2B',
+      mark: '#E63946',
+      highlight: '#B6EFF8',
+      texture: 'cracked',
+      textureAmount: 18,
+      outline: 'thick',
+      shadow: 'drop',
+      titleAnimation: 'slide',
+      titleShrink: 'snap',
+      captionAnimation: 'pop',
+      captionEdge: 'thick',
+      textMotion: 'slide',
+      marksMotion: 'draw',
+      stampMotion: 'drop',
+      fadeMotion: 'smooth',
+      routeMotion: 'trace',
+      reason: 'Diseño marino frío para el cruce.',
+    },
+  });
+
+  // 1) Mariel gets its own design from Gemini and persists it cleanly
+  let promptForAlcatraz = '';
+  const marielRes = await requestAndBuildGeminiDocDesign({
+    docId: 'texto-ep-02-video-mariel-1980',
+    title: 'Mariel 1980',
+    summary: 'El éxodo del Mariel desde Cuba hacia Florida en 1980.',
+    docs: [],
+    textDesigns: [],
+    askGemini: async () => ({ ok: true, response: identicalGeminiPayload }),
+  });
+  assert.equal(marielRes.ok, true);
+  if (!marielRes.ok) return;
+  const savedMariel = writeSavedTextDocDesign(dir, 'texto-ep-02-video-mariel-1980', marielRes.design, 'Mariel 1980', 1000);
+  assert.equal(readSavedTextDocDesign(dir, 'texto-ep-02-video-mariel-1980')?.posterFont, savedMariel.posterFont);
+
+  // 2) Alcatraz sees Mariel in `others` and MUST get a distinct non-colliding signature even if Gemini proposes identical values
+  const listedBefore = listSavedTextDocDesigns(dir);
+  assert.equal(listedBefore.length, 1);
+  const alcatrazRes = await requestAndBuildGeminiDocDesign({
+    docId: 'texto-ep-04-alcatraz-1962',
+    title: 'Alcatraz 1962',
+    summary: 'La fuga de la prisión federal de Alcatraz en junio de 1962.',
+    docs: [],
+    textDesigns: listedBefore,
+    askGemini: async (prompt) => {
+      promptForAlcatraz = prompt;
+      return { ok: true, response: identicalGeminiPayload };
+    },
+  });
+  assert.equal(alcatrazRes.ok, true);
+  if (!alcatrazRes.ok) return;
+  assert.match(promptForAlcatraz, /Mariel 1980/);
+  assert.equal(alcatrazRes.changed, true);
+  assert.notEqual(docGraphicsDesignSignature(alcatrazRes.design), docGraphicsDesignSignature(savedMariel));
+
+  // 3) Fail closed when Gemini fails or returns unparseable text (never silently falls back to generic plain style)
+  const failedRes = await requestAndBuildGeminiDocDesign({
+    docId: 'texto-ep-05-normandia',
+    title: 'Normandía 1944',
+    docs: [],
+    textDesigns: listedBefore,
+    askGemini: async () => ({ ok: false, error: 'timeout' }),
+  });
+  assert.equal(failedRes.ok, false);
+  const badJsonRes = await requestAndBuildGeminiDocDesign({
+    docId: 'texto-ep-05-normandia',
+    title: 'Normandía 1944',
+    docs: [],
+    textDesigns: listedBefore,
+    askGemini: async () => ({ ok: true, response: 'Lo siento, no pude generar el JSON.' }),
+  });
+  assert.equal(badJsonRes.ok, false);
+});
+
+test('server.ts wires ensureDocDesignForShortAsync safely (Gemini auto-design, texto-* support, conflict & failure aborts, confined cover-candidates, GET/POST endpoints)', () => {
   const srv = fs.readFileSync(path.join(process.cwd(), 'server.ts'), 'utf8');
+  assert.match(srv, /async function ensureDocDesignForShortAsync\(/);
   assert.match(srv, /function ensureDocDesignForShort\(/);
   assert.match(srv, /resolveDocIdByFolderDetailed\(list, resolvedDocId, docRootFolder\)/);
   const conflictGuards = srv.match(/error === 'doc_folder_conflict'/g) || [];
   assert.equal(conflictGuards.length, 4, 'All 4 callers (render, cover, trailer, original) must reject doc/folder conflicts');
-  assert.match(srv, /const ensuredDesign = ensureDocDesignForShort\(requestedDocId, docRootFolder\)/);
+  const failGuards = srv.match(/error === 'design_request_failed'/g) || [];
+  assert.equal(failGuards.length, 3, 'All 3 render callers (render, trailer, original) must abort if Gemini cannot supply a design');
+  assert.match(srv, /const ensuredDesign = await ensureDocDesignForShortAsync\(requestedDocId, docRootFolder/);
+  assert.match(srv, /const ensuredTrailer = await ensureDocDesignForShortAsync\(docId, viralTrailerDocRoot\(doc\)/);
+  assert.match(srv, /const ensuredOriginal = await ensureDocDesignForShortAsync\(docId, own\.dir/);
   assert.match(srv, /confineDocFolder\(body\.docRootFolder\.trim\(\)\)/);
   assert.match(srv, /ensureDocDesignForShort\(String\(body\.docId \|\| ''\), safeCoverFolder, \{ persist: false \}\)/);
   assert.match(srv, /const trailerDocId = ensuredTrailer\.docId \|\| docId/);
   assert.match(srv, /const origDocId = ensuredOriginal\.docId \|\| docId/);
   assert.match(srv, /docId: origDocId/);
   assert.match(srv, /ensuredOriginal\.error === 'legacy_unreadable'/);
+  assert.match(srv, /app\.get\('\/api\/doc-graphics\/design\/:docId'/);
+  assert.match(srv, /app\.post\('\/api\/doc-graphics\/design\/:docId\/request'/);
   const summaryMatches = srv.match(/docDesign: effectiveDocDesignSummaryForRead\(docId\)/g) || [];
   assert.equal(summaryMatches.length, 2, 'Both GET /trailer and GET /original must return docDesign summary');
 });

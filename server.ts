@@ -179,9 +179,19 @@ import {
   type GraphicAssEvent,
 } from './server/docGraphicsAss';
 import { sanitizeDocGraphics, DEFAULT_GRAPHICS_SFX_VOLUME_PCT, mergeDocGraphicsAuto, mergeDocGraphicsLists, mergeClipFaces, faceBoxesFromDetections, type DocGraphic } from './src/utils/docGraphics';
-import { docGraphicsDesignOf, makeDocGraphicsDesignUnique, mergeDocGraphicsDesign, normalizeDocGraphicsDesign, parseDocGraphicsDesignAnswer, usedDocGraphicsSignatures } from './src/utils/docGraphicsDesign';
+import { docGraphicsDesignOf, docGraphicsDesignSignature, makeDocGraphicsDesignUnique, mergeDocGraphicsDesign, normalizeDocGraphicsDesign, parseDocGraphicsDesignAnswer, usedDocGraphicsSignatures } from './src/utils/docGraphicsDesign';
 import { docGraphicsDesignFromViralStyle, hookWordsLook, viralClipsGraphicsDesign, viralStyleFromDocDesign, viralStyleWithDocDesign } from './src/utils/sharedDocDesign';
-import { buildUniqueAutoDocDesign, resolveDocIdByFolderDetailed, summarizeDocDesign } from './server/shortDocDesign';
+import {
+  buildUniqueAutoDocDesign,
+  isTextSourceDocId,
+  listSavedTextDocDesigns,
+  readSavedTextDocDesign,
+  requestAndBuildGeminiDocDesign,
+  resolveDocIdByFolderDetailed,
+  resolveTextSourceIdFromFolder,
+  summarizeDocDesign,
+  writeSavedTextDocDesign,
+} from './server/shortDocDesign';
 import { trailerTextLookFor } from './src/utils/trailerLook';
 import { findPeopleInClip, reframeFromPeople } from './server/visionSubjects';
 import { planViralClipGraphics, mapGraphicToClip, viralCaptionHeightFrac, archiveCreditGraphics } from './src/utils/viralGraphics';
@@ -29602,10 +29612,19 @@ app.get('/api/viral-clips/saved', (req, res) => {
   }
 });
 
-/** The documentary's ONE design (Etapa 12), or null while it has none. */
+const TEXT_DOC_DESIGNS_DIR = path.join(HUELLAS_STORE_ROOT, 'text-doc-designs');
+const inFlightDocDesignRequests = new Map<
+  string,
+  Promise<{ docId: string; design: ReturnType<typeof docGraphicsDesignOf>; created: boolean; error?: string; errorDetail?: string }>
+>();
+
+/** The documentary's ONE design (Etapa 12), or null while it has none. Supports both regular docs and `texto-*` sources. */
 function docDesignForDoc(docId: string) {
   try {
     if (!docId) return null;
+    if (isTextSourceDocId(docId)) {
+      return readSavedTextDocDesign(TEXT_DOC_DESIGNS_DIR, docId);
+    }
     // (a look, not a copy of every documentary; the design handed back is an object of its own)
     return docLooker.look('diseño-del-documental', (docs) => {
       const design = docGraphicsDesignOf(docs.find((d: any) => d && d.id === docId) || null);
@@ -29615,14 +29634,10 @@ function docDesignForDoc(docId: string) {
     return null;
   }
 }
+
 /**
- * Ensures a documentary short always renders with that documentary's own unique design:
- * - Resolves `docId` from `docRootFolder` when a legacy/manual caller omitted `docId`.
- * - Keeps any existing `docGraphicsDesign` untouched (zero writes).
- * - When `persist` is false (read-only preview endpoints), never writes to `docStore`.
- * - If missing, recovers any legacy `saved.docStyle` (reporting `legacy_unreadable` on corrupt file)
- *   or generates a unique non-colliding design against the latest documentary list, and persists it
- *   via `writeDocumentaries` only when `docsWritesAccepted()` and not locked/raced.
+ * Synchronous read-only / preview helper (used by cover-candidates).
+ * For actual short/trailer mounts, use `ensureDocDesignForShortAsync` which asks Gemini automatically when missing.
  */
 function ensureDocDesignForShort(
   rawDocId: string,
@@ -29633,6 +29648,16 @@ function ensureDocDesignForShort(
   let resolvedDocId = String(rawDocId || '').trim();
   try {
     const list = readDocumentaries() || [];
+    const textDesigns = listSavedTextDocDesigns(TEXT_DOC_DESIGNS_DIR);
+    if (isTextSourceDocId(resolvedDocId)) {
+      const existingText = readSavedTextDocDesign(TEXT_DOC_DESIGNS_DIR, resolvedDocId);
+      if (existingText) return { docId: resolvedDocId, design: existingText, created: false };
+      if (!persist) {
+        const preview = buildUniqueAutoDocDesign(resolvedDocId, [...list, ...textDesigns], null);
+        return { docId: resolvedDocId, design: preview.design, created: false };
+      }
+      return { docId: resolvedDocId, design: null, created: false };
+    }
     const resolved = resolveDocIdByFolderDetailed(list, resolvedDocId, docRootFolder);
     if (resolved.conflict) {
       console.warn(
@@ -29661,18 +29686,19 @@ function ensureDocDesignForShort(
     }
 
     if (!persist || !docsWritesAccepted()) {
-      const preview = buildUniqueAutoDocDesign(resolvedDocId, list, legacyDocStyle);
+      const preview = buildUniqueAutoDocDesign(resolvedDocId, [...list, ...textDesigns], legacyDocStyle);
       return { docId: resolvedDocId, design: preview.design, created: false };
     }
 
     // Re-read right before persisting so signature uniqueness and existing-design race checks use the freshest state.
     const latestList = readDocumentaries() || [];
+    const latestTextDesigns = listSavedTextDocDesigns(TEXT_DOC_DESIGNS_DIR);
     const latestIdx = latestList.findIndex((d: any) => d && d.id === resolvedDocId);
     if (latestIdx === -1) return { docId: resolvedDocId, design: null, created: false };
     const winner = docGraphicsDesignOf(latestList[latestIdx]);
     if (winner) return { docId: resolvedDocId, design: winner, created: false };
 
-    const built = buildUniqueAutoDocDesign(resolvedDocId, latestList, legacyDocStyle);
+    const built = buildUniqueAutoDocDesign(resolvedDocId, [...latestList, ...latestTextDesigns], legacyDocStyle);
     const now = Date.now();
     const nextList = latestList.slice();
     const savedDesign = { ...built.design, editedAt: now };
@@ -29697,6 +29723,245 @@ function ensureDocDesignForShort(
     } catch {}
     return { docId: resolvedDocId, design: fallback, created: false };
   }
+}
+
+/**
+ * Ensures a documentary (or `texto-*` source) has its own unique `DocGraphicsDesign` BEFORE mounting
+ * any vertical clip or trailer (Raydel 01/01/2027 11:14 AM):
+ * - Reuses existing persisted design (`docStore` or `TEXT_DOC_DESIGNS_DIR`) with zero Gemini calls.
+ * - Recovers readable legacy `saved.docStyle` when present (aborts on `legacy_unreadable`).
+ * - Otherwise asks Gemini Web automatically (`buildDocDesignRequest`) with ALL existing documentary and
+ *   `texto-*` designs as `others`, enforces uniqueness (`makeDocGraphicsDesignUnique`), and persists it.
+ * - Fails closed (`error: 'design_request_failed'`) if Gemini cannot produce a valid design so the page
+ *   NEVER silently mounts a generic/duplicate look.
+ */
+async function ensureDocDesignForShortAsync(
+  rawDocId: string,
+  docRootFolder?: string,
+  opts: { title?: string; summary?: string; forceRefresh?: boolean } = {}
+): Promise<{ docId: string; design: ReturnType<typeof docGraphicsDesignOf>; created: boolean; error?: string; errorDetail?: string }> {
+  let resolvedDocId = String(rawDocId || '').trim();
+  const folderTextId = resolveTextSourceIdFromFolder(docRootFolder);
+  if (!resolvedDocId && folderTextId) resolvedDocId = folderTextId;
+  const isText = isTextSourceDocId(resolvedDocId);
+  const list = readDocumentaries() || [];
+
+  // Snapshot pre-request design version so a late Gemini response (even with forceRefresh) NEVER overwrites a newer manual edit (Skeptic #2).
+  let prevDesignBeforeAsk: ReturnType<typeof docGraphicsDesignOf> = null;
+  let prevEditedAtBeforeAsk = 0;
+
+  if (!isText) {
+    const resolved = resolveDocIdByFolderDetailed(list, resolvedDocId, docRootFolder);
+    if (resolved.conflict) {
+      console.warn(
+        `[DocDesign] Conflicto entre docId (${resolvedDocId || 'vacío'}) y carpeta (${String(docRootFolder || '')} → ${resolved.folderDocId || 'ambigua'}).`
+      );
+      return { docId: '', design: null, created: false, error: 'doc_folder_conflict' };
+    }
+    resolvedDocId = resolved.docId;
+    if (!resolvedDocId) {
+      if (String(rawDocId || '').trim() || String(docRootFolder || '').trim()) {
+        return {
+          docId: '',
+          design: null,
+          created: false,
+          error: 'design_request_failed',
+          errorDetail: 'No se pudo identificar el documental o fuente texto-* para asignar su diseño propio.',
+        };
+      }
+      return { docId: '', design: null, created: false };
+    }
+    const idx = list.findIndex((d: any) => d && d.id === resolvedDocId);
+    if (idx === -1) {
+      return {
+        docId: resolvedDocId,
+        design: null,
+        created: false,
+        error: 'design_request_failed',
+        errorDetail: `No se encontró el documental ${resolvedDocId} para guardar su diseño propio.`,
+      };
+    }
+    const existing = docGraphicsDesignOf(list[idx]);
+    if (existing && (!opts.forceRefresh || existing.locked)) {
+      return { docId: resolvedDocId, design: existing, created: false };
+    }
+    prevDesignBeforeAsk = existing;
+    prevEditedAtBeforeAsk = Number((list[idx]?.docGraphicsDesign as any)?.editedAt || 0);
+    // Recover legacy viral docStyle if present (only when not forcing a Gemini refresh)
+    if (!opts.forceRefresh) {
+      const savedFile = viralSavedFileFor(resolvedDocId);
+      try {
+        const raw = fs.readFileSync(savedFile, 'utf8');
+        const legacyDocStyle = JSON.parse(raw)?.docStyle || null;
+        if (legacyDocStyle) {
+          const recovered = ensureDocDesignForShort(resolvedDocId, docRootFolder, { persist: true });
+          if (recovered.design || recovered.error) return recovered;
+        }
+      } catch (readErr: any) {
+        if (readErr?.code !== 'ENOENT') {
+          console.warn(`[DocDesign] No se pudo leer el diseño legado de ${resolvedDocId}:`, readErr?.message || readErr);
+          return { docId: resolvedDocId, design: null, created: false, error: 'legacy_unreadable' };
+        }
+      }
+    }
+    // Skeptic #1: if documentary writes are disabled/paused, NEVER pretend created=true or fall back to generic plain style.
+    if (!docsWritesAccepted()) {
+      return {
+        docId: resolvedDocId,
+        design: null,
+        created: false,
+        error: 'design_request_failed',
+        errorDetail: 'Las escrituras de documentales están pausadas; no se pudo guardar un diseño propio.',
+      };
+    }
+  } else {
+    if (folderTextId && folderTextId !== resolvedDocId) {
+      return { docId: '', design: null, created: false, error: 'doc_folder_conflict' };
+    }
+    const existingText = readSavedTextDocDesign(TEXT_DOC_DESIGNS_DIR, resolvedDocId);
+    if (existingText && (!opts.forceRefresh || existingText.locked)) {
+      return { docId: resolvedDocId, design: existingText, created: false };
+    }
+    prevDesignBeforeAsk = existingText;
+    prevEditedAtBeforeAsk = Number((existingText as any)?.editedAt || 0);
+  }
+
+  const prevSigBeforeAsk = docGraphicsDesignSignature(prevDesignBeforeAsk);
+
+  // Deduplicate concurrent Gemini design requests for the same documentary/source.
+  const inFlight = inFlightDocDesignRequests.get(resolvedDocId);
+  if (inFlight) return inFlight;
+
+  const task = (async () => {
+    try {
+      const docObj = isText
+        ? resolveDocOrViralTextSource(resolvedDocId)
+        : (readDocumentaries() || []).find((d: any) => d && d.id === resolvedDocId) || null;
+      const title =
+        String(opts.title || docObj?.publishTitle || docObj?.title || resolvedDocId)
+          .trim()
+          .slice(0, 180) || resolvedDocId;
+      const summary = String(
+        opts.summary ||
+          docObj?.topic ||
+          docObj?.script ||
+          docObj?.rawClipsText ||
+          ''
+      )
+        .replace(/\s+/g, ' ')
+        .trim()
+        .slice(0, 1200);
+
+      const currentDocs = readDocumentaries() || [];
+      const currentTextDesigns = listSavedTextDocDesigns(TEXT_DOC_DESIGNS_DIR);
+      console.log(`[DocDesign] ${resolvedDocId}: pidiendo diseño propio a Gemini Web para «${title}»…`);
+      const asked = await requestAndBuildGeminiDocDesign({
+        docId: resolvedDocId,
+        title,
+        summary,
+        docs: currentDocs,
+        textDesigns: currentTextDesigns,
+        askGemini: (prompt) => askGeminiInDocChat(resolvedDocId, prompt, 150_000, 'HELIUM', { newChat: true }),
+      });
+      if (asked.ok === false) {
+        console.warn(`[DocDesign] ${resolvedDocId}: Gemini no devolvió diseño válido (${asked.error}).`);
+        return {
+          docId: resolvedDocId,
+          design: null,
+          created: false,
+          error: 'design_request_failed',
+          errorDetail: asked.error,
+        };
+      }
+
+      // Re-read freshest docs + text designs right before persisting to prevent race/signature collisions.
+      const freshDocs = readDocumentaries() || [];
+      const freshTextDesigns = listSavedTextDocDesigns(TEXT_DOC_DESIGNS_DIR);
+      const allUsed = usedDocGraphicsSignatures([...freshDocs, ...freshTextDesigns], resolvedDocId);
+      const unique = makeDocGraphicsDesignUnique(asked.design, allUsed);
+      const now = Date.now();
+
+      if (isText) {
+        const curText = readSavedTextDocDesign(TEXT_DOC_DESIGNS_DIR, resolvedDocId);
+        const curTextEditedAt = Number((curText as any)?.editedAt || 0);
+        const curTextSig = docGraphicsDesignSignature(curText);
+        // Skeptic #2: preserve any newer edit or lock that arrived while Gemini was answering (even on forceRefresh).
+        if (
+          curText &&
+          (curText.locked ||
+            !opts.forceRefresh ||
+            curTextEditedAt !== prevEditedAtBeforeAsk ||
+            curTextSig !== prevSigBeforeAsk)
+        ) {
+          return { docId: resolvedDocId, design: curText, created: false };
+        }
+        const savedDesign = writeSavedTextDocDesign(
+          TEXT_DOC_DESIGNS_DIR,
+          resolvedDocId,
+          { ...unique.design, ...(curText ? { formats: curText.formats } : {}), source: 'gemini' },
+          title,
+          now
+        );
+        console.log(
+          `[DocDesign] ${resolvedDocId} (texto-*): guardado diseño de Gemini (${savedDesign.posterFont}/${savedDesign.textFont}, ${savedDesign.accent}/${savedDesign.paper}${unique.changed ? ', ajustado para no repetir firma' : ''})`
+        );
+        return { docId: resolvedDocId, design: savedDesign, created: true };
+      }
+
+      const freshIdx = freshDocs.findIndex((d: any) => d && d.id === resolvedDocId);
+      if (freshIdx === -1) {
+        return { docId: resolvedDocId, design: null, created: false, error: 'design_request_failed', errorDetail: 'No se encontró el documental al guardar el diseño.' };
+      }
+      const curDocDesign = docGraphicsDesignOf(freshDocs[freshIdx]);
+      const curDocEditedAt = Number((freshDocs[freshIdx]?.docGraphicsDesign as any)?.editedAt || 0);
+      const curDocSig = docGraphicsDesignSignature(curDocDesign);
+      // Skeptic #2: preserve any newer edit or lock that arrived while Gemini was answering (even on forceRefresh).
+      if (
+        curDocDesign &&
+        (curDocDesign.locked ||
+          !opts.forceRefresh ||
+          curDocEditedAt !== prevEditedAtBeforeAsk ||
+          curDocSig !== prevSigBeforeAsk)
+      ) {
+        return { docId: resolvedDocId, design: curDocDesign, created: false };
+      }
+      if (!docsWritesAccepted()) {
+        return {
+          docId: resolvedDocId,
+          design: null,
+          created: false,
+          error: 'design_request_failed',
+          errorDetail: 'Las escrituras de documentales están pausadas; no se pudo guardar el diseño propio.',
+        };
+      }
+      const savedDesign = {
+        ...unique.design,
+        ...(curDocDesign ? { formats: curDocDesign.formats } : {}),
+        source: 'gemini' as const,
+        editedAt: now,
+      };
+      const nextList = freshDocs.slice();
+      nextList[freshIdx] = {
+        ...freshDocs[freshIdx],
+        docGraphicsDesign: savedDesign,
+        updatedAt: new Date(now).toISOString(),
+      };
+      writeDocumentaries(nextList);
+      console.log(
+        `[DocDesign] ${resolvedDocId}: guardado diseño de Gemini (${savedDesign.posterFont}/${savedDesign.textFont}, ${savedDesign.accent}/${savedDesign.paper}${unique.changed ? ', ajustado para no repetir firma' : ''})`
+      );
+      return { docId: resolvedDocId, design: savedDesign, created: true };
+    } catch (err: any) {
+      const msg = String(err?.message || err || 'Error desconocido al pedir diseño.');
+      console.warn(`[DocDesign] ${resolvedDocId}: fallo pidiendo diseño a Gemini:`, msg);
+      return { docId: resolvedDocId, design: null, created: false, error: 'design_request_failed', errorDetail: msg };
+    } finally {
+      inFlightDocDesignRequests.delete(resolvedDocId);
+    }
+  })();
+
+  inFlightDocDesignRequests.set(resolvedDocId, task);
+  return task;
 }
 
 /** Read-only summary of a documentary's effective design for GET /original and GET /trailer. */
@@ -32695,12 +32960,17 @@ async function renderViralClipMp4Internal(params: {
   } = params;
   // (the clip's copy goes into the documentary's 07_Viral_Clips: only into one of the documentaries' folders)
   const docRootFolder = askedDocRootFolder ? confineDocFolder(String(askedDocRootFolder)) : '';
-  const ensuredDesign = ensureDocDesignForShort(requestedDocId, docRootFolder);
+  const ensuredDesign = await ensureDocDesignForShortAsync(requestedDocId, docRootFolder, {
+    title: String(params.clipTitle || params.hookBannerText || '').trim() || undefined,
+  });
   if (ensuredDesign.error === 'doc_folder_conflict') {
     throw new Error('El identificador del documental y la carpeta enviada no coinciden; se detuvo el montaje para no usar el diseño de otro documental.');
   }
   if (ensuredDesign.error === 'legacy_unreadable') {
     throw new Error('No se pudo leer el diseño guardado de los cortos de este documental; se detuvo el montaje para no usar un aspecto genérico.');
+  }
+  if (ensuredDesign.error === 'design_request_failed') {
+    throw new Error(`No se pudo pedir a Gemini un diseño propio para este documental (${ensuredDesign.errorDetail || 'sin respuesta'}); se detuvo el montaje para no usar un aspecto genérico.`);
   }
   const docId = ensuredDesign.docId || requestedDocId;
   const resolvedClipDesign = ensuredDesign.design || docDesignForDoc(docId);
@@ -32959,7 +33229,7 @@ async function renderViralClipMp4Internal(params: {
     const missingCredits = freshCredits.filter((g) => !sentGraphicIds.has(String(g.id)));
     // The documentary's own graphics design (colours + fonts); without one, the clips' own design dresses
     // the graphics too, so they match the title and the captions (the page's preview does the same)
-    const viralGraphicsDesign = viralClipsGraphicsDesign(docGraphicsDesignOf((readDocumentaries() || []).find((d: any) => d && d.id === docId) || null), docStyle);
+    const viralGraphicsDesign = viralClipsGraphicsDesign(docDesignForDoc(docId), docStyle);
     if (clipGraphics.length > 0 || missingCredits.length > 0) {
       const fontsDir = path.join(process.cwd(), 'data', 'fonts');
       // The big title's 8 seconds on screen (more of the clip's own timeline when it is sped up)
@@ -39012,12 +39282,17 @@ async function renderViralTrailer(tid: string, rawRecipe: any, job: ViralTrailer
 
   const outW = 1440;
   const outH = 2560;
-  const ensuredTrailer = ensureDocDesignForShort(docId, viralTrailerDocRoot(doc));
+  const ensuredTrailer = await ensureDocDesignForShortAsync(docId, viralTrailerDocRoot(doc), {
+    title: String(doc?.publishTitle || doc?.title || '').trim() || undefined,
+  });
   if (ensuredTrailer.error === 'doc_folder_conflict') {
     throw new Error('El identificador del documental y la carpeta enviada no coinciden; se detuvo el montaje para no usar el diseño de otro documental.');
   }
   if (ensuredTrailer.error === 'legacy_unreadable') {
     throw new Error('No se pudo leer el diseño guardado de los cortos de este documental; se detuvo el montaje para no usar un aspecto genérico.');
+  }
+  if (ensuredTrailer.error === 'design_request_failed') {
+    throw new Error(`No se pudo pedir a Gemini un diseño propio para este documental (${ensuredTrailer.errorDetail || 'sin respuesta'}); se detuvo el montaje para no usar un aspecto genérico.`);
   }
   const trailerDocId = ensuredTrailer.docId || docId;
   const look916 = getViral916Look(trailerDocId);
@@ -39271,7 +39546,7 @@ async function renderViralTrailer(tid: string, rawRecipe: any, job: ViralTrailer
         : [];
     if (credits.length > 0) {
       // The same design as the clips' graphics: the documentary's own, else the clips' design
-      const creditEvents = buildDocGraphicsAssEvents({ graphics: credits, outW, outH, aspect: '9:16', fontsDir, design: viralClipsGraphicsDesign(docGraphicsDesignOf(doc), docStyle), prePlaced: true });
+      const creditEvents = buildDocGraphicsAssEvents({ graphics: credits, outW, outH, aspect: '9:16', fontsDir, design: viralClipsGraphicsDesign(trailerDesign || docDesignForDoc(trailerDocId), docStyle), prePlaced: true });
       const creditAss = buildSegmentAss({
         outW,
         outH,
@@ -40043,12 +40318,18 @@ async function renderViralOriginal(docId: string, clipId: string, lang: ViralLan
       `Faltan ${own.missing.length} escenas de este viral (${own.missing.map(ownShotFileName).slice(0, 12).join(', ')}${own.missing.length > 12 ? '…' : ''}): van en 07_Viral_Clips/${path.basename(own.dir)}.`
     );
   }
-  const ensuredOriginal = ensureDocDesignForShort(docId, own.dir);
+  const ensuredOriginal = await ensureDocDesignForShortAsync(docId, own.dir, {
+    title: String(doc?.publishTitle || doc?.title || recipe?.title || '').trim() || undefined,
+    summary: recipe.lines.map((l) => l.text).join(' ').slice(0, 1200) || undefined,
+  });
   if (ensuredOriginal.error === 'doc_folder_conflict') {
     throw new Error('El identificador del documental y la carpeta enviada no coinciden; se detuvo el montaje para no usar el diseño de otro documental.');
   }
   if (ensuredOriginal.error === 'legacy_unreadable') {
     throw new Error('No se pudo leer el diseño guardado de los cortos de este documental; se detuvo el montaje para no usar un aspecto genérico.');
+  }
+  if (ensuredOriginal.error === 'design_request_failed') {
+    throw new Error(`No se pudo pedir a Gemini un diseño propio para este documental (${ensuredOriginal.errorDetail || 'sin respuesta'}); se detuvo el montaje para no usar un aspecto genérico.`);
   }
   const origDocId = ensuredOriginal.docId || docId;
   if (ensuredOriginal.design) {
@@ -42568,7 +42849,7 @@ async function renderHookBlockVideo(opts: {
     const assFile = path.join(workDir, 'palabras.ass');
     const hasWords = hook.words.length > 0;
     // One design per documentary: the words take its poster letters and colours (none = the usual look)
-    const wordsLook = hookWordsLook(docGraphicsDesignOf((readDocumentaries() || []).find((d: any) => d && d.id === docId) || null));
+    const wordsLook = hookWordsLook(docDesignForDoc(docId));
     if (hasWords) fs.writeFileSync(assFile, hookWordsAss({ outW: opts.outW, outH: opts.outH, words: hook.words, look: wordsLook }), 'utf8');
     // The spoken lines, written with the same drawer as the documentary's subtitles
     const fontsDir = path.join(process.cwd(), 'data', 'fonts');
@@ -46238,14 +46519,58 @@ app.post('/api/extension/debug-log', (req, res) => {
   res.json({ ok: true });
 });
 
+// Read a documentary's (or `texto-*` source's) saved visual design
+app.get('/api/doc-graphics/design/:docId', (req, res) => {
+  try {
+    const docId = String(req.params?.docId || '').trim();
+    if (!docId) return res.status(400).json({ ok: false, error: 'Falta docId.' });
+    const design = docDesignForDoc(docId);
+    res.json({ ok: true, docId, design, summary: summarizeDocDesign(design) });
+  } catch (e: any) {
+    res.status(500).json({ ok: false, error: String(e?.message || e) });
+  }
+});
+
+// Explicitly ask Gemini Web for a unique visual design for a documentary or `texto-*` source and persist it
+app.post('/api/doc-graphics/design/:docId/request', async (req, res) => {
+  try {
+    const docId = String(req.params?.docId || '').trim();
+    if (!docId) return res.status(400).json({ ok: false, error: 'Falta docId.' });
+    const existing = docDesignForDoc(docId);
+    if (existing?.locked) {
+      return res.json({ ok: false, skipped: 'locked', design: existing, summary: summarizeDocDesign(existing) });
+    }
+    const ensured = await ensureDocDesignForShortAsync(docId, undefined, {
+      title: typeof req.body?.title === 'string' ? req.body.title : undefined,
+      summary: typeof req.body?.summary === 'string' ? req.body.summary : undefined,
+      forceRefresh: req.body?.force === true,
+    });
+    if (ensured.error || !ensured.design) {
+      return res.status(502).json({
+        ok: false,
+        error: ensured.errorDetail || ensured.error || 'No se pudo obtener el diseño desde Gemini.',
+      });
+    }
+    res.json({ ok: true, docId: ensured.docId || docId, created: ensured.created, design: ensured.design, summary: summarizeDocDesign(ensured.design) });
+  } catch (e: any) {
+    res.status(500).json({ ok: false, error: String(e?.message || e) });
+  }
+});
+
 // Graphics design of a documentary chosen by Gemini Web (stage 966, «Pedir diseño a Gemini»): the extension posts the
 // answer here, so the Mac saves it even when the page that asked cannot reach the Mac (12/06/2026)
 app.post('/api/doc-graphics/design-answer', (req, res) => {
   try {
     const docId = String(req.body?.docId || '').trim();
     const list = readDocumentaries();
-    const idx = list.findIndex((d: any) => d && d.id === docId);
-    const prevDesign = idx === -1 ? null : docGraphicsDesignOf(list[idx]);
+    const textDesigns = listSavedTextDocDesigns(TEXT_DOC_DESIGNS_DIR);
+    const isText = isTextSourceDocId(docId);
+    const idx = isText ? -1 : list.findIndex((d: any) => d && d.id === docId);
+    const prevDesign = isText
+      ? readSavedTextDocDesign(TEXT_DOC_DESIGNS_DIR, docId)
+      : idx === -1
+        ? null
+        : docGraphicsDesignOf(list[idx]);
     // The padlock fixes the whole design (Etapa 12): Gemini never changes it
     if (prevDesign?.locked) {
       res.json({ ok: false, skipped: 'locked' });
@@ -46258,11 +46583,26 @@ app.post('/api/doc-graphics/design-answer', (req, res) => {
       res.json({ ok: false, skipped: true });
       return;
     }
+    const { design, changed } = makeDocGraphicsDesignUnique(
+      proposed,
+      usedDocGraphicsSignatures([...list, ...textDesigns], docId)
+    );
+    if (isText) {
+      const textDoc = resolveDocOrViralTextSource(docId);
+      const saved = writeSavedTextDocDesign(
+        TEXT_DOC_DESIGNS_DIR,
+        docId,
+        { ...design, source: 'gemini' },
+        String(req.body?.title || textDoc?.title || docId)
+      );
+      console.log(`[DocGraphicsDesign] ${docId} (texto-*): ${saved.posterFont}/${saved.textFont}/${saved.nameFont}${changed ? ' (cambiado para no repetir)' : ''}`);
+      res.json({ ok: true, design: saved, changed });
+      return;
+    }
     if (idx === -1) {
       res.json({ ok: false, error: 'doc_not_found' });
       return;
     }
-    const { design, changed } = makeDocGraphicsDesignUnique(proposed, usedDocGraphicsSignatures(list, docId));
     list[idx] = {
       ...list[idx],
       docGraphicsDesign: { ...design, source: 'gemini', editedAt: Date.now() },
