@@ -280,19 +280,23 @@ test('Skeptic #5, #6, #7: boot recovery blocks unauthorized queued items, fails 
   assert.equal(readMacLoadGateFromTelemetry(cargaDir, nowMs, { running: false, checkFailed: true }).ok, false);
   assert.equal(readMacLoadGateFromTelemetry(cargaDir, nowMs, { running: false, ffmpegRunning: true }).ok, false);
   assert.equal(readMacLoadGateFromTelemetry(cargaDir, nowMs, { running: false, ffmpegCheckFailed: true }).ok, false);
-  // Yellow (pressure === 2) cloud dispatch rule: allowed ONLY if memLevel >= 35, swapMB < 100, apiMs < 200, heavyJobs.length === 0
-  fs.writeFileSync(path.join(cargaDir, fname), JSON.stringify({ ts: nowMs - 10_000, pressure: 2, memLevel: 35, swapMB: 99, apiMs: 199, heavyJobs: [] }) + '\n');
+  // Yellow (pressure === 2) rule (Raydel 12/31 7:33 PM): allowed when memLevel >= 28, apiMs < 100, load < 40, swapMB < 100, heavyJobs.length === 0
+  fs.writeFileSync(path.join(cargaDir, fname), JSON.stringify({ ts: nowMs - 10_000, pressure: 2, memLevel: 28, swapMB: 99, apiMs: 99, load: [39.9, 20, 10], heavyJobs: [] }) + '\n');
   const yellowOk = readMacLoadGateFromTelemetry(cargaDir, nowMs, false);
   assert.equal(yellowOk.ok, true);
   assert.equal(yellowOk.yellowCloudAllowed, true);
-  // Yellow blocked when memLevel < 35, swapMB >= 100, apiMs >= 200, heavyJobs non-empty, or local ffmpeg/Blender
-  fs.writeFileSync(path.join(cargaDir, fname), JSON.stringify({ ts: nowMs - 10_000, pressure: 2, memLevel: 34, swapMB: 0, apiMs: 5, heavyJobs: [] }) + '\n');
+  // Yellow blocked when memLevel < 28, apiMs >= 100, load >= 40, swapMB >= 100, heavyJobs non-empty, or local ffmpeg/Blender
+  fs.writeFileSync(path.join(cargaDir, fname), JSON.stringify({ ts: nowMs - 10_000, pressure: 2, memLevel: 27, swapMB: 0, apiMs: 5, load: [10, 8, 6], heavyJobs: [] }) + '\n');
   assert.equal(readMacLoadGateFromTelemetry(cargaDir, nowMs, false).ok, false);
-  fs.writeFileSync(path.join(cargaDir, fname), JSON.stringify({ ts: nowMs - 10_000, pressure: 2, memLevel: 40, swapMB: 100, apiMs: 5, heavyJobs: [] }) + '\n');
+  fs.writeFileSync(path.join(cargaDir, fname), JSON.stringify({ ts: nowMs - 10_000, pressure: 2, memLevel: 34, swapMB: 0, apiMs: 100, load: [10, 8, 6], heavyJobs: [] }) + '\n');
   assert.equal(readMacLoadGateFromTelemetry(cargaDir, nowMs, false).ok, false);
-  fs.writeFileSync(path.join(cargaDir, fname), JSON.stringify({ ts: nowMs - 10_000, pressure: 2, memLevel: 40, swapMB: 0, apiMs: 200, heavyJobs: [] }) + '\n');
+  fs.writeFileSync(path.join(cargaDir, fname), JSON.stringify({ ts: nowMs - 10_000, pressure: 2, memLevel: 34, swapMB: 0, apiMs: 5, load: [40, 20, 10], heavyJobs: [] }) + '\n');
   assert.equal(readMacLoadGateFromTelemetry(cargaDir, nowMs, false).ok, false);
-  fs.writeFileSync(path.join(cargaDir, fname), JSON.stringify({ ts: nowMs - 10_000, pressure: 2, memLevel: 40, swapMB: 0, apiMs: 5, heavyJobs: [{ cmd: 'ffmpeg' }] }) + '\n');
+  fs.writeFileSync(path.join(cargaDir, fname), JSON.stringify({ ts: nowMs - 10_000, pressure: 2, memLevel: 40, swapMB: 100, apiMs: 5, load: [10, 8, 6], heavyJobs: [] }) + '\n');
+  assert.equal(readMacLoadGateFromTelemetry(cargaDir, nowMs, false).ok, false);
+  fs.writeFileSync(path.join(cargaDir, fname), JSON.stringify({ ts: nowMs - 10_000, pressure: 2, memLevel: 40, swapMB: 0, apiMs: 200, load: [10, 8, 6], heavyJobs: [] }) + '\n');
+  assert.equal(readMacLoadGateFromTelemetry(cargaDir, nowMs, false).ok, false);
+  fs.writeFileSync(path.join(cargaDir, fname), JSON.stringify({ ts: nowMs - 10_000, pressure: 2, memLevel: 40, swapMB: 0, apiMs: 5, load: [10, 8, 6], heavyJobs: [{ cmd: 'ffmpeg' }] }) + '\n');
   assert.equal(readMacLoadGateFromTelemetry(cargaDir, nowMs, false).ok, false);
   // Hard brakes at ANY pressure (even green): pressure 4, memLevel < 25, swapMB >= 250, apiMs >= 200, heavyJobs > 0
   fs.writeFileSync(path.join(cargaDir, fname), JSON.stringify({ ts: nowMs - 10_000, pressure: 4, memLevel: 60, swapMB: 0, apiMs: 5, heavyJobs: [] }) + '\n');

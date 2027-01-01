@@ -154,6 +154,7 @@ export interface MacLoadGateSnapshot {
   memLevel?: number;
   swapMB?: number;
   apiMs?: number;
+  load1?: number;
   heavyJobsCount?: number;
   blenderRunning?: boolean;
   ffmpegRunning?: boolean;
@@ -575,12 +576,20 @@ export function readMacLoadGateFromTelemetry(
     const memLevel = rawMemLevel;
     const swapMB = rawSwap;
     const apiMs = rawApi;
+    const rawLoad = (sample as any).load;
+    const load1 =
+      Array.isArray(rawLoad) && typeof rawLoad[0] === 'number' && Number.isFinite(rawLoad[0]) && rawLoad[0] >= 0
+        ? rawLoad[0]
+        : typeof rawLoad === 'number' && Number.isFinite(rawLoad) && rawLoad >= 0
+          ? rawLoad
+          : undefined;
     const heavyJobsCount = rawHeavyJobs.length;
     const base = {
       pressure,
       memLevel,
       swapMB,
       apiMs,
+      ...(load1 !== undefined ? { load1 } : {}),
       heavyJobsCount,
       blenderRunning: false,
       ffmpegRunning: false,
@@ -609,10 +618,20 @@ export function readMacLoadGateFromTelemetry(
       return { ok: false, reason: `Swap alto (${swapMB} MB >= 100 MB).`, ...base };
     }
     if (pressure === 2) {
-      if (memLevel < 35) {
-        return { ok: false, reason: `Memoria en amarillo con memLevel ${memLevel} (< 35).`, ...base };
+      // Raydel 12/31 7:33 PM: in yellow, allow up to 2 light/medium jobs when memLevel >= 28, apiMs < 100, and load < 40
+      if (memLevel < 28) {
+        return { ok: false, reason: `Memoria en amarillo con memLevel ${memLevel} (< 28).`, ...base };
+      }
+      if (apiMs >= 100) {
+        return { ok: false, reason: `API lenta en amarillo (${apiMs} ms >= 100 ms).`, ...base };
+      }
+      if (load1 !== undefined && load1 >= 40) {
+        return { ok: false, reason: `Carga alta en amarillo (${load1.toFixed(1)} >= 40).`, ...base };
       }
       return { ok: true, ...base, yellowCloudAllowed: true };
+    }
+    if (load1 !== undefined && load1 >= 32) {
+      return { ok: false, reason: `Carga alta (${load1.toFixed(1)} >= 32).`, ...base };
     }
     return { ok: true, ...base, yellowCloudAllowed: false };
   } catch {
