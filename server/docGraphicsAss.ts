@@ -26,6 +26,8 @@ import {
   layoutStamp,
   stampMarkPolygons,
   layoutSourceCredit,
+  SOURCE_CREDIT_BG_OPACITY,
+  SOURCE_CREDIT_BORDER_OPACITY,
   stampPose,
   stampPoseTimes,
   routeHeadAt,
@@ -451,7 +453,7 @@ export function buildDocGraphicsAssEvents(input: BuildDocGraphicsInput): Graphic
         gStart,
         gEnd,
         layer,
-        `{\\an7\\pos(0,0)\\bord${(1.2 * k).toFixed(1)}\\3c&HFFFFFF&\\3a${assAlpha(0.28)}\\shad0\\blur${(0.4 * k).toFixed(1)}\\1c${assHex('#090d14')}\\1a${assAlpha(0.86)}\\p1}${roundedPill}{\\p0}`
+        `{\\an7\\pos(0,0)\\bord${(1.2 * k).toFixed(1)}\\3c&HFFFFFF&\\3a${assAlpha(SOURCE_CREDIT_BORDER_OPACITY)}\\shad0\\blur${(0.4 * k).toFixed(1)}\\1c${assHex('#090d14')}\\1a${assAlpha(SOURCE_CREDIT_BG_OPACITY)}\\p1}${roundedPill}{\\p0}`
       );
       textRowEvents(C.row, gStart, gEnd, layer + 1, { opacity: C.opacity });
     }

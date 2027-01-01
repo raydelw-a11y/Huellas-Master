@@ -18,6 +18,8 @@ import {
   layoutStamp,
   stampMarkPolygons,
   layoutSourceCredit,
+  SOURCE_CREDIT_BG_OPACITY,
+  SOURCE_CREDIT_BORDER_OPACITY,
   stampPose,
   routeHeadAt,
   routeIconPolygons,
@@ -608,9 +610,9 @@ export default function DocGraphicsLayer({ graphics, t, aspect, stageW, stageH, 
                 height={C.box.h}
                 rx={C.box.r}
                 fill="#090d14"
-                fillOpacity={0.86}
+                fillOpacity={SOURCE_CREDIT_BG_OPACITY}
                 stroke="#ffffff"
-                strokeOpacity={0.28}
+                strokeOpacity={SOURCE_CREDIT_BORDER_OPACITY}
                 strokeWidth={Math.max(1, stageH * 0.0014)}
               />
               <TextRow row={C.row} t={tv} withShadow opacity={C.opacity} design={design} pal={pal} />

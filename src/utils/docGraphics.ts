@@ -1581,6 +1581,9 @@ export interface SourceCreditLayout {
  * top-right corner (16:9: 3.5% from top, 3% from right; 9:16: 12% from top, under the TikTok / Shorts top bar)
  * so it stays clearly legible over both bright maps/engravings and dark scenes.
  */
+export const SOURCE_CREDIT_BG_OPACITY = 0.56;
+export const SOURCE_CREDIT_BORDER_OPACITY = 0.22;
+
 export function layoutSourceCredit(
   g: SourceCreditGraphic,
   stageW: number,
@@ -1597,12 +1600,12 @@ export function layoutSourceCredit(
   const topMargin = stageH * (isV ? 0.15 : 0.035) + borderPad;
   const maxBoxW = Math.min(stageW * (isV ? 0.66 : 0.46), Math.max(100, stageW - leftMin - rightMargin));
   let text = String(g.text || '').replace(/\s+/g, ' ').trim();
-  let fontPx = stageH * 0.029;
+  let fontPx = stageH * 0.028;
   let padX = fontPx * 0.55;
   const w0 = measure(text, font, fontPx);
   if (w0 + padX * 2 > maxBoxW) {
     const scale = maxBoxW / Math.max(1, w0 + padX * 2);
-    fontPx = Math.max(stageH * 0.02, fontPx * scale);
+    fontPx = Math.max(stageH * 0.019, fontPx * scale);
     padX = fontPx * 0.55;
   }
   const maxTextW = Math.max(fontPx * 4, maxBoxW - padX * 2);
