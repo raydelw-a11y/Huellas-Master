@@ -722,7 +722,7 @@ export class ShortLaneQueue {
     this.idleAlertMs = Math.max(1000, deps.idleAlertMs ?? 10 * 60 * 1000);
     this.retryCooldownMs = Math.max(0, deps.retryCooldownMs ?? 60_000);
     this.watchdogMs = Math.max(1000, deps.watchdogMs ?? 30_000);
-    this.refillAlertCooldownMs = Math.max(1000, deps.refillAlertCooldownMs ?? 15 * 60 * 1000);
+    this.refillAlertCooldownMs = Math.max(1000, deps.refillAlertCooldownMs ?? 60 * 60 * 1000);
     this.now = deps.now || (() => Date.now());
     this.state = this.loadStateOnBoot();
   }
@@ -1234,12 +1234,24 @@ export class ShortLaneQueue {
     return { added, blockedReason, blockedOrder, firstUnqueuedPendingOrder, haltDispatch: false };
   }
 
+  private clearRefillBlockedNotice(): void {
+    this.lastRefillBlockedKey = '';
+    this.lastRefillBlockedAt = 0;
+    this.lastRefillBlockedReason = '';
+  }
+
   private maybeNotifyRefillBlocked(freeLanes: ShortLane[], reason: string): void {
     if (!freeLanes.length || !this.deps.discoverRefillCandidates) return;
     const nowMs = this.now();
     const runningDocIds = [...this.activeRunningDocIds()];
     const nextWheel = planNextWheelSlot(this.state.wheel, new Set(runningDocIds));
-    const key = `${[...freeLanes].sort().join(',')}|${nextWheel.expectedKind}|${nextWheel.nextDocId || ''}|${reason}`;
+    // Skeptic #1: key strictly on the underlying block (slot + cause), stripping transient `pero solo están libres: ...`
+    // so alternating free lanes (GEMINI <-> FLOW) never re-trigger the same normal wait before 1 h.
+    const stableCause = String(reason || '')
+      .replace(/\s*pero\s+solo\s+est[aá]n\s+libres:[^;.]*/i, '')
+      .replace(/\s+/g, ' ')
+      .trim();
+    const key = stableCause || String(reason || '').trim();
     if (this.lastRefillBlockedKey === key && nowMs - this.lastRefillBlockedAt < this.refillAlertCooldownMs) {
       return;
     }
@@ -2297,7 +2309,14 @@ export class ShortLaneQueue {
             }
             activeFreeLanes.push(l);
           }
-          if (!activeFreeLanes.length) break;
+          if (refillRes.added > 0 && !refillRes.blockedReason) {
+            this.clearRefillBlockedNotice();
+          }
+          if (!activeFreeLanes.length) {
+            // Skeptic #2: do NOT clear the reminder just because other lanes briefly became busy;
+            // only clear when the queue actually advanced or the block itself resolved.
+            break;
+          }
           tickUnqueuedColaOrder = refillRes.firstUnqueuedPendingOrder;
           if (refillRes.blockedOrder !== null && refillRes.firstUnqueuedPendingOrder !== null) {
             tickBlockedColaOrder = Math.min(refillRes.blockedOrder, refillRes.firstUnqueuedPendingOrder);
@@ -2307,6 +2326,8 @@ export class ShortLaneQueue {
           if (refillRes.blockedReason) {
             this.lastSkipReason = refillRes.blockedReason;
             this.maybeNotifyRefillBlocked(activeFreeLanes, refillRes.blockedReason);
+          } else {
+            this.clearRefillBlockedNotice();
           }
           if (refillRes.haltDispatch) {
             break;

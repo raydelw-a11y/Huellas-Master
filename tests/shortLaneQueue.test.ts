@@ -1420,3 +1420,79 @@ test('ShortLaneQueue: acepta tráilers de fuente texto-* por clipId (#22 Alcatra
     fs.rmSync(dir, { recursive: true, force: true });
   }
 });
+
+test('ShortLaneQueue refill_blocked: avisa solo si el bloqueo es nuevo o lleva >= 1 h igual (aunque alternen vías libres o se ocupen todas), y resetea al despejarse', async () => {
+  const dir = makeTmpDir('hm-slq-refill-1h-');
+  const enableSw = path.join(dir, 'cola-tres-vias-activa');
+  const killSw = path.join(dir, 'cola-tres-vias-apagada');
+  fs.writeFileSync(enableSw, '1');
+  let fakeNow = 1_800_000_000_000;
+  let freeSet = new Set<ShortLane>(['GEMINI']);
+  let currentBlockedReason: string | null = null;
+  let activeExternalDocs = ['doc-a'];
+  const notices: string[] = [];
+
+  const q = new ShortLaneQueue({
+    queueFile: path.join(dir, 'queue.json'),
+    enableSwitchPath: enableSw,
+    killSwitchPath: killSw,
+    now: () => fakeNow,
+    getLaneBusy: (lane) => (freeSet.has(lane) ? null : `busy-${lane}`),
+    getActiveDocIds: () => activeExternalDocs,
+    checkMacLoad: () => ({ ok: true }),
+    discoverRefillCandidates: (ctx) => ({
+      candidates: [],
+      blockedReason:
+        currentBlockedReason !== null
+          ? currentBlockedReason
+          : `El puesto #26 de la Cola requiere vía VIDS pero solo están libres: ${ctx.freeLanes.join(', ')}; no se salta de puesto.`,
+    }),
+    onRefillBlocked: (info) => notices.push(info.reason),
+    dispatchToLane: async () => ({ ok: true, waitCompletion: Promise.resolve({ ok: true }) }),
+  });
+
+  try {
+    // 1. Initial block fires immediately (GEMINI free)
+    await q.tick();
+    assert.equal(notices.length, 1);
+
+    // 2. Skeptic #1 & #2: alternate free lanes (FLOW -> all busy -> GEMINI -> FLOW+GEMINI) & change unrelated docs within 1 h -> SILENT
+    fakeNow += 15 * 60 * 1000;
+    freeSet = new Set<ShortLane>(['FLOW']);
+    activeExternalDocs = ['doc-b'];
+    await q.tick();
+    fakeNow += 15 * 60 * 1000;
+    freeSet = new Set<ShortLane>(); // all lanes temporarily busy (block NOT resolved!)
+    await q.tick();
+    fakeNow += 15 * 60 * 1000;
+    freeSet = new Set<ShortLane>(['GEMINI']);
+    await q.tick();
+    fakeNow += 14 * 60 * 1000;
+    freeSet = new Set<ShortLane>(['FLOW', 'GEMINI']);
+    await q.tick();
+    assert.equal(notices.length, 1, 'no debe repetir el mismo aviso antes de 1 h aunque alternen vías libres o se ocupen todas');
+
+    // 3. Same block at >= 60 min (+1 min -> 60 min total) -> re-notifies
+    fakeNow += 1 * 60 * 1000;
+    await q.tick();
+    assert.equal(notices.length, 2, 'debe volver a avisar al llegar a 1 h trabado');
+
+    // 4. Different (new) block 5 min later -> fires immediately
+    fakeNow += 5 * 60 * 1000;
+    currentBlockedReason = 'El puesto #27 de la Cola no tiene receta en disco.';
+    await q.tick();
+    assert.equal(notices.length, 3, 'un bloqueo distinto debe avisar de inmediato');
+
+    // 5. Block genuinely clears -> resets state, so returning to the same block 2 min later fires immediately
+    fakeNow += 2 * 60 * 1000;
+    currentBlockedReason = '';
+    await q.tick();
+    assert.equal(notices.length, 3);
+    fakeNow += 2 * 60 * 1000;
+    currentBlockedReason = 'El puesto #27 de la Cola no tiene receta en disco.';
+    await q.tick();
+    assert.equal(notices.length, 4, 'al despejarse y volver a ocurrir debe avisar como nuevo');
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
