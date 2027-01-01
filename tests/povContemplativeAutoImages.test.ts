@@ -1007,7 +1007,22 @@ test('POV Contemplativo allowMinorWarn: strict ok stays default, requires review
   });
   assert.equal(wrongMarkRender.statusCode, 409, 'mismatched videoMark in approvedWarnScenes MUST be rejected with 409');
 
-  // 4. allowMinorWarn with exact approvedWarnScenes + reviewedBy MUST succeed and persist minorWarnOverride on disk! (Skeptic R1 #4)
+  // Skeptic R2 #1/#2: missing reviewAt -> 400; stale reviewAt with valid videoMark -> 409
+  const missingReviewAtRender = await callRoute('POST', '/api/pov-contemplative/:docId/render', {
+    allowMinorWarn: true,
+    reviewedBy: 'Video Auditor',
+    approvedWarnScenes: allApproved.map(({ n, videoMark }) => ({ n, videoMark })),
+  });
+  assert.equal(missingReviewAtRender.statusCode, 400, 'missing reviewAt MUST be rejected with 400');
+
+  const staleReviewAtRender = await callRoute('POST', '/api/pov-contemplative/:docId/render', {
+    allowMinorWarn: true,
+    reviewedBy: 'Video Auditor',
+    approvedWarnScenes: allApproved.map((x) => (x.n === 1 ? { ...x, reviewAt: x.reviewAt - 1 } : x)),
+  });
+  assert.equal(staleReviewAtRender.statusCode, 409, 'stale reviewAt with valid videoMark MUST be rejected with 409');
+
+  // 4. allowMinorWarn with exact approvedWarnScenes + reviewedBy MUST succeed and persist minorWarnOverride on disk! (Skeptic R1 #4 + R2 #2)
   const okRender = await callRoute('POST', '/api/pov-contemplative/:docId/render', {
     allowMinorWarn: true,
     reviewedBy: 'Video Auditor',
@@ -1022,5 +1037,6 @@ test('POV Contemplativo allowMinorWarn: strict ok stays default, requires review
   assert.ok(Number(persistedOverride.at) > 0);
   assert.equal(persistedOverride.scenes.length, 7);
   assert.equal(persistedOverride.scenes[0].videoMark, allApproved[0].videoMark);
+  assert.equal(persistedOverride.scenes[0].reviewAt, allApproved[0].reviewAt);
   fs.rmSync(tmp, { recursive: true, force: true });
 });

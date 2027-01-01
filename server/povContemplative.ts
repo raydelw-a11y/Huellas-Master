@@ -96,7 +96,7 @@ export interface PovContemplativeMinorWarnOverride {
   reviewedBy: string;
   note?: string;
   at: number;
-  scenes: Array<{ n: number; summary: string; videoMark: string }>;
+  scenes: Array<{ n: number; summary: string; videoMark: string; reviewAt: number }>;
 }
 
 export interface PovContemplativeRenderMeta {
@@ -1930,7 +1930,7 @@ export function registerPovContemplativeRoutes(app: any, deps: PovContemplativeR
       typeof rawReviewedBy === 'string' ? rawReviewedBy.replace(/\s+/g, ' ').trim().slice(0, 120) : '';
     const reviewNote =
       typeof rawReviewNote === 'string' ? rawReviewNote.replace(/\s+/g, ' ').trim().slice(0, 400) : '';
-    const approvedWarnByScene = new Map<number, { videoMark: string; reviewAt?: number }>();
+    const approvedWarnByScene = new Map<number, { videoMark: string; reviewAt: number }>();
     if (allowMinorWarn) {
       if (typeof rawReviewedBy !== 'string' || reviewedBy.length < 3) {
         return res.status(400).json({
@@ -1942,20 +1942,20 @@ export function registerPovContemplativeRoutes(app: any, deps: PovContemplativeR
       if (!Array.isArray(rawApproved) || rawApproved.length === 0) {
         return res.status(400).json({
           ok: false,
-          error: 'Para montar con avisos menores (allowMinorWarn), debes pasar la lista explícita approvedWarnScenes ([{ n, videoMark }]).',
+          error: 'Para montar con avisos menores (allowMinorWarn), debes pasar la lista explícita approvedWarnScenes ([{ n, videoMark, reviewAt }]).',
         });
       }
       for (const entry of rawApproved) {
         const n = Number(entry?.n);
         const videoMark = typeof entry?.videoMark === 'string' ? entry.videoMark.trim() : '';
-        const reviewAt = typeof entry?.reviewAt === 'number' && Number.isFinite(entry.reviewAt) ? entry.reviewAt : undefined;
-        if (!Number.isInteger(n) || n < 1 || n > POV_CONTEMPLATIVE_SCENE_COUNT || !videoMark || approvedWarnByScene.has(n)) {
+        const reviewAt = typeof entry?.reviewAt === 'number' && Number.isFinite(entry.reviewAt) && entry.reviewAt > 0 ? entry.reviewAt : 0;
+        if (!Number.isInteger(n) || n < 1 || n > POV_CONTEMPLATIVE_SCENE_COUNT || !videoMark || !reviewAt || approvedWarnByScene.has(n)) {
           return res.status(400).json({
             ok: false,
-            error: 'approvedWarnScenes contiene una escena inválida, repetida o sin videoMark.',
+            error: 'approvedWarnScenes contiene una escena inválida, repetida o sin videoMark/reviewAt.',
           });
         }
-        approvedWarnByScene.set(n, { videoMark, ...(reviewAt !== undefined ? { reviewAt } : {}) });
+        approvedWarnByScene.set(n, { videoMark, reviewAt });
       }
     }
     const dirs = getContemplativeDir(ctx.docId, true);
@@ -1980,7 +1980,8 @@ export function registerPovContemplativeRoutes(app: any, deps: PovContemplativeR
       snapshotDir = fs.mkdtempSync(path.join(os.tmpdir(), 'hm-pov-render-snap-'));
       const clips: Array<{ filePath: string; hasAudio: boolean; durationSec: number }> = [];
       const problems: string[] = [];
-      const warnOverrideScenes: Array<{ n: number; summary: string; videoMark: string }> = [];
+      const warnOverrideScenes: Array<{ n: number; summary: string; videoMark: string; reviewAt: number }> = [];
+      const checkedReviewParams = new Map<number, { videoMark: string; imageMark: string; promptMark: string; recipeVersion: number }>();
       for (let n = 1; n <= POV_CONTEMPLATIVE_SCENE_COUNT; n++) {
         const sceneDef = state.recipe.scenes.find((s) => s.n === n);
         const f = path.join(dirs.dir, sceneVideoFileName(n));
@@ -2008,18 +2009,20 @@ export function registerPovContemplativeRoutes(app: any, deps: PovContemplativeR
         const promptMark = contemplativeScenePromptMark(sceneDef);
         const clipRev = state.clipReviews[String(n)];
         const reviewParams = { videoMark: vidMark, imageMark: imgMark, promptMark, recipeVersion: state.recipe.version };
+        checkedReviewParams.set(n, reviewParams);
         if (!isClipReviewValidFor(clipRev, reviewParams)) {
           const explicitApproval = approvedWarnByScene.get(n);
           const approvalMatches = Boolean(
             explicitApproval &&
             explicitApproval.videoMark === vidMark &&
-            (explicitApproval.reviewAt === undefined || explicitApproval.reviewAt === clipRev?.at)
+            explicitApproval.reviewAt === clipRev?.at
           );
           if (allowMinorWarn && approvalMatches && isClipReviewMinorWarnOverrideEligible(clipRev, reviewParams)) {
             warnOverrideScenes.push({
               n,
               summary: String(clipRev!.summary || '').slice(0, 240),
               videoMark: vidMark,
+              reviewAt: clipRev!.at,
             });
           } else {
             problems.push(
@@ -2059,6 +2062,33 @@ export function registerPovContemplativeRoutes(app: any, deps: PovContemplativeR
         };
       }
       const latest = loadState(ctx.docId);
+      // Re-verify recipe version and clip reviews before persisting render so a mid-render adverse review cannot be bypassed (Skeptic R2)
+      let staleDuringRender = (latest.recipe?.version || 0) !== state.recipe.version;
+      if (!staleDuringRender) {
+        for (let n = 1; n <= POV_CONTEMPLATIVE_SCENE_COUNT; n++) {
+          const rp = checkedReviewParams.get(n);
+          const latestRev = latest.clipReviews[String(n)];
+          if (!rp) { staleDuringRender = true; break; }
+          if (!isClipReviewValidFor(latestRev, rp)) {
+            const explicitApproval = approvedWarnByScene.get(n);
+            const stillApproved = Boolean(
+              allowMinorWarn &&
+              explicitApproval &&
+              explicitApproval.videoMark === rp.videoMark &&
+              explicitApproval.reviewAt === latestRev?.at &&
+              isClipReviewMinorWarnOverrideEligible(latestRev, rp)
+            );
+            if (!stillApproved) { staleDuringRender = true; break; }
+          }
+        }
+      }
+      if (staleDuringRender) {
+        try { if (rendered.filePath && fs.existsSync(rendered.filePath)) fs.unlinkSync(rendered.filePath); } catch {}
+        job.status = 'error';
+        job.error = 'La receta o la revisión de alguna escena cambió durante el montaje: vuelve a comprobar antes de montar.';
+        job.finishedAt = nowFn();
+        return res.status(409).json({ ok: false, error: job.error });
+      }
       latest.renders.push(rendered);
       saveState(latest);
       job.status = 'done';
