@@ -6,7 +6,7 @@
     "productionType": "DOCUMENTAL_16X9",
     "status": "planificacion",
     "createdAt": "2026-12-19T17:06:14.933Z",
-    "updatedAt": "2027-01-01T19:53:51.613Z",
+    "updatedAt": "2027-01-01T19:55:47.514Z",
     "primaryLanguage": "en",
     "primaryLanguageLocked": true,
     "promptConfig": {
@@ -83,7 +83,7 @@
       "SHOT_PLAN_TAGS_JSON": "{\"support\":[{\"num\":20,\"type\":\"DOCUMENT\",\"era\":1717},{\"num\":87,\"type\":\"MAP\",\"era\":1717},{\"num\":117,\"type\":\"SCALE_MODEL\",\"era\":1718},{\"num\":172,\"type\":\"ROUTE_MAP\",\"era\":1720},{\"num\":233,\"type\":\"INK_DRAWING\",\"era\":1720}],\"archive\":[{\"num\":91,\"key\":\"COPPER_ENGRAVING\",\"era\":1717}],\"hasSelectiveColour\":true}",
       "ROUTE_MAP_PLAN": "[{\"clipNumber\":172,\"places\":[\"Nassau\",\"Berry Islands\",\"Hispaniola\",\"Jamaica\"]}]",
       "SCREEN_GRAPHICS_PLAN": "[{\"kind\":\"name\",\"spoken\":\"in late October, merchant captain Jonathan Barnet\",\"a\":\"Jonathan Barnet\",\"b\":\"Merchant captain, Jamaica\"},{\"kind\":\"name\",\"spoken\":\"Anne Bonny, Mary Read, and\",\"a\":\"Anne Bonny\",\"b\":\"Pirate defendant, New Providence\"},{\"kind\":\"name\",\"spoken\":\"Mary Read, and the enduring mystery\",\"a\":\"Mary Read\",\"b\":\"Pirate defendant, New Providence\"},{\"kind\":\"name\",\"spoken\":\"printer Robert Baldwin, his wife Mary\",\"a\":\"Robert Baldwin\",\"b\":\"Commercial printer, Kingston\"},{\"kind\":\"name\",\"spoken\":\"Jamaican canoe trader Dorothy Thomas\",\"a\":\"Dorothy Thomas\",\"b\":\"Canoe trader, Jamaica\"},{\"kind\":\"name\",\"spoken\":\"Jamaican schooner master Thomas Spenlow\",\"a\":\"Thomas Spenlow\",\"b\":\"Schooner master, Jamaica\"},{\"kind\":\"name\",\"spoken\":\"world that produced John Rackham\",\"a\":\"John Rackham\",\"b\":\"Sloop captain, New Providence\"},{\"kind\":\"name\",\"spoken\":\"Wills, and Charles Vane—struck Spain's salvage\",\"a\":\"Charles Vane\",\"b\":\"Pirate captain, Bahamas\"},{\"kind\":\"name\",\"spoken\":\"Jamaican Governor Lord Archibald Hamilton\",\"a\":\"Lord Archibald Hamilton\",\"b\":\"Royal governor, Jamaica\"},{\"kind\":\"name\",\"spoken\":\"Virginia Lieutenant Governor Alexander Spotswood\",\"a\":\"Alexander Spotswood\",\"b\":\"Lieutenant governor, Virginia\"},{\"kind\":\"name\",\"spoken\":\"Bristol former privateer captain Woodes Rogers\",\"a\":\"Woodes Rogers\",\"b\":\"Royal governor, Bahamas\"},{\"kind\":\"name\",\"spoken\":\"pardoned ex-pirate Benjamin Hornigold captured ten\",\"a\":\"Benjamin Hornigold\",\"b\":\"Pirate hunter, New Providence\"},{\"kind\":\"name\",\"spoken\":\"Dennis McCarthy epitomizes that brutal edge\",\"a\":\"Dennis McCarthy\",\"b\":\"Militia mutineer, Nassau, age 28\"},{\"kind\":\"name\",\"spoken\":\"Spanish flotilla under Don Francisco Cornejo\",\"a\":\"Don Francisco Cornejo\",\"b\":\"Naval commander, Havana\"},{\"kind\":\"name\",\"spoken\":\"it stood Governor Sir Nicholas Lawes\",\"a\":\"Sir Nicholas Lawes\",\"b\":\"Planter governor, Jamaica\"},{\"kind\":\"name\",\"spoken\":\"negotiated a 1720 treaty with Jeremy\",\"a\":\"King Jeremy\",\"b\":\"Miskito king, Eastern Nicaragua\"},{\"kind\":\"name\",\"spoken\":\"mariner James Spatchears swore in\",\"a\":\"James Spatchears\",\"b\":\"Port Royal mariner, Jamaica\"},{\"kind\":\"thesis\",\"spoken\":\"no 1720 witness reported a black pirate flag\",\"a\":\"Rackham sailed under skull-and-cutlasses black flag\",\"b\":\"Only a plain white deception flag recorded\"},{\"kind\":\"thesis\",\"spoken\":\"turn up zero uses of \\\"Calico Jack.\\\"\",\"a\":\"Contemporaries nicknamed John Rackham \\\"Calico Jack\\\"\",\"b\":\"First printed in 1924, 204 years later\"},{\"kind\":\"stamp\",\"spoken\":\"a majority convicted all nine\",\"a\":\"CONVICTED\"},{\"kind\":\"stamp\",\"spoken\":\"Execution was stayed at once\",\"a\":\"STAYED\"}]",
-      "PROMPTS_RESTORED_AT": "1798831963291",
+      "PROMPTS_RESTORED_AT": "1798833231613",
       "REMOTE_RENAME_ACK_STATUS": "all_completed",
       "REMOTE_RENAME_MAIN_OK": "true",
       "REMOTE_RENAME_DEEP_OK": "false",
@@ -7648,7 +7648,7 @@
         "pauseNotes": "",
         "imageReady": true,
         "videoReady": true,
-        "reviewedForEditor": false,
+        "reviewedForEditor": true,
         "recreated": false,
         "auditStatus": "ok",
         "auditReason": "Fixed (#143 v7, 0 cr): authentic Spanish Cross of Burgundy flag on rear stern flagpole blowing forward toward bow matching sails & pennant (verified 3x zoom); clean waves audio.",
@@ -7663,7 +7663,7 @@
         "reframeFocusY": 50,
         "reframeConfidence": 0.8,
         "reframeReason": "Plano sin personas: encuadre central fijo (50%), sin paneo ni enfoque lateral",
-        "reviewedUpdatedAt": 1798431998552,
+        "reviewedUpdatedAt": 1798833347242,
         "videoAuditStatus": "ok",
         "agentReviews": [
           {
@@ -8455,7 +8455,7 @@
         "pauseNotes": "",
         "imageReady": true,
         "videoReady": true,
-        "reviewedForEditor": false,
+        "reviewedForEditor": true,
         "recreated": false,
         "auditStatus": "ok",
         "auditReason": "Archivo con fondo desenfocado/oscurecido + ligero acercamiento y paneo suave (0 cr, 60 fps), miniatura refrescada.",
@@ -8490,14 +8490,6 @@
           "searchTerm": "Boston Gazette Woodes Rogers Proclamation 1720"
         },
         "archiveUpdatedAt": 1798754047542,
-        "agentReviews": [
-          {
-            "by": "Video 36",
-            "atMs": 1798831357751,
-            "note": "Imagen de archivo no 16:9 alejada y encuadrada sobre fondo desenfocado y oscurecido de la misma imagen (0 cr, 60 fps), miniatura refrescada y reviewedForEditor=false.",
-            "versionKey": "file:166_Create_an_image_in_16_Broll_4K.mp4|saved:1798831353000|arch:https://commons.wikimedia.org/wiki/File:Boston_Gazette_Woodes_Rogers_Proclamation.jpg|archAt:1798754047542"
-          }
-        ],
         "archiveStatus": "found"
       },
       {
@@ -8669,7 +8661,7 @@
         "pauseNotes": "",
         "imageReady": true,
         "videoReady": true,
-        "reviewedForEditor": false,
+        "reviewedForEditor": true,
         "recreated": false,
         "auditStatus": "ok",
         "auditReason": "Mapa #172 VFX definitivo (9.5/10 Gemini): ruta anclada al mapa base + zoom y paneo suave al conjunto completo (overlay duplicado retirado de docGraphics).",
@@ -9055,7 +9047,7 @@
         "pauseNotes": "",
         "imageReady": true,
         "videoReady": true,
-        "reviewedForEditor": false,
+        "reviewedForEditor": true,
         "recreated": false,
         "auditStatus": "ok",
         "auditReason": "Fixed (#183 v2_omni, 24 cr): 4 unmistakably distinct 1720 British colonial officials walking smoothly across sunlit Spanish Town cobblestones; natural faces, clean footsteps/breeze audio.",
@@ -9155,7 +9147,7 @@
         "pauseNotes": "",
         "imageReady": true,
         "videoReady": true,
-        "reviewedForEditor": false,
+        "reviewedForEditor": true,
         "recreated": false,
         "auditStatus": "ok",
         "auditReason": "Animación IA reemplazada por ligero acercamiento y paneo suave 4K→1080p sobre el fotograma 0 fijo (0 cr): páginas del libro y objetos 100 % inmóviles, ambiente interior limpio (#345).",
@@ -9404,7 +9396,7 @@
         "pauseNotes": "Contiene [pausa: 1.5s] en la locución",
         "imageReady": true,
         "videoReady": true,
-        "reviewedForEditor": false,
+        "reviewedForEditor": true,
         "recreated": false,
         "auditStatus": "ok",
         "auditReason": "Fixed (#193 v3_clean, 0 cr): single crisp red wax seal with royal crest on twine-tied parchment, zero candles/smoke wisps, smooth 4K->1080p push-in, clean #345 room tone (music removed).",
@@ -11293,7 +11285,7 @@
         "pauseNotes": "",
         "imageReady": true,
         "videoReady": true,
-        "reviewedForEditor": false,
+        "reviewedForEditor": true,
         "recreated": true,
         "auditStatus": "ok",
         "auditReason": "Archivo con fondo desenfocado/oscurecido + ligero acercamiento y paneo suave (0 cr, 60 fps), miniatura refrescada.",
@@ -11365,15 +11357,7 @@
         "reframeFocusXEnd": 50,
         "reframeFocusY": 50,
         "reframeConfidence": 0.8,
-        "reframeReason": "Plano sin personas: encuadre central fijo (50%), sin paneo ni enfoque lateral",
-        "agentReviews": [
-          {
-            "by": "Video 36",
-            "atMs": 1798831357923,
-            "note": "Imagen de archivo no 16:9 alejada y encuadrada sobre fondo desenfocado y oscurecido de la misma imagen (0 cr, 60 fps), miniatura refrescada y reviewedForEditor=false.",
-            "versionKey": "file:251_Create_an_image_in_16_Broll_4K.mp4|saved:1798831158000|arch:https://commons.wikimedia.org/wiki/File:The_Tryals_Of_Captain_John_Rackham_and_Other_Pirates.pdf|archAt:1798370400000"
-          }
-        ]
+        "reframeReason": "Plano sin personas: encuadre central fijo (50%), sin paneo ni enfoque lateral"
       },
       {
         "id": "clip-252-1797829971206-252",
@@ -12406,7 +12390,7 @@
         "pauseNotes": "",
         "imageReady": true,
         "videoReady": true,
-        "reviewedForEditor": false,
+        "reviewedForEditor": true,
         "recreated": true,
         "auditStatus": "ok",
         "auditReason": "Archivo con fondo desenfocado/oscurecido + ligero acercamiento y paneo suave (0 cr, 60 fps), miniatura refrescada.",
@@ -20387,7 +20371,7 @@
         "at": 1798243626771
       }
     },
-    "rev": 1798827300472
+    "rev": 1798827300473
   },
   {
     "id": "doc-1795222673241-r5vg",
