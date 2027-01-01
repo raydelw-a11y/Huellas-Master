@@ -490,6 +490,7 @@ import { runBootstrap, startCompareMode } from './server/docStore/wiring';
 import { LiveDocs, type GuardStep, type WriteCtx } from './server/docStore/liveDocs';
 import { ClientShadowStore } from './server/docStore/clientShadow';
 import { clientOpsModeOf } from './server/docStore/flags';
+import { patchDocFieldsExact } from './server/docStore/serverPatch';
 import { createDocGitHub } from './server/docGitHub/index';
 import { createVoiceRejected, isPermanentVoiceReject } from './server/docGitHub/voiceRejected';
 import { voiceHoldNote } from './server/docGitHub/voice';
@@ -16647,17 +16648,29 @@ app.post('/api/gemini-web/fail-captured-thumbnail', async (req, res) => {
     let resolvedCmdId = remoteCommandId;
     if (idx >= 0) {
       resolvedCmdId = resolvedCmdId || String(list[idx].promptConfig?.REMOTE_GEMINI_STAGE_ACK_ID || '');
-      list[idx] = {
-        ...list[idx],
-        promptConfig: {
-          ...(list[idx].promptConfig || {}),
-          REMOTE_GEMINI_STAGE_STATUS: 'failed',
-          REMOTE_GEMINI_STAGE_ERROR: errorText,
-        },
-        updatedAt: new Date().toISOString(),
-      };
-      // J10 (§3.2): the push, the «failed» ACK and ok:true only once the documentary says so
-      if (!writeDocumentaries(list)) {
+      // J10 (§3.2) + P11-1: exact-field commit when docStore is on (fallback to legacy writeDocumentaries)
+      const saved = patchDocFieldsExact(
+        liveDocs,
+        list[idx].id,
+        [
+          { p: ['promptConfig', 'REMOTE_GEMINI_STAGE_STATUS'], k: 'set', nv: 'failed' },
+          { p: ['promptConfig', 'REMOTE_GEMINI_STAGE_ERROR'], k: 'set', nv: errorText },
+        ],
+        { origin: { kind: 'server', actor: 'fail-captured-thumbnail' } },
+        () => {
+          list[idx] = {
+            ...list[idx],
+            promptConfig: {
+              ...(list[idx].promptConfig || {}),
+              REMOTE_GEMINI_STAGE_STATUS: 'failed',
+              REMOTE_GEMINI_STAGE_ERROR: errorText,
+            },
+            updatedAt: new Date().toISOString(),
+          };
+          return Boolean(writeDocumentaries(list));
+        }
+      );
+      if (!saved.ok) {
         res.json({ ok: false, notSaved: true });
         return;
       }
@@ -46650,12 +46663,25 @@ app.post('/api/doc-graphics/design-answer', (req, res) => {
       res.json({ ok: false, error: 'doc_not_found' });
       return;
     }
-    list[idx] = {
-      ...list[idx],
-      docGraphicsDesign: { ...design, source: 'gemini', editedAt: Date.now() },
-      updatedAt: new Date().toISOString(),
-    };
-    writeDocumentaries(list);
+    const nextDesign = { ...design, source: 'gemini' as const, editedAt: Date.now() };
+    const designSaved = patchDocFieldsExact(
+      liveDocs,
+      docId,
+      [{ p: ['docGraphicsDesign'], k: 'set', nv: nextDesign }],
+      { origin: { kind: 'server', actor: 'doc-graphics-design-answer' } },
+      () => {
+        list[idx] = {
+          ...list[idx],
+          docGraphicsDesign: nextDesign,
+          updatedAt: new Date().toISOString(),
+        };
+        return Boolean(writeDocumentaries(list));
+      }
+    );
+    if (!designSaved.ok) {
+      res.status(503).json({ ok: false, notSaved: true, error: designSaved.reason || 'writes-paused' });
+      return;
+    }
     console.log(`[DocGraphicsDesign] ${docId}: ${design.posterFont}/${design.textFont}/${design.nameFont}${changed ? ' (cambiado para no repetir)' : ''}`);
     res.json({ ok: true, design, changed });
   } catch (e: any) {
@@ -46695,17 +46721,34 @@ app.post('/api/gemini-web/link-chat', (req, res) => {
         res.json({ ok: true, preservedExisting: existingDeepUrl });
         return;
       }
-      list[idx] = {
-        ...cur,
-        geminiDeepResearchChatUrl: rawUrl,
-        promptConfig: {
-          ...(cur.promptConfig || {}),
-          GEMINI_DEEP_RESEARCH_CHAT_URL: rawUrl,
-          ...(chatTitle ? { GEMINI_DEEP_RESEARCH_CHAT_TITLE: chatTitle } : {}),
-        },
-        updatedAt: new Date().toISOString(),
-      };
-      writeDocumentaries(list);
+      const deepOps: Array<{ p: string[]; k: 'set'; nv: unknown }> = [
+        { p: ['geminiDeepResearchChatUrl'], k: 'set', nv: rawUrl },
+        { p: ['promptConfig', 'GEMINI_DEEP_RESEARCH_CHAT_URL'], k: 'set', nv: rawUrl },
+        ...(chatTitle ? [{ p: ['promptConfig', 'GEMINI_DEEP_RESEARCH_CHAT_TITLE'], k: 'set' as const, nv: chatTitle }] : []),
+      ];
+      const deepSaved = patchDocFieldsExact(
+        liveDocs,
+        docId,
+        deepOps,
+        { origin: { kind: 'server', actor: 'link-chat-deep' } },
+        () => {
+          list[idx] = {
+            ...cur,
+            geminiDeepResearchChatUrl: rawUrl,
+            promptConfig: {
+              ...(cur.promptConfig || {}),
+              GEMINI_DEEP_RESEARCH_CHAT_URL: rawUrl,
+              ...(chatTitle ? { GEMINI_DEEP_RESEARCH_CHAT_TITLE: chatTitle } : {}),
+            },
+            updatedAt: new Date().toISOString(),
+          };
+          return Boolean(writeDocumentaries(list));
+        }
+      );
+      if (!deepSaved.ok) {
+        res.status(503).json({ ok: false, notSaved: true, error: deepSaved.reason || 'writes-paused' });
+        return;
+      }
       res.json({ ok: true, slot: 'DEEP_RESEARCH', url: rawUrl });
       return;
     }
@@ -46718,17 +46761,34 @@ app.post('/api/gemini-web/link-chat', (req, res) => {
       res.json({ ok: true, preservedExisting: existingMainUrl });
       return;
     }
-    list[idx] = {
-      ...cur,
-      geminiChatUrl: rawUrl,
-      ...(chatTitle ? { geminiChatTitle: chatTitle } : {}),
-      promptConfig: {
-        ...(cur.promptConfig || {}),
-        GEMINI_CHAT_URL: rawUrl,
-      },
-      updatedAt: new Date().toISOString(),
-    };
-    writeDocumentaries(list);
+    const mainOps: Array<{ p: string[]; k: 'set'; nv: unknown }> = [
+      { p: ['geminiChatUrl'], k: 'set', nv: rawUrl },
+      ...(chatTitle ? [{ p: ['geminiChatTitle'], k: 'set' as const, nv: chatTitle }] : []),
+      { p: ['promptConfig', 'GEMINI_CHAT_URL'], k: 'set', nv: rawUrl },
+    ];
+    const mainSaved = patchDocFieldsExact(
+      liveDocs,
+      docId,
+      mainOps,
+      { origin: { kind: 'server', actor: 'link-chat-main' } },
+      () => {
+        list[idx] = {
+          ...cur,
+          geminiChatUrl: rawUrl,
+          ...(chatTitle ? { geminiChatTitle: chatTitle } : {}),
+          promptConfig: {
+            ...(cur.promptConfig || {}),
+            GEMINI_CHAT_URL: rawUrl,
+          },
+          updatedAt: new Date().toISOString(),
+        };
+        return Boolean(writeDocumentaries(list));
+      }
+    );
+    if (!mainSaved.ok) {
+      res.status(503).json({ ok: false, notSaved: true, error: mainSaved.reason || 'writes-paused' });
+      return;
+    }
     res.json({ ok: true, slot: 'MAIN', url: rawUrl });
   } catch (e: any) {
     res.status(500).json({ ok: false, error: String(e?.message || e) });
