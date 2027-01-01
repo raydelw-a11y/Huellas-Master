@@ -6,7 +6,7 @@
     "productionType": "DOCUMENTAL_16X9",
     "status": "planificacion",
     "createdAt": "2026-12-19T17:06:14.933Z",
-    "updatedAt": "2027-01-01T18:28:13.728Z",
+    "updatedAt": "2027-01-01T18:28:43.415Z",
     "primaryLanguage": "en",
     "primaryLanguageLocked": true,
     "promptConfig": {
@@ -7651,9 +7651,9 @@
         "reviewedForEditor": false,
         "recreated": false,
         "auditStatus": "ok",
-        "auditReason": "Sincronizado con el tramo de voz narrativa.",
+        "auditReason": "Rehecho en Flow Veo 3.1 Lite (0 cr): exactamente 3 barcos claramente separados avanzando hacia delante (izq→der) con estela solo detrás de la popa y popas limpias sin palos falsos; sin aves ni personas, audio limpio de olas (-33.0 dB).",
         "videoSavedFileName": "143_Clip_Flow_1080p_overlooking_vast_cobalt_Caribbean_4K.mp4",
-        "videoSavedAt": 1797970123628,
+        "videoSavedAt": 1798828120000,
         "videoAuditReason": "",
         "videoAuditIssues": [],
         "videoDiscardOverriddenAt": 1797970120942,
@@ -7663,7 +7663,16 @@
         "reframeFocusY": 50,
         "reframeConfidence": 0.8,
         "reframeReason": "Plano sin personas: encuadre central fijo (50%), sin paneo ni enfoque lateral",
-        "reviewedUpdatedAt": 1798431998552
+        "reviewedUpdatedAt": 1798431998552,
+        "videoAuditStatus": "ok",
+        "agentReviews": [
+          {
+            "by": "Video 36",
+            "atMs": 1798828123415,
+            "note": "Rehecho en Flow Veo 3.1 Lite LP (0 cr): exactamente 3 barcos avanzando hacia delante izq→der los 8 s, popas limpias sin bauprés falso, estelas únicamente detrás de las popas, sin barcos extra ni aves, audio limpio de olas (-33.0 dB). Miniat",
+            "versionKey": "file:143_Clip_Flow_1080p_overlooking_vast_cobalt_Caribbean_4K.mp4|saved:1798828120000"
+          }
+        ]
       },
       {
         "id": "clip-144-1797829971195-144",
@@ -20365,7 +20374,7 @@
         "at": 1798243626771
       }
     },
-    "rev": 1798827300412
+    "rev": 1798827300414
   },
   {
     "id": "doc-1795401867074-v32r",
