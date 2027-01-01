@@ -129,6 +129,8 @@ export interface ShortLaneQueueAlert {
   atMs: number;
 }
 
+export type ShortLaneBlockedReasonKind = 'needs_attention' | 'cancelled_by_raydel' | 'cancelled_unknown';
+
 export interface ShortLaneAutoRefillContext {
   freeLanes: ShortLane[];
   wheel: ShortQueueWheelState;
@@ -136,6 +138,8 @@ export interface ShortLaneAutoRefillContext {
   runningDocIds: string[];
   queuedTargetBaseKeys: string[];
   existingTargetBaseKeys: string[];
+  /** Exact reason each blocked `targetKey|baseAt` cannot be auto-refilled (never attributes `needs_attention` to Raydel). */
+  blockedReasonByTbKey?: Record<string, ShortLaneBlockedReasonKind>;
   pausedLanes?: ShortLane[];
   vidsQuotaExhausted?: boolean;
   reroutedAllowedLanesByTbKey?: Record<string, ShortLane[]>;
@@ -938,6 +942,22 @@ export class ShortLaneQueue {
     return out;
   }
 
+  private blockedReasonByTargetBaseKey(): Record<string, ShortLaneBlockedReasonKind> {
+    const out: Record<string, ShortLaneBlockedReasonKind> = {};
+    // Iterate oldest -> newest (or preserve precedence: explicit raydel cancel > needs_attention > unknown cancel)
+    for (const it of this.state.items) {
+      if (it.what === 'review') continue;
+      const tbKey = `${targetKeyOfItem(it)}|${Number(it.baseAt) || 0}`;
+      if (it.status === 'needs_attention') {
+        if (!out[tbKey]) out[tbKey] = 'needs_attention';
+      } else if (it.status === 'cancelled' && it.cancelledBy !== 'agent' && it.cancelledBy !== 'system') {
+        const kind: ShortLaneBlockedReasonKind = it.cancelledBy === 'raydel' ? 'cancelled_by_raydel' : 'cancelled_unknown';
+        if (!out[tbKey] || kind === 'cancelled_by_raydel') out[tbKey] = kind;
+      }
+    }
+    return out;
+  }
+
   private existingTargetBaseKeys(): Set<string> {
     const out = new Set<string>();
     for (const it of this.state.items) {
@@ -1109,6 +1129,7 @@ export class ShortLaneQueue {
         runningDocIds,
         queuedTargetBaseKeys: [...queuedKeys],
         existingTargetBaseKeys: [...existingKeys],
+        blockedReasonByTbKey: this.blockedReasonByTargetBaseKey(),
         pausedLanes: pausedLanesList,
         vidsQuotaExhausted,
         reroutedAllowedLanesByTbKey,
@@ -1477,13 +1498,13 @@ export class ShortLaneQueue {
     const wasRunning = prevStatus === 'running';
     item.status = 'cancelled';
     item.finishedAt = this.now();
-    // Skeptic R1 #2 (fail-closed): default to `'raydel'` when caller does not explicitly declare `'agent'` or `'system'`.
+    // Skeptic R1 #2 (fail-closed) + 01/01: keep unknown cancellations blocked WITHOUT falsely attributing them to Raydel.
     item.cancelledBy =
-      opts?.byRaydel === true
+      opts?.byRaydel === true || opts?.cancelledBy === 'raydel'
         ? 'raydel'
         : opts?.cancelledBy === 'agent' || opts?.cancelledBy === 'system'
           ? opts.cancelledBy
-          : 'raydel';
+          : undefined;
     // Skeptic R2 #2: persist cancellation strictly; if disk write fails on a queued item, revert and return 500!
     if (!this.persist()) {
       if (!wasRunning) {
@@ -2542,15 +2563,17 @@ export class ShortLaneQueue {
         quotaExhausted: true,
         autoResumeAtMs: resetAtMs,
         reason:
-          'Cuota diaria de video en Gemini agotada (Create video bloqueado; Create image sigue activo; auto-pausa hasta 3:00 AM NY; escenas desviadas a Flow).',
+          'Cuota diaria de video en Gemini agotada (Create video bloqueado; Create image sigue activo; auto-pausa hasta 3:00 AM NY).',
         updatedAt: nowMs,
       };
-      const canRerouteToFlow = item.allowedLanes.includes('FLOW') && !this.state.pausedLanes.FLOW?.paused;
-      if (canRerouteToFlow) {
+      const fallbackLanes: ShortLane[] = (['FLOW', 'VIDS'] as ShortLane[]).filter(
+        (lane) => item.allowedLanes.includes(lane) && !this.state.pausedLanes[lane]?.paused
+      );
+      if (fallbackLanes.length > 0) {
         this.snapshotOriginalBeforeFirstQuota(item);
         const nextTags = [...new Set<'vids_quota' | 'gemini_quota'>([...this.activeQuotaTagsOf(item), 'gemini_quota'])];
-        item.allowedLanes = ['FLOW'];
-        item.preferredLane = 'FLOW';
+        item.allowedLanes = fallbackLanes;
+        item.preferredLane = fallbackLanes.length === 1 ? fallbackLanes[0] : 'auto';
         item.laneOverride = true;
         item.laneOverrideSource = 'gemini_quota';
         item.activeQuotaReroutes = nextTags;
@@ -2559,14 +2582,15 @@ export class ShortLaneQueue {
         item.finishedAt = undefined;
         item.retryAfterMs = nowMs + 5_000;
         this.persist();
+        const targetLabel = fallbackLanes.join('/');
         this.deps.log?.(
-          `[Cola3Vías] Cuota diaria de video en GEMINI agotada en ${item.id}: auto-pausa hasta ${new Date(resetAtMs).toISOString()} (Create image sigue activo) y desvío automático a FLOW.`
+          `[Cola3Vías] Cuota diaria de video en GEMINI agotada en ${item.id}: auto-pausa hasta ${new Date(resetAtMs).toISOString()} (Create image sigue activo) y desvío automático a ${targetLabel}.`
         );
         this.pushAlert({
           kind: 'refill_blocked',
           lane: 'GEMINI',
           itemId: item.id,
-          message: `Cuota diaria de video en Gemini agotada (Create image sigue activo): vía de video GEMINI en pausa hasta las 3:00 AM NY y ${item.id} reasignado a FLOW sin bucle.`,
+          message: `Cuota diaria de video en Gemini agotada (Create image sigue activo): vía de video GEMINI en pausa hasta las 3:00 AM NY y ${item.id} reasignado a ${targetLabel} sin bucle.`,
         });
         return;
       }
@@ -2577,7 +2601,7 @@ export class ShortLaneQueue {
         kind: 'refill_blocked',
         lane: 'GEMINI',
         itemId: item.id,
-        message: `Cuota diaria de video en Gemini agotada (Create image sigue activo): vía de video GEMINI en pausa hasta las 3:00 AM NY; ${item.id} requiere atención porque FLOW no está autorizado o está en pausa.`,
+        message: `Cuota diaria de video en Gemini agotada (Create image sigue activo): vía de video GEMINI en pausa hasta las 3:00 AM NY; ${item.id} requiere atención porque no queda ninguna otra vía autorizada sin pausa (FLOW/VIDS).`,
       });
       return;
     }

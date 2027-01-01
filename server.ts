@@ -47806,6 +47806,7 @@ const shortLaneQueue = new ShortLaneQueue({
         runningDocIds: new Set(ctx.runningDocIds),
         queuedTargetBaseKeys: new Set(ctx.queuedTargetBaseKeys),
         existingTargetBaseKeys: new Set(ctx.existingTargetBaseKeys),
+        blockedReasonByTbKey: ctx.blockedReasonByTbKey,
         publishedTargetKeys,
         pausedLanes: new Set(ctx.pausedLanes || []),
         vidsQuotaExhausted: ctx.vidsQuotaExhausted === true,

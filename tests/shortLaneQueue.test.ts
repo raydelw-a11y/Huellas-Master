@@ -13,6 +13,7 @@ import {
   type ShortLane,
   type ShortLaneQueueAlert,
 } from '../server/shortLaneQueue';
+import { selectNextFromColaOrder } from '../server/colaOrderRefill';
 
 function makeTmpDir(prefix = 'hm-slq-') {
   return fs.mkdtempSync(path.join(os.tmpdir(), prefix));
@@ -1492,6 +1493,122 @@ test('ShortLaneQueue refill_blocked: avisa solo si el bloqueo es nuevo o lleva >
     currentBlockedReason = 'El puesto #27 de la Cola no tiene receta en disco.';
     await q.tick();
     assert.equal(notices.length, 4, 'al despejarse y volver a ocurrir debe avisar como nuevo');
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('#24 Normandía: cuota GEMINI desvía a VIDS cuando está autorizado sin pausa, y blockedReasonByTbKey nunca atribuye needs_attention a Raydel', async () => {
+  const dir = makeTmpDir('hm-slq-gem-vids-');
+  const enableSw = path.join(dir, 'cola-tres-vias-activa');
+  const killSw = path.join(dir, 'cola-tres-vias-apagada');
+  fs.writeFileSync(enableSw, '1');
+  let fakeNow = 1_800_000_000_000;
+  let dispatchedLane: ShortLane | null = null;
+  let resolveRun!: (v: { ok: boolean; error?: string; retryable?: boolean }) => void;
+
+  const q = new ShortLaneQueue({
+    queueFile: path.join(dir, 'queue.json'),
+    enableSwitchPath: enableSw,
+    killSwitchPath: killSw,
+    now: () => fakeNow,
+    getLaneBusy: (lane) => (lane === 'VIDS' ? 'busy-vids-krakatoa' : null),
+    checkMacLoad: () => ({ ok: true }),
+    dispatchToLane: async (_item, lane) => {
+      dispatchedLane = lane;
+      return {
+        ok: true,
+        waitCompletion: new Promise((r) => {
+          resolveRun = r;
+        }),
+      };
+    },
+  });
+
+  try {
+    const enq = q.enqueue({
+      id: 'cola-24-normandia-r2',
+      docId: 'texto-normandia',
+      clipId: 'vc-txt-normandia',
+      pieceKind: 'pov_contemplative',
+      baseAt: 1798755524776,
+      allowedLanes: ['VIDS', 'GEMINI'],
+      authorized: true,
+      authorizedBy: 'Autorrelleno Cola #24',
+      colaOrder: 24,
+      colaId: 'ep05-normandia-pov-contemplativo',
+    });
+    assert.equal(enq.ok, true);
+
+    await q.tick();
+    assert.equal(dispatchedLane, 'GEMINI');
+
+    // GEMINI fails with Create video blocked -> pauses GEMINI and reroutes to VIDS (NOT needs_attention!)
+    resolveRun({
+      ok: false,
+      error: '⛔ No se pudo activar «Create video» en Gemini (+ → More tools → Create video); no se envió el pedido.',
+      retryable: false,
+    });
+    await new Promise((r) => setTimeout(r, 15));
+
+    const st = q.status();
+    assert.equal(st.lanes.GEMINI.paused, true);
+    assert.equal(st.lanes.GEMINI.quotaExhausted, true);
+    assert.ok(!/desviadas a Flow/i.test(st.lanes.GEMINI.pauseReason), 'el motivo general de pausa GEMINI no debe afirmar desvío fijo a Flow');
+    const it = st.items.find((x) => x.id === 'cola-24-normandia-r2')!;
+    assert.equal(it.status, 'queued', 'debe reencolarse automáticamente a VIDS y NO quedar en needs_attention');
+    assert.deepEqual(it.allowedLanes, ['VIDS']);
+    assert.equal(it.preferredLane, 'VIDS');
+    assert.deepEqual(it.preQuotaAllowedLanes, ['VIDS', 'GEMINI']);
+
+    // Recovering GEMINI restores original ['VIDS', 'GEMINI']
+    q.setLanePaused('GEMINI', false);
+    const restored = q.status().items.find((x) => x.id === 'cola-24-normandia-r2')!;
+    assert.deepEqual(restored.allowedLanes, ['VIDS', 'GEMINI']);
+
+    // Verify selectNextFromColaOrder never blames Raydel for needs_attention or unknown cancel
+    const entry = {
+      order: 24,
+      id: 'ep05-normandia-pov-contemplativo',
+      title: 'Normandy',
+      docId: 'texto-normandia',
+      docLabel: 'Normandy',
+      pieceKind: 'pov_contemplative' as const,
+      trailerSlot: null,
+      clipIdHint: 'vc-txt-normandia',
+    };
+    const disk = [
+      {
+        docId: 'texto-normandia',
+        clipId: 'vc-txt-normandia',
+        pieceKind: 'pov_contemplative' as const,
+        baseAt: 1798755524776,
+        label: 'Normandy',
+        pendingCount: 2,
+        hasPeoplePending: false,
+      },
+    ];
+    const tbKey = 'texto-normandia#vc-txt-normandia|1798755524776';
+    const selNeeds = selectNextFromColaOrder({
+      colaPending: [entry],
+      diskRecipes: disk,
+      freeLanes: ['FLOW'],
+      runningDocIds: new Set(),
+      existingTargetBaseKeys: new Set([tbKey]),
+      blockedReasonByTbKey: { [tbKey]: 'needs_attention' },
+    });
+    assert.ok(selNeeds.blockedReason.includes('requiere atención'));
+    assert.ok(!/Raydel|cancelada manualmente/i.test(selNeeds.blockedReason), `no debe atribuir needs_attention a Raydel: ${selNeeds.blockedReason}`);
+
+    const selRaydel = selectNextFromColaOrder({
+      colaPending: [entry],
+      diskRecipes: disk,
+      freeLanes: ['FLOW'],
+      runningDocIds: new Set(),
+      existingTargetBaseKeys: new Set([tbKey]),
+      blockedReasonByTbKey: { [tbKey]: 'cancelled_by_raydel' },
+    });
+    assert.ok(selRaydel.blockedReason.includes('cancelada manualmente por Raydel'));
   } finally {
     fs.rmSync(dir, { recursive: true, force: true });
   }

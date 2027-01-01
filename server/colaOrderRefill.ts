@@ -394,7 +394,8 @@ function resolveAndCheckDiskRecipe(
   recipes: readonly SavedDiskRecipeCandidate[],
   queuedTargetBaseKeys: ReadonlySet<string>,
   blockedTargetBaseKeys: ReadonlySet<string>,
-  publishedSet: ReadonlySet<string>
+  publishedSet: ReadonlySet<string>,
+  blockedReasonByTbKey?: Readonly<Record<string, 'needs_attention' | 'cancelled_by_raydel' | 'cancelled_unknown'>>
 ):
   | { status: 'matched'; recipe: SavedDiskRecipeCandidate }
   | { status: 'already_queued'; recipe: SavedDiskRecipeCandidate }
@@ -459,7 +460,14 @@ function resolveAndCheckDiskRecipe(
       return { status: 'already_queued', recipe };
     }
     if (blockedTargetBaseKeys.has(tbKey)) {
-      return { status: 'unavailable', detail: 'Esta receta/versión requiere atención o fue cancelada manualmente por Raydel.' };
+      const kind = blockedReasonByTbKey?.[tbKey];
+      const detail =
+        kind === 'cancelled_by_raydel'
+          ? 'Esta receta/versión fue cancelada manualmente por Raydel.'
+          : kind === 'cancelled_unknown'
+            ? 'Esta receta/versión quedó cancelada previamente (revisa el estado antes de reencolar).'
+            : 'Esta receta/versión requiere atención (falló un intento previo; revisa el error en la cola).';
+      return { status: 'unavailable', detail };
     }
     return { status: 'matched', recipe };
   };
@@ -541,6 +549,8 @@ export function selectNextFromColaOrder(input: {
   queuedTargetBaseKeys?: ReadonlySet<string>;
   /** Keys (`targetKey|baseAt`) in `running`, `needs_attention`, or `cancelled` status. */
   existingTargetBaseKeys: ReadonlySet<string>;
+  /** Exact reason each blocked key cannot be auto-refilled (prevents falsely attributing `needs_attention` to Raydel). */
+  blockedReasonByTbKey?: Readonly<Record<string, 'needs_attention' | 'cancelled_by_raydel' | 'cancelled_unknown'>>;
   /** Target keys (`docId~slot` for trailers, `docId#clipId` for virals) already marked published in `:4200`. */
   publishedTargetKeys?: ReadonlySet<string>;
   /** Lanes currently paused. */
@@ -613,7 +623,14 @@ export function selectNextFromColaOrder(input: {
       delete liveColaOrdersById[entry.id];
       continue;
     }
-    const preMatch = resolveAndCheckDiskRecipe(entry, input.diskRecipes, queuedSet, blockedSet, publishedSet);
+    const preMatch = resolveAndCheckDiskRecipe(
+      entry,
+      input.diskRecipes,
+      queuedSet,
+      blockedSet,
+      publishedSet,
+      input.blockedReasonByTbKey
+    );
     if (preMatch.status === 'already_published' || preMatch.status === 'ready_for_montage') {
       delete liveColaOrdersById[entry.id];
       continue;
@@ -681,7 +698,14 @@ export function selectNextFromColaOrder(input: {
       continue;
     }
 
-    const match = resolveAndCheckDiskRecipe(entry, input.diskRecipes, queuedSet, blockedSet, publishedSet);
+    const match = resolveAndCheckDiskRecipe(
+      entry,
+      input.diskRecipes,
+      queuedSet,
+      blockedSet,
+      publishedSet,
+      input.blockedReasonByTbKey
+    );
     if (match.status === 'already_published') {
       // Skeptic R6 #1: remove published Cola slot from liveColaOrdersById so any stale/substituted queued item for this colaId is retired!
       delete liveColaOrdersById[entry.id];
