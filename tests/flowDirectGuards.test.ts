@@ -1272,3 +1272,58 @@ test('ensureDirectPromptMode recovers from stuck Nano Banana 3 via verified Flow
   assert.equal(slashInvokedD, false, 'unknown [role="dialog"] MUST also skip the slash-command fallback');
   assert.equal(dialogRes.ok, false);
 });
+
+test('attachApprovedOpeningImageDirect closes pre-opened "Select a frame image" picker via its scoped close button (never unknown dialogs)', async (t) => {
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'hm-flow-picker-close-'));
+  t.after(() => fs.rmSync(tmp, { recursive: true, force: true }));
+  const img = path.join(tmp, 'Escena_08_Imagen.jpg');
+  fs.writeFileSync(img, Buffer.from([0xff, 0xd8, 0xff, 0xd9]));
+
+  // Case 1: Pre-opened "Select a frame image" picker -> clicks its scoped close button at (815, 115), unblocking Start
+  let pickerClosed = false;
+  const nativeClicks: Array<{ x: number; y: number }> = [];
+  const drv1: any = Object.create(FlowCdpDriver.prototype);
+  drv1.sessionId = 'sess-picker-close';
+  drv1.sleep = async () => {};
+  drv1.closeOverlays = async () => {};
+  drv1.cdp = { on: () => () => {}, send: async () => ({}) };
+  drv1.nativeClickPoint = async (x: number, y: number) => {
+    nativeClicks.push({ x, y });
+    if (x === 815 && y === 115) pickerClosed = true;
+  };
+  drv1.evalJson = async (expr: string) => {
+    if (expr.includes('querySelectorAll(\'img[src]\')')) return [];
+    if (expr.includes('startChips')) {
+      return pickerClosed
+        ? { ok: true, x: 100, y: 700 }
+        : { ok: false, occluded: true, hitIsBackdrop: true, x: 100, y: 700, error: 'cubierto por Select a frame image' };
+    }
+    if (expr.includes('select\\s+a\\s+frame\\s+image')) {
+      const closeBtn: any = {
+        isConnected: true,
+        disabled: false,
+        innerText: 'close',
+        textContent: 'close',
+        getAttribute: (k: string) => (k === 'aria-label' ? 'Close' : null),
+        getBoundingClientRect: () => ({ left: 800, top: 100, width: 30, height: 30 }),
+      };
+      const pickerPane: any = {
+        isConnected: true,
+        innerText: 'Select a frame image close Dec 31 - 11:01 Images Uploads Upload media',
+        textContent: 'Select a frame image close Dec 31 - 11:01 Images Uploads Upload media',
+        querySelectorAll: () => [closeBtn],
+        getBoundingClientRect: () => ({ left: 200, top: 80, width: 640, height: 500 }),
+      };
+      const mockDocument: any = { querySelectorAll: () => [pickerPane] };
+      const mockGetComputedStyle = () => ({ display: 'block', visibility: 'visible', opacity: '1' });
+      const fn = new Function('document', 'getComputedStyle', `return ${expr};`);
+      return fn(mockDocument, mockGetComputedStyle);
+    }
+    return undefined;
+  };
+  // Will stop cleanly after clicking Start (no real file chooser in mock), but MUST have closed picker at (815, 115) AND clicked Start at (100, 700)!
+  await drv1.attachApprovedOpeningImageDirect(img);
+  assert.equal(pickerClosed, true, 'must close pre-opened Select a frame image picker via its own close button');
+  assert.deepEqual(nativeClicks[0], { x: 815, y: 115 }, 'first native click must target the scoped close button of Select a frame image');
+  assert.ok(nativeClicks.some((c) => c.x === 100 && c.y === 700), 'must proceed to click Start once picker is closed');
+});

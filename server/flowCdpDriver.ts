@@ -4283,7 +4283,44 @@ export class FlowCdpDriver {
           await this.sleep(200);
           startBtnPos = await readStartBtnPos();
         }
-        // If Start is genuinely covered by an in-viewport overlay/tooltip/menu, dismiss overlays via closeOverlays() +
+        // If Start is genuinely covered by an in-viewport overlay/tooltip/menu, first check if Flow already auto-opened
+        // its own "Select a frame image" picker modal (e.g. after switching to Frames / /animate). If verified by BOTH
+        // "Select a frame image" and "Upload media", close it via its own scoped close button (NEVER touching any other dialog).
+        if (startBtnPos && !startBtnPos.ok && startBtnPos.occluded) {
+          if (startBtnPos.hitIsBackdrop) {
+            const framePickerClosePt = await this.evalJson<{ ok: boolean; x?: number; y?: number }>(`(() => {
+              const clean = (s) => String(s || '').replace(/\\s+/g, ' ').trim();
+              const visible = (el) => {
+                if (!el || !el.isConnected) return false;
+                const cs = getComputedStyle(el);
+                if (!cs || cs.display === 'none' || cs.visibility === 'hidden' || parseFloat(cs.opacity) <= 0) return false;
+                const r = el.getBoundingClientRect?.();
+                return Boolean(r && r.width >= 4 && r.height >= 4);
+              };
+              const panes = Array.from(document.querySelectorAll('.cdk-overlay-pane, [role="dialog"]')).filter(visible);
+              const picker = panes.find((p) => {
+                const t = clean(p.innerText || p.textContent || '');
+                return /select\\s+a\\s+frame\\s+image/i.test(t) && /upload\\s+media/i.test(t);
+              });
+              if (!picker) return { ok: false };
+              const closeBtns = Array.from(picker.querySelectorAll('button')).filter((b) => {
+                if (!visible(b) || b.disabled) return false;
+                const txt = clean(b.innerText || b.textContent || '').toLowerCase();
+                const aria = clean(b.getAttribute?.('aria-label') || '').toLowerCase();
+                return txt === 'close' || aria === 'close' || /^close\\b/.test(aria);
+              });
+              if (closeBtns.length !== 1) return { ok: false };
+              const r = closeBtns[0].getBoundingClientRect();
+              return { ok: true, x: Math.round(r.left + r.width / 2), y: Math.round(r.top + r.height / 2) };
+            })()`).catch(() => ({ ok: false }) as { ok: boolean; x?: number; y?: number });
+            if (framePickerClosePt?.ok && typeof framePickerClosePt.x === 'number' && typeof framePickerClosePt.y === 'number') {
+              await this.nativeClickPoint(framePickerClosePt.x, framePickerClosePt.y).catch(() => {});
+              await this.sleep(350);
+              startBtnPos = await readStartBtnPos();
+            }
+          }
+        }
+        // If Start is STILL covered by an in-viewport overlay/tooltip/menu, dismiss overlays via closeOverlays() +
         // CDP Escape (clicking ONLY the exact visible .cdk-overlay-backdrop returned by elementFromPoint at Start's center).
         if (startBtnPos && !startBtnPos.ok && startBtnPos.occluded) {
           if (startBtnPos.hitIsBackdrop && typeof startBtnPos.x === 'number' && typeof startBtnPos.y === 'number') {
