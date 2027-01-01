@@ -6,7 +6,7 @@
     "productionType": "DOCUMENTAL_16X9",
     "status": "planificacion",
     "createdAt": "2026-12-19T17:06:14.933Z",
-    "updatedAt": "2027-01-01T19:44:33.102Z",
+    "updatedAt": "2027-01-01T19:46:06.438Z",
     "primaryLanguage": "en",
     "primaryLanguageLocked": true,
     "promptConfig": {
@@ -8669,12 +8669,12 @@
         "pauseNotes": "",
         "imageReady": true,
         "videoReady": true,
-        "reviewedForEditor": true,
+        "reviewedForEditor": false,
         "recreated": false,
         "auditStatus": "ok",
-        "auditReason": "Mapa base #172 reemplazado por versión estática sin zoom (VFX 5e5906d7): la ruta animada queda anclada exactamente a Nassau y Berry Islands sin correrse.",
+        "auditReason": "Mapa #172 VFX definitivo (9.5/10 Gemini): ruta anclada al mapa base + zoom y paneo suave al conjunto completo (overlay duplicado retirado de docGraphics).",
         "videoSavedFileName": "172_Archivo_Mapa_Bahamas_1720_4K.mp4",
-        "videoSavedAt": 1798831393000,
+        "videoSavedAt": 1798832759000,
         "videoDiscardOverriddenAt": 1798415648139,
         "videoAuditStatus": "ok",
         "videoAuditReason": "",
@@ -16535,43 +16535,6 @@
     ],
     "docGraphics": [
       {
-        "id": "route_map_my6i96i2_uxutl",
-        "startSec": 0,
-        "durationSec": 7,
-        "editedAt": 1798415668010,
-        "kind": "route_map",
-        "aspect": "16:9",
-        "points": [
-          {
-            "xPct": 55.6,
-            "yPct": 42
-          },
-          {
-            "xPct": 51.5,
-            "yPct": 36
-          },
-          {
-            "xPct": 98,
-            "yPct": 99
-          },
-          {
-            "xPct": 60,
-            "yPct": 99
-          }
-        ],
-        "icon": "ship",
-        "label": "Jamaica",
-        "startLabel": "Nassau",
-        "places": [
-          "Nassau",
-          "Berry Islands",
-          "Hispaniola",
-          "Jamaica"
-        ],
-        "clipNumber": 172,
-        "anchorClip": true
-      },
-      {
         "id": "date_card_my3d8x38_09nv9",
         "startSec": 7.96,
         "durationSec": 6,
@@ -20408,7 +20371,7 @@
         "at": 1798243626771
       }
     },
-    "rev": 1798827300466
+    "rev": 1798827300468
   },
   {
     "id": "doc-1795222673241-r5vg",
