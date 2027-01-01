@@ -1314,7 +1314,10 @@ test('attachApprovedOpeningImageDirect closes pre-opened "Select a frame image" 
         querySelectorAll: () => [closeBtn],
         getBoundingClientRect: () => ({ left: 200, top: 80, width: 640, height: 500 }),
       };
-      const mockDocument: any = { querySelectorAll: () => [pickerPane] };
+      const mockDocument: any = {
+        querySelectorAll: (sel: string) => (sel.includes('cdk-overlay-pane') ? [pickerPane] : [pickerPane]),
+        elementFromPoint: (x: number, y: number) => (x === 815 && y === 115 ? closeBtn : null),
+      };
       const mockGetComputedStyle = () => ({ display: 'block', visibility: 'visible', opacity: '1' });
       const fn = new Function('document', 'getComputedStyle', `return ${expr};`);
       return fn(mockDocument, mockGetComputedStyle);
@@ -1326,4 +1329,91 @@ test('attachApprovedOpeningImageDirect closes pre-opened "Select a frame image" 
   assert.equal(pickerClosed, true, 'must close pre-opened Select a frame image picker via its own close button');
   assert.deepEqual(nativeClicks[0], { x: 815, y: 115 }, 'first native click must target the scoped close button of Select a frame image');
   assert.ok(nativeClicks.some((c) => c.x === 100 && c.y === 700), 'must proceed to click Start once picker is closed');
+
+  // Case 2 (Skeptic R1 #1/#3): Unknown [role="dialog"] ("Confirm delete project?") -> 0 clicks, 0 Escape, 0 closeOverlays, fails closed!
+  const runNegativeCase = async (mockDoc: any, opts?: { allowCloseClick?: boolean }) => {
+    const clicks: Array<{ x: number; y: number }> = [];
+    let escapes = 0;
+    let closeOv = 0;
+    const drv: any = Object.create(FlowCdpDriver.prototype);
+    drv.sessionId = 'sess-neg';
+    drv.sleep = async () => {};
+    drv.closeOverlays = async () => { closeOv += 1; };
+    drv.cdp = {
+      on: () => () => {},
+      send: async (method: string, params?: any) => {
+        if (method === 'Input.dispatchKeyEvent' && params?.key === 'Escape') escapes += 1;
+        return {};
+      },
+    };
+    drv.nativeClickPoint = async (x: number, y: number) => { clicks.push({ x, y }); };
+    drv.evalJson = async (expr: string) => {
+      if (expr.includes('querySelectorAll(\'img[src]\')')) return [];
+      if (expr.includes('startChips')) {
+        return { ok: false, occluded: true, hitIsBackdrop: true, x: 100, y: 700, error: 'cubierto' };
+      }
+      if (expr.includes('select\\s+a\\s+frame\\s+image')) {
+        const mockGetComputedStyle = () => ({ display: 'block', visibility: 'visible', opacity: '1' });
+        const fn = new Function('document', 'getComputedStyle', `return ${expr};`);
+        return fn(mockDoc, mockGetComputedStyle);
+      }
+      return undefined;
+    };
+    const res = await drv.attachApprovedOpeningImageDirect(img);
+    assert.equal(res.ok, false);
+    assert.equal(escapes, 0, 'MUST NOT send Escape');
+    assert.equal(closeOv, 0, 'MUST NOT call closeOverlays');
+    if (!opts?.allowCloseClick) {
+      assert.equal(clicks.length, 0, 'MUST NOT perform any click');
+    } else {
+      assert.equal(clicks.length, 1, 'should only click the picker close button once and stop when picker stays open');
+    }
+  };
+
+  const unknownDialog: any = {
+    isConnected: true,
+    innerText: 'Confirm delete project?',
+    textContent: 'Confirm delete project?',
+    querySelectorAll: () => [],
+    getBoundingClientRect: () => ({ left: 200, top: 80, width: 400, height: 220 }),
+  };
+  await runNegativeCase({
+    querySelectorAll: () => [unknownDialog],
+    elementFromPoint: () => unknownDialog,
+  });
+
+  // Case 3 (Skeptic R1 #2/#3): Two simultaneous distinct pickers -> 0 clicks, 0 Escape, fails closed!
+  const mkPicker = (left: number) => {
+    const btn: any = {
+      isConnected: true,
+      disabled: false,
+      innerText: 'close',
+      textContent: 'close',
+      getAttribute: () => 'Close',
+      getBoundingClientRect: () => ({ left: left + 300, top: 100, width: 30, height: 30 }),
+    };
+    return {
+      isConnected: true,
+      innerText: 'Select a frame image close Upload media',
+      textContent: 'Select a frame image close Upload media',
+      querySelectorAll: () => [btn],
+      getBoundingClientRect: () => ({ left, top: 80, width: 400, height: 300 }),
+      btn,
+    };
+  };
+  const p1 = mkPicker(100);
+  const p2 = mkPicker(520);
+  await runNegativeCase({
+    querySelectorAll: () => [p1, p2],
+    elementFromPoint: () => p1.btn,
+  });
+
+  // Case 4 (Skeptic R1 #1/#3): Picker close button clicked, but picker stays open -> stops immediately with 0 Escape & 0 closeOverlays!
+  await runNegativeCase(
+    {
+      querySelectorAll: () => [p1],
+      elementFromPoint: () => p1.btn,
+    },
+    { allowCloseClick: true }
+  );
 });

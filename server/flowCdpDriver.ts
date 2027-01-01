@@ -4283,46 +4283,75 @@ export class FlowCdpDriver {
           await this.sleep(200);
           startBtnPos = await readStartBtnPos();
         }
-        // If Start is genuinely covered by an in-viewport overlay/tooltip/menu, first check if Flow already auto-opened
-        // its own "Select a frame image" picker modal (e.g. after switching to Frames / /animate). If verified by BOTH
-        // "Select a frame image" and "Upload media", close it via its own scoped close button (NEVER touching any other dialog).
+        // If Start is genuinely covered by an in-viewport overlay/tooltip/menu, first check visible dialogs/panes
+        // (whether covered by dark backdrop OR directly by the picker panel itself — Skeptic R1 #1/#2 & doubt):
+        // - If an unknown [role="dialog"]/[role="alertdialog"] is visible -> abort safely with 0 clicks & 0 Escape.
+        // - If strictly ONE Flow "Select a frame image" picker (with "Upload media") is visible -> verify its unique
+        //   scoped close button via elementFromPoint(cx, cy) and click ONLY that close button; if closing fails or >1
+        //   distinct pickers exist, abort without falling through to generic closeOverlays/Escape.
+        let skipGenericOverlayDismiss = false;
         if (startBtnPos && !startBtnPos.ok && startBtnPos.occluded) {
-          if (startBtnPos.hitIsBackdrop) {
-            const framePickerClosePt = await this.evalJson<{ ok: boolean; x?: number; y?: number }>(`(() => {
-              const clean = (s) => String(s || '').replace(/\\s+/g, ' ').trim();
-              const visible = (el) => {
-                if (!el || !el.isConnected) return false;
-                const cs = getComputedStyle(el);
-                if (!cs || cs.display === 'none' || cs.visibility === 'hidden' || parseFloat(cs.opacity) <= 0) return false;
-                const r = el.getBoundingClientRect?.();
-                return Boolean(r && r.width >= 4 && r.height >= 4);
-              };
-              const panes = Array.from(document.querySelectorAll('.cdk-overlay-pane, [role="dialog"]')).filter(visible);
-              const picker = panes.find((p) => {
-                const t = clean(p.innerText || p.textContent || '');
-                return /select\\s+a\\s+frame\\s+image/i.test(t) && /upload\\s+media/i.test(t);
-              });
-              if (!picker) return { ok: false };
-              const closeBtns = Array.from(picker.querySelectorAll('button')).filter((b) => {
-                if (!visible(b) || b.disabled) return false;
-                const txt = clean(b.innerText || b.textContent || '').toLowerCase();
-                const aria = clean(b.getAttribute?.('aria-label') || '').toLowerCase();
-                return txt === 'close' || aria === 'close' || /^close\\b/.test(aria);
-              });
-              if (closeBtns.length !== 1) return { ok: false };
-              const r = closeBtns[0].getBoundingClientRect();
-              return { ok: true, x: Math.round(r.left + r.width / 2), y: Math.round(r.top + r.height / 2) };
-            })()`).catch(() => ({ ok: false }) as { ok: boolean; x?: number; y?: number });
-            if (framePickerClosePt?.ok && typeof framePickerClosePt.x === 'number' && typeof framePickerClosePt.y === 'number') {
-              await this.nativeClickPoint(framePickerClosePt.x, framePickerClosePt.y).catch(() => {});
-              await this.sleep(350);
-              startBtnPos = await readStartBtnPos();
+          const dialogCheck = await this.evalJson<{
+            kind: 'none' | 'unknown_dialog' | 'picker_ambiguous' | 'picker_close_ready' | 'picker_no_close';
+            x?: number;
+            y?: number;
+          }>(`(() => {
+            const clean = (s) => String(s || '').replace(/\\s+/g, ' ').trim();
+            const visible = (el) => {
+              if (!el || !el.isConnected) return false;
+              const cs = getComputedStyle(el);
+              if (!cs || cs.display === 'none' || cs.visibility === 'hidden' || parseFloat(cs.opacity) <= 0) return false;
+              const r = el.getBoundingClientRect?.();
+              return Boolean(r && r.width >= 4 && r.height >= 4);
+            };
+            const isFramePicker = (p) => {
+              const t = clean(p.innerText || p.textContent || '');
+              return /select\\s+a\\s+frame\\s+image/i.test(t) && /upload\\s+media/i.test(t);
+            };
+            const visibleDialogs = Array.from(document.querySelectorAll('[role="dialog"], [role="alertdialog"]')).filter(visible);
+            if (visibleDialogs.some((d) => !isFramePicker(d))) {
+              return { kind: 'unknown_dialog' };
+            }
+            const rawPickers = Array.from(document.querySelectorAll('.cdk-overlay-pane, [role="dialog"]')).filter(
+              (p) => visible(p) && isFramePicker(p)
+            );
+            // Collapse nested .cdk-overlay-pane > [role="dialog"] into distinct top-level picker containers
+            const distinctPickers = rawPickers.filter((p) => !rawPickers.some((other) => other !== p && other.contains?.(p)));
+            if (distinctPickers.length === 0) return { kind: 'none' };
+            if (distinctPickers.length > 1) return { kind: 'picker_ambiguous' };
+            const picker = distinctPickers[0];
+            const closeBtns = Array.from(picker.querySelectorAll('button')).filter((b) => {
+              if (!visible(b) || b.disabled) return false;
+              const txt = clean(b.innerText || b.textContent || '').toLowerCase();
+              const aria = clean(b.getAttribute?.('aria-label') || '').toLowerCase();
+              return txt === 'close' || aria === 'close' || /^close\\b/.test(aria);
+            });
+            if (closeBtns.length !== 1) return { kind: 'picker_no_close' };
+            const btn = closeBtns[0];
+            const r = btn.getBoundingClientRect();
+            const cx = Math.round(r.left + r.width / 2);
+            const cy = Math.round(r.top + r.height / 2);
+            if (typeof document.elementFromPoint === 'function') {
+              const hit = document.elementFromPoint(cx, cy);
+              if (!hit || (hit !== btn && !btn.contains?.(hit))) return { kind: 'picker_no_close' };
+            }
+            return { kind: 'picker_close_ready', x: cx, y: cy };
+          })()`).catch(() => ({ kind: 'none' as const }));
+          if (dialogCheck?.kind === 'unknown_dialog' || dialogCheck?.kind === 'picker_ambiguous' || dialogCheck?.kind === 'picker_no_close') {
+            skipGenericOverlayDismiss = true;
+          } else if (dialogCheck?.kind === 'picker_close_ready' && typeof dialogCheck.x === 'number' && typeof dialogCheck.y === 'number') {
+            await this.nativeClickPoint(dialogCheck.x, dialogCheck.y).catch(() => {});
+            await this.sleep(350);
+            startBtnPos = await readStartBtnPos();
+            if (startBtnPos && !startBtnPos.ok) {
+              // Picker did not close: do NOT fall through to generic Escape/closeOverlays (Skeptic R1 #1)
+              skipGenericOverlayDismiss = true;
             }
           }
         }
-        // If Start is STILL covered by an in-viewport overlay/tooltip/menu, dismiss overlays via closeOverlays() +
+        // If Start is STILL covered by a non-dialog in-viewport overlay/tooltip/menu, dismiss overlays via closeOverlays() +
         // CDP Escape (clicking ONLY the exact visible .cdk-overlay-backdrop returned by elementFromPoint at Start's center).
-        if (startBtnPos && !startBtnPos.ok && startBtnPos.occluded) {
+        if (!skipGenericOverlayDismiss && startBtnPos && !startBtnPos.ok && startBtnPos.occluded) {
           if (startBtnPos.hitIsBackdrop && typeof startBtnPos.x === 'number' && typeof startBtnPos.y === 'number') {
             await this.evalJson(`(() => {
               const hit = typeof document.elementFromPoint === 'function'
