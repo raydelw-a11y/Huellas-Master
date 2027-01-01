@@ -222,7 +222,17 @@
       "reframeMode": "center_fill",
       "focusX": 50,
       "captionStyle": "yellow_white",
-      "origin": "gemini"
+      "origin": "gemini",
+      "originalVideo": {
+        "title": "7:58 AM in Aceh: 1200 km Rupture Equal to 23000 Bombs",
+        "durationSec": 95.6,
+        "lang": "en",
+        "builtAt": 1798771574771,
+        "url": "/viral-clips-media/exports/Ep_07_Viral_Clip_01_7_58_AM_in_Aceh_1200_km_Rupture_Equal_to_23000_Bombs_Nuevo_EN.mp4?v=1798771574771",
+        "ofThisRecipe": true,
+        "savedInDocFolder": true
+      },
+      "downloaded": true
     },
     {
       "id": "vc-1798055084881-4",
