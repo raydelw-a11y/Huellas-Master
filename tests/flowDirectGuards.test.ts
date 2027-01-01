@@ -1542,7 +1542,7 @@ test('Skeptic R1: pickUniqueNewDirectGalleryItem selects strictly 1 top-row new 
   assert.equal(okVid.status, 'ok');
   if (okVid.status === 'ok') assert.equal(okVid.item.key, 'new-vid-1');
 
-  // 2) Skeptic R1 #2: bottom-of-gallery lazy-hydrated old video (topY=1227) alongside stray images -> MUST fail closed as ambiguous!
+  // 2) Lower-row lazy-hydrated old video (topY=1227) is ignored completely -> stays waiting (NEVER picked as video AND NEVER breaks image generation)!
   const bottomLazyVid = pickUniqueNewDirectGalleryItem(
     before,
     [
@@ -1552,7 +1552,42 @@ test('Skeptic R1: pickUniqueNewDirectGalleryItem selects strictly 1 top-row new 
     ],
     'video'
   );
-  assert.equal(bottomLazyVid.status, 'ambiguous', 'MUST NEVER pick a bottom-of-gallery lazy video');
+  assert.equal(bottomLazyVid.status, 'waiting', 'lower-row lazy cards MUST be ignored and keep waiting (never picked)');
+
+  // 2b) Expecting image while a lower-row old video shifts in at y=1227 -> ignores lower row and picks top-row new image (or waits if not yet ready)!
+  const imgWithBottomVideo = pickUniqueNewDirectGalleryItem(
+    before,
+    [
+      { key: 'old-1', label: 'old-top', kind: 'video', ready: true, topY: 132 },
+      { key: 'new-img-top', label: 'Scene 16', kind: 'image', ready: true, topY: 132 },
+      { key: 'lazy-old-vid', label: 'Old scene', kind: 'video', ready: true, topY: 1227 },
+    ],
+    'image'
+  );
+  assert.equal(imgWithBottomVideo.status, 'ok');
+  if (imgWithBottomVideo.status === 'ok') assert.equal(imgWithBottomVideo.item.key, 'new-img-top');
+
+  // 2c) Wrong-kind video appearing in the TOP ROW (topY=132) when expecting image -> MUST still fail closed as ambiguous!
+  const topRowWrongKind = pickUniqueNewDirectGalleryItem(
+    before,
+    [
+      { key: 'old-1', label: 'old-top', kind: 'video', ready: true, topY: 132 },
+      { key: 'wrong-top-vid', label: 'Oops video', kind: 'video', ready: true, topY: 132 },
+    ],
+    'image'
+  );
+  assert.equal(topRowWrongKind.status, 'ambiguous', 'wrong-kind video in top row when expecting image MUST fail closed');
+
+  // 2d) Skeptic R1 #2: candidate missing topY alongside positioned tiles (topY=132) MUST be ignored (0 downloads)!
+  const unpositionedVid = pickUniqueNewDirectGalleryItem(
+    before,
+    [
+      { key: 'old-1', label: 'old-top', kind: 'video', ready: true, topY: 132 },
+      { key: 'no-pos-vid', label: 'Unknown pos', kind: 'video', ready: true },
+    ],
+    'video'
+  );
+  assert.equal(unpositionedVid.status, 'waiting', 'unpositioned candidate alongside positioned gallery MUST NEVER be picked');
 
   // 3) 2 new videos -> MUST fail closed as ambiguous!
   const twoVids = pickUniqueNewDirectGalleryItem(

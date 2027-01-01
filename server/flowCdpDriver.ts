@@ -1076,9 +1076,24 @@ export function pickUniqueNewDirectGalleryItem(
   afterTiles: DirectGalleryTileSnapshot[],
   expectedKind: 'image' | 'video'
 ): DirectGalleryPickResult {
+  // Unified Flow gallery rule: newly generated cards ALWAYS appear in the top row of the gallery
+  // (`topY <= minGalleryY + 40`). In long projects (60+ cards), inserting 1 card at the top shifts
+  // the grid and causes old lazy-loaded cards in lower rows (`topY >> minGalleryY + 40`) to hydrate
+  // into the DOM; ignore lower-row shifted cards completely while staying 100% fail-closed on the top row.
+  const yVals = afterTiles
+    .map((t) => (typeof t.topY === 'number' && Number.isFinite(t.topY) ? t.topY : null))
+    .filter((v): v is number => v !== null);
+  const minGalleryY = yVals.length > 0 ? Math.min(...yVals) : null;
+  // Skeptic R1 #2: when geometry is present (`minGalleryY !== null`), NEVER accept a candidate lacking valid `topY`!
+  const isInTopRow = (tile: DirectGalleryTileSnapshot): boolean => {
+    if (minGalleryY === null) return true;
+    return typeof tile?.topY === 'number' && Number.isFinite(tile.topY) && tile.topY <= minGalleryY + 40;
+  };
+
   const seen = new Set<string>();
   const newTiles: DirectGalleryTileSnapshot[] = [];
   for (const tile of afterTiles) {
+    if (!isInTopRow(tile)) continue;
     const k = String(tile?.key || '').trim();
     const alts = Array.isArray(tile?.altKeys)
       ? tile.altKeys.map((a) => String(a || '').trim()).filter(Boolean)
@@ -1105,27 +1120,14 @@ export function pickUniqueNewDirectGalleryItem(
   }
   if (newTiles.length > 1) {
     // When waiting for a generated video, Flow may simultaneously hydrate an uploaded opening-frame image
-    // or lazy image thumbnails in a large gallery. If strictly 1 new tile is of kind 'video' and all other
-    // new tiles are strictly 'image', select that unique video tile (still fail closed on >1 videos or any non-image!).
+    // or lazy image thumbnails in the top row. If strictly 1 new top-row tile is of kind 'video' and all other
+    // new top-row tiles are strictly 'image', select that unique video tile (still fail closed on >1 videos!).
     if (expectedKind === 'video') {
       const matchingVideos = newTiles.filter((t) => t.kind === 'video');
       const allOthersAreImages = newTiles.every((t) => t.kind === 'video' || t.kind === 'image');
       if (matchingVideos.length === 1 && allOthersAreImages) {
         const cand = matchingVideos[0];
-        // Skeptic R1 #2: when tile geometry (`topY`) is available, require the unique video to sit in the
-        // top row of Flow's gallery (newest slot) so an old lazy-hydrated video at the bottom can NEVER be picked!
-        const yVals = afterTiles
-          .map((t) => (typeof t.topY === 'number' && Number.isFinite(t.topY) ? t.topY : null))
-          .filter((v): v is number => v !== null);
-        const minGalleryY = yVals.length > 0 ? Math.min(...yVals) : null;
-        const topRowOk =
-          minGalleryY === null ||
-          typeof cand.topY !== 'number' ||
-          !Number.isFinite(cand.topY) ||
-          cand.topY <= minGalleryY + 40;
-        if (topRowOk) {
-          return cand.ready ? { status: 'ok', item: cand } : { status: 'waiting' };
-        }
+        return cand.ready ? { status: 'ok', item: cand } : { status: 'waiting' };
       }
     }
     return {
@@ -4155,6 +4157,17 @@ export class FlowCdpDriver {
         // Live Flow Direct Prompting uses custom Angular tile elements (<flow-video-tile>, <flow-image-tile>, <flow-media-tile>)
         // containing <img src="https://flow.google.com/asb/..."> (NEVER account avatars from ssl.gstatic.com).
         const tileSet = new Set(Array.from(document.querySelectorAll('flow-video-tile, flow-image-tile, flow-media-tile, [data-tile-id]')));
+        // Skeptic R1 #1: ensure the gallery scroll container is at scrollTop=0 so Flow's real Row 1 is always mounted.
+        const firstTile = tileSet.values().next().value;
+        if (firstTile) {
+          let sc = firstTile.parentElement;
+          for (let d = 0; sc && d < 8; d += 1, sc = sc.parentElement) {
+            if (sc.scrollHeight > sc.clientHeight + 40 && sc.scrollTop > 20) {
+              sc.scrollTop = 0;
+              break;
+            }
+          }
+        }
         for (const img of document.querySelectorAll('img[src*="/asb/"]')) {
           const host = img.closest('flow-video-tile, flow-image-tile, flow-media-tile, [data-tile-id], [role="gridcell"], article') || img.parentElement;
           if (host) tileSet.add(host);
@@ -5163,8 +5176,11 @@ export class FlowCdpDriver {
       }
     };
     const findPendingNewTileKeys = (tiles: DirectGalleryTileSnapshot[]): string[] => {
+      const yVals = tiles.map((t) => (typeof t.topY === 'number' && Number.isFinite(t.topY) ? t.topY : null)).filter((v): v is number => v !== null);
+      const minY = yVals.length > 0 ? Math.min(...yVals) : null;
       for (const t of tiles) {
         if (t.kind !== 'image') continue;
+        if (minY !== null && (typeof t.topY !== 'number' || !Number.isFinite(t.topY) || t.topY > minY + 40)) continue;
         const ks = tileKeysOf(t);
         if (ks.length > 0 && !ks.some((k) => beforeSet.has(k))) return ks;
       }
@@ -5280,9 +5296,12 @@ export class FlowCdpDriver {
       }
     };
     const findPendingNewTileKeys = (tiles: DirectGalleryTileSnapshot[]): string[] => {
+      const yVals = tiles.map((t) => (typeof t.topY === 'number' && Number.isFinite(t.topY) ? t.topY : null)).filter((v): v is number => v !== null);
+      const minY = yVals.length > 0 ? Math.min(...yVals) : null;
       for (const t of tiles) {
-        // Skeptic R1 #1: when waiting for a video, NEVER lock firstObserved onto a stray image tile!
+        // Skeptic R1 #1: when waiting for a video, NEVER lock firstObserved onto a stray image or lower-row/unpositioned tile!
         if (t.kind !== 'video') continue;
+        if (minY !== null && (typeof t.topY !== 'number' || !Number.isFinite(t.topY) || t.topY > minY + 40)) continue;
         const ks = tileKeysOf(t);
         if (ks.length > 0 && !ks.some((k) => beforeSet.has(k))) return ks;
       }
