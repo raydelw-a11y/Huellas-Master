@@ -37,6 +37,7 @@ import { ShortLaneQueue, extractBusyTargets, readMacLoadGateFromTelemetry, type 
 import {
   inferDiskOriginalPieceKind,
   parseColaPendingItemsDetailed,
+  resolveCanonicalTextSourceAlias,
   selectNextFromColaOrder,
   type SavedDiskRecipeCandidate,
 } from './server/colaOrderRefill';
@@ -36614,6 +36615,20 @@ function viralTrailerSceneFiles(doc: any): { here: Map<number, string>; away: Ma
  * clips (07_Viral_Clips), the song and the voice with the documentary's audio (02_Audio). `tag` is "Video_31".
  */
 function viralTrailerPlaces(doc: any): { audioDir: string; clipsDir: string; tag: string } {
+  if (doc?.isTextSource && doc?.downloadFolderPath) {
+    const wsRoot = path.resolve(String(doc.downloadFolderPath));
+    const baseWs = path.resolve(VIRAL_TEXT_WORKSPACES_DIR);
+    if (wsRoot === baseWs || wsRoot.startsWith(baseWs + path.sep)) {
+      const slugTag = String(doc.sourceId || doc.id || 'Texto')
+        .replace(/[^a-zA-Z0-9_-]/g, '_')
+        .slice(0, 48);
+      return {
+        audioDir: path.join(wsRoot, '02_Audio'),
+        clipsDir: path.join(wsRoot, '07_Viral_Clips'),
+        tag: slugTag || 'Texto',
+      };
+    }
+  }
   const root = viralTrailerDocRoot(doc);
   const has = Boolean(root) && fs.existsSync(root);
   const m =
@@ -36915,7 +36930,7 @@ function archiveViralTrailerRecipe(tid: string, what: { recipe: any; at?: number
  */
 function saveViralTrailerDraft(tid: string, raw: any, source: 'gemini' | 'scenes' | 'manual', baseAt?: number): number {
   const docId = viralTrailerDocIdOf(tid);
-  const doc = (readDocumentaries() || []).find((d: any) => d && d.id === docId);
+  const doc = (readDocumentaries() || []).find((d: any) => d && d.id === docId) || resolveViralTextSourceDoc(docId);
   if (!doc) throw new Error('No se encontró el documental.');
   const numbers = new Set<number>();
   const stills = new Set<number>();
@@ -37190,6 +37205,7 @@ function viralOtherShorts(docId: string, exceptTid = '', exceptClipId = ''): Oth
 // A viral clip told again with its own words, scenes and song (12/28/2026). Kept apart from the clip list
 // (data/viral-clips/originals/<documentary>/<clip>.json): the clip it starts from, and its video, stay as they are.
 const VIRAL_ORIGINALS_DIR = path.join(VIRAL_CLIPS_DIR, 'originals');
+const VIRAL_TEXT_WORKSPACES_DIR = path.join(VIRAL_CLIPS_DIR, 'text-workspaces');
 /** A clip's name in a file's: one that had to be changed carries its own mark, for two of them never to share a file. */
 const viralOriginalFileMark = (clipId: string): string => {
   const safe = clipId.replace(/[^a-zA-Z0-9_-]/g, '_');
@@ -37197,6 +37213,86 @@ const viralOriginalFileMark = (clipId: string): string => {
 };
 const viralOriginalFile = (docId: string, clipId: string): string =>
   path.join(VIRAL_ORIGINALS_DIR, docId.replace(/[^a-zA-Z0-9_-]/g, '_'), `${viralOriginalFileMark(clipId)}.json`);
+function listMatchingOriginalDirsForDoc(docId: string): string[] {
+  const safe = docId.replace(/[^a-zA-Z0-9_-]/g, '_');
+  const out: string[] = [];
+  const seen = new Set<string>();
+  const addDir = (dirPath: string) => {
+    const resolved = path.resolve(dirPath);
+    if (seen.has(resolved)) return;
+    seen.add(resolved);
+    if (fs.existsSync(resolved) && fs.statSync(resolved).isDirectory()) out.push(resolved);
+  };
+  addDir(path.join(VIRAL_ORIGINALS_DIR, safe));
+  if (/^texto-/i.test(docId) && fs.existsSync(VIRAL_ORIGINALS_DIR)) {
+    const canonical = resolveCanonicalTextSourceAlias(docId);
+    try {
+      for (const name of fs.readdirSync(VIRAL_ORIGINALS_DIR).sort()) {
+        if (!/^texto-/i.test(name)) continue;
+        if (resolveCanonicalTextSourceAlias(name) === canonical) {
+          addDir(path.join(VIRAL_ORIGINALS_DIR, name));
+        }
+      }
+    } catch {}
+  }
+  return out;
+}
+function resolveViralOriginalFile(docId: string, clipId: string): string {
+  const direct = viralOriginalFile(docId, clipId);
+  if (fs.existsSync(direct)) return direct;
+  if (/^texto-/i.test(docId) && clipId) {
+    const fileName = `${viralOriginalFileMark(clipId)}.json`;
+    const hits = listMatchingOriginalDirsForDoc(docId)
+      .map((dir) => path.join(dir, fileName))
+      .filter((fp) => fs.existsSync(fp));
+    if (hits.length === 1) return hits[0];
+  }
+  return direct;
+}
+function resolveViralTextSourceDoc(docId: string): { id: string; sourceId: string; title: string; isTextSource: true; downloadFolderPath: string } | null {
+  if (!/^texto-/i.test(String(docId || '').trim())) return null;
+  const canonical = resolveCanonicalTextSourceAlias(docId);
+  const candidates: Array<{ id: string; title: string }> = [];
+  if (fs.existsSync(VIRAL_TEXT_SOURCES_DIR)) {
+    try {
+      for (const fname of fs.readdirSync(VIRAL_TEXT_SOURCES_DIR).sort()) {
+        if (!fname.endsWith('.json')) continue;
+        const src = readJsonSafe(path.join(VIRAL_TEXT_SOURCES_DIR, fname));
+        const sid = String(src?.id || '').trim();
+        if (!sid || !/^texto-/i.test(sid)) continue;
+        if (sid === docId || resolveCanonicalTextSourceAlias(sid) === canonical) {
+          candidates.push({ id: sid, title: String(src?.title || sid) });
+        }
+      }
+    } catch {}
+  }
+  candidates.sort((a, b) => {
+    if (a.id === docId && b.id !== docId) return -1;
+    if (b.id === docId && a.id !== docId) return 1;
+    const aDup = /-\d+$/.test(a.id) ? 1 : 0;
+    const bDup = /-\d+$/.test(b.id) ? 1 : 0;
+    if (aDup !== bDup) return aDup - bDup;
+    return a.id.length - b.id.length || a.id.localeCompare(b.id);
+  });
+  let sourceId = candidates[0]?.id || '';
+  let title = candidates[0]?.title || '';
+  if (!sourceId) {
+    const dirs = listMatchingOriginalDirsForDoc(docId);
+    if (dirs.length > 0) {
+      sourceId = path.basename(dirs[0]);
+      title = sourceId;
+    }
+  }
+  if (!sourceId) return null;
+  const safeWs = sourceId.replace(/[^a-zA-Z0-9_-]/g, '_');
+  return {
+    id: docId,
+    sourceId,
+    title: title || docId,
+    isTextSource: true,
+    downloadFolderPath: path.join(VIRAL_TEXT_WORKSPACES_DIR, safeWs),
+  };
+}
 type ForcedOverrideInfo = { at: number; reasons: string[]; pieceHash?: string };
 type ViralOriginalSaved = { clipId: string; recipe?: ViralOriginalRecipe; at?: number; error?: string; errorAt?: number; video?: ViralOriginalVideo; /** The montages before that one, the newest first: their files stay */ olderVideos?: ViralOriginalVideo[] };
 /** The last video mounted of a viral clip with new material, and the recipe it was made from */
@@ -37211,9 +37307,9 @@ interface ViralOriginalVideo {
   savedInDocFolder: string;
   forcedOverride?: ForcedOverrideInfo;
 }
-const readViralOriginal = (docId: string, clipId: string): ViralOriginalSaved | null => (docId && clipId ? readJsonSafe(viralOriginalFile(docId, clipId)) : null);
+const readViralOriginal = (docId: string, clipId: string): ViralOriginalSaved | null => (docId && clipId ? readJsonSafe(resolveViralOriginalFile(docId, clipId)) : null);
 function writeViralOriginal(docId: string, clipId: string, value: ViralOriginalSaved): void {
-  const file = viralOriginalFile(docId, clipId);
+  const file = resolveViralOriginalFile(docId, clipId);
   fs.mkdirSync(path.dirname(file), { recursive: true });
   writeFileAtomicUtf8(file, JSON.stringify(value));
 }
@@ -38067,7 +38163,7 @@ const ownScenesView = (id: string, recipe: any, own: { files: Map<number, string
 function ownScenesTarget(body: any): { id: string; docId: string; doc: any; recipe: any; recipeAt: number; label: string; seconds: number } {
   const docId = String(body?.docId || '');
   const clipId = String(body?.clipId || '');
-  const doc = (readDocumentaries() || []).find((d: any) => d && d.id === docId);
+  const doc = (readDocumentaries() || []).find((d: any) => d && d.id === docId) || resolveViralTextSourceDoc(docId);
   if (!doc) throw new Error('No se encontró el documental.');
   const slot = viralTrailerSlotParam(body?.slot);
   const id = clipId ? viralOriginalJobId(docId, clipId) : viralTrailerId(docId, slot);
@@ -38375,7 +38471,7 @@ function shortChecksView(id: string, recipe: any) {
 function shortChecksTarget(body: any): { id: string; doc: any; recipe: any } {
   const docId = String(body?.docId || '');
   const clipId = String(body?.clipId || '');
-  const doc = (readDocumentaries() || []).find((d: any) => d && d.id === docId);
+  const doc = (readDocumentaries() || []).find((d: any) => d && d.id === docId) || resolveViralTextSourceDoc(docId);
   if (!doc) throw new Error('No se encontró el documental.');
   if (clipId) return { id: viralOriginalJobId(docId, clipId), doc, recipe: readViralOriginal(docId, clipId)?.recipe || null };
   const tid = viralTrailerId(docId, viralTrailerSlotParam(body?.slot));
@@ -38595,7 +38691,7 @@ async function renderViralTrailer(tid: string, rawRecipe: any, job: ViralTrailer
   // `tid` names the trailer (trailer 2: "<id>~2"); `docId` is its documentary's
   const docId = viralTrailerDocIdOf(tid);
   const slot = viralTrailerSlotOf(tid);
-  const doc = (readDocumentaries() || []).find((d: any) => d && d.id === docId);
+  const doc = (readDocumentaries() || []).find((d: any) => d && d.id === docId) || resolveViralTextSourceDoc(docId);
   if (!doc) throw new Error('No se encontró el documental.');
   // The documentary's scenes that are on this Mac (a file that lives only in iCloud is never read). The ones
   // the script uses that live only in iCloud are brought down first: up to 15 minutes, then it goes on without them
@@ -41943,7 +42039,7 @@ function buildHookBlockOrder(doc: any, scenesDoc: any): string {
 
 /** Saves a gancho's script as the documentary's draft (Gemini's, or the one edited on the page). Returns its instant. */
 function saveHookBlockDraft(docId: string, raw: any, source: 'gemini' | 'manual'): number {
-  const doc = (readDocumentaries() || []).find((d: any) => d && d.id === docId);
+  const doc = (readDocumentaries() || []).find((d: any) => d && d.id === docId) || resolveViralTextSourceDoc(docId);
   if (!doc) throw new Error('No se encontró el documental.');
   const scenesFrom = String(readJsonSafe(hookBlockDraftFile(docId))?.scenesFrom || readHookBlock(docId)?.scenesFrom || '');
   const scenes = new Set(hookSceneCatalog(hookScenesDoc(docId, scenesFrom), true).map((s) => s.clip));
@@ -42060,7 +42156,7 @@ function buildHookBlockConceptOrder(doc: any, scenesDoc: any): { prompt: string;
 }
 
 function saveHookBlockConcept(docId: string, raw: any, source: 'gemini' | 'manual'): number {
-  const doc = (readDocumentaries() || []).find((d: any) => d && d.id === docId);
+  const doc = (readDocumentaries() || []).find((d: any) => d && d.id === docId) || resolveViralTextSourceDoc(docId);
   if (!doc) throw new Error('No se encontró el documental.');
   const concept = normalizeHookConcept(raw);
   if (!concept) throw new Error('El concepto del gancho llegó vacío.');
@@ -42155,7 +42251,7 @@ async function bringHookScenes(scenesDoc: any, clips: number[], undone: string, 
 
 /** Builds a documentary's gancho from its script: the voice, where each shot is cut, and the pieces. */
 async function buildHookBlockFromRecipe(docId: string, rawRecipe: any, scenesFromIn: string, job: HookBlockJob): Promise<HookBlock> {
-  const doc = (readDocumentaries() || []).find((d: any) => d && d.id === docId);
+  const doc = (readDocumentaries() || []).find((d: any) => d && d.id === docId) || resolveViralTextSourceDoc(docId);
   if (!doc) throw new Error('No se encontró el documental.');
   const scenesFrom = scenesFromIn && scenesFromIn !== docId ? scenesFromIn : '';
   const scenesDoc = hookScenesDoc(docId, scenesFrom);
@@ -47512,7 +47608,7 @@ const shortLaneQueue = new ShortLaneQueue({
       const seenDocIds = new Set<string>(colaPending.map((e) => e.docId).filter(Boolean));
 
       for (const docId of seenDocIds) {
-        const doc = docById.get(docId) || { id: docId, title: docId };
+        const doc = docById.get(docId) || resolveViralTextSourceDoc(docId) || { id: docId, title: docId };
         // 1. Trailers (all official slots 1..5 in VIRAL_TRAILER_SLOTS)
         for (const slot of VIRAL_TRAILER_SLOTS) {
           const tid = viralTrailerId(docId, slot);
@@ -47577,15 +47673,18 @@ const shortLaneQueue = new ShortLaneQueue({
           const isPub = Boolean(c?.published) || normalizePublishedNetworks(c?.publishedNetworks).length > 0;
           if (isPub) publishedTargetKeys.add(`${docId}#${cid}`);
         }
-        const origDir = path.join(VIRAL_ORIGINALS_DIR, docId.replace(/[^a-zA-Z0-9_-]/g, '_'));
-        if (fs.existsSync(origDir)) {
-          for (const fname of fs.readdirSync(origDir)) {
+        const origDirs = listMatchingOriginalDirsForDoc(docId);
+        const seenClipIdsForDoc = new Set<string>();
+        for (const origDir of origDirs) {
+          for (const fname of fs.readdirSync(origDir).sort()) {
             if (!fname.endsWith('.json')) continue;
             const saved = readJsonSafe(path.join(origDir, fname));
             if (!saved || !saved.clipId || !saved.recipe) continue;
             const clipId = String(saved.clipId).trim();
             const baseAt = Number(saved.at) || 0;
             if (!clipId || !(baseAt > 0)) continue;
+            if (seenClipIdsForDoc.has(clipId)) continue;
+            seenClipIdsForDoc.add(clipId);
             const kindRes = inferDiskOriginalPieceKind(
               clipId,
               (saved as any).pieceKind,

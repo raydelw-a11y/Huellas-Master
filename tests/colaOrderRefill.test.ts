@@ -7,6 +7,7 @@ import {
   inferDiskOriginalPieceKind,
   parseColaPendingItems,
   parseColaPendingItemsDetailed,
+  resolveCanonicalTextSourceAlias,
   selectNextFromColaOrder,
   type ColaRawEntry,
   type SavedDiskRecipeCandidate,
@@ -1388,4 +1389,56 @@ test('Skeptic R1 #4 & #5: Cola order precedes legacy queued items, and Mac load 
   assert.equal(selVidsQuota.candidates.length, 1);
   assert.deepEqual(selVidsQuota.candidates[0].allowedLanes, ['FLOW', 'GEMINI']);
   assert.equal(selVidsQuota.candidates[0].preferredLane, 'auto');
+});
+
+test('texto-* text-source aliases and colaId-linked trailer/viral/pov originals (#21 Mariel, #22 Alcatraz, #23 Normandía)', () => {
+  assert.equal(resolveCanonicalTextSourceAlias('texto-ep-02-video-mariel-1980'), 'texto-mariel');
+  assert.equal(resolveCanonicalTextSourceAlias('texto-ep-04-alcatraz-1962'), 'texto-alcatraz');
+  assert.equal(resolveCanonicalTextSourceAlias('texto-ep-05-de-normandia-a-paris-1944'), 'texto-normandia');
+  assert.equal(resolveCanonicalTextSourceAlias('texto-mariel'), 'texto-mariel');
+  assert.equal(resolveCanonicalTextSourceAlias('doc-1795401867074-v32r'), 'doc-1795401867074-v32r');
+  assert.equal(resolveCanonicalTextSourceAlias('texto-mariel-alcatraz'), 'texto-mariel-alcatraz', 'ambiguous texto id must stay unchanged');
+
+  const known = new Set(['texto-mariel', 'texto-alcatraz', 'texto-normandia']);
+  const colaPending = parseColaPendingItems(
+    [
+      { order: 21, id: 'ep02-mariel-vc1', docLabel: 'Ep. 02 · Mariel 1980', pieceType: 'viral', slotLabel: 'VC#1 EN', title: 'Mariel 1980', status: 'en_cola' },
+      { order: 22, id: 'ep04-alcatraz-t4-mystery', docLabel: 'Ep. 04 · Alcatraz 1962', pieceType: 'trailer', slotLabel: 'Tráiler 4 (Misterio)', title: 'Alcatraz 1962', status: 'en_cola' },
+      { order: 23, id: 'ep05-normandia-pov-contemplativo', docLabel: 'Ep. 05 · Normandía 1944', pieceType: 'viral', slotLabel: 'POV Contemplativo EN', title: 'Normandía 1944', status: 'en_cola' },
+    ],
+    known
+  );
+  const diskRecipes = [
+    { docId: 'texto-mariel', clipId: 'vc-txt-ep-02-video-mariel-1980-1798731718525', colaIdHint: 'ep02-mariel-vc1', pieceKind: 'viral_clip' as const, baseAt: 1798755524776, label: 'Mariel #21', pendingCount: 24, allScenesGenerated: false, hasPeoplePending: false },
+    { docId: 'texto-alcatraz', clipId: 'vc-txt-ep-04-alcatraz-1962-1798731741862', colaIdHint: 'ep04-alcatraz-t4-mystery', pieceKind: 'trailer' as const, baseAt: 1798755524776, label: 'Alcatraz #22', pendingCount: 23, allScenesGenerated: false, hasPeoplePending: false },
+    { docId: 'texto-normandia', clipId: 'vc-txt-ep-05-de-normandia-a-paris-1944-1798721432430', colaIdHint: 'ep05-normandia-pov-contemplativo', pieceKind: 'pov_contemplative' as const, baseAt: 1798755524776, label: 'Normandía #23', pendingCount: 24, allScenesGenerated: false, hasPeoplePending: false },
+  ];
+
+  const sel = selectNextFromColaOrder({
+    colaPending,
+    diskRecipes,
+    freeLanes: ['FLOW', 'GEMINI'],
+    runningDocIds: new Set(),
+    existingTargetBaseKeys: new Set(),
+  });
+  assert.equal(sel.blockedReason, '');
+  assert.equal(sel.candidates.length, 2);
+  assert.equal(sel.candidates[0].colaId, 'ep02-mariel-vc1');
+  assert.equal(sel.candidates[0].clipId, 'vc-txt-ep-02-video-mariel-1980-1798731718525');
+  assert.equal(sel.candidates[1].colaId, 'ep04-alcatraz-t4-mystery');
+  assert.equal(sel.candidates[1].clipId, 'vc-txt-ep-04-alcatraz-1962-1798731741862');
+
+  // Ambiguous duplicate trailer colaIdHint must fail closed
+  const selAmb = selectNextFromColaOrder({
+    colaPending: [colaPending[1]],
+    diskRecipes: [
+      diskRecipes[1],
+      { ...diskRecipes[1], clipId: 'vc-txt-ep-04-dup', baseAt: 1798755529999 },
+    ],
+    freeLanes: ['FLOW'],
+    runningDocIds: new Set(),
+    existingTargetBaseKeys: new Set(),
+  });
+  assert.equal(selAmb.candidates.length, 0);
+  assert.match(selAmb.blockedReason, /ep04-alcatraz-t4-mystery/);
 });

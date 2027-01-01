@@ -97,6 +97,26 @@ const KNOWN_DOC_PREFIX_MAP: ReadonlyArray<{ codeRe: RegExp; nameRe: RegExp; docI
   { codeRe: /\bv31\b/i, nameRe: /\bempire\s+state\b/i, docId: 'doc-1795401867074-v32r' },
 ];
 
+/**
+ * Maps a `texto-*` text-source id or folder name (e.g. `texto-ep-02-video-mariel-1980`,
+ * `texto-ep-04-alcatraz-1962`, `texto-ep-05-de-normandia-a-paris-1944`) to its canonical
+ * Cola docId alias (`texto-mariel`, `texto-alcatraz`, `texto-normandia`) when uniquely matched.
+ * Non-`texto-*` ids or unmatched/ambiguous ids are returned unchanged.
+ */
+export function resolveCanonicalTextSourceAlias(rawDirOrDocId: string): string {
+  const raw = String(rawDirOrDocId || '').trim();
+  if (!/^texto-/i.test(raw)) return raw;
+  const normalized = raw.replace(/[-_]+/g, ' ');
+  const hits = new Set<string>();
+  for (const rule of KNOWN_DOC_PREFIX_MAP) {
+    if (!rule.docId.startsWith('texto-')) continue;
+    if (rule.docId === raw || rule.codeRe.test(normalized) || rule.nameRe.test(normalized)) {
+      hits.add(rule.docId);
+    }
+  }
+  return hits.size === 1 ? [...hits][0] : raw;
+}
+
 export function resolveColaDocIdDetailed(
   entry: Pick<ColaRawEntry, 'id' | 'docId' | 'docLabel' | 'title'>,
   knownDocIds?: ReadonlySet<string>
@@ -383,6 +403,12 @@ function resolveAndCheckDiskRecipe(
     const hits = allForDocKind.filter((r) => Number(r.slot) === Number(entry.trailerSlot));
     if (hits.length === 1) return checkResolved(hits[0]);
     if (hits.length > 1) return { status: 'ambiguous', detail: `Hay ${hits.length} recetas de Tráiler ${entry.trailerSlot} en disco.` };
+    // Text-source trailers saved in originals/ carry `pieceKind: 'trailer'` + explicit `colaIdHint` without a numeric `slot`
+    const byColaId = allForDocKind.filter((r) => r.colaIdHint && r.colaIdHint === entry.id);
+    if (byColaId.length === 1) return checkResolved(byColaId[0]);
+    if (byColaId.length > 1) {
+      return { status: 'ambiguous', detail: `Hay ${byColaId.length} recetas de Tráiler marcadas con colaId «${entry.id}».` };
+    }
     return { status: 'missing', detail: `Sin receta guardada para Tráiler ${entry.trailerSlot}.` };
   }
 
