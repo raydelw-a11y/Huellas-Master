@@ -6,7 +6,7 @@
     "productionType": "DOCUMENTAL_16X9",
     "status": "planificacion",
     "createdAt": "2026-12-19T17:06:14.933Z",
-    "updatedAt": "2027-01-01T19:12:20.077Z",
+    "updatedAt": "2027-01-01T19:13:00.627Z",
     "primaryLanguage": "en",
     "primaryLanguageLocked": true,
     "promptConfig": {
@@ -8439,7 +8439,7 @@
         "pauseNotes": "",
         "imageReady": true,
         "videoReady": true,
-        "reviewedForEditor": true,
+        "reviewedForEditor": false,
         "recreated": false,
         "auditStatus": "ok",
         "auditReason": "🖼️ Escena B-Roll Solo Imagen (Pan Derecha) lista — movimiento 4K 60fps local en Editor.",
@@ -20391,7 +20391,7 @@
         "at": 1798243626771
       }
     },
-    "rev": 1798827300434
+    "rev": 1798827300435
   },
   {
     "id": "doc-1795222673241-r5vg",
