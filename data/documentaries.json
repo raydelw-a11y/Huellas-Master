@@ -6,7 +6,7 @@
     "productionType": "DOCUMENTAL_16X9",
     "status": "planificacion",
     "createdAt": "2026-12-19T17:06:14.933Z",
-    "updatedAt": "2027-01-01T00:49:10.126Z",
+    "updatedAt": "2027-01-01T00:50:36.845Z",
     "primaryLanguage": "en",
     "primaryLanguageLocked": true,
     "promptConfig": {
@@ -6647,12 +6647,12 @@
         "pauseNotes": "",
         "imageReady": true,
         "videoReady": true,
-        "reviewedForEditor": true,
+        "reviewedForEditor": false,
         "recreated": true,
         "auditStatus": "ok",
-        "auditReason": "Rehecho en Flow Veo 3.1 Lite (0 cr): dos navíos avanzando de costado hacia la derecha disparando andanadas laterales con humo realista y banderas alineadas; audio suavizado -10 dB.",
+        "auditReason": "Rehecho en Flow Veo 3.1 Lite (0 cr): cámara desde popa mirando el pasillo entre ambos barcos; solo fuego y humo entre los dos cascos enfrentados, costados exteriores 100% limpios; audio suavizado -10 dB.",
         "videoSavedFileName": "114_Clip_Flow_1080p_across_sparkling_golden_late_4K.mp4",
-        "videoSavedAt": 1798761585000,
+        "videoSavedAt": 1798764634000,
         "videoDiscardOverriddenAt": 1797962083282,
         "videoAuditReason": "",
         "videoAuditIssues": [],
@@ -6667,9 +6667,9 @@
         "agentReviews": [
           {
             "by": "Video 36",
-            "atMs": 1798761587855,
-            "note": "Rehecho en Flow Veo 3.1 Lite LP (0 cr): dos navíos reales avanzando a la derecha disparando por el costado con humo realista y banderas alineadas; audio de cañones y olas suavizado -10 dB. Miniatura refrescada y reviewedForEditor=false.",
-            "versionKey": "file:114_Clip_Flow_1080p_across_sparkling_golden_late_4K.mp4|saved:1798761585000"
+            "atMs": 1798764636845,
+            "note": "Rehecho en Flow Veo 3.1 Lite LP (0 cr): cámara desde popa entre los dos barcos avanzando en paralelo; 100% de fogonazos y humo contenidos entre ambos costados enfrentados (lados exteriores limpios); audio suavizado -10 dB. Miniatura refresc",
+            "versionKey": "file:114_Clip_Flow_1080p_across_sparkling_golden_late_4K.mp4|saved:1798764634000"
           }
         ]
       },
@@ -20357,7 +20357,7 @@
         "at": 1798243626771
       }
     },
-    "rev": 1798761819311
+    "rev": 1798761819313
   },
   {
     "id": "doc-1795401867074-v32r",
