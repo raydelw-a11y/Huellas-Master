@@ -5,9 +5,12 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
   inferDiskOriginalPieceKind,
+  isCanonicalTextSourceAlias,
+  listMatchingOriginalDirsInRoot,
   parseColaPendingItems,
   parseColaPendingItemsDetailed,
   resolveCanonicalTextSourceAlias,
+  resolveViralOriginalFileInRoot,
   selectNextFromColaOrder,
   type ColaRawEntry,
   type SavedDiskRecipeCandidate,
@@ -1441,4 +1444,69 @@ test('texto-* text-source aliases and colaId-linked trailer/viral/pov originals 
   });
   assert.equal(selAmb.candidates.length, 0);
   assert.match(selAmb.blockedReason, /ep04-alcatraz-t4-mystery/);
+
+  // Skeptic R1 #3: a trailer with a DIFFERENT numeric slot (slot: 3) MUST NOT match a request for slot 4 even with matching colaIdHint
+  const selWrongSlot = selectNextFromColaOrder({
+    colaPending: [colaPending[1]],
+    diskRecipes: [
+      { ...diskRecipes[1], slot: 3 },
+    ],
+    freeLanes: ['FLOW'],
+    runningDocIds: new Set(),
+    existingTargetBaseKeys: new Set(),
+  });
+  assert.equal(selWrongSlot.candidates.length, 0, 'slot 3 trailer MUST NEVER satisfy Tráiler 4 via colaIdHint');
+  assert.match(selWrongSlot.blockedReason, /Tráiler 4/i);
+
+  // Skeptic R1 #4: independent selection of #23 Normandía (POV Contemplativo)
+  const selNormandia = selectNextFromColaOrder({
+    colaPending: [colaPending[2]],
+    diskRecipes: [diskRecipes[2]],
+    freeLanes: ['GEMINI'],
+    runningDocIds: new Set(),
+    existingTargetBaseKeys: new Set(),
+  });
+  assert.equal(selNormandia.blockedReason, '');
+  assert.equal(selNormandia.candidates.length, 1);
+  assert.equal(selNormandia.candidates[0].colaId, 'ep05-normandia-pov-contemplativo');
+  assert.equal(selNormandia.candidates[0].clipId, 'vc-txt-ep-05-de-normandia-a-paris-1944-1798721432430');
+
+  // Skeptic R1 #1/#2/#4: real temp directories verifying alias discovery, exact source isolation, and duplicate fail-closed
+  const tmpOrig = fs.mkdtempSync(path.join(os.tmpdir(), 'hm-texto-orig-'));
+  try {
+    const dir1 = path.join(tmpOrig, 'texto-ep-02-video-mariel-1980');
+    const dir2 = path.join(tmpOrig, 'texto-ep-02-video-mariel-1980-2');
+    fs.mkdirSync(dir1, { recursive: true });
+    fs.mkdirSync(dir2, { recursive: true });
+    const file1 = path.join(dir1, 'vc-mariel-1.json');
+    fs.writeFileSync(file1, JSON.stringify({ clipId: 'vc-mariel-1', colaId: 'ep02-mariel-vc1' }));
+
+    assert.equal(isCanonicalTextSourceAlias('texto-mariel'), true);
+    assert.equal(isCanonicalTextSourceAlias('texto-ep-02-video-mariel-1980-2'), false);
+
+    // Alias discovers both matching dirs and resolves uniquely when only dir1 has vc-mariel-1.json
+    const dirsAlias = listMatchingOriginalDirsInRoot(tmpOrig, 'texto-mariel');
+    assert.equal(dirsAlias.length, 2);
+    const resAlias = resolveViralOriginalFileInRoot(tmpOrig, 'texto-mariel', 'vc-mariel-1.json');
+    assert.equal(resAlias.ok, true);
+    if (resAlias.ok) {
+      assert.equal(resAlias.filePath, path.resolve(file1));
+      assert.equal(resAlias.sourceDirName, 'texto-ep-02-video-mariel-1980');
+    }
+
+    // Specific non-alias source id (`texto-ep-02-video-mariel-1980-2`) MUST NEVER resolve or overwrite dir1's file!
+    const resSpecific = resolveViralOriginalFileInRoot(tmpOrig, 'texto-ep-02-video-mariel-1980-2', 'vc-mariel-1.json');
+    assert.equal(resSpecific.ok, true);
+    if (resSpecific.ok) {
+      assert.equal(resSpecific.filePath, path.join(tmpOrig, 'texto-ep-02-video-mariel-1980-2', 'vc-mariel-1.json'));
+      assert.notEqual(resSpecific.filePath, path.resolve(file1), 'specific source MUST NOT overwrite sibling source');
+    }
+
+    // Duplicate clipId across both dirs MUST fail closed as ambiguous for alias reads/writes
+    fs.writeFileSync(path.join(dir2, 'vc-mariel-1.json'), JSON.stringify({ clipId: 'vc-mariel-1', colaId: 'ep02-mariel-vc1' }));
+    const resAmb = resolveViralOriginalFileInRoot(tmpOrig, 'texto-mariel', 'vc-mariel-1.json');
+    assert.equal(resAmb.ok, false, 'duplicate clipId across two texto-* dirs MUST fail closed as ambiguous');
+  } finally {
+    fs.rmSync(tmpOrig, { recursive: true, force: true });
+  }
 });

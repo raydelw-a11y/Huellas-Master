@@ -10,6 +10,8 @@
  * - NEVER invents recipes, NEVER publishes/uploads, NEVER bypasses `format_explorer` Raydel approval,
  *   and restricts pieces with pending people scenes (`hasPeople`) to `['VIDS']` first.
  */
+import fs from 'node:fs';
+import path from 'node:path';
 import type { EnqueueShortLaneInput, ShortLane, ShortPieceKind } from './shortLaneQueue';
 
 export interface ColaRawEntry {
@@ -115,6 +117,70 @@ export function resolveCanonicalTextSourceAlias(rawDirOrDocId: string): string {
     }
   }
   return hits.size === 1 ? [...hits][0] : raw;
+}
+
+export function isCanonicalTextSourceAlias(docId: string): boolean {
+  const raw = String(docId || '').trim();
+  return KNOWN_DOC_PREFIX_MAP.some((r) => r.docId.startsWith('texto-') && r.docId === raw);
+}
+
+/**
+ * Lists matching `originals/` subdirectories for `docId`.
+ * - Exact non-alias IDs (e.g. `texto-ep-02-video-mariel-1980-2`, `doc-...`) strictly return ONLY their own folder (Skeptic R1 #1).
+ * - Canonical aliases (`texto-mariel`, `texto-alcatraz`, `texto-normandia`) also include `texto-*` folders that uniquely map to that alias.
+ */
+export function listMatchingOriginalDirsInRoot(originalsDir: string, docId: string): string[] {
+  const safe = String(docId || '').replace(/[^a-zA-Z0-9_-]/g, '_');
+  const out: string[] = [];
+  const seen = new Set<string>();
+  const addDir = (dirPath: string) => {
+    const resolved = path.resolve(dirPath);
+    if (seen.has(resolved)) return;
+    seen.add(resolved);
+    try {
+      if (fs.existsSync(resolved) && fs.statSync(resolved).isDirectory()) out.push(resolved);
+    } catch {}
+  };
+  addDir(path.join(originalsDir, safe));
+  if (isCanonicalTextSourceAlias(docId) && fs.existsSync(originalsDir)) {
+    try {
+      for (const name of fs.readdirSync(originalsDir).sort()) {
+        if (!/^texto-/i.test(name)) continue;
+        if (resolveCanonicalTextSourceAlias(name) === docId) {
+          addDir(path.join(originalsDir, name));
+        }
+      }
+    } catch {}
+  }
+  return out;
+}
+
+/**
+ * Resolves a viral original JSON path safely under `originalsDir` (Skeptic R1 #1/#2).
+ * - Exact non-alias IDs always use strictly their own folder (never cross-source fallback).
+ * - Canonical aliases (`texto-mariel`, etc.) resolve across matching `texto-*` folders ONLY when strictly 1 match exists;
+ *   if >1 match exists, returns `{ ok: false, ambiguous: true }` so neither reads nor writes ever guess or overwrite.
+ */
+export function resolveViralOriginalFileInRoot(
+  originalsDir: string,
+  docId: string,
+  fileName: string
+): { ok: true; filePath: string; sourceDirName: string } | { ok: false; ambiguous: true; matches: string[] } {
+  const safeDoc = String(docId || '').replace(/[^a-zA-Z0-9_-]/g, '_');
+  const direct = path.join(originalsDir, safeDoc, fileName);
+  if (fs.existsSync(direct) || !isCanonicalTextSourceAlias(docId)) {
+    return { ok: true, filePath: direct, sourceDirName: safeDoc };
+  }
+  const hits = listMatchingOriginalDirsInRoot(originalsDir, docId)
+    .map((dir) => ({ filePath: path.join(dir, fileName), sourceDirName: path.basename(dir) }))
+    .filter((h) => fs.existsSync(h.filePath));
+  if (hits.length === 1) {
+    return { ok: true, filePath: hits[0].filePath, sourceDirName: hits[0].sourceDirName };
+  }
+  if (hits.length > 1) {
+    return { ok: false, ambiguous: true, matches: hits.map((h) => h.filePath) };
+  }
+  return { ok: true, filePath: direct, sourceDirName: safeDoc };
 }
 
 export function resolveColaDocIdDetailed(
@@ -403,8 +469,15 @@ function resolveAndCheckDiskRecipe(
     const hits = allForDocKind.filter((r) => Number(r.slot) === Number(entry.trailerSlot));
     if (hits.length === 1) return checkResolved(hits[0]);
     if (hits.length > 1) return { status: 'ambiguous', detail: `Hay ${hits.length} recetas de Tráiler ${entry.trailerSlot} en disco.` };
-    // Text-source trailers saved in originals/ carry `pieceKind: 'trailer'` + explicit `colaIdHint` without a numeric `slot`
-    const byColaId = allForDocKind.filter((r) => r.colaIdHint && r.colaIdHint === entry.id);
+    // Text-source trailers saved in originals/ carry `pieceKind: 'trailer'`, `clipId`, and explicit `colaIdHint` with NO numeric `slot` (Skeptic R1 #3)
+    const byColaId = allForDocKind.filter(
+      (r) =>
+        r.slot === undefined &&
+        Boolean(r.clipId) &&
+        /^texto-/i.test(String(r.docId || '')) &&
+        r.colaIdHint &&
+        r.colaIdHint === entry.id
+    );
     if (byColaId.length === 1) return checkResolved(byColaId[0]);
     if (byColaId.length > 1) {
       return { status: 'ambiguous', detail: `Hay ${byColaId.length} recetas de Tráiler marcadas con colaId «${entry.id}».` };

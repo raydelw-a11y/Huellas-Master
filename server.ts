@@ -36,8 +36,11 @@ import { createFlowLaneController } from './server/flowLaneLock';
 import { ShortLaneQueue, extractBusyTargets, readMacLoadGateFromTelemetry, type ShortLane } from './server/shortLaneQueue';
 import {
   inferDiskOriginalPieceKind,
+  isCanonicalTextSourceAlias,
+  listMatchingOriginalDirsInRoot,
   parseColaPendingItemsDetailed,
   resolveCanonicalTextSourceAlias,
+  resolveViralOriginalFileInRoot,
   selectNextFromColaOrder,
   type SavedDiskRecipeCandidate,
 } from './server/colaOrderRefill';
@@ -37214,44 +37217,15 @@ const viralOriginalFileMark = (clipId: string): string => {
 const viralOriginalFile = (docId: string, clipId: string): string =>
   path.join(VIRAL_ORIGINALS_DIR, docId.replace(/[^a-zA-Z0-9_-]/g, '_'), `${viralOriginalFileMark(clipId)}.json`);
 function listMatchingOriginalDirsForDoc(docId: string): string[] {
-  const safe = docId.replace(/[^a-zA-Z0-9_-]/g, '_');
-  const out: string[] = [];
-  const seen = new Set<string>();
-  const addDir = (dirPath: string) => {
-    const resolved = path.resolve(dirPath);
-    if (seen.has(resolved)) return;
-    seen.add(resolved);
-    if (fs.existsSync(resolved) && fs.statSync(resolved).isDirectory()) out.push(resolved);
-  };
-  addDir(path.join(VIRAL_ORIGINALS_DIR, safe));
-  if (/^texto-/i.test(docId) && fs.existsSync(VIRAL_ORIGINALS_DIR)) {
-    const canonical = resolveCanonicalTextSourceAlias(docId);
-    try {
-      for (const name of fs.readdirSync(VIRAL_ORIGINALS_DIR).sort()) {
-        if (!/^texto-/i.test(name)) continue;
-        if (resolveCanonicalTextSourceAlias(name) === canonical) {
-          addDir(path.join(VIRAL_ORIGINALS_DIR, name));
-        }
-      }
-    } catch {}
-  }
-  return out;
+  return listMatchingOriginalDirsInRoot(VIRAL_ORIGINALS_DIR, docId);
 }
-function resolveViralOriginalFile(docId: string, clipId: string): string {
-  const direct = viralOriginalFile(docId, clipId);
-  if (fs.existsSync(direct)) return direct;
-  if (/^texto-/i.test(docId) && clipId) {
-    const fileName = `${viralOriginalFileMark(clipId)}.json`;
-    const hits = listMatchingOriginalDirsForDoc(docId)
-      .map((dir) => path.join(dir, fileName))
-      .filter((fp) => fs.existsSync(fp));
-    if (hits.length === 1) return hits[0];
-  }
-  return direct;
+function resolveViralOriginalFile(docId: string, clipId: string): { ok: true; filePath: string; sourceDirName: string } | { ok: false; ambiguous: true; matches: string[] } {
+  return resolveViralOriginalFileInRoot(VIRAL_ORIGINALS_DIR, docId, `${viralOriginalFileMark(clipId)}.json`);
 }
-function resolveViralTextSourceDoc(docId: string): { id: string; sourceId: string; title: string; isTextSource: true; downloadFolderPath: string } | null {
+function resolveViralTextSourceDoc(docId: string, preferredSourceId?: string): { id: string; sourceId: string; title: string; isTextSource: true; downloadFolderPath: string } | null {
   if (!/^texto-/i.test(String(docId || '').trim())) return null;
-  const canonical = resolveCanonicalTextSourceAlias(docId);
+  const targetId = String(preferredSourceId || '').trim();
+  const useAlias = !targetId && isCanonicalTextSourceAlias(docId);
   const candidates: Array<{ id: string; title: string }> = [];
   if (fs.existsSync(VIRAL_TEXT_SOURCES_DIR)) {
     try {
@@ -37260,7 +37234,7 @@ function resolveViralTextSourceDoc(docId: string): { id: string; sourceId: strin
         const src = readJsonSafe(path.join(VIRAL_TEXT_SOURCES_DIR, fname));
         const sid = String(src?.id || '').trim();
         if (!sid || !/^texto-/i.test(sid)) continue;
-        if (sid === docId || resolveCanonicalTextSourceAlias(sid) === canonical) {
+        if (targetId ? sid === targetId : sid === docId || (useAlias && resolveCanonicalTextSourceAlias(sid) === docId)) {
           candidates.push({ id: sid, title: String(src?.title || sid) });
         }
       }
@@ -37274,11 +37248,11 @@ function resolveViralTextSourceDoc(docId: string): { id: string; sourceId: strin
     if (aDup !== bDup) return aDup - bDup;
     return a.id.length - b.id.length || a.id.localeCompare(b.id);
   });
-  let sourceId = candidates[0]?.id || '';
+  let sourceId = candidates[0]?.id || targetId || '';
   let title = candidates[0]?.title || '';
   if (!sourceId) {
     const dirs = listMatchingOriginalDirsForDoc(docId);
-    if (dirs.length > 0) {
+    if (dirs.length === 1) {
       sourceId = path.basename(dirs[0]);
       title = sourceId;
     }
@@ -37307,11 +37281,17 @@ interface ViralOriginalVideo {
   savedInDocFolder: string;
   forcedOverride?: ForcedOverrideInfo;
 }
-const readViralOriginal = (docId: string, clipId: string): ViralOriginalSaved | null => (docId && clipId ? readJsonSafe(resolveViralOriginalFile(docId, clipId)) : null);
+const readViralOriginal = (docId: string, clipId: string): ViralOriginalSaved | null => {
+  if (!docId || !clipId) return null;
+  const res = resolveViralOriginalFile(docId, clipId);
+  if (!res.ok) return null;
+  return readJsonSafe(res.filePath);
+};
 function writeViralOriginal(docId: string, clipId: string, value: ViralOriginalSaved): void {
-  const file = resolveViralOriginalFile(docId, clipId);
-  fs.mkdirSync(path.dirname(file), { recursive: true });
-  writeFileAtomicUtf8(file, JSON.stringify(value));
+  const res = resolveViralOriginalFile(docId, clipId);
+  if (!res.ok) throw new Error(`Receta ambigua para ${docId} · ${clipId} en múltiples fuentes texto-*.`);
+  fs.mkdirSync(path.dirname(res.filePath), { recursive: true });
+  writeFileAtomicUtf8(res.filePath, JSON.stringify(value));
 }
 function saveViralOriginal(docId: string, clipId: string, raw: any): number {
   const at = Date.now();
@@ -38163,7 +38143,12 @@ const ownScenesView = (id: string, recipe: any, own: { files: Map<number, string
 function ownScenesTarget(body: any): { id: string; docId: string; doc: any; recipe: any; recipeAt: number; label: string; seconds: number } {
   const docId = String(body?.docId || '');
   const clipId = String(body?.clipId || '');
-  const doc = (readDocumentaries() || []).find((d: any) => d && d.id === docId) || resolveViralTextSourceDoc(docId);
+  const resolvedOrig = clipId ? resolveViralOriginalFile(docId, clipId) : null;
+  if (resolvedOrig && !resolvedOrig.ok) {
+    throw new Error(`Receta ambigua para ${docId} · ${clipId} en múltiples fuentes texto-*.`);
+  }
+  const preferredSourceId = resolvedOrig?.ok && /^texto-/i.test(resolvedOrig.sourceDirName) ? resolvedOrig.sourceDirName : undefined;
+  const doc = (readDocumentaries() || []).find((d: any) => d && d.id === docId) || resolveViralTextSourceDoc(docId, preferredSourceId);
   if (!doc) throw new Error('No se encontró el documental.');
   const slot = viralTrailerSlotParam(body?.slot);
   const id = clipId ? viralOriginalJobId(docId, clipId) : viralTrailerId(docId, slot);
@@ -47674,7 +47659,9 @@ const shortLaneQueue = new ShortLaneQueue({
           if (isPub) publishedTargetKeys.add(`${docId}#${cid}`);
         }
         const origDirs = listMatchingOriginalDirsForDoc(docId);
-        const seenClipIdsForDoc = new Set<string>();
+        // Count clipId occurrences across matching dirs FIRST so duplicates fail closed as ambiguous instead of silently dropping (Skeptic R1 #2)
+        const clipDirCounts = new Map<string, number>();
+        const origEntries: Array<{ origDir: string; saved: any; clipId: string; baseAt: number }> = [];
         for (const origDir of origDirs) {
           for (const fname of fs.readdirSync(origDir).sort()) {
             if (!fname.endsWith('.json')) continue;
@@ -47683,8 +47670,17 @@ const shortLaneQueue = new ShortLaneQueue({
             const clipId = String(saved.clipId).trim();
             const baseAt = Number(saved.at) || 0;
             if (!clipId || !(baseAt > 0)) continue;
-            if (seenClipIdsForDoc.has(clipId)) continue;
-            seenClipIdsForDoc.add(clipId);
+            clipDirCounts.set(clipId, (clipDirCounts.get(clipId) || 0) + 1);
+            origEntries.push({ origDir, saved, clipId, baseAt });
+          }
+        }
+        const emittedDuplicateClipIds = new Set<string>();
+        for (const { origDir, saved, clipId, baseAt } of origEntries) {
+          const isDupAcrossDirs = (clipDirCounts.get(clipId) || 0) > 1;
+          if (isDupAcrossDirs && emittedDuplicateClipIds.has(clipId)) continue;
+          if (isDupAcrossDirs) emittedDuplicateClipIds.add(clipId);
+          const sourceDirName = path.basename(origDir);
+          const docForOrig = docById.get(docId) || resolveViralTextSourceDoc(docId, /^texto-/i.test(sourceDirName) ? sourceDirName : undefined) || doc;
             const kindRes = inferDiskOriginalPieceKind(
               clipId,
               (saved as any).pieceKind,
@@ -47695,11 +47691,15 @@ const shortLaneQueue = new ShortLaneQueue({
             if (povc && recordedKind === 'pov_contemplative' && !(saved as any).pieceKind && !(saved.recipe as any)?.pieceKind) {
               continue;
             }
-            const kindConflictError = kindRes.ok ? undefined : ('error' in kindRes ? kindRes.error : 'Tipo de receta contradictorio en disco.');
+            const kindConflictError = isDupAcrossDirs
+              ? `Hay recetas duplicadas para clipId «${clipId}» en múltiples fuentes texto-*.`
+              : kindRes.ok
+                ? undefined
+                : ('error' in kindRes ? kindRes.error : 'Tipo de receta contradictorio en disco.');
             const shots = normalizeOwnShots(saved.recipe.shots);
             // Skeptic R2 #1 + R3 #1: preserve ALL saved recipes (including 0-shot or conflicting ones, with pendingCount: 0)
             // so identity is ALWAYS resolved before availability and another singleton recipe can NEVER substitute by mistake!
-            const own = shots.length ? viralTrailerOwnFiles(doc, saved.recipe) : { dir: '', missing: [] as number[] };
+            const own = shots.length ? viralTrailerOwnFiles(docForOrig, saved.recipe) : { dir: '', missing: [] as number[] };
             const pendingCount = !kindConflictError && shots.length && own.dir ? own.missing.length : 0;
             const shotsMap = new Map(shots.map((sh) => [sh.n, sh]));
             const hasPeoplePending =
@@ -47723,7 +47723,6 @@ const shortLaneQueue = new ShortLaneQueue({
               colaIdHint: String((saved as any).colaId || '').trim(),
               ...(kindConflictError ? { kindConflictError } : {}),
             });
-          }
         }
       }
 
