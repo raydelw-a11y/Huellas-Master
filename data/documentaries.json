@@ -6,7 +6,7 @@
     "productionType": "DOCUMENTAL_16X9",
     "status": "planificacion",
     "createdAt": "2026-12-19T17:06:14.933Z",
-    "updatedAt": "2027-01-01T00:00:18.337Z",
+    "updatedAt": "2027-01-01T00:03:54.961Z",
     "primaryLanguage": "en",
     "primaryLanguageLocked": true,
     "promptConfig": {
@@ -5520,12 +5520,12 @@
         "pauseNotes": "",
         "imageReady": true,
         "videoReady": true,
-        "reviewedForEditor": true,
+        "reviewedForEditor": false,
         "recreated": true,
         "auditStatus": "ok",
-        "auditReason": "v2 0 cr (Flow Veo 3.1 Lite LP + Inicial_81_v2 Nano Banana 3): toma única 8 s con movimiento real de barco partiendo a la izquierda, olas en la piedra y nubes avanzando; sin bandera, sin farol, sin personas ni aves; audio limpio de olas (-34.8 dB), miniatura actualizada, reviewedForEditor=false.",
+        "auditReason": "Rehecho en Flow Veo 3.1 Lite (0 cr): navío británico saliendo de Jamaica al atardecer con bandera Red Ensign 1707 y gallardete superior alineados en la misma dirección, audio suave de olas y viento.",
         "videoSavedFileName": "81_Clip_Flow_1080p_dusk_1716_colonial_Jamaican_4K.mp4",
-        "videoSavedAt": 1798755762000,
+        "videoSavedAt": 1798761832000,
         "videoDiscardOverriddenAt": 1797953945790,
         "videoAuditStatus": "ok",
         "videoAuditReason": "",
@@ -5540,15 +5540,9 @@
         "agentReviews": [
           {
             "by": "Video 36",
-            "atMs": 1798755768287,
-            "note": "v2 0 cr (Flow Veo 3.1 Lite LP + Inicial_81_v2): barco partiendo suavemente izq, olas y nubes con movimiento real, 0 banderas/faroles/aves/personas, audio limpio de olas (-34.8 dB / -15.1 dB pico). Miniatura refrescada.",
-            "versionKey": "file:81_Clip_Flow_1080p_dusk_1716_colonial_Jamaican_4K.mp4|saved:1798755762000"
-          },
-          {
-            "by": "Video Auditor",
-            "atMs": 1798756267268,
-            "note": "APROBABLE (directo 9.0/10, Gemini web HELIUM MEDIUM 7/10 sin bloqueos, 33.3 s): movimiento real verificado (still_pan_check ne12=0.1032, maxBlk=53.57; barco alejándose con estela, olas y nubes activas, barriles/cuerdas fijos). 0 banderas, 0",
-            "versionKey": "file:81_Clip_Flow_1080p_dusk_1716_colonial_Jamaican_4K.mp4|saved:1798755762000"
+            "atMs": 1798761834960,
+            "note": "Rehecho en Flow Veo 3.1 Lite LP (0 cr) con bandera Red Ensign 1707 solicitada por Raydel: enseña de popa y gallardete de palo mayor alineados entre sí, sin aves ni faroles, audio limpio de olas (-32.8 dB). Miniatura refrescada y reviewedFor",
+            "versionKey": "file:81_Clip_Flow_1080p_dusk_1716_colonial_Jamaican_4K.mp4|saved:1798761832000"
           }
         ]
       },
@@ -20355,7 +20349,7 @@
         "at": 1798243626771
       }
     },
-    "rev": 1798757572207
+    "rev": 1798761819270
   },
   {
     "id": "doc-1795644959273-rmqo",
