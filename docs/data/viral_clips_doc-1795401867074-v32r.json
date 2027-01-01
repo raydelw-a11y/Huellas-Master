@@ -1,7 +1,7 @@
 {
   "docId": "doc-1795401867074-v32r",
-  "savedAt": 1798587075611,
-  "selectedClipId": "vc-1796261037955-2",
+  "savedAt": 1798829378210,
+  "selectedClipId": "vc-1796261037955-3",
   "selectedClipAt": 1796261489217,
   "youtubeUrl": "https://youtu.be/uTP3Y66RvMg",
   "docStyle": {
@@ -158,12 +158,8 @@
       "durationSec": 76.44,
       "hookBannerText": "NEW YORK, 1935: THE HUNT FOR UPWARD LIGHTNING",
       "socialCaption": "From 1935 to 1938, General Electric engineer Karl B. McEachron studied lightning striking the 1,250-foot Empire State Building and its Art Deco mooring mast — hit an average of 23 times a year. Using special high-speed moving-film cameras at 500 Fifth Avenue by 1938 and cathode-ray oscillographs, his team showed that while ordinary downward strikes still hit the city, most flashes initiated at the tower's tip started upward toward the clouds. McEachron published those findings in February 1939 in the Journal of the Franklin Institute. Want to know how it was built? Watch the full documentary on our channel.",
-      "hashtags": [
-        "#EmpireStateBuilding",
-        "#UpwardLightning",
-        "#ScienceHistory"
-      ],
-      "pinnedComment": "Next time a storm rolls over a tall skyline, ask yourself: could the skyscraper itself have started that flash? Want to know how it was built? Watch the full documentary on our channel.",
+      "hashtags": "#EmpireStateBuilding #UpwardLightning #ScienceHistory",
+      "pinnedComment": "Next time a storm rolls over a tall skyline, ask yourself: could the skyscraper itself have started that flash? Want to know how it was built?",
       "wordsSource": "real",
       "reframeMode": "center_fill",
       "focusX": 50,
@@ -259,7 +255,7 @@
     {
       "id": "vc-1796261037955-3",
       "rank": 5,
-      "title": "Empire State, 1931: Cuántas personas murieron realmente en la obra",
+      "title": "Empire State, 1931: How Many Workers Really Lost Their Lives?",
       "viralityScore": 94,
       "scoreBreakdown": {
         "hook": 95,
@@ -270,12 +266,12 @@
       "viralityReason": "Responde a uno de los mayores mitos urbanos del edificio con cifras investigadas y añade el dramático costo personal sobre los hermanos Starrett.",
       "structureMode": "continuous",
       "startSec": 1025,
-      "endSec": 1096.69,
-      "durationSec": 71.7,
-      "hookBannerText": "EMPIRE STATE, 1931: LA VERDAD SOBRE LAS BAJAS",
-      "socialCaption": "Al concluir el Empire State Building en abril de 1931, los rumores callejeros aseguraban que había muerto un obrero por cada piso levantado. Investigaciones históricas recientes documentan al menos ocho fallecidos, además del colapso nervioso y físico que golpeó a los hermanos Starrett tras dirigir la obra. ¿Qué pasó con el edificio el día de su inauguración?",
-      "hashtags": "#VerdadHistorica #NuevaYork #MitosReales #HistoriaDramatica #SeguridadLaboral",
-      "pinnedComment": "⚖️ ¿Pensabas que habían muerto decenas de obreros en la obra o te sorprende que la cifra real sea menor al mito?",
+      "endSec": 1104.19,
+      "durationSec": 79.2,
+      "hookBannerText": "EMPIRE STATE, 1931: THE TRUTH ABOUT THE FALLEN",
+      "socialCaption": "When the Empire State Building was finished in April 1931, street rumors claimed one worker had perished for every floor raised. Recent historical research documents at least eight fatalities, plus the physical and nervous collapse that hit the Starrett brothers after they ran the project. What happened to the building on its opening day?",
+      "hashtags": "#HistoricalTruth #NewYork #MythBusting #DramaticStories #WorkplaceSafety",
+      "pinnedComment": "⚖️ Did you think dozens of workers lost their lives on the project, or are you surprised the real number is lower than the myth?",
       "wordsSource": "real",
       "reframeMode": "center_fill",
       "focusX": 50,
@@ -296,7 +292,8 @@
           "hashtags": "#HistoricalTruth #NewYork #MythBusting #DramaticStories #WorkplaceSafety",
           "pinnedComment": "⚖️ Did you think dozens of workers lost their lives on the project, or are you surprised the real number is lower than the myth?"
         }
-      }
+      },
+      "lang": "en"
     },
     {
       "id": "vc-1796261037955-4",
