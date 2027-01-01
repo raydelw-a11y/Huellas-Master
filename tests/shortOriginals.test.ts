@@ -384,23 +384,31 @@ test('on-screen short titles strictly enforce <= 40 chars AND <= 2 lines at norm
   assert.equal(goodShort.ok, true);
   assert.ok(goodShort.lines.length <= 2);
 
-  // 3) Real wide poster fonts (archivo_black 2.308, stardos_stencil 1.991): crisp 22-29 char titles fit in 2 lines,
-  // while genuinely too-wide 39-char titles on wide fonts are still rejected by `line_too_wide`!
+  // 3) Real wide poster fonts calibrated against FFmpeg renders (units * wf <= 29 -> >= ~80 px/line):
+  // - "Tsunami 2004: 800 km/h" (archivo_black 2.308, 105 px) & "Mariel 1980: 100 millas" (stardos_stencil 1.991, 135 px) PASS
+  // - Skeptic's 40-char "ALCATRAZ: THE ESCAPE THAT SHOCKED THE US" on archivo_black (65 px) & ruslan_display (57 px) REJECTED!
   const tsunamiArchivo = validateShortOnScreenTitle('Tsunami 2004: 800 km/h', { widthFactor: 2.308 });
   assert.equal(tsunamiArchivo.ok, true);
   assert.equal(tsunamiArchivo.lines.length, 2);
   const marielStencil = validateShortOnScreenTitle('Mariel 1980: 100 millas', { widthFactor: 1.991 });
   assert.equal(marielStencil.ok, true);
   assert.equal(marielStencil.lines.length, 2);
-  const wideOverflow = validateShortOnScreenTitle('CONSTANTINOPLE: UNBROKEN WALLS OF STONE', { widthFactor: 2.308 });
-  assert.equal(wideOverflow.ok, false);
-  assert.equal(wideOverflow.reason, 'line_too_wide');
+  const acehArchivo = validateShortOnScreenTitle('7:58 AM in Aceh: 23,000 Bombs', { widthFactor: 2.308 });
+  assert.equal(acehArchivo.ok, true);
+  const alcatrazTooSmall = validateShortOnScreenTitle('ALCATRAZ: THE ESCAPE THAT SHOCKED THE US', { widthFactor: 2.308 });
+  assert.equal(alcatrazTooSmall.ok, false);
+  assert.equal(alcatrazTooSmall.reason, 'line_too_wide');
+  const alcatrazRuslan = validateShortOnScreenTitle('ALCATRAZ: THE ESCAPE THAT SHOCKED THE US', { widthFactor: 2.84 });
+  assert.equal(alcatrazRuslan.ok, false);
+  assert.equal(alcatrazRuslan.reason, 'line_too_wide');
+  const alcatrazCondensed = validateShortOnScreenTitle('ALCATRAZ: THE ESCAPE THAT SHOCKED THE US', { widthFactor: 1.0 });
+  assert.equal(alcatrazCondensed.ok, true);
 
   // 3b) Skeptic #1: indivisible wide single-line word / wide glyphs that overflow normal poster width are rejected
-  const singleWideWord = validateShortOnScreenTitle('WWWWWWWWWWWWWWWWWWWW');
+  const singleWideWord = validateShortOnScreenTitle('WWWWWWWWWWWWWWWWWWWWWWWWW');
   assert.equal(singleWideWord.ok, false);
   assert.equal(singleWideWord.reason, 'line_too_wide');
-  const indivisibleLong = validateShortOnScreenTitle('SUPERLONGINDIVISIBLEWORD28CH');
+  const indivisibleLong = validateShortOnScreenTitle('SUPERLONGINDIVISIBLEWORD36CHARACTERS');
   assert.equal(indivisibleLong.ok, false);
   assert.equal(indivisibleLong.reason, 'line_too_wide');
 

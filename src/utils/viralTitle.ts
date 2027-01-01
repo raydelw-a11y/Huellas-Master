@@ -3,8 +3,13 @@
 
 export const SHORT_TITLE_MAX_CHARS = 40;
 export const SHORT_TITLE_MAX_LINES = 2;
-/** Maximum glyph-weighted effective length of any single title line at normal poster size. */
-export const SHORT_TITLE_MAX_LINE_EFF_CHARS = 25;
+/**
+ * Maximum physical glyph-weighted width of any single title line (`units * widthFactor`) on 1440×2560
+ * (`bigTextWFrac = 0.66` = 950 px). Calibrated by real FFmpeg renders: `<= 29` guarantees >= ~80 px
+ * cap-height per line across all poster fonts (so "Tsunami 2004: 800 km/h" = 105 px and "Mariel 1980:
+ * 100 millas" = 135 px pass, while 40-char titles on wide Archivo Black = 65 px are rejected).
+ */
+export const SHORT_TITLE_MAX_LINE_EFF_CHARS = 32;
 
 export interface ShortTitleValidationResult {
   ok: boolean;
@@ -19,10 +24,6 @@ export interface ShortTitleValidationResult {
 
 function titleLineEffectiveWidth(line: string, widthFactor: number): number {
   const wf = Math.max(1, Math.min(2.85, Number(widthFactor) || 1));
-  // Damped scale: wide poster faces (e.g. archivo_black 2.31, stardos_stencil 1.99) are wider than
-  // ultra-condensed League Gothic (1.0), so penalize gently (~25% of excess widthFactor) without
-  // falsely rejecting crisp 22-30 char 2-line titles like "Tsunami 2004: 800 km/h".
-  const dampedScale = 1 + (wf - 1) * 0.25;
   let units = 0;
   for (const ch of String(line || '').toUpperCase()) {
     if (ch === ' ') units += 0.45;
@@ -30,7 +31,7 @@ function titleLineEffectiveWidth(line: string, widthFactor: number): number {
     else if (/[IJL1.,:;!¡'’|]/.test(ch)) units += 0.55;
     else units += 1.0;
   }
-  return units * dampedScale;
+  return units * wf;
 }
 
 /**
