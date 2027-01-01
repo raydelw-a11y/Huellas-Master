@@ -1057,6 +1057,8 @@ export interface DirectGalleryTileSnapshot {
   ready: boolean;
   /** Direct image URL when kind === 'image'. */
   imgSrc?: string;
+  /** Viewport top coordinate (px) used to distinguish newly inserted top-row cards from lower lazy-hydrated cards. */
+  topY?: number;
 }
 
 export type DirectGalleryPickResult =
@@ -1097,6 +1099,30 @@ export function pickUniqueNewDirectGalleryItem(
   }
   if (newTiles.length === 0) return { status: 'waiting' };
   if (newTiles.length > 1) {
+    // When waiting for a generated video, Flow may simultaneously hydrate an uploaded opening-frame image
+    // or lazy image thumbnails in a large gallery. If strictly 1 new tile is of kind 'video' and all other
+    // new tiles are strictly 'image', select that unique video tile (still fail closed on >1 videos or any non-image!).
+    if (expectedKind === 'video') {
+      const matchingVideos = newTiles.filter((t) => t.kind === 'video');
+      const allOthersAreImages = newTiles.every((t) => t.kind === 'video' || t.kind === 'image');
+      if (matchingVideos.length === 1 && allOthersAreImages) {
+        const cand = matchingVideos[0];
+        // Skeptic R1 #2: when tile geometry (`topY`) is available, require the unique video to sit in the
+        // top row of Flow's gallery (newest slot) so an old lazy-hydrated video at the bottom can NEVER be picked!
+        const yVals = afterTiles
+          .map((t) => (typeof t.topY === 'number' && Number.isFinite(t.topY) ? t.topY : null))
+          .filter((v): v is number => v !== null);
+        const minGalleryY = yVals.length > 0 ? Math.min(...yVals) : null;
+        const topRowOk =
+          minGalleryY === null ||
+          typeof cand.topY !== 'number' ||
+          !Number.isFinite(cand.topY) ||
+          cand.topY <= minGalleryY + 40;
+        if (topRowOk) {
+          return cand.ready ? { status: 'ok', item: cand } : { status: 'waiting' };
+        }
+      }
+    }
     return {
       status: 'ambiguous',
       reason: `Aparecieron ${newTiles.length} tarjetas nuevas en Flow a la vez: se detiene sin adivinar cuál corresponde a este pedido.`,
@@ -4150,6 +4176,8 @@ export class FlowCdpDriver {
             return Boolean(a) && !actionBtnRe.test(a);
           });
           const label = clean(titleBtn?.getAttribute('aria-label') || el.getAttribute('aria-label') || el.innerText || '');
+          // Ignore our own uploaded opening-frame input files (hm_start_<ts>_<rand>.jpg) that Flow also adds to the gallery.
+          if (/^hm_start_\\d+_[a-z0-9]+\\.(?:jpg|jpeg|png|webp)$/i.test(label)) continue;
           const hasSpinner = Boolean(
             el.querySelector('[role="progressbar"], mat-spinner, mat-progress-bar, .spinner, .loading') ||
             /\\b(?:generating|generando|creating|creando|queued|en cola|\\d+%)\\b/i.test(clean(el.innerText || ''))
@@ -4168,6 +4196,7 @@ export class FlowCdpDriver {
           );
           const imgLoaded = !img || (img.complete && img.naturalWidth >= 64 && img.naturalHeight >= 64);
           const ready = !hasSpinner && (isVideo ? Boolean(vidSrc || imgLoaded) : imgLoaded);
+          const elRect = el.getBoundingClientRect?.();
           out.push({
             key: rawKey,
             ...(altKeys.length ? { altKeys } : {}),
@@ -4175,6 +4204,7 @@ export class FlowCdpDriver {
             kind: isVideo ? 'video' : isImage ? 'image' : 'unknown',
             ready,
             ...(imgSrc ? { imgSrc } : {}),
+            ...(elRect && Number.isFinite(elRect.top) ? { topY: Math.round(elRect.top) } : {}),
           });
         }
         return { ok: true, tiles: out };
@@ -5129,6 +5159,7 @@ export class FlowCdpDriver {
     };
     const findPendingNewTileKeys = (tiles: DirectGalleryTileSnapshot[]): string[] => {
       for (const t of tiles) {
+        if (t.kind !== 'image') continue;
         const ks = tileKeysOf(t);
         if (ks.length > 0 && !ks.some((k) => beforeSet.has(k))) return ks;
       }
@@ -5245,6 +5276,8 @@ export class FlowCdpDriver {
     };
     const findPendingNewTileKeys = (tiles: DirectGalleryTileSnapshot[]): string[] => {
       for (const t of tiles) {
+        // Skeptic R1 #1: when waiting for a video, NEVER lock firstObserved onto a stray image tile!
+        if (t.kind !== 'video') continue;
         const ks = tileKeysOf(t);
         if (ks.length > 0 && !ks.some((k) => beforeSet.has(k))) return ks;
       }

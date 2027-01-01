@@ -1513,3 +1513,57 @@ test('Skeptic R1: snapshotDirectGalleryKeys enforces >=2.5s min settle (catches 
   const errRes = await drv.snapshotDirectGalleryKeys('https://flow.google.com/project/p1');
   assert.equal(errRes.ok, false);
 });
+
+test('Skeptic R1: pickUniqueNewDirectGalleryItem selects strictly 1 top-row new video alongside stray images, and rejects bottom lazy videos or 2+ videos', async () => {
+  const { pickUniqueNewDirectGalleryItem } = await import('../server/flowCdpDriver');
+  const before = new Set(['old-1']);
+  // 1) 1 top-row new video (topY=132) + 2 stray image tiles -> picks the unique top-row video!
+  const okVid = pickUniqueNewDirectGalleryItem(
+    before,
+    [
+      { key: 'old-1', label: 'old', kind: 'video', ready: true, topY: 132 },
+      { key: 'new-vid-1', label: 'Pen taps', kind: 'video', ready: true, topY: 132 },
+      { key: 'stray-img-1', label: 'stray1', kind: 'image', ready: true, topY: 132 },
+      { key: 'stray-img-2', label: 'stray2', kind: 'image', ready: true, topY: 1227 },
+    ],
+    'video'
+  );
+  assert.equal(okVid.status, 'ok');
+  if (okVid.status === 'ok') assert.equal(okVid.item.key, 'new-vid-1');
+
+  // 2) Skeptic R1 #2: bottom-of-gallery lazy-hydrated old video (topY=1227) alongside stray images -> MUST fail closed as ambiguous!
+  const bottomLazyVid = pickUniqueNewDirectGalleryItem(
+    before,
+    [
+      { key: 'old-1', label: 'old-top', kind: 'video', ready: true, topY: 132 },
+      { key: 'lazy-old-vid', label: 'Old scene', kind: 'video', ready: true, topY: 1227 },
+      { key: 'stray-img-1', label: 'stray1', kind: 'image', ready: true, topY: 1227 },
+    ],
+    'video'
+  );
+  assert.equal(bottomLazyVid.status, 'ambiguous', 'MUST NEVER pick a bottom-of-gallery lazy video');
+
+  // 3) 2 new videos -> MUST fail closed as ambiguous!
+  const twoVids = pickUniqueNewDirectGalleryItem(
+    before,
+    [
+      { key: 'old-1', label: 'old', kind: 'video', ready: true, topY: 132 },
+      { key: 'new-vid-1', label: 'v1', kind: 'video', ready: true, topY: 132 },
+      { key: 'new-vid-2', label: 'v2', kind: 'video', ready: true, topY: 132 },
+    ],
+    'video'
+  );
+  assert.equal(twoVids.status, 'ambiguous');
+
+  // 4) 2 new images when expecting image -> MUST still fail closed as ambiguous!
+  const twoImgs = pickUniqueNewDirectGalleryItem(
+    before,
+    [
+      { key: 'old-1', label: 'old', kind: 'video', ready: true, topY: 132 },
+      { key: 'new-img-1', label: 'i1', kind: 'image', ready: true, topY: 132 },
+      { key: 'new-img-2', label: 'i2', kind: 'image', ready: true, topY: 132 },
+    ],
+    'image'
+  );
+  assert.equal(twoImgs.status, 'ambiguous');
+});
