@@ -767,22 +767,86 @@ export function isClipReviewMinorWarnOverrideEligible(
   );
 }
 
-export function buildGroupImagesReviewPrompt(recipe: PovContemplativeRecipe): string {
+/** Hard attachment ceiling of Gemini web per message; batches > 10 are split automatically with Scene 1 anchor. */
+export const POV_GROUP_REVIEW_MAX_ATTACHMENTS = 10;
+
+export interface PovGroupReviewBatchPlan {
+  batchIndex: number;
+  totalBatches: number;
+  anchorScenes: number[];
+  targetScenes: number[];
+  attachScenes: number[];
+}
+
+/**
+ * Splits a POV Contemplative group image review into Gemini-web-safe batches (<= 10 attachments each).
+ * - For <= 10 scenes: 1 single batch `[1..N]` (zero change for legacy 7-scene recipes).
+ * - For 11..16+ scenes (POV v2): splits into <= 7 target scenes per batch and includes BOTH Scene 1
+ *   AND the last scene of the previous batch as visual continuity anchors (Skeptic #2: checks the 7->8
+ *   and 14->15 boundaries! E.g. 14 scenes -> Batch 1: [1..7] = 7, Batch 2: [1, 7, 8..14] = 9 <= 10).
+ */
+export function planPovGroupReviewBatches(sceneCount: number): PovGroupReviewBatchPlan[] {
+  const count = Math.max(1, Math.floor(sceneCount));
+  const all = Array.from({ length: count }, (_, i) => i + 1);
+  if (count <= POV_GROUP_REVIEW_MAX_ATTACHMENTS) {
+    return [{ batchIndex: 1, totalBatches: 1, anchorScenes: [], targetScenes: all, attachScenes: all }];
+  }
+  const chunkSize = 7;
+  const chunks: number[][] = [];
+  for (let i = 0; i < all.length; i += chunkSize) {
+    chunks.push(all.slice(i, i + chunkSize));
+  }
+  return chunks.map((targetScenes, idx) => {
+    const prevLast = idx > 0 ? chunks[idx - 1][chunks[idx - 1].length - 1] : null;
+    const anchorScenes =
+      idx > 0
+        ? [...new Set([1, ...(prevLast ? [prevLast] : [])])].filter((n) => !targetScenes.includes(n)).sort((a, b) => a - b)
+        : [];
+    const attachScenes = [...anchorScenes, ...targetScenes];
+    return {
+      batchIndex: idx + 1,
+      totalBatches: chunks.length,
+      anchorScenes,
+      targetScenes,
+      attachScenes,
+    };
+  });
+}
+
+export function buildGroupImagesReviewPrompt(
+  recipe: PovContemplativeRecipe,
+  batch?: PovGroupReviewBatchPlan
+): string {
   const count = povSceneCount(recipe);
-  const numsList = Array.from({ length: count }, (_, i) => i + 1).join(', ');
-  const list = recipe.scenes
-    .map((s) => `Imagen ${s.n}: ${s.image}${s.interaction && s.interaction !== 'No' ? ` (interacción: ${s.interaction})` : ''}`)
+  const attachScenes = batch ? batch.attachScenes : Array.from({ length: count }, (_, i) => i + 1);
+  const anchorSet = new Set(batch?.anchorScenes || []);
+  const numsList = attachScenes.join(', ');
+  const sceneMap = new Map(recipe.scenes.map((s) => [s.n, s]));
+  const list = attachScenes
+    .map((n) => {
+      const s = sceneMap.get(n);
+      if (!s) return `Imagen ${n}: (sin descripción)`;
+      const anchorTag = anchorSet.has(n) ? ' [REFERENCIA DE CONTINUIDAD DE TANDA ANTERIOR]' : '';
+      return `Imagen ${s.n}${anchorTag}: ${s.image}${s.interaction && s.interaction !== 'No' ? ` (interacción: ${s.interaction})` : ''}`;
+    })
     .join('\n');
+  const isMulti = Boolean(batch && batch.totalBatches > 1);
+  const headerLine = isMulti
+    ? `Estás revisando la TANDA ${batch!.batchIndex} de ${batch!.totalBatches} (escenas ${batch!.targetScenes.join(', ')}${batch!.anchorScenes.length ? `, adjuntando primero ${batch!.anchorScenes.map((a) => `Escena ${a}`).join(' y ')} como referencia de continuidad visual` : ''}) de un video vertical 9:16 «POV Contemplativo» de ${count} escenas ambientado en: "${recipe.place}" (${recipe.dayArc}). Las ${attachScenes.length} imágenes adjuntas en este mensaje corresponden EN ORDEN a las escenas: ${numsList}.`
+    : `Estás revisando las ${count} imágenes iniciales JUNTAS (en orden 1 a ${count}) de un video vertical 9:16 «POV Contemplativo» ambientado en: "${recipe.place}" (${recipe.dayArc}).`;
+  const lightArcLine = isMulti
+    ? `2. ¿El arco de luz / hora del día fluye de forma creíble entre las escenas adjuntas (${numsList})${batch!.anchorScenes.length ? ' y en la transición desde las referencias anteriores' : ''}?`
+    : `2. ¿El arco de luz / hora del día fluye de forma creíble de la imagen 1 a la ${count}?`;
   return [
-    `Estás revisando las ${count} imágenes iniciales JUNTAS (en orden 1 a ${count}) de un video vertical 9:16 «POV Contemplativo» ambientado en: "${recipe.place}" (${recipe.dayArc}).`,
+    headerLine,
     `Antes de animarlas, comprueba la coherencia visual DEL CONJUNTO:`,
     `1. ¿Pertenecen todas al MISMO lugar, arquitectura, clima y época histórica (sin saltos raros de ciudad ni edificios modernos)?`,
-    `2. ¿El arco de luz / hora del día fluye de forma creíble de la imagen 1 a la ${count}?`,
+    lightArcLine,
     `3. ¿Las manos, mangas y vestuario (cuando aparecen) se ven compatibles entre sí y realistas?`,
     `4. ¿La imagen 1 es un gancho visual fuerte (recuerda que el video NO lleva voz ni música)?`,
     `5. ¿Hay texto colado, marcas de agua, objetos modernos o deformaciones graves en alguna?`,
     '',
-    'Escenas esperadas:',
+    'Escenas adjuntas en este mensaje:',
     list,
     '',
     'Responde en español claro y termina EXACTAMENTE con estas 5 líneas (sin markdown):',
@@ -799,7 +863,8 @@ export function parseGroupImagesReviewAnswer(
   imageMarks: Record<string, string>,
   recipeVersion: number,
   now = Date.now(),
-  expectedSceneCount?: number
+  expectedSceneCount?: number,
+  expectedSceneNumbers?: readonly number[]
 ): PovContemplativeGroupReview {
   const inferredCount =
     typeof expectedSceneCount === 'number' &&
@@ -892,12 +957,29 @@ export function parseGroupImagesReviewAnswer(
     }
   }
 
-  const sawAllExpected = Array.from({ length: inferredCount }, (_, i) => i + 1).every((n) => imagesSeen.includes(n));
-  if (verdictCount !== 1 || !sawImagesSeen || !sawAllExpected || !sawInconsistent || sawAmbiguousNumbers || !sawSummary || !sawNotes) {
+  const requiredNums =
+    Array.isArray(expectedSceneNumbers) && expectedSceneNumbers.length > 0
+      ? [...new Set(expectedSceneNumbers)].sort((a, b) => a - b)
+      : Array.from({ length: inferredCount }, (_, i) => i + 1);
+  // Skeptic #1: require EXACT equality between attached scenes and IMAGENES_VISTAS (reject hallucinated extra scenes)
+  // AND reject any INCONSISTENTES number that was not attached in this batch!
+  const sawExactExpected =
+    imagesSeen.length === requiredNums.length && requiredNums.every((n, idx) => imagesSeen[idx] === n);
+  const inconsistentOutsideBatch = inconsistentScenes.some((n) => !requiredNums.includes(n));
+  if (
+    verdictCount !== 1 ||
+    !sawImagesSeen ||
+    !sawExactExpected ||
+    !sawInconsistent ||
+    inconsistentOutsideBatch ||
+    sawAmbiguousNumbers ||
+    !sawSummary ||
+    !sawNotes
+  ) {
     return {
       ok: false,
       verdict: 'bad',
-      summary: `La respuesta de Gemini llegó incompleta, ambigua o sin confirmar las ${inferredCount} imágenes: repite la revisión conjunta.`,
+      summary: `La respuesta de Gemini llegó incompleta, ambigua o con escenas distintas a las adjuntas (${requiredNums.join(', ')}): repite la revisión conjunta.`,
       imagesSeen,
       inconsistentScenes,
       notes,
@@ -917,6 +999,52 @@ export function parseGroupImagesReviewAnswer(
     imagesSeen,
     inconsistentScenes,
     notes,
+    imageMarks,
+    recipeVersion,
+    at: now,
+  };
+}
+
+/** Merges multiple Gemini batch reviews (used when POV Contemplativo has > 10 scenes) into one fail-closed group verdict. */
+export function mergePovGroupReviewBatches(
+  batchReviews: readonly PovContemplativeGroupReview[],
+  imageMarks: Record<string, string>,
+  recipeVersion: number,
+  now: number,
+  sceneCount: number
+): PovContemplativeGroupReview {
+  const seenSet = new Set<number>();
+  const inconsistentSet = new Set<number>();
+  const notesSet = new Set<string>();
+  const summaries: string[] = [];
+  let worst: 'ok' | 'warn' | 'bad' = batchReviews.length > 0 ? 'ok' : 'bad';
+  for (let i = 0; i < batchReviews.length; i++) {
+    const r = batchReviews[i];
+    for (const n of r.imagesSeen || []) seenSet.add(n);
+    for (const n of r.inconsistentScenes || []) inconsistentSet.add(n);
+    for (const note of r.notes || []) if (note.trim()) notesSet.add(note.trim());
+    if (r.summary) summaries.push(batchReviews.length > 1 ? `Tanda ${i + 1}: ${r.summary}` : r.summary);
+    if (r.verdict === 'bad' || !r.imagesSeen?.length) worst = 'bad';
+    else if (r.verdict === 'warn' && worst === 'ok') worst = 'warn';
+  }
+  const imagesSeen = [...seenSet].sort((a, b) => a - b);
+  const inconsistentScenes = [...inconsistentSet].sort((a, b) => a - b);
+  const allSeen = Array.from({ length: sceneCount }, (_, i) => i + 1).every((n) => seenSet.has(n));
+  if (!allSeen) worst = 'bad';
+  if (inconsistentScenes.length > 0 && worst === 'ok') worst = 'warn';
+  const ok = worst === 'ok' && inconsistentScenes.length === 0 && allSeen;
+  return {
+    ok,
+    verdict: worst,
+    summary: oneLine(
+      !allSeen
+        ? `Revisión incompleta: solo se confirmaron ${imagesSeen.length} de ${sceneCount} imágenes (${summaries.join(' | ')}).`
+        : summaries.join(' | '),
+      480
+    ),
+    imagesSeen,
+    inconsistentScenes,
+    notes: [...notesSet],
     imageMarks,
     recipeVersion,
     at: now,
@@ -1829,17 +1957,38 @@ export function registerPovContemplativeRoutes(app: any, deps: PovContemplativeR
     });
     activeGroupReviewPromises.set(docId, activePromise);
     try {
-      const prompt = buildGroupImagesReviewPrompt(state.recipe);
-      const out = await deps.askGemini(docId, prompt, 300_000, {
-        newChat: true,
-        attachPaths: paths,
-        taskType: 'POV_CONTEMPLATIVE_GROUP_IMAGES',
-      });
-      if (!out.ok || !out.response) {
-        return { ok: false, status: 502, error: out.error || 'Gemini no respondió a la revisión conjunta.' };
-      }
-      if (groupReviewSeq.get(docId) !== mySeq) {
-        return { ok: false, status: 409, error: 'Se descartó esta revisión porque había una solicitud más reciente.' };
+      const batches = planPovGroupReviewBatches(sceneCount);
+      const batchReviews: PovContemplativeGroupReview[] = [];
+      for (const batch of batches) {
+        const prompt = buildGroupImagesReviewPrompt(state.recipe, batch);
+        const batchPaths = batch.attachScenes.map((n) => path.join(dirs.dir, sceneImageFileName(n)));
+        const out = await deps.askGemini(docId, prompt, 300_000, {
+          newChat: true,
+          attachPaths: batchPaths,
+          taskType: 'POV_CONTEMPLATIVE_GROUP_IMAGES',
+        });
+        if (!out.ok || !out.response) {
+          return {
+            ok: false,
+            status: 502,
+            error:
+              out.error ||
+              `Gemini no respondió a la revisión conjunta${batches.length > 1 ? ` (tanda ${batch.batchIndex}/${batches.length})` : ''}.`,
+          };
+        }
+        if (groupReviewSeq.get(docId) !== mySeq) {
+          return { ok: false, status: 409, error: 'Se descartó esta revisión porque había una solicitud más reciente.' };
+        }
+        batchReviews.push(
+          parseGroupImagesReviewAnswer(
+            out.response,
+            marksBefore,
+            recipeVersion,
+            nowFn(),
+            sceneCount,
+            batch.attachScenes
+          )
+        );
       }
       const marksAfter = readImageMarks(dirs.dir, sceneCount);
       const changed = Object.keys(marksBefore).some((k) => marksBefore[k] !== marksAfter[k]);
@@ -1853,7 +2002,10 @@ export function registerPovContemplativeRoutes(app: any, deps: PovContemplativeR
           return { ok: false, status: 409, error: 'La receta de POV Contemplativo cambió durante la revisión conjunta.' };
         }
       }
-      const parsed = parseGroupImagesReviewAnswer(out.response, marksBefore, recipeVersion, nowFn(), sceneCount);
+      const parsed =
+        batchReviews.length === 1
+          ? batchReviews[0]
+          : mergePovGroupReviewBatches(batchReviews, marksBefore, recipeVersion, nowFn(), sceneCount);
       const wasApprovedBefore = isGroupReviewValidFor(latest.groupReview, latest.recipe, marksBefore);
       latest.groupReview = parsed;
       // Skeptic R4 #1: atomically mark any scene whose existing MP4 wasn't already verified against `marksBefore`
