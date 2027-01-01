@@ -3299,7 +3299,9 @@ export class FlowCdpDriver {
               const altCmd = ${JSON.stringify(opts.mode === 'image' ? '/image' : '/video')}.toLowerCase();
               const matchesExactCmd = (el, cmd) => {
                 const t = clean(el.innerText || el.textContent || '').toLowerCase();
-                return t === cmd || t.startsWith(cmd + ' ');
+                // Flow 2026 prepends Material icon ligatures before slash options (e.g. "motion_blur /animate Animate a frame",
+                // "image /image Generate an image", "videocam /video ..."): match exact whitespace-bounded command token.
+                return t === cmd || t.startsWith(cmd + ' ') || t.endsWith(' ' + cmd) || t.includes(' ' + cmd + ' ');
               };
               const isVerifiedFlowSlashMenu = (container) => {
                 if (!container || !visible(container)) return false;

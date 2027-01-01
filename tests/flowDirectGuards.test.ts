@@ -1005,9 +1005,9 @@ test('ensureDirectPromptMode recovers from stuck Nano Banana 3 via verified Flow
       querySelectorAll: () => [foreignOpt],
       getBoundingClientRect: () => ({ left: 50, top: 50, width: 160, height: 60 }),
     };
-    const imgOpt = mkOpt('/image Generate an image', () => {});
+    const imgOpt = mkOpt('image /image Generate an image', () => {});
     let animateClickCount = 0;
-    const animOpt = mkOpt('/animate Animate a frame', () => { animateClicked = true; animateClickCount += 1; });
+    const animOpt = mkOpt('motion_blur /animate Animate a frame', () => { animateClicked = true; animateClickCount += 1; });
     // Nested menu (.cdk-overlay-pane > [role="listbox"]) sharing the exact same DOM options (Skeptic R3 #1)
     const flowListbox: any = {
       isConnected: true,
