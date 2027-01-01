@@ -492,6 +492,7 @@ import { LiveDocs, type GuardStep, type WriteCtx } from './server/docStore/liveD
 import { ClientShadowStore } from './server/docStore/clientShadow';
 import { clientOpsModeOf } from './server/docStore/flags';
 import { patchDocClipsDiffExact, patchDocDiffExact, patchDocFieldsExact } from './server/docStore/serverPatch';
+import { ServedBundleVersionTracker } from './server/servedBundleVersion';
 import { createDocGitHub } from './server/docGitHub/index';
 import { createVoiceRejected, isPermanentVoiceReject } from './server/docGitHub/voiceRejected';
 import { voiceHoldNote } from './server/docGitHub/voice';
@@ -4179,29 +4180,19 @@ registerDocRoutes(app, {
 
 let lastServerWriteDocsMtimeMs = 0;
 let serverDocsRevisionCounter = Date.now();
+const servedBundleVersionTracker = new ServedBundleVersionTracker({
+  rootDir: process.cwd(),
+  isProduction: process.env.NODE_ENV === 'production',
+});
 
 function getServerVersionInfo(): {
   codeMtimeMs: number;
   docsMtimeMs: number;
   docsRevision: number;
 } {
-  const codeCandidates = [
-    path.join(process.cwd(), 'src', 'App.tsx'),
-    path.join(process.cwd(), 'src', 'components', 'CapCutEditor.tsx'),
-    path.join(process.cwd(), 'src', 'components', 'PromptGenerator.jsx'),
-    path.join(process.cwd(), 'src', 'utils', 'cloudSync.ts'),
-    path.join(process.cwd(), 'server.ts'),
-    path.join(process.cwd(), 'docs', 'index.html'),
-  ];
-  let codeMtimeMs = 0;
-  for (const p of codeCandidates) {
-    try {
-      if (fs.existsSync(p)) {
-        const st = fs.statSync(p);
-        if (st.mtimeMs > codeMtimeMs) codeMtimeMs = Math.floor(st.mtimeMs);
-      }
-    } catch {}
-  }
+  // Only track the actual served frontend bundle (dist/index.html in production) by content hash,
+  // so backend-only commits (`server.ts`, `update-main`, etc.) never reload Raydel's open browser tabs.
+  const codeMtimeMs = servedBundleVersionTracker.readVersion();
   let docsMtimeMs = 0;
   if (liveDocs.storeOn) {
     // `on` (R54): the docs revision is the store's seq; data/live is the store's projection, so no mtime heuristic.
