@@ -924,3 +924,132 @@ test('attachApprovedOpeningImageDirect dismisses lingering overlay + sends CDP E
   await drv4.attachApprovedOpeningImageDirect(img);
   assert.deepEqual(clickedBackdropIds, ['bd-covering'], 'ONLY the exact .cdk-overlay-backdrop returned by elementFromPoint(x, y) may be clicked, never a foreign backdrop');
 });
+
+test('ensureDeepThinkingOn skips unrelated settings_2 button when Flow is in Direct mode (Settings trigger visible)', async () => {
+  const clicks: Array<{ x: number; y: number }> = [];
+  const logs: string[] = [];
+  const drv: any = Object.create(FlowCdpDriver.prototype);
+  drv.sleep = async () => {};
+  drv.logLine = (msg: string) => logs.push(msg);
+  drv.nativeClickPoint = async (x: number, y: number) => { clicks.push({ x, y }); };
+  drv.closeOverlays = async () => {};
+  drv.evalJson = async (expr: string) => {
+    if (expr.includes('directSettingsVisible')) {
+      const mkBtn = (text: string, ariaLabel = '') => ({
+        innerText: text,
+        textContent: text,
+        getAttribute: (k: string) => (k === 'aria-label' ? ariaLabel : null),
+        getBoundingClientRect: () => ({ left: 100, top: 100, width: 40, height: 32 }),
+      });
+      const mockDocument = {
+        querySelectorAll: () => [
+          mkBtn('🍌 Nano Banana 3 crop_9_16 x1', 'Settings trigger'),
+          mkBtn('settings_2', 'Workspace settings'),
+        ],
+      };
+      const fn = new Function('document', `return ${expr};`);
+      return fn(mockDocument);
+    }
+    return { found: false };
+  };
+  const res = await drv.ensureDeepThinkingOn();
+  assert.equal(res.status, 'not_found');
+  assert.equal(clicks.length, 0, 'must NEVER click settings_2 icon in Direct mode when Settings trigger is visible');
+});
+
+test('ensureDirectPromptMode recovers from stuck Nano Banana 3 via /animate slash fallback and still fails closed without Lower Priority', async () => {
+  // Case A: First two attempts stay on Nano Banana 3 -> slash command switches to Video -> 3rd native CDP attempt confirms Lower Priority + 9:16 + x1 + Frames
+  let cdpPass = 0;
+  let slashUsed = false;
+  let escapeCount = 0;
+  const drvA: any = Object.create(FlowCdpDriver.prototype);
+  drvA.sessionId = 'sess-slash-ok';
+  drvA.sleep = async () => {};
+  drvA.nativeClickPoint = async () => {};
+  drvA.cdp = {
+    send: async (method: string, params?: any) => {
+      if (method === 'Input.dispatchKeyEvent' && params?.key === 'Escape' && params?.type === 'keyDown') escapeCount += 1;
+      return {};
+    },
+  };
+  drvA.evalJson = async (expr: string) => {
+    if (expr.includes('location.href')) return 'https://flow.google.com/project/p1';
+    if (expr.includes('hasAgent')) return false;
+    if (expr.includes('stNow') && expr.includes('return visible(stNow)')) return true;
+    if (expr.includes('hm_pre_direct_')) {
+      return { hasSettings: true, modeConfirmed: false, framesConfirmed: false, x1Confirmed: true, lowerSelected: false, finalStTxt: '🍌 Nano Banana 3 crop_9_16 x1' };
+    }
+    if (expr.includes('cdk-overlay-backdrop') && expr.includes('activePanes().length > 0')) {
+      cdpPass += 1;
+      return cdpPass === 1; // stray backdrop on pass 1
+    }
+    if (expr.includes('scrollIntoView') && expr.includes('Settings trigger')) {
+      return { hasSettings: true, open: true, pt: { x: 200, y: 600 } };
+    }
+    if (expr.includes('allowedModeLabelsJson') || expr.includes('stripIcon(raw)')) {
+      return slashUsed ? { found: true, selected: true, pt: { x: 210, y: 500 } } : { found: false, selected: false };
+    }
+    if (expr.includes("stripIcon(e.innerText || e.textContent || '').toLowerCase() === 'frames'")) {
+      return slashUsed ? { found: true, selected: true, pt: { x: 220, y: 520 } } : { found: false, selected: false };
+    }
+    if (expr.includes('wantedAr')) return {};
+    if (expr.includes('countControls')) {
+      return { found: true, countControls: 4, selected: true, pt: { x: 230, y: 540 }, stTxt: slashUsed ? 'Veo 3.1 - Lite [Lower Priority] crop_9_16 x1' : '🍌 Nano Banana 3 crop_9_16 x1' };
+    }
+    if (expr.includes('composerHasStartFrameChip')) {
+      return slashUsed
+        ? { finalStTxt: 'Veo 3.1 - Lite [Lower Priority] crop_9_16 x1', composerHasStartFrameChip: true }
+        : { finalStTxt: '🍌 Nano Banana 3 crop_9_16 x1', composerHasStartFrameChip: false };
+    }
+    if (expr.includes('Select model family') && expr.includes('modelBtnPt')) {
+      return slashUsed ? { already: true } : { already: false };
+    }
+    if (expr.includes('activePanes().length > 0') && !expr.includes('cdk-overlay-backdrop')) return false;
+    if (expr.includes("insertText', false, '/'")) {
+      slashUsed = true;
+      return true;
+    }
+    return false;
+  };
+  const okRes = await drvA.ensureDirectPromptMode({
+    projectUrl: 'https://flow.google.com/project/p1',
+    mode: 'video',
+    preferLowerPriority: true,
+    aspectRatio: '9:16',
+  });
+  assert.equal(slashUsed, true, 'must attempt /animate slash fallback when stuck in opposite mode');
+  assert.ok(escapeCount >= 1, 'must dismiss stray CDK overlay backdrop before clicking Settings trigger');
+  assert.equal(okRes.ok, true, 'must succeed once Video + Lower Priority + 9:16 + x1 + Frames are confirmed');
+  assert.equal(okRes.lowerPrioritySelected, true);
+
+  // Case B: Even after slash fallback, if trigger still stays on Nano Banana 3, MUST fail closed!
+  const drvB: any = Object.create(FlowCdpDriver.prototype);
+  drvB.sessionId = 'sess-slash-fail';
+  drvB.sleep = async () => {};
+  drvB.nativeClickPoint = async () => {};
+  drvB.cdp = { send: async () => ({}) };
+  drvB.evalJson = async (expr: string) => {
+    if (expr.includes('location.href')) return 'https://flow.google.com/project/p1';
+    if (expr.includes('hasAgent')) return false;
+    if (expr.includes('stNow') && expr.includes('return visible(stNow)')) return true;
+    if (expr.includes('hm_pre_direct_')) {
+      return { hasSettings: true, modeConfirmed: false, framesConfirmed: false, x1Confirmed: true, lowerSelected: false, finalStTxt: '🍌 Nano Banana 3 crop_9_16 x1' };
+    }
+    if (expr.includes('scrollIntoView') && expr.includes('Settings trigger')) {
+      return { hasSettings: true, open: true, pt: { x: 200, y: 600 } };
+    }
+    if (expr.includes('composerHasStartFrameChip')) {
+      return { finalStTxt: '🍌 Nano Banana 3 crop_9_16 x1', composerHasStartFrameChip: false };
+    }
+    if (expr.includes("insertText', false, '/'")) return false;
+    return false;
+  };
+  const failRes = await drvB.ensureDirectPromptMode({
+    projectUrl: 'https://flow.google.com/project/p1',
+    mode: 'video',
+    preferLowerPriority: true,
+    aspectRatio: '9:16',
+  });
+  assert.equal(failRes.ok, false, 'must fail closed if Flow still stays on Nano Banana 3');
+  assert.match(String(failRes.reason || ''), /Lower Priority/i);
+});

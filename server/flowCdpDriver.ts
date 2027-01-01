@@ -2410,9 +2410,15 @@ export class FlowCdpDriver {
           };
           const textOf = (b) => String((b && (b.innerText || b.textContent || b.getAttribute?.('aria-label'))) || '').replace(/\\s+/g, ' ').trim();
           const isDirectModelSettings = (b) => /^settings trigger$/i.test(String(b.getAttribute?.('aria-label') || '').trim());
+          const directSettingsVisible = btns.some((b) => visible(b) && isDirectModelSettings(b));
+          const explicitModeHit = btns.find((b) => visible(b) && !isDirectModelSettings(b) && /(?:deep\\s+thinking|standard)/i.test(textOf(b)));
+          // In Direct mode (Settings trigger visible), never click unrelated settings_2 icon buttons —
+          // only Chat/Agent mode exposes the Standard / Deep thinking toggle.
           const hit =
-            btns.find((b) => visible(b) && !isDirectModelSettings(b) && /(?:deep\\s+thinking|standard)/i.test(textOf(b))) ||
-            btns.find((b) => visible(b) && !isDirectModelSettings(b) && /settings_2/i.test(textOf(b)));
+            explicitModeHit ||
+            (!directSettingsVisible
+              ? btns.find((b) => visible(b) && !isDirectModelSettings(b) && /settings_2/i.test(textOf(b)))
+              : null);
           if (!hit) return { found: false, text: '' };
           const r = hit.getBoundingClientRect();
           return { found: true, text: textOf(hit), x: r.left + r.width / 2, y: r.top + r.height / 2 };
@@ -2677,7 +2683,7 @@ export class FlowCdpDriver {
             ? [...ALLOWED_DIRECT_IMAGE_MODE_LABELS]
             : [...ALLOWED_DIRECT_VIDEO_MODE_LABELS]
         )});
-        const stripIcon = (t) => clean(t).replace(/^(?:image|videocam|photo|photo_library|add_photo_alternate|image_search|collections|movie|movie_creation|smart_display|crop_free|crop_16_9|crop_9_16|crop_portrait|crop_landscape|aspect_ratio|chrome_extension)\\s+(?=\\S)/i, '').trim();
+        const stripIcon = (t) => clean(t).replace(/^(?:image|videocam|photo|photo_library|add_photo_alternate|image_search|collections|movie|movie_creation|smart_display|crop_free|crop_16_9|crop_9_16|crop_portrait|crop_landscape|aspect_ratio|chrome_extension|[a-z][a-z0-9]*(?:_[a-z0-9]+)+)\\s+(?=\\S)/i, '').trim();
         const isTargetMode = (txt) => {
           const full = clean(txt).toLowerCase();
           const stripped = stripIcon(txt).toLowerCase();
@@ -2905,13 +2911,24 @@ export class FlowCdpDriver {
             }
             return out;
           };
-          const stripIcon = (t) => clean(t).replace(/^(?:image|videocam|photo|photo_library|add_photo_alternate|image_search|collections|movie|movie_creation|smart_display|crop_free|crop_16_9|crop_9_16|crop_portrait|crop_landscape|aspect_ratio|chrome_extension)\\s+(?=\\S)/i, '').trim();
+          const stripIcon = (t) => clean(t).replace(/^(?:image|videocam|photo|photo_library|add_photo_alternate|image_search|collections|movie|movie_creation|smart_display|crop_free|crop_16_9|crop_9_16|crop_portrait|crop_landscape|aspect_ratio|chrome_extension|[a-z][a-z0-9]*(?:_[a-z0-9]+)+)\\s+(?=\\S)/i, '').trim();
         `;
-        // 1) Ensure Settings trigger panel is open via trusted CDP click
+        // 0) If no Settings pane is open but a stray CDK overlay backdrop is covering the page, dismiss it cleanly first
+        const hasStrayBackdrop = await this.evalJson<boolean>(`(() => {
+          ${sharedHelpersJs}
+          if (activePanes().length > 0) return false;
+          return Array.from(document.querySelectorAll('.cdk-overlay-backdrop')).some(visible);
+        })()`).catch(() => false);
+        if (hasStrayBackdrop) {
+          await sendEscape();
+          await this.sleep(200);
+        }
+        // 1) Ensure Settings trigger panel is open via trusted CDP click (scroll into view first so centerOf never fails off-viewport)
         const trigInfo = await this.evalJson<{ hasSettings: boolean; open: boolean; pt?: { x: number; y: number } }>(`(() => {
           ${sharedHelpersJs}
           const stBtn = document.querySelector('button[aria-label="Settings trigger"]');
           if (!stBtn || !visible(stBtn)) return { hasSettings: false, open: false };
+          try { stBtn.scrollIntoView({ block: 'center', inline: 'center' }); } catch {}
           return { hasSettings: true, open: activePanes().length > 0, pt: centerOf(stBtn) };
         })()`);
         if (!trigInfo?.hasSettings) {
@@ -3169,6 +3186,45 @@ export class FlowCdpDriver {
       ) {
         await this.sleep(400);
         cfg = this.cdp ? await runNativeCdpConfigureAttempt() : await runConfigureAttempt();
+        // If Settings trigger is STILL stuck in the opposite mode (e.g. "🍌 Nano Banana 3" when video was requested),
+        // use Flow's composer slash command (/animate / /video / /image) to force the mode switch, then re-confirm AR/x1/Lower Priority.
+        if (this.cdp && cfg?.hasSettings && !triggerMatchesMode(cfg)) {
+          const switchedViaSlash = await this.evalJson<boolean>(`(async () => {
+            const clean = (s) => String(s || '').replace(/\\s+/g, ' ').trim();
+            const visible = (el) => {
+              if (!el || !el.isConnected) return false;
+              const cs = getComputedStyle(el);
+              if (!cs || cs.display === 'none' || cs.visibility === 'hidden' || parseFloat(cs.opacity) <= 0) return false;
+              const r = el.getBoundingClientRect?.();
+              return Boolean(r && r.width >= 4 && r.height >= 4);
+            };
+            const tb = document.querySelector('[role="textbox"][contenteditable="true"]');
+            if (!tb || !visible(tb)) return false;
+            tb.focus();
+            document.execCommand('selectAll', false);
+            document.execCommand('insertText', false, '/');
+            for (let i = 0; i < 10; i += 1) {
+              await new Promise(r => setTimeout(r, 150));
+              const optsList = Array.from(document.querySelectorAll('button[role="option"], [role="menuitem"]')).filter(visible);
+              const pick =
+                optsList.find((b) => clean(b.innerText || '').toLowerCase().includes(${JSON.stringify(slashCmd)})) ||
+                optsList.find((b) => clean(b.innerText || '').toLowerCase().includes(${JSON.stringify(opts.mode === 'image' ? '/image' : '/video')}));
+              if (pick) {
+                pick.click();
+                await new Promise(r => setTimeout(r, 350));
+                return true;
+              }
+            }
+            // Clear the stray "/" if no slash menu appeared
+            document.execCommand('selectAll', false);
+            document.execCommand('delete', false);
+            return false;
+          })()`).catch(() => false);
+          if (switchedViaSlash) {
+            await this.sleep(350);
+            cfg = await runNativeCdpConfigureAttempt();
+          }
+        }
       }
       const aspectContradicts = hasAspectContradiction(cfg);
       const lpMissing = missingRequiredLowerPriority(cfg);
