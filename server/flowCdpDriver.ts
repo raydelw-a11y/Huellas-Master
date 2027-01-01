@@ -2587,7 +2587,7 @@ export class FlowCdpDriver {
         }
         return visible(document.querySelector('button[aria-label="Settings trigger"]'));
       })()`);
-      const runConfigureAttempt = () => this.evalJson<{ hasSettings: boolean; modeConfirmed: boolean; framesConfirmed: boolean; x1Confirmed: boolean; lowerSelected: boolean; finalStTxt: string; composerHasStartFrameChip?: boolean }>(`(async () => {
+      const runConfigureAttempt = () => this.evalJson<{ hasSettings: boolean; modeConfirmed: boolean; framesConfirmed: boolean; x1Confirmed: boolean; lowerSelected: boolean; finalStTxt: string; composerHasStartFrameChip?: boolean; blockedByUnknownDialog?: boolean }>(`(async () => {
         const clean = (s) => String(s || '').replace(/\\s+/g, ' ').trim();
         const visible = (el) => {
           if (!el || !el.isConnected) return false;
@@ -2651,6 +2651,13 @@ export class FlowCdpDriver {
           const controls = Array.from(p.querySelectorAll(controlSelector)).filter(visible);
           return controls.some((r) => /\\b(?:image|imagen|video)\\b/i.test(clean(r.innerText || r.textContent || '')));
         };
+        // Abort immediately if an unknown confirmation dialog ([role="dialog"] / [role="alertdialog"]) is visible (Skeptic R4 #1)
+        const hasUnknownDialog = Array.from(document.querySelectorAll('[role="dialog"], [role="alertdialog"]')).some(
+          (d) => visible(d) && !isSettingsModePane(d)
+        );
+        if (hasUnknownDialog) {
+          return { hasSettings: true, modeConfirmed: false, framesConfirmed: false, x1Confirmed: false, lowerSelected: false, finalStTxt: '', blockedByUnknownDialog: true };
+        }
         // If Settings trigger panel is already open, NEVER click stBtn (clicking toggles it closed in Angular CDK!).
         const preTag = 'hm_pre_direct_' + Date.now();
         const alreadyOpenPane = Array.from(document.querySelectorAll(paneSelector)).find(isSettingsModePane);
@@ -3197,6 +3204,7 @@ export class FlowCdpDriver {
         opts.mode === 'video' && Boolean(opts.preferLowerPriority) && !/\blower\s+priority\b/i.test(String(c?.finalStTxt || ''));
       if (
         cfg?.hasSettings &&
+        !(cfg as any).blockedByUnknownDialog &&
         (hasAspectContradiction(cfg) ||
           missingRequiredLowerPriority(cfg) ||
           (!triggerAlreadyExactImage(cfg) &&

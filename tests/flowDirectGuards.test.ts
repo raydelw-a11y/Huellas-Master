@@ -1207,13 +1207,15 @@ test('ensureDirectPromptMode recovers from stuck Nano Banana 3 via verified Flow
   assert.equal(foreignRes.ok, false);
   assert.match(String(foreignRes.reason || ''), /Lower Priority/i);
 
-  // Case D (Skeptic R3 #2 + #3): Real visible [role="dialog"] covering Settings trigger -> executes REAL preTrig script, sends 0 Escape across entire call, skips slash fallback, and fails closed
+  // Case D (Skeptic R3 #2 + R4 #1/#2): Real visible [role="dialog"] covering Settings trigger -> executes REAL attempt 1 (`hm_pre_direct_`) script, sends 0 clicks, 0 Escape, skips attempt 2 & slash fallback, and fails closed
   let totalEscapesD = 0;
+  let totalClicksD = 0;
   let slashInvokedD = false;
+  let attempt2InvokedD = false;
   const drvD: any = Object.create(FlowCdpDriver.prototype);
   drvD.sessionId = 'sess-unknown-dialog';
   drvD.sleep = async () => {};
-  drvD.nativeClickPoint = async () => {};
+  drvD.nativeClickPoint = async () => { totalClicksD += 1; };
   drvD.cdp = {
     send: async (method: string, params?: any) => {
       if (method === 'Input.dispatchKeyEvent' && params?.key === 'Escape') totalEscapesD += 1;
@@ -1225,12 +1227,10 @@ test('ensureDirectPromptMode recovers from stuck Nano Banana 3 via verified Flow
     if (expr.includes('hasAgent')) return false;
     if (expr.includes('stNow') && expr.includes('return visible(stNow)')) return true;
     if (expr.includes('hm_pre_direct_')) {
-      return { hasSettings: true, modeConfirmed: false, framesConfirmed: false, x1Confirmed: true, lowerSelected: false, finalStTxt: '🍌 Nano Banana 3 crop_9_16 x1' };
-    }
-    if (expr.includes('hasUnknownDialog')) {
       const stBtn: any = {
         isConnected: true,
-        scrollIntoView: () => {},
+        click: () => { totalClicksD += 1; },
+        dispatchEvent: () => { totalClicksD += 1; },
         getBoundingClientRect: () => ({ left: 10, top: 60, width: 120, height: 32 }),
       };
       const unknownDialog: any = {
@@ -1244,11 +1244,15 @@ test('ensureDirectPromptMode recovers from stuck Nano Banana 3 via verified Flow
       const mockDocument: any = {
         querySelector: (sel: string) => (sel.includes('Settings trigger') ? stBtn : null),
         querySelectorAll: (sel: string) => (sel.includes('[role="dialog"]') ? [unknownDialog] : []),
-        elementFromPoint: () => unknownDialog,
+        dispatchEvent: () => { totalEscapesD += 1; },
       };
       const mockGetComputedStyle = () => ({ display: 'block', visibility: 'visible', opacity: '1' });
       const fn = new Function('document', 'getComputedStyle', `return ${expr};`);
-      return fn(mockDocument, mockGetComputedStyle);
+      return await fn(mockDocument, mockGetComputedStyle);
+    }
+    if (expr.includes('occludedByBackdrop')) {
+      attempt2InvokedD = true;
+      return { hasSettings: true, open: false, occludedByBackdrop: false, hasUnknownDialog: true };
     }
     if (expr.includes('hm_pre_slash_')) {
       slashInvokedD = true;
@@ -1262,7 +1266,9 @@ test('ensureDirectPromptMode recovers from stuck Nano Banana 3 via verified Flow
     preferLowerPriority: true,
     aspectRatio: '9:16',
   });
+  assert.equal(totalClicksD, 0, 'unknown [role="dialog"] MUST result in ZERO clicks in attempt 1 or 2');
   assert.equal(totalEscapesD, 0, 'unknown [role="dialog"] MUST result in ZERO Escape presses across the entire ensureDirectPromptMode call');
+  assert.equal(attempt2InvokedD, false, 'attempt 1 detecting unknown dialog MUST abort before attempt 2');
   assert.equal(slashInvokedD, false, 'unknown [role="dialog"] MUST also skip the slash-command fallback');
   assert.equal(dialogRes.ok, false);
 });
