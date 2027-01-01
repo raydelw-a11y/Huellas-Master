@@ -1,9 +1,15 @@
 import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
 import test from 'node:test';
 import {
   extractPublishedNetworksFromColaItem,
   mergeCardPublishedNetworks,
+  readOriginalPublishedState,
+  reconcileOriginalPublishedFile,
   resolveColaItemToCardTarget,
+  syncOriginalPublishedFile,
   type DocSummaryLike,
   type SavedViralClipLike,
 } from '../server/colaPublishedSync';
@@ -273,4 +279,160 @@ test('Skeptic R2 blockers: conflicting explicit docId vs video number, 3-card sh
     { docs: DOCS, loadSavedClips: () => dupFnClips }
   );
   assert.equal(dupFn.ok, false);
+});
+
+test('colaPublishedSync resolves standalone original/DYK clipId (e.g. v15-dyk-1) when not in saved/<docId>.json and fails closed if absent from both', () => {
+  const docsWithV15: DocSummaryLike[] = [
+    ...DOCS,
+    { id: 'doc-1797190220439-beac', videoNumber: 15, title: 'Video 15 Krakatoa 1883' },
+  ];
+
+  // Standalone original/DYK present only via loadOriginalClip (saved clips array is empty or lacks v15-dyk-1)
+  const origTarget = resolveColaItemToCardTarget(
+    {
+      id: 'v15-dyk-1',
+      clipId: 'v15-dyk-1',
+      pieceType: 'viral',
+      docId: 'doc-1797190220439-beac',
+      docLabel: 'Video 15 · Krakatoa 1883',
+      title: 'Did You Know? 3 Facts About the 1883 Krakatoa Eruption',
+    },
+    {
+      docs: docsWithV15,
+      loadSavedClips: () => [],
+      loadOriginalClip: (docId, clipId) =>
+        docId === 'doc-1797190220439-beac' && clipId === 'v15-dyk-1'
+          ? { title: 'Krakatoa 1883: 3 Facts About the Blast' }
+          : null,
+    }
+  );
+  assert.equal(origTarget.ok, true);
+  if (origTarget.ok) {
+    assert.equal(origTarget.kind, 'original');
+    if (origTarget.kind === 'original') {
+      assert.equal(origTarget.docId, 'doc-1797190220439-beac');
+      assert.equal(origTarget.clipId, 'v15-dyk-1');
+      assert.equal(origTarget.matchBy, 'original');
+      assert.equal(origTarget.clipTitle, 'Krakatoa 1883: 3 Facts About the Blast');
+    }
+  }
+
+  // If explicit clipId exists in BOTH saved and original, saved ('viral') wins
+  const savedWins = resolveColaItemToCardTarget(
+    {
+      id: 'v15-dyk-1',
+      clipId: 'v15-dyk-1',
+      pieceType: 'viral',
+      docId: 'doc-1797190220439-beac',
+      title: 'Saved Wins',
+    },
+    {
+      docs: docsWithV15,
+      loadSavedClips: () => [{ id: 'v15-dyk-1', title: 'Saved Card Title' }],
+      loadOriginalClip: () => ({ title: 'Original Title' }),
+    }
+  );
+  assert.equal(savedWins.ok, true);
+  if (savedWins.ok) {
+    assert.equal(savedWins.kind, 'viral');
+  }
+
+  // If explicit clipId is absent from both saved AND originals, MUST fail CLOSED
+  const missingBoth = resolveColaItemToCardTarget(
+    {
+      id: 'v15-dyk-999',
+      clipId: 'v15-dyk-999',
+      pieceType: 'viral',
+      docId: 'doc-1797190220439-beac',
+      title: 'Nonexistent DYK',
+    },
+    {
+      docs: docsWithV15,
+      loadSavedClips: () => [],
+      loadOriginalClip: () => null,
+    }
+  );
+  assert.equal(missingBoth.ok, false);
+});
+
+test('syncOriginalPublishedFile & reconcileOriginalPublishedFile: real disk write, dryRun, remove 1/4, remove last, identity fail-closed', () => {
+  const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'cola-orig-sync-'));
+  try {
+    const origPath = path.join(tmpDir, 'v15-dyk-1.json');
+    fs.writeFileSync(
+      origPath,
+      JSON.stringify({ clipId: 'v15-dyk-1', recipe: { title: 'Krakatoa 1883' }, at: 1000 }, null, 2)
+    );
+
+    // 1) dryRun MUST NOT modify the file on disk
+    const beforeDry = fs.readFileSync(origPath, 'utf8');
+    const dryRes = syncOriginalPublishedFile(origPath, 'v15-dyk-1', {
+      colaNets: ['rumble', 'facebook', 'instagram', 'tiktok'],
+      latestAt: '01/01/2027 2:08 PM',
+      dryRun: true,
+    });
+    assert.equal(dryRes.ok, true);
+    if (dryRes.ok) {
+      assert.equal(dryRes.changed, true);
+      assert.equal(dryRes.published, true);
+      assert.equal(dryRes.publishedNetworks.length, 4);
+    }
+    assert.equal(fs.readFileSync(origPath, 'utf8'), beforeDry);
+
+    // 2) Real write of 4 networks
+    const w1 = syncOriginalPublishedFile(origPath, 'v15-dyk-1', {
+      colaNets: ['rumble', 'facebook', 'instagram', 'tiktok'],
+      latestAt: '01/01/2027 2:08 PM',
+      nowMs: 2000,
+    });
+    assert.equal(w1.ok, true);
+    if (w1.ok) assert.equal(w1.changed, true);
+    const saved1 = JSON.parse(fs.readFileSync(origPath, 'utf8'));
+    assert.equal(saved1.published, true);
+    assert.deepEqual(saved1.publishedNetworks, ['facebook', 'instagram', 'tiktok', 'rumble']);
+    assert.equal(saved1.publishedAt, '01/01/2027 2:08 PM');
+
+    // 3) Remove 1 of 4 networks -> stays published with 3 networks
+    const w2 = syncOriginalPublishedFile(origPath, 'v15-dyk-1', {
+      colaNets: ['rumble', 'facebook', 'instagram'],
+      removedNetwork: 'tiktok',
+      nowMs: 3000,
+    });
+    assert.equal(w2.ok, true);
+    if (w2.ok) {
+      assert.equal(w2.published, true);
+      assert.deepEqual(w2.publishedNetworks, ['facebook', 'instagram', 'rumble']);
+    }
+
+    // 4) Remove last network via reconcileOriginalPublishedFile (saved card later took over and unpublished)
+    const recChanged = reconcileOriginalPublishedFile(origPath, 'v15-dyk-1', {
+      published: false,
+      publishedAt: '',
+      publishedNetworks: [],
+      publishedChangedAt: 4000,
+    });
+    assert.equal(recChanged, true);
+    const saved3 = JSON.parse(fs.readFileSync(origPath, 'utf8'));
+    assert.equal(saved3.published, false);
+    assert.equal(saved3.publishedNetworks, undefined);
+    assert.equal(saved3.publishedAt, undefined);
+    assert.equal(readOriginalPublishedState(saved3).published, false);
+
+    // 5) Shared state predicate: networks without published flag still reads published=true
+    assert.equal(readOriginalPublishedState({ publishedNetworks: ['rumble'] }).published, true);
+
+    // 6) Identity mismatch or missing recipe MUST fail closed without modifying disk
+    const mismatchRes = syncOriginalPublishedFile(origPath, 'other-clip-id', {
+      colaNets: ['rumble'],
+    });
+    assert.equal(mismatchRes.ok, false);
+    const noRecipePath = path.join(tmpDir, 'no-recipe.json');
+    fs.writeFileSync(noRecipePath, JSON.stringify({ clipId: 'v15-dyk-2' }));
+    const noRecipeRes = syncOriginalPublishedFile(noRecipePath, 'v15-dyk-2', {
+      colaNets: ['rumble'],
+    });
+    assert.equal(noRecipeRes.ok, false);
+  } finally {
+    fs.rmSync(tmpDir, { recursive: true, force: true });
+  }
 });

@@ -56,6 +56,14 @@ export type ResolvedColaTarget =
     }
   | {
       ok: true;
+      kind: 'original';
+      docId: string;
+      clipId: string;
+      matchBy: 'original';
+      clipTitle: string;
+    }
+  | {
+      ok: true;
       kind: 'trailer';
       docId: string;
       slot: 1 | 2 | 3 | 4 | 5;
@@ -313,6 +321,8 @@ export function resolveColaItemToCardTarget(
   deps: {
     docs: readonly DocSummaryLike[];
     loadSavedClips: (docId: string) => SavedViralClipLike[];
+    /** Optional fallback for standalone original / Did You Know recipes in `originals/<docId>/<clipId>.json` (e.g. v15-dyk-1). */
+    loadOriginalClip?: (docId: string, clipId: string) => { title?: string } | null;
   }
 ): ResolvedColaTarget {
   const kind = detectColaPieceKind(item);
@@ -336,20 +346,29 @@ export function resolveColaItemToCardTarget(
     return { ok: true, kind: 'trailer', docId, slot: sl.slot, markId, matchBy: sl.matchBy };
   }
 
-  // Viral clip resolution
+  // Viral clip resolution (saved card first, then standalone original/DYK recipe by exact clipId)
   const clips = deps.loadSavedClips(docId);
-  if (!clips.length) {
-    return { ok: false, reason: `No hay lista de clips virales guardada para ${docId}.` };
-  }
-
-  // 1) Exact clipId
   const explicitClipId = String(item.clipId || '').trim();
   if (explicitClipId) {
     const hit = clips.find((c) => String(c?.id || '') === explicitClipId);
     if (hit) {
       return { ok: true, kind: 'viral', docId, clipId: hit.id, matchBy: 'clipId', clipTitle: String(hit.title || '') };
     }
-    return { ok: false, reason: `El clipId "${explicitClipId}" no existe en la lista guardada de ${docId}.` };
+    const orig = deps.loadOriginalClip?.(docId, explicitClipId) || null;
+    if (orig) {
+      return {
+        ok: true,
+        kind: 'original',
+        docId,
+        clipId: explicitClipId,
+        matchBy: 'original',
+        clipTitle: String(orig.title || item.title || ''),
+      };
+    }
+    return { ok: false, reason: `El clipId "${explicitClipId}" no existe en la lista guardada ni en originales de ${docId}.` };
+  }
+  if (!clips.length) {
+    return { ok: false, reason: `No hay lista de clips virales guardada para ${docId}.` };
   }
 
   // 2) Exact filename / mp4Path basename match
@@ -474,4 +493,126 @@ export function loadSavedViralClipsFromFile(filePath: string): SavedViralClipLik
   } catch {
     return [];
   }
+}
+
+/** Strict identity check for a standalone original/DYK JSON file (Skeptic #2: fail closed on clipId mismatch or missing recipe). */
+export function isValidOriginalRecordForClip(raw: unknown, expectedClipId: string): raw is Record<string, any> {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return false;
+  const rec = raw as Record<string, any>;
+  const targetId = String(expectedClipId || '').trim();
+  if (!targetId) return false;
+  if (String(rec.clipId || '').trim() !== targetId) return false;
+  if (!rec.recipe || typeof rec.recipe !== 'object' || Array.isArray(rec.recipe)) return false;
+  return true;
+}
+
+/** Single source of truth for reading published state of an original/DYK record (shared by API view & short-lane-queue). */
+export function readOriginalPublishedState(raw: unknown): {
+  published: boolean;
+  publishedAt: string;
+  publishedNetworks: ViralSocialNetwork[];
+  publishedChangedAt: number;
+} {
+  const rec = raw && typeof raw === 'object' ? (raw as Record<string, any>) : {};
+  const publishedNetworks = normalizePublishedNetworks(rec.publishedNetworks);
+  const published = Boolean(rec.published) || publishedNetworks.length > 0;
+  return {
+    published,
+    publishedAt: published ? String(rec.publishedAt || '') : '',
+    publishedNetworks: published ? publishedNetworks : [],
+    publishedChangedAt: Number(rec.publishedChangedAt) || 0,
+  };
+}
+
+/**
+ * Atomically syncs published networks from Cola onto a standalone original/DYK file.
+ * Fails closed if the file is missing, invalid, lacks a recipe, or has a different internal `clipId`.
+ */
+export function syncOriginalPublishedFile(
+  filePath: string,
+  expectedClipId: string,
+  opts: {
+    colaNets: readonly ViralSocialNetwork[];
+    removedNetwork?: string;
+    latestAt?: string;
+    dryRun?: boolean;
+    writeAtomic?: (p: string, content: string) => void;
+    nowMs?: number;
+  }
+):
+  | { ok: true; changed: boolean; published: boolean; publishedNetworks: ViralSocialNetwork[] }
+  | { ok: false; reason: string } {
+  let origData: any = null;
+  try {
+    origData = fs.existsSync(filePath) ? JSON.parse(fs.readFileSync(filePath, 'utf8')) : null;
+  } catch {
+    origData = null;
+  }
+  if (!isValidOriginalRecordForClip(origData, expectedClipId)) {
+    return {
+      ok: false,
+      reason: `Original ${expectedClipId} ausente, sin receta válida o con clipId distinto en disco.`,
+    };
+  }
+  const prevState = readOriginalPublishedState(origData);
+  const nextNets = mergeCardPublishedNetworks(prevState.publishedNetworks, opts.colaNets, opts.removedNetwork);
+  const nextPublished = nextNets.length > 0 || (!opts.removedNetwork && prevState.published && opts.colaNets.length === 0);
+  const changed =
+    prevState.published !== nextPublished ||
+    Boolean(origData.published) !== nextPublished ||
+    JSON.stringify(prevState.publishedNetworks) !== JSON.stringify(nextNets);
+  if (!opts.dryRun && changed) {
+    origData.published = nextPublished;
+    const publishedAt = String(origData.publishedAt || opts.latestAt || '').slice(0, 40);
+    if (origData.published && publishedAt) origData.publishedAt = publishedAt;
+    else delete origData.publishedAt;
+    if (origData.published && nextNets.length > 0) origData.publishedNetworks = nextNets;
+    else delete origData.publishedNetworks;
+    const now = typeof opts.nowMs === 'number' ? opts.nowMs : Date.now();
+    origData.publishedChangedAt = Math.max(now, prevState.publishedChangedAt + 1);
+    const writer = opts.writeAtomic || ((p: string, c: string) => fs.writeFileSync(p, c, 'utf8'));
+    writer(filePath, JSON.stringify(origData, null, 2));
+  }
+  return { ok: true, changed, published: nextPublished, publishedNetworks: nextNets };
+}
+
+/**
+ * Reconciles a matching standalone original/DYK file with the published state of its saved viral card
+ * (Skeptic #1: prevents stale `published: true` in originals when a saved card is later created and unpublished).
+ */
+export function reconcileOriginalPublishedFile(
+  filePath: string,
+  expectedClipId: string,
+  state: {
+    published: boolean;
+    publishedAt: string;
+    publishedNetworks: readonly ViralSocialNetwork[];
+    publishedChangedAt: number;
+  },
+  opts?: { dryRun?: boolean; writeAtomic?: (p: string, content: string) => void }
+): boolean {
+  let origData: any = null;
+  try {
+    origData = fs.existsSync(filePath) ? JSON.parse(fs.readFileSync(filePath, 'utf8')) : null;
+  } catch {
+    return false;
+  }
+  if (!isValidOriginalRecordForClip(origData, expectedClipId)) return false;
+  const prevState = readOriginalPublishedState(origData);
+  const nextNets = state.published ? normalizePublishedNetworks(state.publishedNetworks) : [];
+  const nextPublished = Boolean(state.published) || nextNets.length > 0;
+  const changed =
+    prevState.published !== nextPublished ||
+    Boolean(origData.published) !== nextPublished ||
+    JSON.stringify(prevState.publishedNetworks) !== JSON.stringify(nextNets);
+  if (!changed || opts?.dryRun) return changed;
+  origData.published = nextPublished;
+  if (nextPublished && state.publishedAt) origData.publishedAt = String(state.publishedAt).slice(0, 40);
+  else delete origData.publishedAt;
+  if (nextPublished && nextNets.length > 0) origData.publishedNetworks = nextNets;
+  else delete origData.publishedNetworks;
+  origData.publishedChangedAt = Math.max(Number(state.publishedChangedAt) || Date.now(), prevState.publishedChangedAt + 1);
+  const writer = opts?.writeAtomic || ((p: string, c: string) => fs.writeFileSync(p, c, 'utf8'));
+  writer(filePath, JSON.stringify(origData, null, 2));
+  return true;
 }

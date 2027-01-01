@@ -61,9 +61,13 @@ import {
 } from './server/colaVideosRead';
 import {
   extractPublishedNetworksFromColaItem,
+  isValidOriginalRecordForClip,
   loadSavedViralClipsFromFile,
   mergeCardPublishedNetworks,
+  readOriginalPublishedState,
+  reconcileOriginalPublishedFile,
   resolveColaItemToCardTarget,
+  syncOriginalPublishedFile,
   type DocSummaryLike,
 } from './server/colaPublishedSync';
 import {
@@ -30591,6 +30595,20 @@ app.post('/api/viral-clips/published-mark', (req, res) => {
       clip.publishedChangedAt = at;
       data.savedAt = Date.now();
       writeFileAtomicUtf8(f, JSON.stringify(data));
+      const resolvedOrig = resolveViralOriginalFile(docId, clipId);
+      if (resolvedOrig.ok) {
+        reconcileOriginalPublishedFile(
+          resolvedOrig.filePath,
+          clipId,
+          {
+            published: Boolean(clip.published),
+            publishedAt: String(clip.publishedAt || ''),
+            publishedNetworks: normalizePublishedNetworks(clip.publishedNetworks),
+            publishedChangedAt: at,
+          },
+          { writeAtomic: writeFileAtomicUtf8 }
+        );
+      }
       scheduleViralPublicCopy(docId);
     }
     const clipNets = normalizePublishedNetworks(clip.publishedNetworks);
@@ -37706,7 +37724,20 @@ function resolveDocOrViralTextSource(docId: string, clipId?: string): any | null
   return resolveViralTextSourceDoc(docId, preferredSourceId);
 }
 type ForcedOverrideInfo = { at: number; reasons: string[]; pieceHash?: string };
-type ViralOriginalSaved = { clipId: string; recipe?: ViralOriginalRecipe; at?: number; error?: string; errorAt?: number; video?: ViralOriginalVideo; /** The montages before that one, the newest first: their files stay */ olderVideos?: ViralOriginalVideo[] };
+type ViralOriginalSaved = {
+  clipId: string;
+  recipe?: ViralOriginalRecipe;
+  at?: number;
+  error?: string;
+  errorAt?: number;
+  video?: ViralOriginalVideo;
+  /** The montages before that one, the newest first: their files stay */
+  olderVideos?: ViralOriginalVideo[];
+  published?: boolean;
+  publishedAt?: string;
+  publishedNetworks?: ViralSocialNetwork[];
+  publishedChangedAt?: number;
+};
 /** The last video mounted of a viral clip with new material, and the recipe it was made from */
 interface ViralOriginalVideo {
   fileName: string;
@@ -37742,7 +37773,17 @@ function saveViralOriginal(docId: string, clipId: string, raw: any): number {
     fs.mkdirSync(oldDir, { recursive: true });
     writeFileAtomicUtf8(path.join(oldDir, `${path.basename(file, '.json')}_${Number(previous.at) || at}.json`), JSON.stringify(previous));
   }
-  writeViralOriginal(docId, clipId, { clipId, recipe, at, ...(previous?.video ? { video: previous.video } : {}), ...(previous?.olderVideos ? { olderVideos: previous.olderVideos } : {}) });
+  writeViralOriginal(docId, clipId, {
+    clipId,
+    recipe,
+    at,
+    ...(previous?.video ? { video: previous.video } : {}),
+    ...(previous?.olderVideos ? { olderVideos: previous.olderVideos } : {}),
+    ...(previous?.published !== undefined ? { published: previous.published } : {}),
+    ...(previous?.publishedAt ? { publishedAt: previous.publishedAt } : {}),
+    ...(previous?.publishedNetworks ? { publishedNetworks: previous.publishedNetworks } : {}),
+    ...(previous?.publishedChangedAt ? { publishedChangedAt: previous.publishedChangedAt } : {}),
+  });
   // Skeptic R2 #1: if an older rendered video exists, sync public copy so `ofThisRecipe: false` reaches GitHub Pages
   if (previous?.video) scheduleViralPublicCopy(docId, 5000);
   console.log(`[Viral] Receta con material nuevo de ${docId} · ${clipId}: ${recipe.lines.length} frases, ${recipe.shots.length} escenas`);
@@ -41438,6 +41479,15 @@ app.get('/api/viral-clips/original', async (req, res) => {
       song: doc && recipe ? path.basename(viralOriginalSongFor(doc, recipe)) : '',
       job: viralTrailerJobs.get(viralOriginalJobId(docId, clipId)) || null,
       video: viralOriginalVideoView(saved),
+      ...(() => {
+        const pub = readOriginalPublishedState(saved);
+        return {
+          published: pub.published,
+          publishedAt: pub.publishedAt,
+          ...(pub.published && pub.publishedNetworks.length > 0 ? { publishedNetworks: pub.publishedNetworks } : {}),
+          publishedChangedAt: pub.publishedChangedAt,
+        };
+      })(),
       checks: shortChecksView(viralOriginalJobId(docId, clipId), recipe),
       docDesign: effectiveDocDesignSummaryForRead(docId),
     });
@@ -48408,6 +48458,9 @@ const shortLaneQueue = new ShortLaneQueue({
           const resolvedOrig = resolveViralOriginalFile(docId, clipId);
           const resolvedExactMatch = resolvedOrig.ok && path.resolve(resolvedOrig.filePath) === filePath;
           const isDupAcrossDirs = (clipDirCounts.get(clipId) || 0) > 1 || !resolvedOrig.ok;
+          if (!isDupAcrossDirs && resolvedExactMatch && readOriginalPublishedState(saved).published) {
+            publishedTargetKeys.add(`${docId}#${clipId}`);
+          }
           const colaIdHintStr = String((saved as any).colaId || '').trim();
           const dupKey = `${clipId}|${colaIdHintStr}`;
           if (isDupAcrossDirs && emittedDuplicateKeys.has(dupKey)) continue;
@@ -49369,6 +49422,10 @@ app.post('/api/cola-videos/sync-published', (req, res) => {
     const target = resolveColaItemToCardTarget(item, {
       docs: buildColaDocSummaries(),
       loadSavedClips: (docId) => loadSavedViralClipsFromFile(viralSavedFileFor(docId)),
+      loadOriginalClip: (docId, clipId) => {
+        const savedOrig = readViralOriginal(docId, clipId);
+        return isValidOriginalRecordForClip(savedOrig, clipId) ? { title: String(savedOrig.recipe?.title || '') } : null;
+      },
     });
     if (target.ok === false) {
       return res.json({ ok: true, matched: false, synced: false, reason: target.reason, colaNetworks: colaNets });
@@ -49407,6 +49464,35 @@ app.post('/api/cola-videos/sync-published', (req, res) => {
       });
     }
 
+    if (target.kind === 'original') {
+      const resolvedOrig = resolveViralOriginalFile(target.docId, target.clipId);
+      if (!resolvedOrig.ok) {
+        return res.json({ ok: true, matched: false, synced: false, reason: `Original ${target.clipId} ambiguo en ${target.docId}.` });
+      }
+      const syncRes = syncOriginalPublishedFile(resolvedOrig.filePath, target.clipId, {
+        colaNets,
+        removedNetwork,
+        latestAt,
+        dryRun,
+        writeAtomic: writeFileAtomicUtf8,
+      });
+      if (syncRes.ok === false) {
+        return res.json({ ok: true, matched: false, synced: false, reason: syncRes.reason });
+      }
+      if (!dryRun && syncRes.changed) {
+        scheduleViralPublicCopy(target.docId);
+      }
+      return res.json({
+        ok: true,
+        matched: true,
+        synced: !dryRun && syncRes.changed,
+        dryRun,
+        target,
+        published: syncRes.published,
+        publishedNetworks: syncRes.publishedNetworks,
+      });
+    }
+
     const f = viralSavedFileFor(target.docId);
     const data = fs.existsSync(f) ? JSON.parse(fs.readFileSync(f, 'utf8')) : null;
     const clip = (Array.isArray(data?.clips) ? data.clips : []).find((c: any) => String(c?.id || '') === target.clipId);
@@ -49427,6 +49513,20 @@ app.post('/api/cola-videos/sync-published', (req, res) => {
       clip.publishedChangedAt = Math.max(Date.now(), (Number(clip.publishedChangedAt) || 0) + 1);
       data.savedAt = Date.now();
       writeFileAtomicUtf8(f, JSON.stringify(data));
+      const resolvedOrig = resolveViralOriginalFile(target.docId, target.clipId);
+      if (resolvedOrig.ok) {
+        reconcileOriginalPublishedFile(
+          resolvedOrig.filePath,
+          target.clipId,
+          {
+            published: nextPublished,
+            publishedAt: String(clip.publishedAt || ''),
+            publishedNetworks: nextNets,
+            publishedChangedAt: clip.publishedChangedAt,
+          },
+          { dryRun, writeAtomic: writeFileAtomicUtf8 }
+        );
+      }
       scheduleViralPublicCopy(target.docId);
     }
     return res.json({
