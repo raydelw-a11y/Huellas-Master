@@ -6,7 +6,7 @@
     "productionType": "DOCUMENTAL_16X9",
     "status": "planificacion",
     "createdAt": "2026-12-19T17:06:14.933Z",
-    "updatedAt": "2027-01-01T18:07:10.202Z",
+    "updatedAt": "2027-01-01T18:17:09.038Z",
     "primaryLanguage": "en",
     "primaryLanguageLocked": true,
     "promptConfig": {
@@ -5523,9 +5523,9 @@
         "reviewedForEditor": false,
         "recreated": true,
         "auditStatus": "ok",
-        "auditReason": "Rehecho en Flow Veo 3.1 Lite (0 cr): bandera británica 1707 quitada de la proa y montada en el asta de popa (parte trasera derecha), audio limpio de olas (-32.8 dB). Nota: el gallardete superior apunta a la izquierda mientras la bandera de popa ondea hacia atrás.",
+        "auditReason": "Rehecho en Flow Veo 3.1 Lite (0 cr): bandera británica 1707 montada en el asta de popa ondeando hacia delante/izquierda (proa), alineada con velas y gallardete superior; audio limpio de olas (-32.4 dB).",
         "videoSavedFileName": "81_Clip_Flow_1080p_dusk_1716_colonial_Jamaican_4K.mp4",
-        "videoSavedAt": 1798822206000,
+        "videoSavedAt": 1798827425000,
         "videoDiscardOverriddenAt": 1797953945790,
         "videoAuditStatus": "ok",
         "videoAuditReason": "",
@@ -5540,9 +5540,9 @@
         "agentReviews": [
           {
             "by": "Video 36",
-            "atMs": 1798822209013,
-            "note": "Rehecho en Flow Veo 3.1 Lite LP (0 cr) sobre Inicial_81_v9: bandera Red Ensign 1707 quitada de la proa y montada en el asta de popa (parte trasera derecha), sin aves ni voces, audio limpio de olas (-32.8 dB). Miniatura refrescada y reviewed",
-            "versionKey": "file:81_Clip_Flow_1080p_dusk_1716_colonial_Jamaican_4K.mp4|saved:1798822206000"
+            "atMs": 1798827429038,
+            "note": "Rehecho en Flow Veo 3.1 Lite LP (0 cr) sobre Inicial_81_v10: bandera Red Ensign 1707 montada en el asta de popa (trasera) y ondeando hacia delante/izquierda (proa) los 8 s, 100 % alineada con las velas y el gallardete superior; audio limpio",
+            "versionKey": "file:81_Clip_Flow_1080p_dusk_1716_colonial_Jamaican_4K.mp4|saved:1798827425000"
           }
         ]
       },
@@ -20357,7 +20357,7 @@
         "at": 1798243626771
       }
     },
-    "rev": 1798826545445
+    "rev": 1798827300406
   },
   {
     "id": "doc-1795401867074-v32r",
