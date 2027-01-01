@@ -176,6 +176,25 @@ test('verticalSafeZones: single canonical source shared with viralTitleLogoGuard
   assert.ok(px1080.titleMinTopPx >= Math.round(1920 * 0.15));
 });
 
+test('VIRAL_TITLE_LOOK centered title/header/notice widths keep >= 14% right safe margin (after outline/shadow)', async () => {
+  const { VIRAL_TITLE_LOOK } = await import('../src/utils/viralTitle');
+  const maxOutlineShadowAllowance = 0.025; // ~2.5% measured on bold title outline/shadow
+  const minRightMargin = VERTICAL_SAFE_ZONES.platformUiMarginsPct.right / 100; // 0.14
+  const minLeftMargin = VERTICAL_SAFE_ZONES.platformUiMarginsPct.left / 100; // 0.06
+  for (const [key, wFrac] of [
+    ['bigTextWFrac', VIRAL_TITLE_LOOK.bigTextWFrac],
+    ['smallTextWFrac', VIRAL_TITLE_LOOK.smallTextWFrac],
+    ['noticeTextWFrac', VIRAL_TITLE_LOOK.noticeTextWFrac],
+  ] as const) {
+    const nominalSide = (1 - wFrac) / 2;
+    assert.ok(
+      nominalSide - maxOutlineShadowAllowance >= minRightMargin,
+      `${key}=${wFrac} leaves only ${((nominalSide - maxOutlineShadowAllowance) * 100).toFixed(2)}% right margin after outline/shadow (need >= ${minRightMargin * 100}%)`
+    );
+    assert.ok(nominalSide - maxOutlineShadowAllowance >= minLeftMargin);
+  }
+});
+
 test('Skeptic R3 #1/#2 & R4 #2: runMusicTailCheck passes stereo-body + mono-ending MP4 with verified rendered stem (where stereo-only check would false-fail)', async () => {
   const sr = 48000;
   const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'hm-music-tail-e2e-'));

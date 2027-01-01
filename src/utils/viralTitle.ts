@@ -2,16 +2,18 @@
 // both split the title into the same lines and show each piece at the same moments and sizes.
 
 export const VIRAL_TITLE_LOOK = {
-  /** Widest line of the big title, as a fraction of the frame width */
-  bigTextWFrac: 0.84,
+  /** Widest line of the big title, as a fraction of the frame width.
+   *  Centered at 50%, 0.66 leaves 17% nominal margin on each side so outline/shadow (~2–2.5%)
+   *  still keeps >= 14% right safe margin for TikTok/Reels/Shorts UI buttons (and >= 6% left). */
+  bigTextWFrac: 0.66,
   /** Largest ASS font size of the big title, as a fraction of the frame height */
   bigFontHFrac: 0.14,
   /** The title that stays on screen after the first seconds: one line as wide as the big title
    *  (two lines for a very long title), never taller than this share of the big title's letters */
-  smallTextWFrac: 0.84,
+  smallTextWFrac: 0.66,
   smallFontScale: 0.6,
   /** "DOCUMENTAL COMPLETO | YA DISPONIBLE" / "FULL DOCUMENTARY | OUT NOW": one wide line */
-  noticeTextWFrac: 0.78,
+  noticeTextWFrac: 0.66,
   noticeFontHFrac: 0.075,
   /** Gap between the small title and the YouTube notice, fraction of the frame height */
   noticeGapHFrac: 0.022,
@@ -200,9 +202,9 @@ export function computeViralBigTitleTopFrac(opts: {
 }): number {
   const { defaultTopFrac, textHeightFrac, maxBottomFrac } = opts;
   const GAP = 0.025;
-  // Small faces in a crowd are not worth moving the title for; the title spans the middle 84% of the width
+  // Small faces in a crowd are not worth moving the title for; the title spans the middle 66% of the width
   const faces = (opts.faces || []).filter(
-    (f) => f && f.h >= 0.05 && f.w > 0 && f.x < 0.92 && f.x + f.w > 0.08
+    (f) => f && f.h >= 0.05 && f.w > 0 && f.x < 0.83 && f.x + f.w > 0.17
   );
   if (faces.length === 0 || !(textHeightFrac > 0)) return defaultTopFrac;
   let top = defaultTopFrac;
