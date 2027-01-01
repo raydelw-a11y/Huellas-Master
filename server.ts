@@ -38456,7 +38456,12 @@ function shortChecksView(id: string, recipe: any) {
 function shortChecksTarget(body: any): { id: string; doc: any; recipe: any } {
   const docId = String(body?.docId || '');
   const clipId = String(body?.clipId || '');
-  const doc = (readDocumentaries() || []).find((d: any) => d && d.id === docId) || resolveViralTextSourceDoc(docId);
+  const resolvedOrig = clipId ? resolveViralOriginalFile(docId, clipId) : null;
+  if (resolvedOrig && !resolvedOrig.ok) {
+    throw new Error(`Receta ambigua para ${docId} · ${clipId} en múltiples fuentes texto-*.`);
+  }
+  const preferredSourceId = resolvedOrig?.ok && /^texto-/i.test(resolvedOrig.sourceDirName) ? resolvedOrig.sourceDirName : undefined;
+  const doc = (readDocumentaries() || []).find((d: any) => d && d.id === docId) || resolveViralTextSourceDoc(docId, preferredSourceId);
   if (!doc) throw new Error('No se encontró el documental.');
   if (clipId) return { id: viralOriginalJobId(docId, clipId), doc, recipe: readViralOriginal(docId, clipId)?.recipe || null };
   const tid = viralTrailerId(docId, viralTrailerSlotParam(body?.slot));
@@ -47676,10 +47681,12 @@ const shortLaneQueue = new ShortLaneQueue({
         }
         const emittedDuplicateClipIds = new Set<string>();
         for (const { origDir, saved, clipId, baseAt } of origEntries) {
-          const isDupAcrossDirs = (clipDirCounts.get(clipId) || 0) > 1;
+          // Share the EXACT same file-level resolver predicate as readViralOriginal/ownScenesTarget (Skeptic R2 #2)
+          const resolvedOrig = resolveViralOriginalFile(docId, clipId);
+          const isDupAcrossDirs = (clipDirCounts.get(clipId) || 0) > 1 || !resolvedOrig.ok;
           if (isDupAcrossDirs && emittedDuplicateClipIds.has(clipId)) continue;
           if (isDupAcrossDirs) emittedDuplicateClipIds.add(clipId);
-          const sourceDirName = path.basename(origDir);
+          const sourceDirName = resolvedOrig.ok ? resolvedOrig.sourceDirName : path.basename(origDir);
           const docForOrig = docById.get(docId) || resolveViralTextSourceDoc(docId, /^texto-/i.test(sourceDirName) ? sourceDirName : undefined) || doc;
             const kindRes = inferDiskOriginalPieceKind(
               clipId,

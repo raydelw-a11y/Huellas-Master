@@ -168,9 +168,11 @@ export function resolveViralOriginalFileInRoot(
 ): { ok: true; filePath: string; sourceDirName: string } | { ok: false; ambiguous: true; matches: string[] } {
   const safeDoc = String(docId || '').replace(/[^a-zA-Z0-9_-]/g, '_');
   const direct = path.join(originalsDir, safeDoc, fileName);
-  if (fs.existsSync(direct) || !isCanonicalTextSourceAlias(docId)) {
+  if (!isCanonicalTextSourceAlias(docId)) {
     return { ok: true, filePath: direct, sourceDirName: safeDoc };
   }
+  // For canonical aliases (`texto-mariel`, etc.), ALWAYS count across ALL matching dirs (including direct alias dir!)
+  // so coexisting alias + full-source files NEVER silently overwrite (Skeptic R2 #1).
   const hits = listMatchingOriginalDirsInRoot(originalsDir, docId)
     .map((dir) => ({ filePath: path.join(dir, fileName), sourceDirName: path.basename(dir) }))
     .filter((h) => fs.existsSync(h.filePath));

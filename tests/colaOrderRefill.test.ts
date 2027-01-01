@@ -1506,6 +1506,14 @@ test('texto-* text-source aliases and colaId-linked trailer/viral/pov originals 
     fs.writeFileSync(path.join(dir2, 'vc-mariel-1.json'), JSON.stringify({ clipId: 'vc-mariel-1', colaId: 'ep02-mariel-vc1' }));
     const resAmb = resolveViralOriginalFileInRoot(tmpOrig, 'texto-mariel', 'vc-mariel-1.json');
     assert.equal(resAmb.ok, false, 'duplicate clipId across two texto-* dirs MUST fail closed as ambiguous');
+
+    // Skeptic R2 #1: coexisting canonical alias dir (`texto-mariel/`) + full source dir (`texto-ep-02-.../`) MUST ALSO fail closed!
+    fs.rmSync(path.join(dir2, 'vc-mariel-1.json'), { force: true });
+    const dirAlias = path.join(tmpOrig, 'texto-mariel');
+    fs.mkdirSync(dirAlias, { recursive: true });
+    fs.writeFileSync(path.join(dirAlias, 'vc-mariel-1.json'), JSON.stringify({ clipId: 'vc-mariel-1', colaId: 'ep02-mariel-vc1' }));
+    const resAliasCoexist = resolveViralOriginalFileInRoot(tmpOrig, 'texto-mariel', 'vc-mariel-1.json');
+    assert.equal(resAliasCoexist.ok, false, 'coexisting alias dir + full source dir MUST fail closed as ambiguous');
   } finally {
     fs.rmSync(tmpOrig, { recursive: true, force: true });
   }
