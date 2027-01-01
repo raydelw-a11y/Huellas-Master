@@ -6,7 +6,7 @@
     "productionType": "DOCUMENTAL_16X9",
     "status": "planificacion",
     "createdAt": "2026-12-19T17:06:14.933Z",
-    "updatedAt": "2027-01-01T20:09:50.031Z",
+    "updatedAt": "2027-01-01T20:20:52.727Z",
     "primaryLanguage": "en",
     "primaryLanguageLocked": true,
     "promptConfig": {
@@ -9485,11 +9485,11 @@
         "reviewedForEditor": false,
         "recreated": false,
         "auditStatus": "ok",
-        "auditReason": "Sincronizado con el tramo de voz narrativa.",
+        "auditReason": "Fixed (#195 v3, 0 cr): normal folio-sized treaty parchment with single red wax seal proportional to the mahogany table (plenty of bare wood visible), governor & Jeremy with crisp distinct faces, closed mouths, calm veranda breeze/birds audio.",
         "videoSavedFileName": "195_Clip_Flow_1080p_sunlit_columned_stone_veranda_4K.mp4",
-        "videoSavedAt": 1798408947907,
+        "videoSavedAt": 1798834851237,
         "videoDiscardOverriddenAt": 1798408947907,
-        "videoAuditStatus": "idle",
+        "videoAuditStatus": "ok",
         "videoAuditReason": "",
         "videoAuditIssues": [],
         "reframe9x16Mode": "auto_focus",
@@ -9499,7 +9499,15 @@
         "reframeConfidence": 0.55,
         "reframeReason": "Enfoque inteligente IA en tercio derecho (84%)",
         "promptUpdatedAt": 1798408891420,
-        "reviewedUpdatedAt": 1798513061287
+        "reviewedUpdatedAt": 1798513061287,
+        "agentReviews": [
+          {
+            "by": "Video 36",
+            "atMs": 1798834852721,
+            "note": "Rehecho en Flow LP (0 cr) desde Inicial_195_v2: tratado de tamaño folio normal proporcional a la mesa (mucha madera visible alrededor) con un solo sello rojo, tintero y pluma fijos; gobernador y Jeremy con rostros nítidos y bocas cerradas;",
+            "versionKey": "file:195_Clip_Flow_1080p_sunlit_columned_stone_veranda_4K.mp4|saved:1798834851237"
+          }
+        ]
       },
       {
         "id": "clip-196-1797829971199-196",
@@ -20404,7 +20412,7 @@
         "at": 1798243626771
       }
     },
-    "rev": 1798827300486
+    "rev": 1798834572140
   },
   {
     "id": "doc-1795222673241-r5vg",
