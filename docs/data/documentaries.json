@@ -6,7 +6,7 @@
     "productionType": "DOCUMENTAL_16X9",
     "status": "planificacion",
     "createdAt": "2026-12-19T17:06:14.933Z",
-    "updatedAt": "2027-01-01T15:53:11.551Z",
+    "updatedAt": "2027-01-01T16:50:09.013Z",
     "primaryLanguage": "en",
     "primaryLanguageLocked": true,
     "promptConfig": {
@@ -5523,9 +5523,9 @@
         "reviewedForEditor": false,
         "recreated": true,
         "auditStatus": "ok",
-        "auditReason": "Rehecho en Flow Veo 3.1 Lite (0 cr) con bandera 1707 editada: navío rumbo al atardecer (der→izq), velas abombadas, bandera Red Ensign 1707 y gallardete alineados hacia la izquierda; audio con grito reemplazado por olas limpias (#22).",
+        "auditReason": "Rehecho en Flow Veo 3.1 Lite (0 cr): bandera británica 1707 quitada de la proa y montada en el asta de popa (parte trasera derecha), audio limpio de olas (-32.8 dB). Nota: el gallardete superior apunta a la izquierda mientras la bandera de popa ondea hacia atrás.",
         "videoSavedFileName": "81_Clip_Flow_1080p_dusk_1716_colonial_Jamaican_4K.mp4",
-        "videoSavedAt": 1798764801000,
+        "videoSavedAt": 1798822206000,
         "videoDiscardOverriddenAt": 1797953945790,
         "videoAuditStatus": "ok",
         "videoAuditReason": "",
@@ -5540,9 +5540,9 @@
         "agentReviews": [
           {
             "by": "Video 36",
-            "atMs": 1798764804545,
-            "note": "Rehecho en Flow Veo 3.1 Lite LP (0 cr) sobre Inicial_81_v8: velas abombadas, bandera Red Ensign 1707 y gallardete superior TODOS alineados hacia la izquierda (proa/atardecer); voz/grito en audio original reemplazado por olas limpias (#22, -",
-            "versionKey": "file:81_Clip_Flow_1080p_dusk_1716_colonial_Jamaican_4K.mp4|saved:1798764801000"
+            "atMs": 1798822209013,
+            "note": "Rehecho en Flow Veo 3.1 Lite LP (0 cr) sobre Inicial_81_v9: bandera Red Ensign 1707 quitada de la proa y montada en el asta de popa (parte trasera derecha), sin aves ni voces, audio limpio de olas (-32.8 dB). Miniatura refrescada y reviewed",
+            "versionKey": "file:81_Clip_Flow_1080p_dusk_1716_colonial_Jamaican_4K.mp4|saved:1798822206000"
           }
         ]
       },
@@ -20357,7 +20357,7 @@
         "at": 1798243626771
       }
     },
-    "rev": 1798810364909
+    "rev": 1798810364911
   },
   {
     "id": "doc-1795401867074-v32r",
