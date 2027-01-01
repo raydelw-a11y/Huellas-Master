@@ -37267,6 +37267,19 @@ function resolveViralTextSourceDoc(docId: string, preferredSourceId?: string): {
     downloadFolderPath: path.join(VIRAL_TEXT_WORKSPACES_DIR, safeWs),
   };
 }
+/** Resolves either a real documentary from documentaries store OR a text-only source (`texto-*`) for viral original routes. */
+function resolveDocOrViralTextSource(docId: string, clipId?: string): any | null {
+  const realDoc = (readDocumentaries() || []).find((d: any) => d && d.id === docId);
+  if (realDoc) return realDoc;
+  if (!/^texto-/i.test(String(docId || '').trim())) return null;
+  let preferredSourceId: string | undefined;
+  if (clipId) {
+    const resolvedOrig = resolveViralOriginalFile(docId, clipId);
+    if (!resolvedOrig.ok) throw new Error(`Receta ambigua para ${docId} · ${clipId} en múltiples fuentes texto-*.`);
+    if (/^texto-/i.test(resolvedOrig.sourceDirName)) preferredSourceId = resolvedOrig.sourceDirName;
+  }
+  return resolveViralTextSourceDoc(docId, preferredSourceId);
+}
 type ForcedOverrideInfo = { at: number; reasons: string[]; pieceHash?: string };
 type ViralOriginalSaved = { clipId: string; recipe?: ViralOriginalRecipe; at?: number; error?: string; errorAt?: number; video?: ViralOriginalVideo; /** The montages before that one, the newest first: their files stay */ olderVideos?: ViralOriginalVideo[] };
 /** The last video mounted of a viral clip with new material, and the recipe it was made from */
@@ -38456,12 +38469,7 @@ function shortChecksView(id: string, recipe: any) {
 function shortChecksTarget(body: any): { id: string; doc: any; recipe: any } {
   const docId = String(body?.docId || '');
   const clipId = String(body?.clipId || '');
-  const resolvedOrig = clipId ? resolveViralOriginalFile(docId, clipId) : null;
-  if (resolvedOrig && !resolvedOrig.ok) {
-    throw new Error(`Receta ambigua para ${docId} · ${clipId} en múltiples fuentes texto-*.`);
-  }
-  const preferredSourceId = resolvedOrig?.ok && /^texto-/i.test(resolvedOrig.sourceDirName) ? resolvedOrig.sourceDirName : undefined;
-  const doc = (readDocumentaries() || []).find((d: any) => d && d.id === docId) || resolveViralTextSourceDoc(docId, preferredSourceId);
+  const doc = resolveDocOrViralTextSource(docId, clipId || undefined);
   if (!doc) throw new Error('No se encontró el documental.');
   if (clipId) return { id: viralOriginalJobId(docId, clipId), doc, recipe: readViralOriginal(docId, clipId)?.recipe || null };
   const tid = viralTrailerId(docId, viralTrailerSlotParam(body?.slot));
@@ -40006,7 +40014,7 @@ async function renderViralOriginal(docId: string, clipId: string, lang: ViralLan
   const stopIfAsked = () => {
     if (job.cancelRequested) throw new Error('Parado.');
   };
-  const doc = (readDocumentaries() || []).find((d: any) => d && d.id === docId);
+  const doc = resolveDocOrViralTextSource(docId, clipId);
   const saved = readViralOriginal(docId, clipId);
   const recipe = saved?.recipe;
   if (!doc || !recipe) throw new Error('Este clip todavía no tiene su receta con material nuevo.');
@@ -40907,9 +40915,11 @@ app.get('/api/viral-clips/original', async (req, res) => {
     const docId = String(req.query.docId || '');
     const clipId = String(req.query.clipId || '');
     if (!docId || !clipId) return res.status(400).json({ ok: false, error: 'Faltan datos.' });
+    // Skeptic R1 #2: resolve doc/text-source & detect ambiguous duplicate recipes BEFORE readViralOriginal (which returns null on ambiguity).
+    const resolvedDoc = resolveDocOrViralTextSource(docId, clipId);
     const saved = readViralOriginal(docId, clipId);
     const recipe = saved?.recipe || null;
-    const doc = recipe ? (readDocumentaries() || []).find((d: any) => d && d.id === docId) : null;
+    const doc = recipe ? resolvedDoc : null;
     const own = doc ? viralTrailerOwnFiles(doc, recipe) : null;
     const songBefore = doc && recipe ? viralOriginalSongFor(doc, recipe) : '';
     const pieceHash =
@@ -41005,7 +41015,7 @@ app.post('/api/viral-clips/original/music', async (req, res) => {
   try {
     const { data, ext } = await songFromRequest(req.body);
     // (nothing is waited for from here on)
-    const doc = (readDocumentaries() || []).find((d: any) => d && d.id === docId);
+    const doc = resolveDocOrViralTextSource(docId, clipId);
     const saved = readViralOriginal(docId, clipId);
     if (!doc || !saved?.recipe) throw new Error('Este clip todavía no tiene su receta con material nuevo.');
     if (!orderKey && req.body?.recipeAt === undefined) throw new Error('Falta decir para qué receta es la canción: recarga la página.');
@@ -41030,7 +41040,8 @@ app.post('/api/viral-clips/original/music', async (req, res) => {
 });
 registerViralOriginalRecipeRoute(app, {
   originalsDir: VIRAL_ORIGINALS_DIR,
-  docExists: (docId) => Boolean((readDocumentaries() || []).find((d: any) => d && d.id === docId)),
+  docExists: (docId) => Boolean(resolveDocOrViralTextSource(docId)),
+  resolveOriginalFilePath: (docId, clipId) => resolveViralOriginalFile(docId, clipId),
   sanitizeText: (t) => sanitizeBrandSafeEditorialText(t),
   authorize: (req) => {
     if (isDirectLocalRequest(req)) return isOwnPageOrLocalTool(req, true);
@@ -41044,7 +41055,7 @@ app.post('/api/viral-clips/original/render', async (req, res) => {
     const docId = String(req.body?.docId || '');
     const clipId = String(req.body?.clipId || '');
     const lang = viralLangOf(req.body?.lang);
-    const doc = (readDocumentaries() || []).find((d: any) => d && d.id === docId);
+    const doc = resolveDocOrViralTextSource(docId, clipId);
     const recipe = readViralOriginal(docId, clipId)?.recipe;
     if (!doc || !recipe) return res.status(400).json({ ok: false, error: 'Este clip todavía no tiene su receta con material nuevo.' });
     if (req.body?.baseAt !== undefined && Number(req.body.baseAt) !== Number(readViralOriginal(docId, clipId)?.at)) {
@@ -47867,7 +47878,7 @@ const shortLaneQueue = new ShortLaneQueue({
   },
   validateItem: (item) => {
     const kind = item.pieceKind || (!item.clipId && item.slot ? 'trailer' : 'viral_clip');
-    if (kind === 'trailer') {
+    if (kind === 'trailer' && !item.clipId) {
       const tid = viralTrailerId(item.docId, viralTrailerSlotParam(item.slot));
       const draft = readJsonSafe(viralTrailerDraftFile(tid));
       const saved = readJsonSafe(path.join(viralTrailerDirFor(tid), 'trailer.json'));

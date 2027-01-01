@@ -140,6 +140,11 @@ function writeJsonAtomicSync(filePath: string, payload: unknown): void {
 export interface SaveManualOriginalRecipeDeps {
   originalsDir: string;
   docExists: (docId: string) => boolean;
+  /** Optional resolver matching `resolveViralOriginalFile` (supports texto-* aliases and fails closed on duplicates). */
+  resolveOriginalFilePath?: (
+    docId: string,
+    clipId: string
+  ) => { ok: true; filePath: string } | { ok: false; ambiguous: true; matches: string[] };
   sanitizeText?: (t: string) => string;
   now?: () => number;
 }
@@ -177,8 +182,20 @@ export function saveManualViralOriginalRecipe(
     }
   }
 
-  const docDir = path.join(root, docId);
-  const filePath = path.join(docDir, `${originalFileMark(clipId)}.json`);
+  let filePath = path.join(root, docId, `${originalFileMark(clipId)}.json`);
+  if (deps.resolveOriginalFilePath) {
+    const resolved = deps.resolveOriginalFilePath(docId, clipId);
+    if (!resolved.ok) {
+      return {
+        ok: false,
+        status: 409,
+        conflict: true,
+        error: `Receta ambigua para ${docId} · ${clipId} en múltiples fuentes texto-*.`,
+      };
+    }
+    filePath = path.resolve(resolved.filePath);
+  }
+  const docDir = path.dirname(filePath);
   if (!isConfinedInside(root, docDir) || !isConfinedInside(root, filePath)) {
     return { ok: false, status: 403, error: 'Ruta de receta fuera de originals/.' };
   }

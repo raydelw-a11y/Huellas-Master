@@ -1345,3 +1345,78 @@ test('Skeptic R1 #1: double-quota cascade (VIDS -> GEMINI -> FLOW) preserves ori
   await runCascade('gemini_first');
   await runCascade('vids_first');
 });
+
+test('ShortLaneQueue: acepta tráilers de fuente texto-* por clipId (#22 Alcatraz, #32 Normandía) y mantiene validación estricta para documentales', () => {
+  const dir = makeTmpDir('hm-slq-txt-trailer-');
+  const enableSw = path.join(dir, 'cola-tres-vias-activa');
+  const killSw = path.join(dir, 'cola-tres-vias-apagada');
+  fs.writeFileSync(enableSw, '1');
+  const q = new ShortLaneQueue({
+    queueFile: path.join(dir, 'queue.json'),
+    enableSwitchPath: enableSw,
+    killSwitchPath: killSw,
+    getLaneBusy: () => null,
+    checkMacLoad: () => ({ ok: true }),
+    dispatchToLane: async () => ({ ok: true, waitCompletion: Promise.resolve({ ok: true }) }),
+  });
+  try {
+    // 1. Text-source trailer by clipId (no slot) -> ACCEPTED
+    const okTextTrailer = q.enqueue({
+      id: 'cola-22-ep04-alcatraz-t4-mystery-1798731741862',
+      docId: 'texto-ep-04-alcatraz-1962',
+      clipId: 'vc-txt-ep-04-alcatraz-1962-1798731741862',
+      pieceKind: 'trailer',
+      baseAt: 1798731741862,
+      allowedLanes: ['FLOW'],
+      authorized: true,
+      authorizedBy: 'Autorrelleno Cola #22 (ep04-alcatraz-t4-mystery)',
+      colaOrder: 22,
+      colaId: 'ep04-alcatraz-t4-mystery',
+    });
+    assert.equal(okTextTrailer.ok, true);
+
+    // 2. Text-source trailer with BOTH clipId and slot -> REJECTED (400)
+    const badBoth = q.enqueue({
+      id: 'bad-text-trailer-both',
+      docId: 'texto-ep-05-de-normandia-a-paris-1944',
+      clipId: 'vc-txt-ep-05-de-normandia-a-paris-1944-2-1798762385470',
+      slot: 2,
+      pieceKind: 'trailer',
+      baseAt: 1798762385470,
+      allowedLanes: ['FLOW'],
+      authorized: true,
+      authorizedBy: 'test',
+    });
+    assert.equal(badBoth.ok, false);
+    if (!badBoth.ok) assert.equal(badBoth.statusCode, 400);
+
+    // 3. Regular documentary trailer with clipId -> STILL REJECTED (400)
+    const badDocTrailer = q.enqueue({
+      id: 'bad-doc-trailer-clipid',
+      docId: 'doc-1796304464154-ixuz',
+      clipId: 'v33-t3-pov',
+      pieceKind: 'trailer',
+      baseAt: 1798700000000,
+      allowedLanes: ['FLOW'],
+      authorized: true,
+      authorizedBy: 'test',
+    });
+    assert.equal(badDocTrailer.ok, false);
+    if (!badDocTrailer.ok) assert.equal(badDocTrailer.statusCode, 400);
+
+    // 4. Regular documentary trailer with slot >= 1 and no clipId -> STILL ACCEPTED
+    const okDocTrailer = q.enqueue({
+      id: 'ok-doc-trailer-slot',
+      docId: 'doc-1796304464154-ixuz',
+      slot: 3,
+      pieceKind: 'trailer',
+      baseAt: 1798700000000,
+      allowedLanes: ['FLOW'],
+      authorized: true,
+      authorizedBy: 'test',
+    });
+    assert.equal(okDocTrailer.ok, true);
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});

@@ -1369,11 +1369,23 @@ export class ShortLaneQueue {
       pieceKind = normKind;
     }
     const effectiveKind = pieceKind || (!clipId && slot ? 'trailer' : 'viral_clip');
-    // Skeptic R1 #2 + R2 #3/#4: validate effective kind against target shape and forbid spoofed format_explorer authorization
-    if (effectiveKind === 'trailer' && (clipId || !slot || slot < 1)) {
-      return { ok: false, statusCode: 400, error: 'pieceKind=trailer requiere slot >= 1 y sin clipId.' };
+    const isTextSourceDoc = /^texto-/i.test(docId);
+    const hasExplicitSlot = input.slot !== undefined && String(input.slot).trim() !== '';
+    // Skeptic R1 #2 + R2 #3/#4: validate effective kind against target shape and forbid spoofed format_explorer authorization.
+    // Documentary trailers use `slot >= 1` without `clipId`; text-source trailers (`texto-*`) are stored under
+    // `data/viral-clips/originals/` by `clipId` (without `slot`).
+    if (effectiveKind === 'trailer') {
+      const validDocTrailer = !clipId && Boolean(slot && slot >= 1);
+      const validTextSourceTrailer = isTextSourceDoc && Boolean(clipId) && !hasExplicitSlot;
+      if (!validDocTrailer && !validTextSourceTrailer) {
+        return {
+          ok: false,
+          statusCode: 400,
+          error: 'pieceKind=trailer requiere slot >= 1 y sin clipId (o clipId sin slot en fuentes texto-*).',
+        };
+      }
     }
-    if (effectiveKind !== 'trailer' && (!clipId || slot !== undefined)) {
+    if (effectiveKind !== 'trailer' && (!clipId || hasExplicitSlot)) {
       return { ok: false, statusCode: 400, error: `pieceKind=${effectiveKind} requiere clipId y sin slot.` };
     }
     if (effectiveKind === 'format_explorer' && !this.deps.validateItem && authorizedBy.trim().toLowerCase() !== 'raydel') {
