@@ -6,7 +6,7 @@
     "productionType": "DOCUMENTAL_16X9",
     "status": "planificacion",
     "createdAt": "2026-12-19T17:06:14.933Z",
-    "updatedAt": "2027-01-01T19:14:13.147Z",
+    "updatedAt": "2027-01-01T19:15:25.797Z",
     "primaryLanguage": "en",
     "primaryLanguageLocked": true,
     "promptConfig": {
@@ -8653,7 +8653,7 @@
         "pauseNotes": "",
         "imageReady": true,
         "videoReady": true,
-        "reviewedForEditor": true,
+        "reviewedForEditor": false,
         "recreated": false,
         "auditStatus": "ok",
         "auditReason": "Sincronizado con el tramo de voz narrativa.",
@@ -20391,7 +20391,7 @@
         "at": 1798243626771
       }
     },
-    "rev": 1798827300437
+    "rev": 1798827300438
   },
   {
     "id": "doc-1795222673241-r5vg",
