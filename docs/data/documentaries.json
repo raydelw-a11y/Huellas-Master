@@ -6,7 +6,7 @@
     "productionType": "DOCUMENTAL_16X9",
     "status": "planificacion",
     "createdAt": "2026-12-19T17:06:14.933Z",
-    "updatedAt": "2027-01-01T19:46:06.438Z",
+    "updatedAt": "2027-01-01T19:53:51.613Z",
     "primaryLanguage": "en",
     "primaryLanguageLocked": true,
     "promptConfig": {
@@ -7651,9 +7651,9 @@
         "reviewedForEditor": false,
         "recreated": false,
         "auditStatus": "ok",
-        "auditReason": "Rehecho en Flow Veo 3.1 Lite (0 cr): 3 barcos españoles de 1720 avanzando izq→der con las 3 banderas Cruz de Borgoña en popa ondeando hacia delante/derecha igual que las velas; estelas limpias, sin aves, audio limpio de olas (-37.0 dB).",
+        "auditReason": "Fixed (#143 v7, 0 cr): authentic Spanish Cross of Burgundy flag on rear stern flagpole blowing forward toward bow matching sails & pennant (verified 3x zoom); clean waves audio.",
         "videoSavedFileName": "143_Clip_Flow_1080p_overlooking_vast_cobalt_Caribbean_4K.mp4",
-        "videoSavedAt": 1798830849000,
+        "videoSavedAt": 1798833220593,
         "videoAuditReason": "",
         "videoAuditIssues": [],
         "videoDiscardOverriddenAt": 1797970120942,
@@ -7668,9 +7668,9 @@
         "agentReviews": [
           {
             "by": "Video 36",
-            "atMs": 1798830853147,
-            "note": "Rehecho en Flow Veo 3.1 Lite LP (0 cr) sobre Inicial_143_v4: las 3 banderas Cruz de Borgoña montadas en las popas izquierdas ondean hacia proa/derecha los 8 s, alineadas con velas; estelas limpias, sin barcos extra ni aves, audio limpio de",
-            "versionKey": "file:143_Clip_Flow_1080p_overlooking_vast_cobalt_Caribbean_4K.mp4|saved:1798830849000"
+            "atMs": 1798833224735,
+            "note": "Rehecho en Flow (0 cr, ref visual @Inicial_81_v10): 3 barcos españoles de 1720 navegando derecha→izquierda; bandera de la Cruz de Borgoña en popa (derecha) ondeando hacia proa (izquierda), igual que velas y gallardete. Verificado con recort",
+            "versionKey": "file:143_Clip_Flow_1080p_overlooking_vast_cobalt_Caribbean_4K.mp4|saved:1798833220593"
           }
         ]
       },
@@ -9058,11 +9058,11 @@
         "reviewedForEditor": false,
         "recreated": false,
         "auditStatus": "ok",
-        "auditReason": "Sincronizado con el tramo de voz narrativa.",
+        "auditReason": "Fixed (#183 v2_omni, 24 cr): 4 unmistakably distinct 1720 British colonial officials walking smoothly across sunlit Spanish Town cobblestones; natural faces, clean footsteps/breeze audio.",
         "videoSavedFileName": "183_Clip_Flow_1080p_across_sunlit_1720_cobblestone_4K.mp4",
-        "videoSavedAt": 1797983348048,
+        "videoSavedAt": 1798833220593,
         "videoDiscardOverriddenAt": 1797983348048,
-        "videoAuditStatus": "idle",
+        "videoAuditStatus": "ok",
         "videoAuditReason": "",
         "videoAuditIssues": [],
         "reframe9x16Mode": "auto_pan",
@@ -9071,7 +9071,15 @@
         "reframeFocusY": 50,
         "reframeConfidence": 0.92,
         "reframeReason": "Persona detectada (Vision): la ventana la sigue (48% → 61%)",
-        "reviewedUpdatedAt": 1798433812388
+        "reviewedUpdatedAt": 1798433812388,
+        "agentReviews": [
+          {
+            "by": "Video 36",
+            "atMs": 1798833229631,
+            "note": "Rehecho en Flow Omni 1.2 Flash (24 cr, sin trigger blink): 4 funcionarios británicos de 1720 con peluca claramente distintos entre sí caminando por adoquines soleados de Spanish Town durante los 8s. Rostros y miradas naturales, bocas cerrad",
+            "versionKey": "file:183_Clip_Flow_1080p_across_sunlit_1720_cobblestone_4K.mp4|saved:1798833220593"
+          }
+        ]
       },
       {
         "id": "clip-184-1797829971198-184",
@@ -9399,13 +9407,13 @@
         "reviewedForEditor": false,
         "recreated": false,
         "auditStatus": "ok",
-        "auditReason": "🖼️ Escena B-Roll Solo Imagen (Zoom In) lista — movimiento 4K 60fps local en Editor.",
+        "auditReason": "Fixed (#193 v3_clean, 0 cr): single crisp red wax seal with royal crest on twine-tied parchment, zero candles/smoke wisps, smooth 4K->1080p push-in, clean #345 room tone (music removed).",
         "isStaticBroll": true,
         "brollCameraMotion": "zoom_in",
         "videoSavedFileName": "193_Create_an_image_in_16_Broll_4K.mp4",
-        "videoSavedAt": 1797984180930,
+        "videoSavedAt": 1798833220593,
         "videoDiscardOverriddenAt": 1797984178468,
-        "videoAuditStatus": "idle",
+        "videoAuditStatus": "ok",
         "videoAuditReason": "",
         "videoAuditIssues": [],
         "reframe9x16Mode": "auto_center",
@@ -9414,7 +9422,15 @@
         "reframeFocusY": 50,
         "reframeConfidence": 0.8,
         "reframeReason": "Plano sin personas: encuadre central fijo (50%), sin paneo ni enfoque lateral",
-        "reviewedUpdatedAt": 1798434086124
+        "reviewedUpdatedAt": 1798434086124,
+        "agentReviews": [
+          {
+            "by": "Video 36",
+            "atMs": 1798833231613,
+            "note": "Rehecho en Flow (0 cr) + push-in limpio desde fotograma 0.04s sin briznas de humo + tono de sala #345 (-57.7 dB, sin música): un solo sello de lacre rojo nítido con escudo real en pergamino atado con cordel, junto a cerezas de café, sello d",
+            "versionKey": "file:193_Create_an_image_in_16_Broll_4K.mp4|saved:1798833220593"
+          }
+        ]
       },
       {
         "id": "clip-194-1797829971199-194",
@@ -20371,7 +20387,7 @@
         "at": 1798243626771
       }
     },
-    "rev": 1798827300468
+    "rev": 1798827300472
   },
   {
     "id": "doc-1795222673241-r5vg",
