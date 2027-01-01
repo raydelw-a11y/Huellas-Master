@@ -6,7 +6,7 @@
     "productionType": "DOCUMENTAL_16X9",
     "status": "planificacion",
     "createdAt": "2026-12-19T17:06:14.933Z",
-    "updatedAt": "2027-01-01T19:27:54.030Z",
+    "updatedAt": "2027-01-01T19:31:34.482Z",
     "primaryLanguage": "en",
     "primaryLanguageLocked": true,
     "promptConfig": {
@@ -83,7 +83,7 @@
       "SHOT_PLAN_TAGS_JSON": "{\"support\":[{\"num\":20,\"type\":\"DOCUMENT\",\"era\":1717},{\"num\":87,\"type\":\"MAP\",\"era\":1717},{\"num\":117,\"type\":\"SCALE_MODEL\",\"era\":1718},{\"num\":172,\"type\":\"ROUTE_MAP\",\"era\":1720},{\"num\":233,\"type\":\"INK_DRAWING\",\"era\":1720}],\"archive\":[{\"num\":91,\"key\":\"COPPER_ENGRAVING\",\"era\":1717}],\"hasSelectiveColour\":true}",
       "ROUTE_MAP_PLAN": "[{\"clipNumber\":172,\"places\":[\"Nassau\",\"Berry Islands\",\"Hispaniola\",\"Jamaica\"]}]",
       "SCREEN_GRAPHICS_PLAN": "[{\"kind\":\"name\",\"spoken\":\"in late October, merchant captain Jonathan Barnet\",\"a\":\"Jonathan Barnet\",\"b\":\"Merchant captain, Jamaica\"},{\"kind\":\"name\",\"spoken\":\"Anne Bonny, Mary Read, and\",\"a\":\"Anne Bonny\",\"b\":\"Pirate defendant, New Providence\"},{\"kind\":\"name\",\"spoken\":\"Mary Read, and the enduring mystery\",\"a\":\"Mary Read\",\"b\":\"Pirate defendant, New Providence\"},{\"kind\":\"name\",\"spoken\":\"printer Robert Baldwin, his wife Mary\",\"a\":\"Robert Baldwin\",\"b\":\"Commercial printer, Kingston\"},{\"kind\":\"name\",\"spoken\":\"Jamaican canoe trader Dorothy Thomas\",\"a\":\"Dorothy Thomas\",\"b\":\"Canoe trader, Jamaica\"},{\"kind\":\"name\",\"spoken\":\"Jamaican schooner master Thomas Spenlow\",\"a\":\"Thomas Spenlow\",\"b\":\"Schooner master, Jamaica\"},{\"kind\":\"name\",\"spoken\":\"world that produced John Rackham\",\"a\":\"John Rackham\",\"b\":\"Sloop captain, New Providence\"},{\"kind\":\"name\",\"spoken\":\"Wills, and Charles Vane—struck Spain's salvage\",\"a\":\"Charles Vane\",\"b\":\"Pirate captain, Bahamas\"},{\"kind\":\"name\",\"spoken\":\"Jamaican Governor Lord Archibald Hamilton\",\"a\":\"Lord Archibald Hamilton\",\"b\":\"Royal governor, Jamaica\"},{\"kind\":\"name\",\"spoken\":\"Virginia Lieutenant Governor Alexander Spotswood\",\"a\":\"Alexander Spotswood\",\"b\":\"Lieutenant governor, Virginia\"},{\"kind\":\"name\",\"spoken\":\"Bristol former privateer captain Woodes Rogers\",\"a\":\"Woodes Rogers\",\"b\":\"Royal governor, Bahamas\"},{\"kind\":\"name\",\"spoken\":\"pardoned ex-pirate Benjamin Hornigold captured ten\",\"a\":\"Benjamin Hornigold\",\"b\":\"Pirate hunter, New Providence\"},{\"kind\":\"name\",\"spoken\":\"Dennis McCarthy epitomizes that brutal edge\",\"a\":\"Dennis McCarthy\",\"b\":\"Militia mutineer, Nassau, age 28\"},{\"kind\":\"name\",\"spoken\":\"Spanish flotilla under Don Francisco Cornejo\",\"a\":\"Don Francisco Cornejo\",\"b\":\"Naval commander, Havana\"},{\"kind\":\"name\",\"spoken\":\"it stood Governor Sir Nicholas Lawes\",\"a\":\"Sir Nicholas Lawes\",\"b\":\"Planter governor, Jamaica\"},{\"kind\":\"name\",\"spoken\":\"negotiated a 1720 treaty with Jeremy\",\"a\":\"King Jeremy\",\"b\":\"Miskito king, Eastern Nicaragua\"},{\"kind\":\"name\",\"spoken\":\"mariner James Spatchears swore in\",\"a\":\"James Spatchears\",\"b\":\"Port Royal mariner, Jamaica\"},{\"kind\":\"thesis\",\"spoken\":\"no 1720 witness reported a black pirate flag\",\"a\":\"Rackham sailed under skull-and-cutlasses black flag\",\"b\":\"Only a plain white deception flag recorded\"},{\"kind\":\"thesis\",\"spoken\":\"turn up zero uses of \\\"Calico Jack.\\\"\",\"a\":\"Contemporaries nicknamed John Rackham \\\"Calico Jack\\\"\",\"b\":\"First printed in 1924, 204 years later\"},{\"kind\":\"stamp\",\"spoken\":\"a majority convicted all nine\",\"a\":\"CONVICTED\"},{\"kind\":\"stamp\",\"spoken\":\"Execution was stayed at once\",\"a\":\"STAYED\"}]",
-      "PROMPTS_RESTORED_AT": "1798829131992",
+      "PROMPTS_RESTORED_AT": "1798831674030",
       "REMOTE_RENAME_ACK_STATUS": "all_completed",
       "REMOTE_RENAME_MAIN_OK": "true",
       "REMOTE_RENAME_DEEP_OK": "false",
@@ -7976,7 +7976,7 @@
         "pauseNotes": "",
         "imageReady": true,
         "videoReady": true,
-        "reviewedForEditor": false,
+        "reviewedForEditor": true,
         "recreated": false,
         "auditStatus": "ok",
         "auditReason": "Rehecho en Flow Veo 3.1 Lite (0 cr) sin gatillo de parpadeo: ojos firmes y naturales, giros de cabeza y respiración sutil, bocas cerradas, rostros nítidos en zoom, audio limpio de puerto (-44.5 dB).",
@@ -7994,7 +7994,7 @@
         "userReframed9x16": true,
         "promptUpdatedAt": 1798233972059,
         "reframeUpdatedAt": 1798233972059,
-        "reviewedUpdatedAt": 1798829159237,
+        "reviewedUpdatedAt": 1798831894334,
         "videoAuditStatus": "ok",
         "agentReviews": [
           {
@@ -8212,7 +8212,7 @@
         "pauseNotes": "",
         "imageReady": true,
         "videoReady": true,
-        "reviewedForEditor": false,
+        "reviewedForEditor": true,
         "recreated": true,
         "auditStatus": "ok",
         "auditReason": "Imagen de archivo no 16:9 alejada con fondo desenfocado y oscurecido de la misma imagen (0 cr, 60 fps), miniatura refrescada.",
@@ -8323,7 +8323,7 @@
         "pauseNotes": "",
         "imageReady": true,
         "videoReady": true,
-        "reviewedForEditor": false,
+        "reviewedForEditor": true,
         "recreated": true,
         "auditStatus": "ok",
         "auditReason": "Rehecho en Flow Omni 1.2 Flash (24 cr, Deep Thinking ON, imagen inicial nueva, sin gatillo de parpadeo): 3 rostros nítidos consistentes caminando por el muelle nocturno, bocas cerradas, audio limpio de pasos y olas (-41.8 dB).",
@@ -8455,7 +8455,7 @@
         "pauseNotes": "",
         "imageReady": true,
         "videoReady": true,
-        "reviewedForEditor": false,
+        "reviewedForEditor": true,
         "recreated": false,
         "auditStatus": "ok",
         "auditReason": "Imagen de archivo Boston Gazette (1000x1528) alejada con fondo desenfocado y oscurecido de la misma imagen (0 cr, 60 fps), inclinación suave legible, miniatura refrescada.",
@@ -8600,7 +8600,7 @@
         "pauseNotes": "",
         "imageReady": true,
         "videoReady": true,
-        "reviewedForEditor": false,
+        "reviewedForEditor": true,
         "recreated": true,
         "auditStatus": "ok",
         "auditReason": "Rehecho en Flow Omni 1.2 Flash (24 cr, Deep Thinking ON, imagen inicial nueva sin sogas/barriles): caminata continua real por cubierta, giro y timón activos los 8 s, rostros nítidos en zoom, bocas cerradas, audio limpio de mar (-36.4 dB).",
@@ -8669,7 +8669,7 @@
         "pauseNotes": "",
         "imageReady": true,
         "videoReady": true,
-        "reviewedForEditor": false,
+        "reviewedForEditor": true,
         "recreated": false,
         "auditStatus": "ok",
         "auditReason": "Mapa base #172 reemplazado por versión estática sin zoom (VFX 5e5906d7): la ruta animada queda anclada exactamente a Nassau y Berry Islands sin correrse.",
@@ -8879,7 +8879,7 @@
         "pauseNotes": "",
         "imageReady": true,
         "videoReady": true,
-        "reviewedForEditor": false,
+        "reviewedForEditor": true,
         "recreated": true,
         "auditStatus": "ok",
         "auditReason": "Sincronizado con el tramo de voz narrativa.",
@@ -8968,7 +8968,7 @@
         "pauseNotes": "",
         "imageReady": true,
         "videoReady": true,
-        "reviewedForEditor": false,
+        "reviewedForEditor": true,
         "recreated": false,
         "auditStatus": "ok",
         "auditReason": "🖼️ Escena B-Roll Solo Imagen (Zoom In) lista — movimiento 4K 60fps local en Editor.",
@@ -11276,7 +11276,7 @@
         "pauseNotes": "",
         "imageReady": true,
         "videoReady": true,
-        "reviewedForEditor": false,
+        "reviewedForEditor": true,
         "recreated": true,
         "auditStatus": "ok",
         "auditReason": "Imagen de archivo no 16:9 alejada con fondo desenfocado y oscurecido de la misma imagen (0 cr, 60 fps), miniatura refrescada.",
@@ -12389,7 +12389,7 @@
         "pauseNotes": "",
         "imageReady": true,
         "videoReady": true,
-        "reviewedForEditor": false,
+        "reviewedForEditor": true,
         "recreated": true,
         "auditStatus": "ok",
         "auditReason": "Franjas negras eliminadas: portada completa A General History of the Pyrates (1724) centrada sobre su misma imagen desenfocada y oscurecida (0 cr, 60 fps), miniatura refrescada.",
@@ -12447,15 +12447,7 @@
         "reframeFocusY": 50,
         "reframeConfidence": 0.8,
         "reframeReason": "Plano sin personas: encuadre central fijo (50%), sin paneo ni enfoque lateral",
-        "previousVideoPrompt": "Clip 282 (ARCHIVE KEN BURNS): Very gentle 8-second push-in keeping full 1724 title page from \"A GENERAL HISTORY OF THE PYRATES\" to \"1724\" completely readable and unclipped (silent anullsrc track).",
-        "agentReviews": [
-          {
-            "by": "Video 36",
-            "atMs": 1798831358272,
-            "note": "Imagen de archivo no 16:9 alejada y encuadrada sobre fondo desenfocado y oscurecido de la misma imagen (0 cr, 60 fps), miniatura refrescada y reviewedForEditor=false.",
-            "versionKey": "file:282_Create_an_image_in_16_Broll_4K.mp4|saved:1798831158000|arch:https://archive.org/download/generalhistoryof00defo/page/leaf5.jpg|archAt:1797863665041"
-          }
-        ]
+        "previousVideoPrompt": "Clip 282 (ARCHIVE KEN BURNS): Very gentle 8-second push-in keeping full 1724 title page from \"A GENERAL HISTORY OF THE PYRATES\" to \"1724\" completely readable and unclipped (silent anullsrc track)."
       },
       {
         "id": "clip-283-1797829971210-283",
@@ -20415,7 +20407,7 @@
         "at": 1798243626771
       }
     },
-    "rev": 1798827300453
+    "rev": 1798827300454
   },
   {
     "id": "doc-1795222673241-r5vg",
