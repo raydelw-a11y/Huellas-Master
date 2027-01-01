@@ -2926,7 +2926,13 @@ export class FlowCdpDriver {
           const cx = Math.round(r.left + r.width / 2);
           const cy = Math.round(r.top + r.height / 2);
           const hit = typeof document.elementFromPoint === 'function' ? document.elementFromPoint(cx, cy) : null;
-          const occludedByBackdrop = Boolean(hit && typeof hit.matches === 'function' && hit.matches('.cdk-overlay-backdrop') && visible(hit));
+          // Never send Escape if an unknown confirmation dialog ([role="dialog"] / [role="alertdialog"]) is visible (Skeptic R2 #2)
+          const hasUnknownDialog = Array.from(document.querySelectorAll('[role="dialog"], [role="alertdialog"]')).some(
+            (d) => visible(d) && !isSettingsModePane(d)
+          );
+          const occludedByBackdrop = Boolean(
+            !hasUnknownDialog && hit && typeof hit.matches === 'function' && hit.matches('.cdk-overlay-backdrop') && visible(hit)
+          );
           return { hasSettings: true, open: false, occludedByBackdrop };
         })()`);
         if (!preTrig?.hasSettings) {
@@ -3238,11 +3244,30 @@ export class FlowCdpDriver {
                 const t = clean(el.innerText || el.textContent || '').toLowerCase();
                 return t === cmd || t.startsWith(cmd + ' ');
               };
+              const isVerifiedFlowSlashMenu = (container) => {
+                if (!container || !visible(container)) return false;
+                const txt = clean(container.innerText || container.textContent || '').toLowerCase();
+                // Must positively prove this is Flow's Direct-generation slash menu (Skeptic R2 #1):
+                // either explicitly linked via aria-controls/aria-owns on the active textbox, OR displays
+                // Flow's "direct generation" / "skips agent" header, OR lists >=2 Flow slash commands (/image + /video|/animate).
+                const controlledId = tb.getAttribute?.('aria-controls') || tb.getAttribute?.('aria-owns') || '';
+                if (controlledId && container.id === controlledId) return true;
+                if (/direct\\s+generation|skips\\s+agent/i.test(txt)) return true;
+                const optsIn = Array.from(container.querySelectorAll(optSel)).filter(visible);
+                const hasImg = optsIn.some((o) => matchesExactCmd(o, '/image'));
+                const hasVid = optsIn.some((o) => matchesExactCmd(o, '/video') || matchesExactCmd(o, '/animate'));
+                return hasImg && hasVid;
+              };
+              const menuSel = '.cdk-overlay-pane, [data-radix-popper-content-wrapper], [role="listbox"], [role="menu"]';
               for (let i = 0; i < 10; i += 1) {
                 await new Promise(r => setTimeout(r, 150));
-                // Only inspect options that appeared AFTER typing "/" (Skeptic R1 #2)
-                const newOpts = Array.from(document.querySelectorAll(optSel))
-                  .filter((el) => visible(el) && el.getAttribute('data-hm-pre-slash') !== preTag);
+                const verifiedMenus = Array.from(document.querySelectorAll(menuSel)).filter(isVerifiedFlowSlashMenu);
+                const newOpts = [];
+                for (const m of verifiedMenus) {
+                  for (const el of m.querySelectorAll(optSel)) {
+                    if (visible(el) && el.getAttribute('data-hm-pre-slash') !== preTag) newOpts.push(el);
+                  }
+                }
                 if (!newOpts.length) continue;
                 const primaryHits = newOpts.filter((b) => matchesExactCmd(b, primaryCmd));
                 if (primaryHits.length > 1) break; // ambiguous menu: abort safely

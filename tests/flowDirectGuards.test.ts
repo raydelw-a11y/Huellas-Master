@@ -957,18 +957,105 @@ test('ensureDeepThinkingOn skips unrelated settings_2 button when Flow is in Dir
   assert.equal(clicks.length, 0, 'must NEVER click settings_2 icon in Direct mode when Settings trigger is visible');
 });
 
-test('ensureDirectPromptMode recovers from stuck Nano Banana 3 via /animate slash fallback and still fails closed without Lower Priority', async () => {
-  // Case A: First two attempts stay on Nano Banana 3 -> slash command switches to Video -> 3rd native CDP attempt confirms Lower Priority + 9:16 + x1 + Frames
+test('ensureDirectPromptMode recovers from stuck Nano Banana 3 via verified Flow slash menu and rejects drafts/foreign menus/unknown dialogs', async () => {
+  const mkMockSlashDom = (opts: { initialText: string; onSlashMenu: 'flow_menu' | 'foreign_only' }) => {
+    const execCalls: Array<{ cmd: string; val?: string }> = [];
+    let foreignClicked = false;
+    let animateClicked = false;
+    let slashInserted = false;
+    const tb: any = {
+      isConnected: true,
+      innerText: opts.initialText,
+      textContent: opts.initialText,
+      focus: () => {},
+      getAttribute: () => null,
+      getBoundingClientRect: () => ({ left: 10, top: 10, width: 200, height: 40 }),
+    };
+    const stBtn: any = {
+      isConnected: true,
+      parentElement: null,
+      getBoundingClientRect: () => ({ left: 10, top: 60, width: 120, height: 32 }),
+    };
+    const composerRoot: any = {
+      parentElement: null,
+      querySelectorAll: (sel: string) => (sel.includes('Settings trigger') ? [stBtn] : [tb]),
+      querySelector: () => tb,
+    };
+    stBtn.parentElement = composerRoot;
+    const mkOpt = (text: string, onClick: () => void) => ({
+      isConnected: true,
+      innerText: text,
+      textContent: text,
+      attrs: new Map<string, string>(),
+      setAttribute(k: string, v: string) { this.attrs.set(k, v); },
+      getAttribute(k: string) { return this.attrs.get(k) ?? null; },
+      removeAttribute(k: string) { this.attrs.delete(k); },
+      click: onClick,
+      getBoundingClientRect: () => ({ left: 50, top: 50, width: 140, height: 30 }),
+    });
+    const foreignOpt = mkOpt('/animate foreign', () => { foreignClicked = true; });
+    const foreignMenu: any = {
+      isConnected: true,
+      innerText: '/animate foreign',
+      textContent: '/animate foreign',
+      querySelectorAll: () => [foreignOpt],
+      getBoundingClientRect: () => ({ left: 50, top: 50, width: 160, height: 60 }),
+    };
+    const imgOpt = mkOpt('/image Generate an image', () => {});
+    const animOpt = mkOpt('/animate Animate a frame', () => { animateClicked = true; });
+    const flowMenu: any = {
+      isConnected: true,
+      innerText: 'Direct generation · skips agent /image Generate an image /animate Animate a frame',
+      textContent: 'Direct generation · skips agent /image Generate an image /animate Animate a frame',
+      querySelectorAll: () => [imgOpt, animOpt],
+      getBoundingClientRect: () => ({ left: 50, top: 50, width: 220, height: 120 }),
+    };
+    const mockDocument: any = {
+      querySelector: (sel: string) => (sel.includes('Settings trigger') ? stBtn : null),
+      querySelectorAll: (sel: string) => {
+        if (sel.includes('data-hm-pre-slash')) return [foreignOpt];
+        if (sel.includes('.cdk-overlay-pane')) {
+          if (!slashInserted) return [foreignMenu];
+          return opts.onSlashMenu === 'flow_menu' ? [foreignMenu, flowMenu] : [foreignMenu];
+        }
+        if (sel.includes('role="option"')) {
+          if (!slashInserted) return [foreignOpt];
+          return opts.onSlashMenu === 'flow_menu' ? [foreignOpt, imgOpt, animOpt] : [foreignOpt];
+        }
+        return [];
+      },
+      execCommand: (cmd: string, _ui?: boolean, val?: string) => {
+        execCalls.push({ cmd, val });
+        if (cmd === 'insertText' && val === '/') {
+          slashInserted = true;
+          tb.innerText = '/';
+          tb.textContent = '/';
+        } else if (cmd === 'delete') {
+          tb.innerText = '';
+          tb.textContent = '';
+        }
+        return true;
+      },
+    };
+    const mockGetComputedStyle = () => ({ display: 'block', visibility: 'visible', opacity: '1' });
+    return {
+      mockDocument,
+      mockGetComputedStyle,
+      getState: () => ({ execCalls, foreignClicked, animateClicked, finalTbText: tb.innerText }),
+    };
+  };
+
+  // Case A: Empty textbox -> executes REAL slash script -> verifies Flow slash menu (ignores foreign menu) -> clicks /animate -> switches Nano Banana 3 to Video + Lower Priority + 9:16 + x1 + Frames
   let cdpPass = 0;
-  let slashUsed = false;
-  let escapeCount = 0;
+  let escapeCountA = 0;
+  const domA = mkMockSlashDom({ initialText: '', onSlashMenu: 'flow_menu' });
   const drvA: any = Object.create(FlowCdpDriver.prototype);
   drvA.sessionId = 'sess-slash-ok';
   drvA.sleep = async () => {};
   drvA.nativeClickPoint = async () => {};
   drvA.cdp = {
     send: async (method: string, params?: any) => {
-      if (method === 'Input.dispatchKeyEvent' && params?.key === 'Escape' && params?.type === 'keyDown') escapeCount += 1;
+      if (method === 'Input.dispatchKeyEvent' && params?.key === 'Escape' && params?.type === 'keyDown') escapeCountA += 1;
       return {};
     },
   };
@@ -988,28 +1075,29 @@ test('ensureDirectPromptMode recovers from stuck Nano Banana 3 via /animate slas
     if (expr.includes('Settings trigger') && expr.includes('pt: centerOf(stBtn) || undefined')) {
       return { hasSettings: true, open: true, pt: { x: 200, y: 600 } };
     }
+    const switched = domA.getState().animateClicked;
     if (expr.includes('allowedModeLabelsJson') || expr.includes('stripIcon(raw)')) {
-      return slashUsed ? { found: true, selected: true, pt: { x: 210, y: 500 } } : { found: false, selected: false };
+      return switched ? { found: true, selected: true, pt: { x: 210, y: 500 } } : { found: false, selected: false };
     }
     if (expr.includes("stripIcon(e.innerText || e.textContent || '').toLowerCase() === 'frames'")) {
-      return slashUsed ? { found: true, selected: true, pt: { x: 220, y: 520 } } : { found: false, selected: false };
+      return switched ? { found: true, selected: true, pt: { x: 220, y: 520 } } : { found: false, selected: false };
     }
     if (expr.includes('wantedAr')) return {};
     if (expr.includes('countControls')) {
-      return { found: true, countControls: 4, selected: true, pt: { x: 230, y: 540 }, stTxt: slashUsed ? 'Veo 3.1 - Lite [Lower Priority] crop_9_16 x1' : '🍌 Nano Banana 3 crop_9_16 x1' };
+      return { found: true, countControls: 4, selected: true, pt: { x: 230, y: 540 }, stTxt: switched ? 'Veo 3.1 - Lite [Lower Priority] crop_9_16 x1' : '🍌 Nano Banana 3 crop_9_16 x1' };
     }
     if (expr.includes('composerHasStartFrameChip')) {
-      return slashUsed
+      return switched
         ? { finalStTxt: 'Veo 3.1 - Lite [Lower Priority] crop_9_16 x1', composerHasStartFrameChip: true }
         : { finalStTxt: '🍌 Nano Banana 3 crop_9_16 x1', composerHasStartFrameChip: false };
     }
     if (expr.includes('Select model family') && expr.includes('modelBtnPt')) {
-      return slashUsed ? { already: true } : { already: false };
+      return switched ? { already: true } : { already: false };
     }
     if (expr.includes('activePanes().length > 0') && !expr.includes('cdk-overlay-backdrop')) return false;
-    if (expr.includes("insertText', false, '/'")) {
-      slashUsed = true;
-      return true;
+    if (expr.includes('hm_pre_slash_')) {
+      const fn = new Function('document', 'getComputedStyle', `return ${expr};`);
+      return await fn(domA.mockDocument, domA.mockGetComputedStyle);
     }
     return false;
   };
@@ -1019,17 +1107,19 @@ test('ensureDirectPromptMode recovers from stuck Nano Banana 3 via /animate slas
     preferLowerPriority: true,
     aspectRatio: '9:16',
   });
-  assert.equal(slashUsed, true, 'must attempt /animate slash fallback when stuck in opposite mode');
-  assert.ok(escapeCount >= 1, 'must dismiss stray CDK overlay backdrop before clicking Settings trigger');
+  // Assert outside evalJson/.catch (Skeptic R2 #3)
+  assert.equal(domA.getState().animateClicked, true, 'must click /animate inside verified Flow slash menu');
+  assert.equal(domA.getState().foreignClicked, false, 'must NEVER click foreign /animate menu option');
+  assert.ok(escapeCountA >= 1, 'must dismiss backdrop when occludedByBackdrop is true without unknown dialog');
   assert.equal(okRes.ok, true, 'must succeed once Video + Lower Priority + 9:16 + x1 + Frames are confirmed');
   assert.equal(okRes.lowerPrioritySelected, true);
 
-  // Case B: Even after slash fallback, if trigger still stays on Nano Banana 3, MUST fail closed!
-  // Also verifies Skeptic R1 #3: when occludedByBackdrop is false (unrelated dialog elsewhere), Escape is NOT sent before opening Settings.
+  // Case B (Skeptic R1 #1 + R2 #3): Non-empty draft aborts immediately with 0 execCommand calls and 0 Escape when not occluded
   let escapeBeforeSettingsB = 0;
   let openedSettingsB = false;
+  const domB = mkMockSlashDom({ initialText: 'existing user draft', onSlashMenu: 'flow_menu' });
   const drvB: any = Object.create(FlowCdpDriver.prototype);
-  drvB.sessionId = 'sess-slash-fail';
+  drvB.sessionId = 'sess-draft';
   drvB.sleep = async () => {};
   drvB.nativeClickPoint = async () => { openedSettingsB = true; };
   drvB.cdp = {
@@ -1054,59 +1144,56 @@ test('ensureDirectPromptMode recovers from stuck Nano Banana 3 via /animate slas
       return { finalStTxt: '🍌 Nano Banana 3 crop_9_16 x1', composerHasStartFrameChip: false };
     }
     if (expr.includes('hm_pre_slash_')) {
-      // Execute the real slash-command script against a mock DOM with an existing draft AND a pre-existing foreign /animate menu item
-      const execCalls: string[] = [];
-      let foreignClicked = false;
-      const tb: any = {
-        isConnected: true,
-        innerText: 'existing user draft',
-        textContent: 'existing user draft',
-        focus: () => {},
-        getBoundingClientRect: () => ({ left: 10, top: 10, width: 200, height: 40 }),
-      };
-      const stBtn: any = {
-        isConnected: true,
-        parentElement: null,
-        getBoundingClientRect: () => ({ left: 10, top: 60, width: 120, height: 32 }),
-      };
-      const composerRoot: any = {
-        parentElement: null,
-        querySelectorAll: (sel: string) => (sel.includes('Settings trigger') ? [stBtn] : [tb]),
-        querySelector: () => tb,
-      };
-      stBtn.parentElement = composerRoot;
-      const foreignOpt: any = {
-        isConnected: true,
-        innerText: '/animate foreign',
-        attrs: new Map<string, string>(),
-        setAttribute(k: string, v: string) { this.attrs.set(k, v); },
-        getAttribute(k: string) { return this.attrs.get(k) ?? null; },
-        removeAttribute(k: string) { this.attrs.delete(k); },
-        click: () => { foreignClicked = true; },
-        getBoundingClientRect: () => ({ left: 50, top: 50, width: 100, height: 30 }),
-      };
-      const mockDocument: any = {
-        querySelector: (sel: string) => (sel.includes('Settings trigger') ? stBtn : null),
-        querySelectorAll: (sel: string) => (sel.includes('data-hm-pre-slash') ? [] : [foreignOpt]),
-        execCommand: (cmd: string) => { execCalls.push(cmd); return true; },
-      };
-      const mockGetComputedStyle = () => ({ display: 'block', visibility: 'visible', opacity: '1' });
       const fn = new Function('document', 'getComputedStyle', `return ${expr};`);
-      const resSlash = await fn(mockDocument, mockGetComputedStyle);
-      assert.equal(resSlash, false, 'non-empty composer draft MUST abort slash fallback');
-      assert.equal(execCalls.length, 0, 'non-empty composer draft MUST NEVER call execCommand');
-      assert.equal(foreignClicked, false, 'pre-existing foreign menu option MUST NEVER be clicked');
-      return resSlash;
+      return await fn(domB.mockDocument, domB.mockGetComputedStyle);
     }
     return false;
   };
-  const failRes = await drvB.ensureDirectPromptMode({
+  const draftRes = await drvB.ensureDirectPromptMode({
     projectUrl: 'https://flow.google.com/project/p1',
     mode: 'video',
     preferLowerPriority: true,
     aspectRatio: '9:16',
   });
-  assert.equal(escapeBeforeSettingsB, 0, 'must NEVER send Escape before Settings trigger when occludedByBackdrop is false');
-  assert.equal(failRes.ok, false, 'must fail closed if Flow still stays on Nano Banana 3');
-  assert.match(String(failRes.reason || ''), /Lower Priority/i);
+  assert.equal(escapeBeforeSettingsB, 0, 'must NEVER send Escape when occludedByBackdrop is false');
+  assert.equal(domB.getState().execCalls.length, 0, 'non-empty draft MUST abort before execCommand');
+  assert.equal(domB.getState().finalTbText, 'existing user draft', 'non-empty draft MUST remain untouched');
+  assert.equal(draftRes.ok, false);
+
+  // Case C (Skeptic R2 #1 + #3): Empty textbox + ONLY foreign menu ("/animate foreign") -> never clicks foreign option, cleans up "/", fails closed
+  const domC = mkMockSlashDom({ initialText: '', onSlashMenu: 'foreign_only' });
+  const drvC: any = Object.create(FlowCdpDriver.prototype);
+  drvC.sessionId = 'sess-foreign-only';
+  drvC.sleep = async () => {};
+  drvC.nativeClickPoint = async () => {};
+  drvC.cdp = { send: async () => ({}) };
+  drvC.evalJson = async (expr: string) => {
+    if (expr.includes('location.href')) return 'https://flow.google.com/project/p1';
+    if (expr.includes('hasAgent')) return false;
+    if (expr.includes('stNow') && expr.includes('return visible(stNow)')) return true;
+    if (expr.includes('hm_pre_direct_')) {
+      return { hasSettings: true, modeConfirmed: false, framesConfirmed: false, x1Confirmed: true, lowerSelected: false, finalStTxt: '🍌 Nano Banana 3 crop_9_16 x1' };
+    }
+    if (expr.includes('occludedByBackdrop')) {
+      return { hasSettings: true, open: true, occludedByBackdrop: false, pt: { x: 200, y: 600 } };
+    }
+    if (expr.includes('composerHasStartFrameChip')) {
+      return { finalStTxt: '🍌 Nano Banana 3 crop_9_16 x1', composerHasStartFrameChip: false };
+    }
+    if (expr.includes('hm_pre_slash_')) {
+      const fn = new Function('document', 'getComputedStyle', `return ${expr};`);
+      return await fn(domC.mockDocument, domC.mockGetComputedStyle);
+    }
+    return false;
+  };
+  const foreignRes = await drvC.ensureDirectPromptMode({
+    projectUrl: 'https://flow.google.com/project/p1',
+    mode: 'video',
+    preferLowerPriority: true,
+    aspectRatio: '9:16',
+  });
+  assert.equal(domC.getState().foreignClicked, false, 'empty textbox MUST NEVER click foreign /animate menu');
+  assert.equal(domC.getState().finalTbText, '', 'must clean up the "/" it inserted when no verified Flow slash menu appeared');
+  assert.equal(foreignRes.ok, false);
+  assert.match(String(foreignRes.reason || ''), /Lower Priority/i);
 });
