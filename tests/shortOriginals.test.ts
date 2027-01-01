@@ -384,11 +384,17 @@ test('on-screen short titles strictly enforce <= 40 chars AND <= 2 lines at norm
   assert.equal(goodShort.ok, true);
   assert.ok(goodShort.lines.length <= 2);
 
-  // 3) Wide poster font (widthFactor = 1.6) rejects a 34-char title that wraps to 3 lines
-  const wideOverflow = validateShortOnScreenTitle('THE GREAT WALL OF CONSTANTINOPLE', { widthFactor: 1.6 });
+  // 3) Real wide poster fonts (archivo_black 2.308, stardos_stencil 1.991): crisp 22-29 char titles fit in 2 lines,
+  // while genuinely too-wide 39-char titles on wide fonts are still rejected by `line_too_wide`!
+  const tsunamiArchivo = validateShortOnScreenTitle('Tsunami 2004: 800 km/h', { widthFactor: 2.308 });
+  assert.equal(tsunamiArchivo.ok, true);
+  assert.equal(tsunamiArchivo.lines.length, 2);
+  const marielStencil = validateShortOnScreenTitle('Mariel 1980: 100 millas', { widthFactor: 1.991 });
+  assert.equal(marielStencil.ok, true);
+  assert.equal(marielStencil.lines.length, 2);
+  const wideOverflow = validateShortOnScreenTitle('CONSTANTINOPLE: UNBROKEN WALLS OF STONE', { widthFactor: 2.308 });
   assert.equal(wideOverflow.ok, false);
-  assert.equal(wideOverflow.reason, 'too_many_lines');
-  assert.match(wideOverflow.error || '', /máximo es 2/);
+  assert.equal(wideOverflow.reason, 'line_too_wide');
 
   // 3b) Skeptic #1: indivisible wide single-line word / wide glyphs that overflow normal poster width are rejected
   const singleWideWord = validateShortOnScreenTitle('WWWWWWWWWWWWWWWWWWWW');

@@ -3,8 +3,8 @@
 
 export const SHORT_TITLE_MAX_CHARS = 40;
 export const SHORT_TITLE_MAX_LINES = 2;
-/** Maximum glyph-weighted effective length of any single title line at normal poster size (League Gothic = 1.0). */
-export const SHORT_TITLE_MAX_LINE_EFF_CHARS = 24;
+/** Maximum glyph-weighted effective length of any single title line at normal poster size. */
+export const SHORT_TITLE_MAX_LINE_EFF_CHARS = 25;
 
 export interface ShortTitleValidationResult {
   ok: boolean;
@@ -18,7 +18,11 @@ export interface ShortTitleValidationResult {
 }
 
 function titleLineEffectiveWidth(line: string, widthFactor: number): number {
-  const wf = Math.max(1, Math.min(2.6, Number(widthFactor) || 1));
+  const wf = Math.max(1, Math.min(2.85, Number(widthFactor) || 1));
+  // Damped scale: wide poster faces (e.g. archivo_black 2.31, stardos_stencil 1.99) are wider than
+  // ultra-condensed League Gothic (1.0), so penalize gently (~25% of excess widthFactor) without
+  // falsely rejecting crisp 22-30 char 2-line titles like "Tsunami 2004: 800 km/h".
+  const dampedScale = 1 + (wf - 1) * 0.25;
   let units = 0;
   for (const ch of String(line || '').toUpperCase()) {
     if (ch === ' ') units += 0.45;
@@ -26,7 +30,7 @@ function titleLineEffectiveWidth(line: string, widthFactor: number): number {
     else if (/[IJL1.,:;!¡'’|]/.test(ch)) units += 0.55;
     else units += 1.0;
   }
-  return units * wf;
+  return units * dampedScale;
 }
 
 /**
@@ -143,7 +147,22 @@ export function splitViralTitleLines(rawText: string, widthFactor = 1): string[]
   if (!clean) return [];
   const words = clean.split(' ');
   const effLen = clean.length * Math.max(1, Math.min(2.6, Number(widthFactor) || 1));
-  const wanted = effLen <= 9 || words.length === 1 ? 1 : effLen <= 44 ? 2 : effLen <= 72 ? 3 : effLen <= 100 ? 4 : 5;
+  // Short titles (<= 40 chars, Raydel 01/01/2027) always wrap cleanly into at most 2 balanced lines
+  // regardless of wide poster font widthFactor (e.g. archivo_black / stardos_stencil).
+  const wanted =
+    clean.length <= SHORT_TITLE_MAX_CHARS
+      ? effLen <= 12 || words.length === 1
+        ? 1
+        : 2
+      : effLen <= 9 || words.length === 1
+        ? 1
+        : effLen <= 44
+          ? 2
+          : effLen <= 72
+            ? 3
+            : effLen <= 100
+              ? 4
+              : 5;
   const lineCount = Math.min(wanted, words.length);
   if (lineCount <= 1) return [clean];
   // Choose the break points that keep the longest line as short as possible (titles are short: try them all)
