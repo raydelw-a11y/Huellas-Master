@@ -4,7 +4,13 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { execFileSync } from 'node:child_process';
-import { registerPovContemplativeRoutes, resolveContemplativeFfmpegBin, POV_CONTEMPLATIVE_QUEUE_CLIP_ID } from '../server/povContemplative';
+import {
+  isClipReviewMinorWarnOverrideEligible,
+  isClipReviewValidFor,
+  registerPovContemplativeRoutes,
+  resolveContemplativeFfmpegBin,
+  POV_CONTEMPLATIVE_QUEUE_CLIP_ID,
+} from '../server/povContemplative';
 import { sceneFileMark } from '../server/geminiProduction';
 import { ShortLaneQueue } from '../server/shortLaneQueue';
 
@@ -856,4 +862,132 @@ test('Skeptic R1 #4 (integrated ShortLaneQueue): defers cleanly (0 attempts) whi
   await new Promise((r) => setTimeout(r, 80));
   assert.equal(geminiCalls, 1, 'must reuse manual review result without calling Gemini twice');
   assert.equal(animCalls, 1, 'must animate once manual review finished with OK');
+});
+
+test('POV Contemplativo allowMinorWarn: strict ok stays default, requires reviewedBy, rejects bad/audio/text/stale, and persists audit trail', async () => {
+  const baseParams = { videoMark: 'vm1', imageMark: 'im1', promptMark: 'pm1', recipeVersion: 1 };
+  const cleanWarn = {
+    n: 1,
+    ok: false,
+    verdict: 'warn' as const,
+    hasVoice: false,
+    hasMusic: false,
+    hasExtraText: false,
+    summary: 'Minor flicker on distant rope',
+    videoMark: 'vm1',
+    imageMark: 'im1',
+    promptMark: 'pm1',
+    recipeVersion: 1,
+    at: 1000,
+  };
+  // Strict isClipReviewValidFor MUST stay false for warn
+  assert.equal(isClipReviewValidFor(cleanWarn, baseParams), false);
+  // Minor warn helper accepts ONLY clean warn with fresh marks
+  assert.equal(isClipReviewMinorWarnOverrideEligible(cleanWarn, baseParams), true);
+  assert.equal(isClipReviewMinorWarnOverrideEligible({ ...cleanWarn, verdict: 'bad' }, baseParams), false, 'bad MUST NEVER pass');
+  assert.equal(isClipReviewMinorWarnOverrideEligible({ ...cleanWarn, hasVoice: true }, baseParams), false, 'hasVoice MUST NEVER pass');
+  assert.equal(isClipReviewMinorWarnOverrideEligible({ ...cleanWarn, hasMusic: true }, baseParams), false, 'hasMusic MUST NEVER pass');
+  assert.equal(isClipReviewMinorWarnOverrideEligible({ ...cleanWarn, hasExtraText: true }, baseParams), false, 'hasExtraText MUST NEVER pass');
+  assert.equal(isClipReviewMinorWarnOverrideEligible({ ...cleanWarn, videoMark: 'stale' }, baseParams), false, 'stale videoMark MUST NEVER pass');
+  assert.equal(isClipReviewMinorWarnOverrideEligible({ ...cleanWarn, recipeVersion: 2 }, baseParams), false, 'stale recipeVersion MUST NEVER pass');
+
+  // End-to-end route check on POST /api/pov-contemplative/:docId/render
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'hm-pov-warn-render-'));
+  const docId = 'doc-warn-render';
+  const docDir = path.join(tmp, 'doc');
+  fs.mkdirSync(docDir, { recursive: true });
+  const routes = new Map<string, (req: any, res: any) => Promise<void> | void>();
+  const fakeApp = {
+    get: (p: string, fn: any) => routes.set(`GET ${p}`, fn),
+    post: (p: string, fn: any) => routes.set(`POST ${p}`, fn),
+    put: (p: string, fn: any) => routes.set(`PUT ${p}`, fn),
+    delete: (p: string, fn: any) => routes.set(`DELETE ${p}`, fn),
+  };
+  registerPovContemplativeRoutes(fakeApp, {
+    storeDir: path.join(tmp, 'store'),
+    authorize: () => true,
+    getDoc: () => ({ id: docId, title: 'Video 35 Test' }),
+    docFolderOf: () => docDir,
+    askGemini: async (_d, prompt) => {
+      if (/IMAGENES_VISTAS/i.test(prompt)) return { ok: true, response: OK_GROUP_REVIEW_TEXT };
+      return { ok: true, response: 'VEREDICTO: WARN\nVOZ: NO\nMUSICA: NO\nTEXTO_EXTRA: NO\nRESUMEN: Detalle visual menor.' };
+    },
+    shortReview: { add: () => ({ ok: true, position: 1, already: false }), where: () => null } as any,
+    viewerReview: { add: () => ({ ok: true, position: 1, already: false }), where: () => null } as any,
+    runPovShots: async () => ({ ok: true, files: {} }),
+    stopPovShots: () => {},
+    sceneSec: 2,
+    minSceneSec: 1,
+    crossfadeSec: 0.2,
+  });
+  const callRoute = async (method: 'GET' | 'POST' | 'PUT', routePath: string, body: any = {}) => {
+    const fn = routes.get(`${method} ${routePath}`);
+    assert.ok(fn, `route ${method} ${routePath} must exist`);
+    let statusCode = 200;
+    let payload: any = null;
+    await fn(
+      { params: { docId }, body, query: {} },
+      { status(code: number) { statusCode = code; return this; }, json(obj: any) { payload = obj; return this; } }
+    );
+    return { statusCode, payload };
+  };
+
+  // Seed state.json + create 7 valid opening images & 7 short silent clips
+  const povStateDir = path.join(tmp, 'store', 'pov-contemplative', docId);
+  fs.mkdirSync(povStateDir, { recursive: true });
+  fs.writeFileSync(
+    path.join(povStateDir, 'state.json'),
+    JSON.stringify({
+      docId,
+      updatedAt: 1798750000000,
+      recipe: {
+        version: 1,
+        updatedAt: 1798750000000,
+        place: 'Havana, 1715',
+        openingText: 'Havana, 1715',
+        openingTextSec: 1.5,
+        scenes: makeRecipeScenes(),
+        riskyFirst: false,
+      },
+      groupReview: null,
+      clipReviews: {},
+      renders: [],
+    })
+  );
+  const scenesDir = path.join(docDir, '07_Viral_Clips', 'POV_Contemplativo');
+  fs.mkdirSync(scenesDir, { recursive: true });
+  const ffmpeg = resolveContemplativeFfmpegBin();
+  const sampleMp4 = path.join(tmp, 'sample.mp4');
+  execFileSync(ffmpeg, ['-y', '-f', 'lavfi', '-i', 'color=c=black:s=360x640:d=2', '-f', 'lavfi', '-i', 'anullsrc=r=44100:cl=stereo', '-shortest', '-c:v', 'libx264', '-pix_fmt', 'yuv420p', '-c:a', 'aac', sampleMp4], { stdio: 'ignore' });
+  const sampleJpg = path.join(tmp, 'sample.jpg');
+  execFileSync(ffmpeg, ['-y', '-f', 'lavfi', '-i', 'color=c=blue:s=360x640:d=0.1', '-frames:v', '1', sampleJpg], { stdio: 'ignore' });
+  for (let n = 1; n <= 7; n++) {
+    fs.copyFileSync(sampleJpg, path.join(scenesDir, `Escena_${String(n).padStart(2, '0')}_Imagen.jpg`));
+    fs.copyFileSync(sampleMp4, path.join(scenesDir, `Escena_${String(n).padStart(2, '0')}.mp4`));
+  }
+
+  // Group review OK + clip review WARN (clean audio/text) on all 7 scenes
+  const gr = await callRoute('POST', '/api/pov-contemplative/:docId/images/review-group');
+  assert.equal(gr.statusCode, 200);
+  const cr = await callRoute('POST', '/api/pov-contemplative/:docId/scenes/review');
+  assert.equal(cr.statusCode, 200);
+
+  // 1. Default render (without allowMinorWarn) MUST STILL reject with 409!
+  const defRender = await callRoute('POST', '/api/pov-contemplative/:docId/render', {});
+  assert.equal(defRender.statusCode, 409, 'default render MUST still reject warn scenes');
+
+  // 2. allowMinorWarn without reviewedBy MUST reject with 400!
+  const noReviewer = await callRoute('POST', '/api/pov-contemplative/:docId/render', { allowMinorWarn: true });
+  assert.equal(noReviewer.statusCode, 400, 'allowMinorWarn without reviewedBy MUST reject with 400');
+
+  // 3. allowMinorWarn with reviewedBy MUST succeed and persist minorWarnOverride audit trail!
+  const okRender = await callRoute('POST', '/api/pov-contemplative/:docId/render', {
+    allowMinorWarn: true,
+    reviewedBy: 'Video Auditor',
+    reviewNote: 'Revisadas las 5 escenas warn fotograma a fotograma sin fallos graves.',
+  });
+  assert.equal(okRender.statusCode, 200, `expected 200, got ${okRender.statusCode}: ${JSON.stringify(okRender.payload)}`);
+  assert.equal(okRender.payload.render.minorWarnOverride.reviewedBy, 'Video Auditor');
+  assert.equal(okRender.payload.render.minorWarnOverride.scenes.length, 7);
+  fs.rmSync(tmp, { recursive: true, force: true });
 });

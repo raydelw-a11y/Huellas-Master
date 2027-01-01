@@ -92,6 +92,13 @@ export interface PovContemplativeClipReview {
   at: number;
 }
 
+export interface PovContemplativeMinorWarnOverride {
+  reviewedBy: string;
+  note?: string;
+  at: number;
+  scenes: Array<{ n: number; summary: string; videoMark: string }>;
+}
+
 export interface PovContemplativeRenderMeta {
   version: number;
   fileName: string;
@@ -103,6 +110,7 @@ export interface PovContemplativeRenderMeta {
   audioStream: boolean;
   renderedAt: number;
   recipeVersion: number;
+  minorWarnOverride?: PovContemplativeMinorWarnOverride;
 }
 
 export interface PovContemplativeGroupWarnOverride {
@@ -620,6 +628,29 @@ export function isClipReviewValidFor(
   if (!review) return false;
   if (!review.ok || review.verdict !== 'ok') return false;
   if (review.hasVoice || review.hasMusic || review.hasExtraText) return false;
+  if (review.recipeVersion !== params.recipeVersion) return false;
+  return Boolean(
+    params.videoMark &&
+    params.imageMark &&
+    params.promptMark &&
+    review.videoMark === params.videoMark &&
+    review.imageMark === params.imageMark &&
+    review.promptMark === params.promptMark
+  );
+}
+
+/**
+ * Explicit manual override gate for `POST /api/pov-contemplative/:docId/render` (`allowMinorWarn: true`).
+ * Strictly accepts ONLY `verdict === 'warn'` with ZERO voice, ZERO music, ZERO extra text, and fresh
+ * video/image/prompt/recipe marks. NEVER accepts `bad`, missing reviews, or audio/text violations.
+ */
+export function isClipReviewMinorWarnOverrideEligible(
+  review: PovContemplativeClipReview | undefined | null,
+  params: { videoMark: string; imageMark: string; promptMark: string; recipeVersion: number }
+): boolean {
+  if (!review) return false;
+  if (review.verdict !== 'warn') return false;
+  if (review.hasVoice !== false || review.hasMusic !== false || review.hasExtraText !== false) return false;
   if (review.recipeVersion !== params.recipeVersion) return false;
   return Boolean(
     params.videoMark &&
@@ -1892,6 +1923,15 @@ export function registerPovContemplativeRoutes(app: any, deps: PovContemplativeR
     }
     const state = loadState(ctx.docId);
     if (!state.recipe) return res.status(400).json({ ok: false, error: 'Primero pide o guarda la receta.' });
+    const allowMinorWarn = req.body?.allowMinorWarn === true;
+    const reviewedBy = String(req.body?.reviewedBy || '').replace(/\s+/g, ' ').trim().slice(0, 120);
+    const reviewNote = String(req.body?.reviewNote || '').replace(/\s+/g, ' ').trim().slice(0, 400);
+    if (allowMinorWarn && reviewedBy.length < 3) {
+      return res.status(400).json({
+        ok: false,
+        error: 'Para montar con avisos menores (allowMinorWarn), debes indicar quién revisó las escenas (reviewedBy, mínimo 3 caracteres).',
+      });
+    }
     const dirs = getContemplativeDir(ctx.docId, true);
     if ('error' in dirs) return res.status(dirs.status).json({ ok: false, error: dirs.error });
 
@@ -1912,6 +1952,7 @@ export function registerPovContemplativeRoutes(app: any, deps: PovContemplativeR
       }
       const clips: Array<{ filePath: string; hasAudio: boolean; durationSec: number }> = [];
       const problems: string[] = [];
+      const warnOverrideScenes: Array<{ n: number; summary: string; videoMark: string }> = [];
       for (let n = 1; n <= POV_CONTEMPLATIVE_SCENE_COUNT; n++) {
         const sceneDef = state.recipe.scenes.find((s) => s.n === n);
         const f = path.join(dirs.dir, sceneVideoFileName(n));
@@ -1929,11 +1970,20 @@ export function registerPovContemplativeRoutes(app: any, deps: PovContemplativeR
         const imgMark = state.groupReview!.imageMarks[String(n)];
         const promptMark = contemplativeScenePromptMark(sceneDef);
         const clipRev = state.clipReviews[String(n)];
-        if (!isClipReviewValidFor(clipRev, { videoMark: vidMark, imageMark: imgMark, promptMark, recipeVersion: state.recipe.version })) {
-          problems.push(
-            `Escena ${n}: falta revisión vigente de audio/contenido sin voz, música ni texto para la receta e imagen actuales.`
-          );
-          continue;
+        const reviewParams = { videoMark: vidMark, imageMark: imgMark, promptMark, recipeVersion: state.recipe.version };
+        if (!isClipReviewValidFor(clipRev, reviewParams)) {
+          if (allowMinorWarn && isClipReviewMinorWarnOverrideEligible(clipRev, reviewParams)) {
+            warnOverrideScenes.push({
+              n,
+              summary: String(clipRev!.summary || '').slice(0, 240),
+              videoMark: vidMark,
+            });
+          } else {
+            problems.push(
+              `Escena ${n}: falta revisión vigente de audio/contenido sin voz, música ni texto para la receta e imagen actuales.`
+            );
+            continue;
+          }
         }
         clips.push({ filePath: fs.realpathSync(f), hasAudio: probe.hasAudio, durationSec: probe.seconds });
       }
@@ -1957,6 +2007,14 @@ export function registerPovContemplativeRoutes(app: any, deps: PovContemplativeR
         recipeVersion: state.recipe.version,
         now: nowFn,
       });
+      if (warnOverrideScenes.length > 0) {
+        rendered.minorWarnOverride = {
+          reviewedBy,
+          ...(reviewNote ? { note: reviewNote } : {}),
+          at: nowFn(),
+          scenes: warnOverrideScenes,
+        };
+      }
       const latest = loadState(ctx.docId);
       latest.renders.push(rendered);
       saveState(latest);
