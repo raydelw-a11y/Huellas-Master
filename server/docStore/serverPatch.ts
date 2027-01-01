@@ -95,3 +95,22 @@ export function patchDocClipsDiffExact(
   }
   return patchDocFieldsExact(liveDocs, docId, ops, ctx, legacyFallback);
 }
+
+/**
+ * P11-1: Computes exact leaf ops between `beforeDoc` and `afterDoc` (ignoring `updatedAt`, which DocStore
+ * manages automatically) and commits ONLY those changed leaves via `patchDocFieldsExact`.
+ */
+export function patchDocDiffExact(
+  liveDocs: ServerPatchLiveDocs,
+  docId: string,
+  beforeDoc: Record<string, unknown>,
+  afterDoc: Record<string, unknown>,
+  ctx: CommitCtx,
+  legacyFallback: () => boolean
+): ServerPatchResult {
+  const ops = diffLeaves(beforeDoc, afterDoc).filter((op) => !(op.p.length === 1 && op.p[0] === 'updatedAt'));
+  if (!ops.length) {
+    return { ok: true, mode: liveDocs.storeOn ? 'exact' : 'legacy', notSaved: false, noop: true };
+  }
+  return patchDocFieldsExact(liveDocs, docId, ops, ctx, legacyFallback);
+}

@@ -5,7 +5,7 @@ import path from 'node:path';
 import { describe, it } from 'node:test';
 import { DocStore } from '../server/docStore/store';
 import { diffLeaves } from '../src/sync/core/leaves';
-import { patchDocClipsDiffExact, patchDocFieldsExact } from '../server/docStore/serverPatch';
+import { patchDocClipsDiffExact, patchDocDiffExact, patchDocFieldsExact } from '../server/docStore/serverPatch';
 
 describe('P11: patchDocFieldsExact (exact field commits for server routes)', () => {
   it('commits ONLY the specified leaf paths without touching concurrent edits to other fields', () => {
@@ -321,6 +321,55 @@ describe('P11: patchDocFieldsExact (exact field commits for server routes)', () 
       assert.equal(reloaded.clips[1].archiveStatus, 'rejected');
       assert.equal(reloaded.clipFaces['clip_07_a.mp4'].w, 1920);
       assert.equal(reloaded.clipFaces['clip_07_b.mp4'].boxes.length, 1);
+    } finally {
+      fs.rmSync(tmp, { recursive: true, force: true });
+    }
+  });
+
+  it('patchDocDiffExact commits ONLY stage-changed fields and preserves concurrent edits to unrelated fields', () => {
+    const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'p11-diff-'));
+    try {
+      const store = new DocStore({
+        storeDir: path.join(tmp, 'doc-store'),
+        projectionPath: path.join(tmp, 'live.json'),
+        foreignDir: path.join(tmp, 'foreign'),
+        timers: false,
+      });
+      const baseDoc = {
+        id: 'doc-36',
+        title: 'Title v1',
+        voiceoverScript: 'Old script',
+        promptConfig: { REMOTE_GEMINI_STAGE_STATUS: 'running' },
+      };
+      store.boot({ readTrackedText: () => JSON.stringify([baseDoc]) });
+
+      // Concurrent user edit to title while remote-stage-result computes nextDoc from baseDoc
+      store.commitDocOps('doc-36', [{ p: ['title'], k: 'set', nv: 'Raydel Live Title' }], { origin: { kind: 'tab' } }, { mode: 'force' });
+
+      const nextDoc = {
+        ...structuredClone(baseDoc),
+        voiceoverScript: 'New Gemini Script',
+        thumbnailPsychTriggers: [{ id: 'A', title: 'Hook A', description: 'Desc', prompt: 'Prompt A' }],
+        promptConfig: { ...baseDoc.promptConfig, REMOTE_GEMINI_STAGE_STATUS: 'completed' },
+        updatedAt: new Date().toISOString(),
+      };
+      const res = patchDocDiffExact(
+        { storeOn: true, store, applyWritesFlag: () => {}, afterDirectCommit: () => {} },
+        'doc-36',
+        baseDoc,
+        nextDoc,
+        { origin: { kind: 'server', actor: 'remote-stage-4' } },
+        () => false
+      );
+      assert.equal(res.ok, true);
+      const live = store.getDoc('doc-36')!.doc as any;
+      assert.equal(live.title, 'Raydel Live Title'); // concurrent edit PRESERVED!
+      assert.equal(live.voiceoverScript, 'New Gemini Script');
+      assert.equal(live.thumbnailPsychTriggers.length, 1);
+      assert.equal(live.promptConfig.REMOTE_GEMINI_STAGE_STATUS, 'completed');
+      // baseDoc must remain completely unmutated
+      assert.equal(baseDoc.voiceoverScript, 'Old script');
+      assert.equal(baseDoc.promptConfig.REMOTE_GEMINI_STAGE_STATUS, 'running');
     } finally {
       fs.rmSync(tmp, { recursive: true, force: true });
     }

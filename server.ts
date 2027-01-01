@@ -491,7 +491,7 @@ import { runBootstrap, startCompareMode } from './server/docStore/wiring';
 import { LiveDocs, type GuardStep, type WriteCtx } from './server/docStore/liveDocs';
 import { ClientShadowStore } from './server/docStore/clientShadow';
 import { clientOpsModeOf } from './server/docStore/flags';
-import { patchDocClipsDiffExact, patchDocFieldsExact } from './server/docStore/serverPatch';
+import { patchDocClipsDiffExact, patchDocDiffExact, patchDocFieldsExact } from './server/docStore/serverPatch';
 import { createDocGitHub } from './server/docGitHub/index';
 import { createVoiceRejected, isPermanentVoiceReject } from './server/docGitHub/voiceRejected';
 import { voiceHoldNote } from './server/docGitHub/voice';
@@ -18551,12 +18551,21 @@ function syncUpscaledClipsToDocumentariesJson(
     });
 
     if (changed) {
-      docs[idx] = {
-        ...targetDoc,
-        clips: nextClips,
-        updatedAt: new Date().toISOString(),
-      };
-      writeDocumentaries(docs, opts.skipCloudPush !== false);
+      patchDocClipsDiffExact(
+        liveDocs,
+        targetDoc.id,
+        Array.isArray(targetDoc.clips) ? targetDoc.clips : [],
+        nextClips,
+        { origin: { kind: 'server', actor: 'sync-upscaled-clips' } },
+        () => {
+          docs[idx] = {
+            ...targetDoc,
+            clips: nextClips,
+            updatedAt: new Date().toISOString(),
+          };
+          return writeDocumentaries(docs, opts.skipCloudPush !== false) !== null;
+        }
+      );
     }
   } catch (err) {
     console.warn('[ClipsPipeline] syncUpscaledClipsToDocumentariesJson warning:', err);
@@ -46341,24 +46350,52 @@ app.post('/api/gemini-web/remote-stage-result', async (req, res) => {
     } catch {}
   }
   if (!docId || trimmed.length < minValidLen || isError) {
+    let failSaved = true;
     try {
       const list = readDocumentaries();
       const idx = list.findIndex((d) => d && d.id === docId);
       if (idx !== -1) {
-        list[idx] = {
-          ...list[idx],
-          promptConfig: {
-            ...(list[idx].promptConfig || {}),
-            REMOTE_GEMINI_STAGE_STATUS: 'failed',
-            REMOTE_GEMINI_STAGE_ERROR: isError ? trimmed.slice(0, 300) : 'Respuesta vacía de Gemini',
-          },
-          updatedAt: new Date().toISOString(),
-        };
-        writeDocumentaries(list);
+        const activeAckId = String(list[idx].promptConfig?.REMOTE_GEMINI_STAGE_ACK_ID || '').trim();
+        if (
+          remoteCommandId &&
+          activeAckId &&
+          activeAckId !== remoteCommandId &&
+          list[idx].promptConfig?.REMOTE_GEMINI_STAGE_STATUS === 'running'
+        ) {
+          res.json({ ok: false, ignored: 'superseded-command' });
+          return;
+        }
+        const errText = isError ? trimmed.slice(0, 300) : 'Respuesta vacía de Gemini';
+        const resFail = patchDocFieldsExact(
+          liveDocs,
+          docId,
+          [
+            { p: ['promptConfig', 'REMOTE_GEMINI_STAGE_STATUS'], k: 'set', nv: 'failed' },
+            { p: ['promptConfig', 'REMOTE_GEMINI_STAGE_ERROR'], k: 'set', nv: errText },
+          ],
+          { origin: { kind: 'server', actor: 'remote-stage-result-failed' } },
+          () => {
+            list[idx] = {
+              ...list[idx],
+              promptConfig: {
+                ...(list[idx].promptConfig || {}),
+                REMOTE_GEMINI_STAGE_STATUS: 'failed',
+                REMOTE_GEMINI_STAGE_ERROR: errText,
+              },
+              updatedAt: new Date().toISOString(),
+            };
+            return writeDocumentaries(list) !== null;
+          }
+        );
+        failSaved = resFail.ok;
       }
-    } catch {}
-    publishRemoteMacAck({ commandId: remoteCommandId, docId, status: 'gemini_stage_failed' });
-    res.json({ ok: false, error: isError ? 'gemini_error' : 'empty' });
+    } catch {
+      failSaved = false;
+    }
+    if (failSaved) {
+      publishRemoteMacAck({ commandId: remoteCommandId, docId, status: 'gemini_stage_failed' });
+    }
+    res.json({ ok: false, ...(failSaved ? {} : { notSaved: true }), error: isError ? 'gemini_error' : 'empty' });
     return;
   }
   try {
@@ -46691,8 +46728,20 @@ app.post('/api/gemini-web/remote-stage-result', async (req, res) => {
             : validDrChatUrl
           : existingDeepUrl;
 
-      list[idx] = {
-        ...list[idx],
+      const prevDoc = structuredClone(list[idx]);
+      const activeAckId = String(prevDoc.promptConfig?.REMOTE_GEMINI_STAGE_ACK_ID || '').trim();
+      if (
+        remoteCommandId &&
+        activeAckId &&
+        activeAckId !== remoteCommandId &&
+        prevDoc.promptConfig?.REMOTE_GEMINI_STAGE_STATUS === 'running' &&
+        !isPartialContinuation
+      ) {
+        res.json({ ok: false, ignored: 'superseded-command' });
+        return;
+      }
+      const nextDoc = {
+        ...prevDoc,
         ...([5, 8, 101, 115, 12].includes(stageNumber) || isStage1ConfigStep
           ? {}
           : {
@@ -46700,7 +46749,7 @@ app.post('/api/gemini-web/remote-stage-result', async (req, res) => {
                 stageNumber === 4
                   ? normalizeFirstDayOfMonthInVoiceover(
                       sanitizeForThisDoc(
-                        autoFitVoiceoverScriptToDuration(text, list[idx])
+                        autoFitVoiceoverScriptToDuration(text, prevDoc)
                       )
                     )
                   : stageNumber === 9
@@ -46711,11 +46760,11 @@ app.post('/api/gemini-web/remote-stage-result', async (req, res) => {
         ...(nextDeepChatUrl ? { geminiDeepResearchChatUrl: nextDeepChatUrl } : {}),
         ...(nextMainChatUrl ? { geminiChatUrl: nextMainChatUrl } : {}),
         promptConfig: {
-          ...(list[idx].promptConfig || {}),
+          ...(prevDoc.promptConfig || {}),
           ...stage1PasoConfig,
           ...(stageNumber === 4
             ? {
-                [VOICEOVER_TRIM_NOTE_KEY]: voiceoverTrimNoteJson(text, autoFitVoiceoverScriptToDuration(text, list[idx])),
+                [VOICEOVER_TRIM_NOTE_KEY]: voiceoverTrimNoteJson(text, autoFitVoiceoverScriptToDuration(text, prevDoc)),
                 // A new script from Gemini is written on purpose: it stays even if an older voice is still attached
                 [VOICEOVER_SCRIPT_EDITED_AT_KEY]: String(Date.now()),
               }
@@ -46730,7 +46779,18 @@ app.post('/api/gemini-web/remote-stage-result', async (req, res) => {
         },
         updatedAt: new Date().toISOString(),
       };
-      if (writeDocumentaries(list)) {
+      const stageSaved = patchDocDiffExact(
+        liveDocs,
+        docId,
+        prevDoc,
+        nextDoc,
+        { origin: { kind: 'server', actor: `remote-stage-${stageNumber}` } },
+        () => {
+          list[idx] = nextDoc;
+          return writeDocumentaries(list) !== null;
+        }
+      );
+      if (stageSaved.ok) {
         console.log(`[RemoteGeminiStage] Resultado etapa ${stageNumber} (${fieldKey}, ${text.length} chars, partial=${isPartialContinuation}) guardado en ${docId}`);
         await pushStageResultNow().catch(() => null);
       } else {
@@ -49246,14 +49306,27 @@ app.post('/api/documentaries/:id/clips/:clipNumber/agent-review', (req, res) => 
     if (appended.ok === false) {
       return res.status(appended.status || 400).json({ ok: false, error: appended.error });
     }
+    const beforeClips = structuredClone(doc.clips);
     clip.agentReviews = appended.reviews;
     if (req.body?.redo === true || req.body?.sendToFix === true) {
       const resetAt = Date.now();
       clip.reviewedForEditor = false;
       clip.reviewedUpdatedAt = Math.max(resetAt, Number(clip.reviewedUpdatedAt || 0) + 1);
     }
-    doc.updatedAt = new Date().toISOString();
-    writeDocumentaries(docs, false);
+    const reviewSaved = patchDocClipsDiffExact(
+      liveDocs,
+      docId,
+      beforeClips,
+      doc.clips,
+      { origin: { kind: 'server', actor: 'clip-agent-review' } },
+      () => {
+        doc.updatedAt = new Date().toISOString();
+        return writeDocumentaries(docs, false) !== null;
+      }
+    );
+    if (!reviewSaved.ok) {
+      return res.status(503).json({ ok: false, notSaved: true, error: 'Las escrituras del almacén están pausadas.' });
+    }
     return res.json({
       ok: true,
       docId,
