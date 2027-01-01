@@ -1098,6 +1098,11 @@ export function pickUniqueNewDirectGalleryItem(
     newTiles.push(tile);
   }
   if (newTiles.length === 0) return { status: 'waiting' };
+  // When waiting for a generated video (mode Video + 0 cr already verified before click), stray uploaded/lazy
+  // image tiles may appear before the video finishes generating (45-90 s): keep waiting until a new video tile arrives.
+  if (expectedKind === 'video' && newTiles.every((t) => t.kind === 'image')) {
+    return { status: 'waiting' };
+  }
   if (newTiles.length > 1) {
     // When waiting for a generated video, Flow may simultaneously hydrate an uploaded opening-frame image
     // or lazy image thumbnails in a large gallery. If strictly 1 new tile is of kind 'video' and all other

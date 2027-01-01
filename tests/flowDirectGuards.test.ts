@@ -1517,6 +1517,17 @@ test('Skeptic R1: snapshotDirectGalleryKeys enforces >=2.5s min settle (catches 
 test('Skeptic R1: pickUniqueNewDirectGalleryItem selects strictly 1 top-row new video alongside stray images, and rejects bottom lazy videos or 2+ videos', async () => {
   const { pickUniqueNewDirectGalleryItem } = await import('../server/flowCdpDriver');
   const before = new Set(['old-1']);
+  // 0) When expecting video and ONLY stray image tiles have appeared so far -> MUST keep waiting (never abort at 6s before video arrives)!
+  const onlyStrayImgs = pickUniqueNewDirectGalleryItem(
+    before,
+    [
+      { key: 'old-1', label: 'old', kind: 'video', ready: true, topY: 132 },
+      { key: 'stray-img-1', label: 'stray1', kind: 'image', ready: true, topY: 132 },
+    ],
+    'video'
+  );
+  assert.equal(onlyStrayImgs.status, 'waiting', 'stray image arriving before new video MUST keep waiting');
+
   // 1) 1 top-row new video (topY=132) + 2 stray image tiles -> picks the unique top-row video!
   const okVid = pickUniqueNewDirectGalleryItem(
     before,
