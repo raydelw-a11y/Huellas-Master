@@ -47666,26 +47666,30 @@ const shortLaneQueue = new ShortLaneQueue({
         const origDirs = listMatchingOriginalDirsForDoc(docId);
         // Count clipId occurrences across matching dirs FIRST so duplicates fail closed as ambiguous instead of silently dropping (Skeptic R1 #2)
         const clipDirCounts = new Map<string, number>();
-        const origEntries: Array<{ origDir: string; saved: any; clipId: string; baseAt: number }> = [];
+        const origEntries: Array<{ origDir: string; filePath: string; saved: any; clipId: string; baseAt: number }> = [];
         for (const origDir of origDirs) {
           for (const fname of fs.readdirSync(origDir).sort()) {
             if (!fname.endsWith('.json')) continue;
-            const saved = readJsonSafe(path.join(origDir, fname));
+            const filePath = path.resolve(origDir, fname);
+            const saved = readJsonSafe(filePath);
             if (!saved || !saved.clipId || !saved.recipe) continue;
             const clipId = String(saved.clipId).trim();
             const baseAt = Number(saved.at) || 0;
             if (!clipId || !(baseAt > 0)) continue;
             clipDirCounts.set(clipId, (clipDirCounts.get(clipId) || 0) + 1);
-            origEntries.push({ origDir, saved, clipId, baseAt });
+            origEntries.push({ origDir, filePath, saved, clipId, baseAt });
           }
         }
-        const emittedDuplicateClipIds = new Set<string>();
-        for (const { origDir, saved, clipId, baseAt } of origEntries) {
-          // Share the EXACT same file-level resolver predicate as readViralOriginal/ownScenesTarget (Skeptic R2 #2)
+        const emittedDuplicateKeys = new Set<string>();
+        for (const { origDir, filePath, saved, clipId, baseAt } of origEntries) {
+          // Share the EXACT same file-level resolver predicate as readViralOriginal/ownScenesTarget and verify exact path match (Skeptic R2 #2, R3 #1/#2)
           const resolvedOrig = resolveViralOriginalFile(docId, clipId);
+          const resolvedExactMatch = resolvedOrig.ok && path.resolve(resolvedOrig.filePath) === filePath;
           const isDupAcrossDirs = (clipDirCounts.get(clipId) || 0) > 1 || !resolvedOrig.ok;
-          if (isDupAcrossDirs && emittedDuplicateClipIds.has(clipId)) continue;
-          if (isDupAcrossDirs) emittedDuplicateClipIds.add(clipId);
+          const colaIdHintStr = String((saved as any).colaId || '').trim();
+          const dupKey = `${clipId}|${colaIdHintStr}`;
+          if (isDupAcrossDirs && emittedDuplicateKeys.has(dupKey)) continue;
+          if (isDupAcrossDirs) emittedDuplicateKeys.add(dupKey);
           const sourceDirName = resolvedOrig.ok ? resolvedOrig.sourceDirName : path.basename(origDir);
           const docForOrig = docById.get(docId) || resolveViralTextSourceDoc(docId, /^texto-/i.test(sourceDirName) ? sourceDirName : undefined) || doc;
             const kindRes = inferDiskOriginalPieceKind(
@@ -47700,9 +47704,11 @@ const shortLaneQueue = new ShortLaneQueue({
             }
             const kindConflictError = isDupAcrossDirs
               ? `Hay recetas duplicadas para clipId «${clipId}» en múltiples fuentes texto-*.`
-              : kindRes.ok
-                ? undefined
-                : ('error' in kindRes ? kindRes.error : 'Tipo de receta contradictorio en disco.');
+              : !resolvedExactMatch
+                ? `El archivo de receta «${path.basename(filePath)}» no coincide con el nombre esperado para clipId «${clipId}».`
+                : kindRes.ok
+                  ? undefined
+                  : ('error' in kindRes ? kindRes.error : 'Tipo de receta contradictorio en disco.');
             const shots = normalizeOwnShots(saved.recipe.shots);
             // Skeptic R2 #1 + R3 #1: preserve ALL saved recipes (including 0-shot or conflicting ones, with pendingCount: 0)
             // so identity is ALWAYS resolved before availability and another singleton recipe can NEVER substitute by mistake!
