@@ -6,7 +6,7 @@
     "productionType": "DOCUMENTAL_16X9",
     "status": "planificacion",
     "createdAt": "2026-12-19T17:06:14.933Z",
-    "updatedAt": "2027-01-01T19:13:00.627Z",
+    "updatedAt": "2027-01-01T19:14:13.147Z",
     "primaryLanguage": "en",
     "primaryLanguageLocked": true,
     "promptConfig": {
@@ -7651,9 +7651,9 @@
         "reviewedForEditor": false,
         "recreated": false,
         "auditStatus": "ok",
-        "auditReason": "Rehecho en Flow Veo 3.1 Lite (0 cr): 3 barcos españoles de 1720 avanzando izq→der con banderas Cruz de Borgoña (fondo blanco y aspa roja) en las popas ondeando hacia proa/derecha igual que las velas; estelas limpias, sin aves ni personas, olas suavizadas -8 dB.",
+        "auditReason": "Rehecho en Flow Veo 3.1 Lite (0 cr): 3 barcos españoles de 1720 avanzando izq→der con las 3 banderas Cruz de Borgoña en popa ondeando hacia delante/derecha igual que las velas; estelas limpias, sin aves, audio limpio de olas (-37.0 dB).",
         "videoSavedFileName": "143_Clip_Flow_1080p_overlooking_vast_cobalt_Caribbean_4K.mp4",
-        "videoSavedAt": 1798829380000,
+        "videoSavedAt": 1798830849000,
         "videoAuditReason": "",
         "videoAuditIssues": [],
         "videoDiscardOverriddenAt": 1797970120942,
@@ -7668,9 +7668,9 @@
         "agentReviews": [
           {
             "by": "Video 36",
-            "atMs": 1798829383811,
-            "note": "Rehecho en Flow Veo 3.1 Lite LP (0 cr) sobre Inicial_143_v3: exactamente 3 barcos españoles avanzando izq→der los 8 s con banderas Cruz de Borgoña (fondo blanco con aspa roja) en las popas izquierdas ondeando hacia proa/derecha, estelas lim",
-            "versionKey": "file:143_Clip_Flow_1080p_overlooking_vast_cobalt_Caribbean_4K.mp4|saved:1798829380000"
+            "atMs": 1798830853147,
+            "note": "Rehecho en Flow Veo 3.1 Lite LP (0 cr) sobre Inicial_143_v4: las 3 banderas Cruz de Borgoña montadas en las popas izquierdas ondean hacia proa/derecha los 8 s, alineadas con velas; estelas limpias, sin barcos extra ni aves, audio limpio de",
+            "versionKey": "file:143_Clip_Flow_1080p_overlooking_vast_cobalt_Caribbean_4K.mp4|saved:1798830849000"
           }
         ]
       },
@@ -20391,7 +20391,7 @@
         "at": 1798243626771
       }
     },
-    "rev": 1798827300435
+    "rev": 1798827300437
   },
   {
     "id": "doc-1795222673241-r5vg",
