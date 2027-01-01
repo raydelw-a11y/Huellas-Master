@@ -6,7 +6,7 @@
     "productionType": "DOCUMENTAL_16X9",
     "status": "planificacion",
     "createdAt": "2026-12-19T17:06:14.933Z",
-    "updatedAt": "2027-01-01T19:16:42.489Z",
+    "updatedAt": "2027-01-01T19:18:39.789Z",
     "primaryLanguage": "en",
     "primaryLanguageLocked": true,
     "promptConfig": {
@@ -8318,9 +8318,9 @@
         "reviewedForEditor": false,
         "recreated": true,
         "auditStatus": "ok",
-        "auditReason": "Sincronizado con el tramo de voz narrativa.",
+        "auditReason": "Rehecho en Flow Omni 1.2 Flash (24 cr, Deep Thinking ON, imagen inicial nueva, sin gatillo de parpadeo): 3 rostros nítidos consistentes caminando por el muelle nocturno, bocas cerradas, audio limpio de pasos y olas (-41.8 dB).",
         "videoSavedFileName": "162_Clip_Flow_1080p_moonlit_wooden_pier_1718_4K.mp4",
-        "videoSavedAt": 1798434267332,
+        "videoSavedAt": 1798831116000,
         "videoAuditReason": "",
         "videoAuditIssues": [],
         "videoDiscardOverriddenAt": 1798430755088,
@@ -8331,8 +8331,16 @@
         "reframeConfidence": 0.92,
         "reframeReason": "Persona detectada (Vision): ventana sobre ella (83%)",
         "promptUpdatedAt": 1798430688854,
-        "videoAuditStatus": "idle",
-        "reviewedUpdatedAt": 1798512975155
+        "videoAuditStatus": "ok",
+        "reviewedUpdatedAt": 1798512975155,
+        "agentReviews": [
+          {
+            "by": "Video 36",
+            "atMs": 1798831119789,
+            "note": "Rehecho con imagen inicial nueva (0 cr) + Flow Omni 1.2 Flash (24 cr, Deep Thinking ON, sin gatillo «blink»): 3 rostros nítidos naturales (zoom verificado) caminando por el muelle bajo luna, bocas cerradas, audio limpio de pasos y olas (-41",
+            "versionKey": "file:162_Clip_Flow_1080p_moonlit_wooden_pier_1718_4K.mp4|saved:1798831116000"
+          }
+        ]
       },
       {
         "id": "clip-163-1797829971196-163",
@@ -20391,7 +20399,7 @@
         "at": 1798243626771
       }
     },
-    "rev": 1798827300439
+    "rev": 1798827300441
   },
   {
     "id": "doc-1795222673241-r5vg",
