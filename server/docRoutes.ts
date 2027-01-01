@@ -37,6 +37,13 @@ import { type NotSavedRingEntry } from './docsFile';
 import { fmtBytes, renderConflictsView } from './docConflictsView';
 import type { ConflictEntry, ConflictQuery } from './docStore/conflictStore';
 import type { DocEventBus } from './docStore/events';
+import {
+  GeminiJobIdConflictError,
+  GeminiJobStore,
+  isValidGeminiJobId,
+  normalizeTargetPath,
+  type GeminiJobStatus,
+} from './docStore/geminiJobs';
 import { reapplyOps } from './docStore/reapply';
 import { parseTxPath, planGroup, promptsSaidBy, withPromptFollowers, type TxGroupIn } from './docStore/tx';
 import {
@@ -146,6 +153,8 @@ export interface DocRoutesDeps {
     getDaySummary(day?: string): DayShadowSummary | null;
     diagnosticsSummary(): DiagnosticsShadowSummary;
   };
+  /** P9-1: optional injectable GeminiJobStore (default: HUELLAS_STORE_ROOT/gemini-jobs). */
+  geminiJobs?: GeminiJobStore;
   /** P6.1: per-request sync flags reader (`sync.autoVsUser`, default 'log') */
   flagsReader?: { read(): SyncFlags };
   /** P6.1: PUT's per-container merge functions injected from server.ts for `legacySet` */
@@ -306,6 +315,7 @@ export function registerDocRoutes(app: Express, deps: DocRoutesDeps): void {
   const log = (msg: string) => (deps.log || ((m: string) => console.error(m)))(`[DocRoutes] ${msg}`);
   const autoVsUserGuard = deps.autoVsUserGuard || new AutoVsUserGuard();
   const foreignDir = path.join(deps.storeRoot, 'foreign');
+  const geminiJobs = deps.geminiJobs ?? new GeminiJobStore({ jobsDir: path.join(deps.storeRoot, 'gemini-jobs'), now });
   const storeIfOn = (): DocRoutesStore | null => (deps.live.storeOn ? deps.live.store : null);
   const storeOff = (res: Response) => fail(res, 503, 'store-off', MSG_STORE_OFF);
   const localOnly = (res: Response) => fail(res, 403, 'solo-local', MSG_LOCAL_ONLY);
@@ -377,6 +387,162 @@ export function registerDocRoutes(app: Express, deps: DocRoutesDeps): void {
       currentStoreSeq: store.seq,
       docIdFilter,
     });
+  }));
+
+  // P9-1 & P9-3: Durable Gemini job records + explicit Gemini-vs-User conflict resolution.
+  // Registered before /api/docs/:id so "gemini-jobs" is never captured as a documentary id.
+  app.get('/api/docs/gemini-jobs/:jobId', guarded('gemini-job-get', (req, res) => {
+    const store = storeIfOn();
+    if (!store) return storeOff(res);
+    const jobId = String(req.params.jobId || '');
+    if (!isValidGeminiJobId(jobId)) return fail(res, 400, 'bad-job-id', 'Identificador de pedido Gemini no válido.');
+    const job = geminiJobs.get(jobId);
+    if (!job) return fail(res, 404, 'not-found', 'Registro de pedido Gemini no encontrado.');
+    res.set('Cache-Control', 'no-store').json({ ok: true, job });
+  }));
+
+  app.post('/api/docs/gemini-jobs/:jobId/complete', guarded('gemini-job-complete', (req, res) => {
+    const store = storeIfOn();
+    if (!store) return storeOff(res);
+    if (!deps.isLocal(req)) return fail(res, 403, 'local-only', 'Solo el servidor local de la Mac puede completar pedidos de Gemini.');
+    const jobId = String(req.params.jobId || '');
+    if (!isValidGeminiJobId(jobId)) return fail(res, 400, 'bad-job-id', 'Identificador de pedido Gemini no válido.');
+    const existing = geminiJobs.get(jobId);
+    if (!existing) return fail(res, 404, 'not-found', 'Registro de pedido Gemini no encontrado.');
+    const cur = store.getDoc(existing.docId);
+    if (!cur) return fail(res, 404, 'doc-not-found', 'El documental del pedido ya no existe.');
+    const currentValue = getLeafValue(cur.doc, existing.targetPath);
+    const body = req.body && typeof req.body === 'object' ? req.body : {};
+    try {
+      const job = geminiJobs.complete(jobId, {
+        resultValue: body.resultValue,
+        error: typeof body.error === 'string' && body.error.trim() ? body.error.trim() : undefined,
+        currentValue,
+        currentRev: cur.rev,
+      });
+      res.set('Cache-Control', 'no-store').json({ ok: true, job });
+    } catch (err: any) {
+      return fail(res, 409, 'invalid-transition', String(err?.message || err));
+    }
+  }));
+
+  app.post('/api/docs/gemini-jobs/:jobId/resolve', guarded('gemini-job-resolve', (req, res) => {
+    const store = storeIfOn();
+    if (!store) return storeOff(res);
+    deps.live.applyWritesFlag();
+    if (store.writesPaused) {
+      return fail(res, 503, 'writes-paused', 'Las escrituras del almacén están pausadas.');
+    }
+    const jobId = String(req.params.jobId || '');
+    if (!isValidGeminiJobId(jobId)) return fail(res, 400, 'bad-job-id', 'Identificador de pedido Gemini no válido.');
+    const existing = geminiJobs.get(jobId);
+    if (!existing) return fail(res, 404, 'not-found', 'Registro de pedido Gemini no encontrado.');
+    if (existing.status !== 'ready' && existing.status !== 'conflict') {
+      return fail(res, 409, 'not-resolvable', `El pedido está en estado «${existing.status}» y no se puede resolver.`);
+    }
+    const body = req.body && typeof req.body === 'object' ? req.body : {};
+    const choice = body.choice === 'gemini' ? 'gemini' : body.choice === 'user' ? 'user' : null;
+    if (!choice) return fail(res, 400, 'bad-choice', 'choice debe ser "gemini" o "user".');
+
+    if (choice === 'user') {
+      const job = geminiJobs.markDiscarded(jobId, 'user');
+      res.set('Cache-Control', 'no-store').json({ ok: true, job });
+      return;
+    }
+
+    if (existing.resultValue === undefined || existing.resultValue === null) {
+      return fail(res, 400, 'empty-result', 'El pedido de Gemini no tiene un resultado válido para aplicar.');
+    }
+    const cur = store.getDoc(existing.docId);
+    if (!cur) return fail(res, 404, 'doc-not-found', 'El documental del pedido ya no existe.');
+
+    // Skeptic 0101-132935: verify the exact field value hash the user saw when choosing (NOT just doc rev),
+    // so (a) editing the SAME field after complete always triggers 409 even if doc rev matched, while
+    // (b) editing an UNRELATED field in the same doc preserves both changes cleanly without false conflicts.
+    const liveValue = getLeafValue(cur.doc, existing.targetPath);
+    const liveValueHash = hashValue(liveValue);
+    const expectedHash =
+      typeof body.expectedCurrentValueHash === 'string' && body.expectedCurrentValueHash.trim()
+        ? body.expectedCurrentValueHash.trim()
+        : existing.status === 'conflict' && existing.conflictCurrentHash
+          ? existing.conflictCurrentHash
+          : existing.baseValueHash;
+
+    if (liveValueHash !== expectedHash) {
+      const updatedJob = geminiJobs.recordResolveConflict(jobId, liveValue, cur.rev);
+      res.status(409).json({
+        ok: false,
+        error: 'conflict',
+        message: 'Este campo cambió después de que Gemini terminó; revisa el contenido actual antes de elegir.',
+        currentRev: cur.rev,
+        currentValueHash: liveValueHash,
+        expectedValueHash: expectedHash,
+        job: updatedJob,
+      });
+      return;
+    }
+    if (typeof store.commitDocOps !== 'function') {
+      return fail(res, 503, 'unavailable', 'El almacén no admite aplicar cambios por campo.');
+    }
+    const op: LeafOp = {
+      p: existing.targetPath,
+      k: 'set',
+      pv: liveValue,
+      nv: existing.resultValue,
+    };
+    const ctx: CommitCtx = {
+      origin: { kind: 'tab', actor: typeof body.actor === 'string' && body.actor.trim() ? body.actor.trim().slice(0, 64) : 'gemini-resolve' },
+    };
+    const commitRes = store.commitDocOps(existing.docId, [op], ctx, { mode: 'checked' });
+    deps.live.afterDirectCommit(commitRes, ctx);
+    if (commitRes.status !== 'applied') {
+      return fail(res, 409, 'apply-refused', `No se pudo aplicar la respuesta de Gemini (${commitRes.status}).`);
+    }
+    const job = geminiJobs.markApplied(jobId, commitRes.rev, 'gemini');
+    res.set('Cache-Control', 'no-store').json({ ok: true, job, rev: commitRes.rev });
+  }));
+
+  app.get('/api/docs/:id/gemini-jobs', guarded('gemini-jobs-list', (req, res) => {
+    const store = storeIfOn();
+    if (!store) return storeOff(res);
+    const id = String(req.params.id || '');
+    const statusRaw = typeof req.query.status === 'string' ? req.query.status.trim() : '';
+    const allowedStatuses = new Set<GeminiJobStatus>(['queued', 'running', 'ready', 'applied', 'conflict', 'failed', 'cancelled', 'discarded']);
+    const status = allowedStatuses.has(statusRaw as GeminiJobStatus) ? (statusRaw as GeminiJobStatus) : undefined;
+    const jobs = geminiJobs.listByDoc(id, { status });
+    res.set('Cache-Control', 'no-store').json({ ok: true, docId: id, jobs });
+  }));
+
+  app.post('/api/docs/:id/gemini-jobs', guarded('gemini-jobs-create', (req, res) => {
+    const store = storeIfOn();
+    if (!store) return storeOff(res);
+    const id = String(req.params.id || '');
+    const cur = store.getDoc(id);
+    if (!cur) return fail(res, 404, 'doc-not-found', 'Documental no encontrado.');
+    const body = req.body && typeof req.body === 'object' ? req.body : {};
+    const targetPath = normalizeTargetPath(body.targetPath);
+    if (!targetPath) return fail(res, 400, 'bad-target-path', 'targetPath debe ser una lista válida de campos.');
+    const stageKey = typeof body.stageKey === 'string' && body.stageKey.trim() ? body.stageKey.trim() : '';
+    if (!stageKey) return fail(res, 400, 'bad-stage-key', 'stageKey es obligatorio.');
+    const baseValue = getLeafValue(cur.doc, targetPath);
+    try {
+      const job = geminiJobs.create({
+        jobId: typeof body.jobId === 'string' ? body.jobId : undefined,
+        docId: id,
+        stageKey,
+        targetPath,
+        baseRev: cur.rev,
+        baseValue,
+        actor: typeof body.actor === 'string' ? body.actor : undefined,
+        promptSummary: typeof body.promptSummary === 'string' ? body.promptSummary : undefined,
+      });
+      res.status(201).set('Cache-Control', 'no-store').json({ ok: true, job });
+    } catch (err: any) {
+      if (err instanceof GeminiJobIdConflictError || err?.code === 'job-id-conflict') {
+        return fail(res, 409, 'job-id-conflict', String(err?.message || err));
+      }
+      return fail(res, 400, 'bad-request', String(err?.message || err));
+    }
   }));
 
   // Read-only Spanish page: what was not applied and what was set aside (rendered by docConflictsView.ts, P2.1 L2).
