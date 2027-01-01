@@ -687,8 +687,12 @@ export function createShadowClient(opts: ShadowClientOptions = {}): ShadowClient
             try {
               const data = (await res.json()) as { clientOps?: unknown } | null;
               if (data && data.clientOps === 'off') {
+                setClientOpsMode('off');
                 stop();
                 return;
+              }
+              if (data && (data.clientOps === 'on' || data.clientOps === 'shadow')) {
+                setClientOpsMode(data.clientOps);
               }
             } catch {
               // Non-JSON or empty response body: ignore.
@@ -766,12 +770,26 @@ export function createShadowClient(opts: ShadowClientOptions = {}): ShadowClient
 
 // --- Default singleton ---
 
+export type ClientOpsClientMode = 'off' | 'shadow' | 'on';
+let currentClientOpsMode: ClientOpsClientMode = 'shadow';
+
+export function getClientOpsMode(): ClientOpsClientMode {
+  return currentClientOpsMode;
+}
+
+export function setClientOpsMode(mode: ClientOpsClientMode): void {
+  if (mode === 'off' || mode === 'shadow' || mode === 'on') {
+    currentClientOpsMode = mode;
+  }
+}
+
 const defaultShadowClient = createShadowClient();
 
-/** False once the server answered clientOps 'off': the page stops collecting (raw copies, full tags). */
+/** False once the server answered clientOps 'off': the page stops collecting (raw copies, full tags).
+ *  Remains true in both 'shadow' (P5) and 'on' (P6.2) because P6.2 needs provenance tags to infer ops. */
 export function shadowActive(): boolean {
   try {
-    if (defaultShadowClient.isStopped()) {
+    if (currentClientOpsMode === 'off' || defaultShadowClient.isStopped()) {
       rawServerDocs.clear();
       return false;
     }

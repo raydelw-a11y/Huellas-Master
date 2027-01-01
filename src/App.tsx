@@ -232,8 +232,9 @@ import {
   proposeThreeAbTestPairs,
 } from './utils/smartParsers';
 import { nextClipNumber, newClipId } from './sync/core/clipNumbers';
-import { clientBuild, setMinTag, srcFor, stampDoc, stampForSave, tagUntagged } from './sync/provenance';
-import { nextDocTagVer, noteDocReplaced, noteRawServerDoc, rawServerDoc, setShadowCanPost, shadowActive, shadowObserve } from './sync/shadow';
+import { clientBuild, setMinTag, srcFor, stampDoc, stampForSave, tabId, tagUntagged } from './sync/provenance';
+import { getClientOpsMode, nextDocTagVer, noteDocReplaced, noteRawServerDoc, rawServerDoc, setShadowCanPost, shadowActive, shadowObserve } from './sync/shadow';
+import { buildClientTxRequest, ClientTxSequencer, classifyTxResponse, postTxWithRetry } from './sync/clientTx';
 import { putWithRetry } from './sync/putRetry';
 import { isUploadNotice, macNotSavedNotice, shouldSendAgain, uploadFailureNotice } from './sync/saveNotices';
 import { RefusalBudget, cheapHash, clipListDiffSignature } from './sync/refusalBudget';
@@ -6609,6 +6610,124 @@ Explora cómo el idioma, la comida, el fútbol y la identidad argentina fueron m
     for (const k of effectivePatchKeys) owedKeys.set(k, mutationSeq);
     const sendPatchKeys = [...owedKeys.keys()];
     try {
+      // P6.2 (Lado de la página): when sync.clientOps === 'on' (P6.3 switch), send checked minimal field ops
+      // via POST /api/docs/:id/tx instead of full-document PUT, falling back to PUT only if unavailable.
+      if (getClientOpsMode() === 'on') {
+        const seqHost = (window as unknown as { __hmClientTxSeq?: ClientTxSequencer });
+        if (!seqHost.__hmClientTxSeq) seqHost.__hmClientTxSeq = new ClientTxSequencer(tabId());
+        const txBuilt = buildClientTxRequest({
+          docId: updated.id,
+          baseRev: Number.isFinite(Number((currentBaseDoc as any).rev)) ? Number((currentBaseDoc as any).rev) : undefined,
+          // Skeptic R1 #3: reserve clientSeq ONLY if txBuilt produces non-empty, non-dropped ops (prevents 409 gaps).
+          allocateMeta: () => seqHost.__hmClientTxSeq!.next(),
+          patch: patch as Record<string, unknown>,
+          updatedDoc: updated as unknown as Record<string, unknown>,
+          stamp: (updated as any)._k,
+          inferCtx: {
+            options,
+            closureDoc: (activeDoc as unknown as Record<string, unknown> | null) ?? null,
+            workingDoc: (currentBaseDoc as unknown as Record<string, unknown> | null) ?? null,
+            targetDocId: updated.id,
+            chosenDocId: options?.docId ?? activeDocIdRef.current ?? undefined,
+            now: nowMs,
+          },
+        });
+        if (txBuilt.action === 'drop') {
+          console.warn(`[ClientTx] Guardado descartado (${txBuilt.reason}) para ${updated.id}`);
+          setSavingStatus('idle');
+          return;
+        }
+        if (txBuilt.action === 'noop') {
+          // Skeptic R1 #1: NEVER clear older owed keys from earlier failed edits — only keys in this exact noop patch!
+          const curPatchSet = new Set(effectivePatchKeys);
+          for (const [k, seq] of [...owedKeys]) {
+            if (curPatchSet.has(k) && seq <= mutationSeq) owedKeys.delete(k);
+          }
+          if (owedKeys.size === 0) {
+            setSavingStatus('saved');
+          } else {
+            setSavingStatus('idle');
+            setCloudUnsaved(true);
+          }
+          return;
+        }
+        const txRes = await postTxWithRetry(
+          `/api/docs/${updated.id}/tx`,
+          txBuilt.body,
+          () => latestDocSeqRef.current.get(updated.id) === mutationSeq
+        );
+        if (txRes === null) return;
+        const txJson = (txRes.headers.get('content-type') || '').includes('application/json')
+          ? ((await txRes.json().catch(() => null)) as Record<string, unknown> | null)
+          : null;
+        const txClass = classifyTxResponse(txRes.status, txJson);
+        if (txClass.kind === 'gap') {
+          seqHost.__hmClientTxSeq.syncExpected(txClass.expected);
+        } else if (txClass.kind === 'ok') {
+          // Skeptic R1 #2: if ANY group was rejected (conflict/lock/auto-over-user), NEVER overwrite local edits
+          // silently and NEVER show "saved" — preserve local edit, keep owedKeys, and surface conflict!
+          if (txClass.rejectedGroups.length > 0) {
+            const conflictPaths = txClass.rejectedGroups
+              .flatMap((g) => (g.conflicts || []).map((c) => c.path))
+              .filter(Boolean);
+            console.warn(
+              `[ClientTx] Conflicto al guardar ${updated.id}: ${conflictPaths.join(', ') || txClass.rejectedGroups.map((g) => (g.reasons || []).join(',')).join('; ')}`
+            );
+            setSavingStatus('idle');
+            setCloudUnsaved(true);
+            return;
+          }
+          // Skeptic R1 #1: clear ONLY top-level keys actually confirmed by this tx (preserve earlier failed owedKeys!).
+          const sentSet = new Set(txBuilt.sentTopKeys);
+          for (const [k, seq] of [...owedKeys]) {
+            if (sentSet.has(k) && seq <= mutationSeq) owedKeys.delete(k);
+          }
+          if (txClass.rev !== null && mutationSeq === localDocMutationSeqRef.current) {
+            const withRev = { ...updated, rev: txClass.rev } as DocumentaryProject;
+            if (activeDocRef.current?.id === updated.id) activeDocRef.current = withRev;
+            setDocumentaries((prev) => {
+              const nextList = prev.map((d) => (d.id === updated.id ? withRev : d));
+              saveLocalCachedDocumentaries(nextList);
+              return nextList;
+            });
+          }
+          if (txClass.refetch || txClass.hasStoredDiffs) {
+            let reconciled = false;
+            try {
+              const freshRes = await fetch(`/api/documentaries/${updated.id}`);
+              if (freshRes.ok) {
+                const freshRaw = await freshRes.json();
+                noteRawServerDoc(freshRaw);
+                const freshDoc = normalizeDocumentaryVoiceoverAudio(freshRaw);
+                if (freshDoc && freshDoc.id === updated.id) {
+                  reconciled = true;
+                  if (mutationSeq === localDocMutationSeqRef.current) {
+                    if (activeDocRef.current?.id === freshDoc.id) activeDocRef.current = freshDoc;
+                    setDocumentaries((prev) => {
+                      const nextList = prev.map((d) => (d.id === freshDoc.id ? freshDoc : d));
+                      saveLocalCachedDocumentaries(nextList);
+                      return nextList;
+                    });
+                  }
+                }
+              }
+            } catch {}
+            if (!reconciled) {
+              setSavingStatus('idle');
+              setCloudUnsaved(true);
+              return;
+            }
+          }
+          if (owedKeys.size === 0) {
+            setSavingStatus('saved');
+          } else {
+            setSavingStatus('idle');
+            setCloudUnsaved(true);
+          }
+          return;
+        }
+        // fallback_put or gap falls through cleanly to legacy PUT below
+      }
       // P2.2a: a PUT that fails while the server restarts is retried for about 60 s (only while it is still this
       // doc's newest local change) before the GitHub fallback below
       const res = await putWithRetry(

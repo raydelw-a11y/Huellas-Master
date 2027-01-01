@@ -30,7 +30,7 @@ export interface SyncFlags {
   agentFullPut?: EchoFlagMode;
   /** P4: GitHub sync mode (absent = 'legacy'). */
   githubMode?: GithubMode;
-  /** P5: client shadow ops mode (absent = 'shadow'). */
+  /** P5/P6: client ops mode (absent = 'shadow'; 'on' enables P6.2 client POST /api/docs/:id/tx). */
   clientOps?: ClientOpsMode;
   /**
    * Seconds between two automatic pushes to GitHub while a production runs (absent = 300; 60 = as with no
@@ -39,7 +39,7 @@ export interface SyncFlags {
   pushGapProductionSec?: number;
 }
 
-export type ClientOpsMode = 'off' | 'shadow';
+export type ClientOpsMode = 'off' | 'shadow' | 'on';
 export type GithubMode = 'legacy' | 'shadow' | 'canonical';
 export type EchoFlagMode = 'off' | 'log' | 'enforce';
 export type EchoFlagName = 'staleEcho' | 'staleEchoPages' | 'serverOwned' | 'autoVsUser' | 'agentFullPut';
@@ -60,7 +60,9 @@ export function githubModeOf(flags: SyncFlags | null | undefined): GithubMode {
 }
 
 export function clientOpsModeOf(flags: SyncFlags | null | undefined): ClientOpsMode {
-  return flags?.clientOps === 'off' ? 'off' : 'shadow';
+  if (flags?.clientOps === 'off') return 'off';
+  if (flags?.clientOps === 'on') return 'on';
+  return 'shadow';
 }
 
 const DEFAULT_FLAGS: SyncFlags = { docStore: 'off', storeWrites: 'on' };
@@ -79,7 +81,7 @@ function flagsFrom(cfg: any): SyncFlags {
   const gm = sync?.githubMode;
   if (gm === 'legacy' || gm === 'shadow' || gm === 'canonical') out.githubMode = gm;
   const co = sync?.clientOps;
-  if (co === 'off' || co === 'shadow') out.clientOps = co;
+  if (co === 'off' || co === 'shadow' || co === 'on') out.clientOps = co;
   // a number, or a number written as text ("60"): anything else is "not set"
   const pgRaw = sync?.pushGapProductionSec;
   const pg = typeof pgRaw === 'number' ? pgRaw : typeof pgRaw === 'string' && /^\s*\d+(\.\d+)?\s*$/.test(pgRaw) ? Number(pgRaw) : NaN;
