@@ -27,6 +27,14 @@ import { pathKey, pathLabel, type Path } from '../../src/sync/core/paths';
 import type { LeafIndexEntry } from './index';
 import { DocEventBus } from './events';
 import {
+  countForeignQuarantineFiles,
+  countRecentConflictFiles,
+  evaluateP12Readiness,
+  P12_STAGE_A_SOAK_DAYS,
+  P12_STAGE_B_SOAK_DAYS,
+  readConflictFilesStrict,
+} from './p12Readiness';
+import {
   BASE,
   DocStore,
   LegacyBaseMissingError,
@@ -2599,6 +2607,7 @@ export class LiveDocs {
       effective: flags ? echoMode(flags, name) : 'log',
     });
     const c = this.counters.staleEcho;
+    const conflictFiles = this.safe(() => this.conflictFiles(), []);
     return {
       at: new Date(now).toISOString(),
       outcome: this.outcomeValue,
@@ -2628,8 +2637,31 @@ export class LiveDocs {
       },
       days: this.safe(() => summarizeFilterLogs(this.storeDir, d, now), []),
       githubDays: this.safe(() => summarizeGithubHeads(this.storeDir, d, now), []),
-      conflictFiles: this.safe(() => this.conflictFiles(), []),
+      conflictFiles,
       github: this.deps.githubDiag ? this.safe(() => this.deps.githubDiag!(), null as unknown) : null,
+      p12Readiness: this.safe(
+        () => {
+          const strictConflicts = readConflictFilesStrict(this.storeDir);
+          return evaluateP12Readiness({
+            nowMs: now,
+            storeOn: !!store,
+            outcome: this.outcomeValue,
+            flags,
+            p7Active: false,
+            p8Active: false,
+            p9Active: false,
+            p10Active: false,
+            stageASoakStartedAtMs: null,
+            stageBSoakStartedAtMs: null,
+            lastLegacyPutAtMs: null,
+            legacyPutCountInWindow: Object.values(this.agentFullPutSeen).reduce((a, b) => a + (Number(b) || 0), 0),
+            recentConflictFilesStageA: countRecentConflictFiles(strictConflicts, now, P12_STAGE_A_SOAK_DAYS),
+            recentConflictFilesStageB: countRecentConflictFiles(strictConflicts, now, P12_STAGE_B_SOAK_DAYS),
+            foreignQuarantineCount: countForeignQuarantineFiles(this.storeDir),
+          });
+        },
+        null
+      ),
     };
   }
 
