@@ -19,10 +19,14 @@ export const ARCHIVE_ASPECT_TOLERANCE = 0.03;
  */
 export const ARCHIVE_CONTAIN_FOREGROUND_SCALE = 0.88;
 /**
- * Peak zoom allowed for centered Ken Burns over a `contain` frame (`0.88 * 1.08 = 0.9504 < 1.0`),
- * guaranteeing >= 2.48% margin on every side so no edge of the archive photo is ever clipped.
+ * Peak zoom allowed for gentle zoom + pan over a `contain` frame (`1.06`).
+ * At `z = 1.06`, viewport spans `94.34%` of the canvas (`5.66%` travel total). Combined with a gentle
+ * `0.35 -> 0.65` pan (`±0.85%` from center), the tightest edge sits at `3.68%` from canvas border,
+ * while the `88%` foreground starts at `6.00%` — guaranteeing >= 2.3% blurred margin on EVERY side.
  */
-export const ARCHIVE_CONTAIN_MAX_ZOOM = 1.08;
+export const ARCHIVE_CONTAIN_MAX_ZOOM = 1.06;
+export const ARCHIVE_CONTAIN_PAN_MIN = 0.35;
+export const ARCHIVE_CONTAIN_PAN_MAX = 0.65;
 
 const evenDim = (n: number): number => Math.max(2, Math.round(n) & ~1);
 
@@ -116,8 +120,9 @@ export function buildArchivePreparedFilterComplex(
 }
 
 /**
- * Returns centered, edge-safe zoompan expressions for `contain` archive frames so pan/tilt or excessive zoom
- * can never push any edge of the zoomed-out archive photo outside the canvas.
+ * Returns smooth zoom + gentle pan zoompan expressions for `contain` archive frames
+ * (Raydel's rule, 01/01/2027 2:35 PM: "las fotos de archivo se acerquen y tengan un paneo suave").
+ * Always keeps the 88% foreground strictly inside the viewport with >= 2.3% blurred margin on every side.
  */
 export function buildArchiveContainZoompanExprs(
   motion: string,
@@ -125,10 +130,44 @@ export function buildArchiveContainZoompanExprs(
 ): { zExpr: string; xExpr: string; yExpr: string } {
   const delta = (ARCHIVE_CONTAIN_MAX_ZOOM - 1).toFixed(2);
   const maxZ = ARCHIVE_CONTAIN_MAX_ZOOM.toFixed(2);
-  const isZoomOut = motion === 'zoom_out';
-  return {
-    zExpr: isZoomOut ? `'${maxZ}-${delta}*${progressExpr}'` : `'1.0+${delta}*${progressExpr}'`,
-    xExpr: `'iw/2-(iw/zoom/2)'`,
-    yExpr: `'ih/2-(ih/zoom/2)'`,
-  };
+  const pMin = ARCHIVE_CONTAIN_PAN_MIN.toFixed(2);
+  const pMax = ARCHIVE_CONTAIN_PAN_MAX.toFixed(2);
+  const pSpan = (ARCHIVE_CONTAIN_PAN_MAX - ARCHIVE_CONTAIN_PAN_MIN).toFixed(2);
+
+  const zExpr = motion === 'zoom_out' ? `'${maxZ}-${delta}*${progressExpr}'` : `'1.0+${delta}*${progressExpr}'`;
+
+  switch (motion) {
+    case 'pan_left':
+      return {
+        zExpr,
+        xExpr: `'(iw-iw/zoom)*(${pMax}-${pSpan}*${progressExpr})'`,
+        yExpr: `'ih/2-(ih/zoom/2)'`,
+      };
+    case 'tilt_up':
+      return {
+        zExpr,
+        xExpr: `'(iw-iw/zoom)*(${pMin}+${pSpan}*${progressExpr})'`,
+        yExpr: `'(ih-ih/zoom)*(${pMax}-${pSpan}*${progressExpr})'`,
+      };
+    case 'tilt_down':
+      return {
+        zExpr,
+        xExpr: `'(iw-iw/zoom)*(${pMin}+${pSpan}*${progressExpr})'`,
+        yExpr: `'(ih-ih/zoom)*(${pMin}+${pSpan}*${progressExpr})'`,
+      };
+    case 'zoom_out':
+      return {
+        zExpr,
+        xExpr: `'(iw-iw/zoom)*(${pMax}-${pSpan}*${progressExpr})'`,
+        yExpr: `'ih/2-(ih/zoom/2)'`,
+      };
+    case 'pan_right':
+    case 'zoom_in':
+    default:
+      return {
+        zExpr,
+        xExpr: `'(iw-iw/zoom)*(${pMin}+${pSpan}*${progressExpr})'`,
+        yExpr: `'ih/2-(ih/zoom/2)'`,
+      };
+  }
 }

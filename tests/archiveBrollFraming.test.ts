@@ -3,6 +3,8 @@ import test from 'node:test';
 import {
   ARCHIVE_CONTAIN_FOREGROUND_SCALE,
   ARCHIVE_CONTAIN_MAX_ZOOM,
+  ARCHIVE_CONTAIN_PAN_MAX,
+  ARCHIVE_CONTAIN_PAN_MIN,
   buildArchiveContainZoompanExprs,
   buildArchivePreparedFilterComplex,
   parseFfmpegImageDims,
@@ -61,13 +63,16 @@ test('buildArchivePreparedFilterComplex preserves RGBA alpha, uses 88% even dims
   assert.match(res.filterComplex, /format=rgba\[fg\]/);
   assert.match(res.filterComplex, /overlay=x=\(main_w-overlay_w\)\/2:y=\(main_h-overlay_h\)\/2:format=auto/);
 
-  // Skeptic #2: centered safe motion with ARCHIVE_CONTAIN_MAX_ZOOM leaves >= 2.4% margin per side on ALL motions
-  assert.ok(ARCHIVE_CONTAIN_FOREGROUND_SCALE * ARCHIVE_CONTAIN_MAX_ZOOM <= 0.96);
+  // Raydel 01/01 2:35 PM + Skeptic #2: gentle zoom + pan over 88% foreground MUST NEVER clip any edge!
+  const fgMargin = (1 - ARCHIVE_CONTAIN_FOREGROUND_SCALE) / 2; // 0.06
+  const maxTravel = 1 - 1 / ARCHIVE_CONTAIN_MAX_ZOOM; // ~0.0566
+  const maxViewportEdgeInset = maxTravel * ARCHIVE_CONTAIN_PAN_MAX; // ~0.0368
+  assert.ok(maxViewportEdgeInset < fgMargin - 0.02, 'gentle zoom+pan must keep >=2% blurred margin on every side');
+  assert.ok(ARCHIVE_CONTAIN_PAN_MIN > 0 && ARCHIVE_CONTAIN_PAN_MAX < 1);
   for (const m of ['zoom_in', 'zoom_out', 'pan_left', 'pan_right', 'tilt_up', 'tilt_down']) {
     const exprs = buildArchiveContainZoompanExprs(m, 'P');
-    assert.equal(exprs.xExpr, `'iw/2-(iw/zoom/2)'`);
-    assert.equal(exprs.yExpr, `'ih/2-(ih/zoom/2)'`);
-    assert.match(exprs.zExpr, /1\.08|0\.08/);
+    assert.match(exprs.zExpr, /1\.06|0\.06/);
+    assert.match(exprs.xExpr, /iw-iw\/zoom/);
   }
 
   // Second pass on already-prepared 3840x2160 stays cover (no double-shrink or double-blur)
