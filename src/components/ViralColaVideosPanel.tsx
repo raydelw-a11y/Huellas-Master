@@ -17,6 +17,23 @@ interface ColaNetworkEntry {
   at: string;
 }
 
+interface ColaArchiveAsset {
+  title: string;
+  author: string;
+  source: string;
+  license: string;
+  file?: string;
+}
+
+interface ColaCreditsCheck {
+  ok: boolean;
+  hasDescription: boolean;
+  descriptionLength: number;
+  archiveCount: number;
+  verifiedCount: number;
+  missing: string[];
+}
+
 interface ColaViewItem {
   id: string;
   source: 'cola_json' | 'live_queue';
@@ -48,6 +65,12 @@ interface ColaViewItem {
   lightVideoUrl: string;
   videoSha256: string;
   filename: string;
+  description?: string;
+  descriptionPath?: string;
+  archiveAssets?: ColaArchiveAsset[];
+  noArchiveAssets?: boolean;
+  creditsCheck?: ColaCreditsCheck;
+  creditsFingerprint?: string;
   targetNetworks: ColaNetworkKey[];
   networks: Record<ColaNetworkKey, ColaNetworkEntry>;
 }
@@ -340,6 +363,7 @@ export const ViralColaVideosPanel: React.FC<ViralColaVideosPanelProps> = ({ acti
           id: approveTarget.id,
           expectedVersion: approveTarget.version,
           expectedSha256: approveTarget.videoSha256,
+          expectedCreditsSha256: approveTarget.creditsFingerprint || '',
           expectedNetworks: approveNetworks,
         }),
       });
@@ -366,6 +390,7 @@ export const ViralColaVideosPanel: React.FC<ViralColaVideosPanelProps> = ({ acti
           id: approveTarget.id,
           expectedVersion: approveTarget.version,
           expectedSha256: approveTarget.videoSha256,
+          expectedCreditsSha256: approveTarget.creditsFingerprint || '',
           expectedNetworks: approveNetworks,
           approvalNonce: chJson.approvalNonce,
         }),
@@ -713,6 +738,53 @@ export const ViralColaVideosPanel: React.FC<ViralColaVideosPanelProps> = ({ acti
                       {it.notes}
                     </div>
                   )}
+
+                  {/* Description & archive credits visibility + blocker (Raydel 01/01 9:58 PM) */}
+                  {it.source === 'cola_json' && (
+                    <div className="space-y-1.5 pt-1">
+                      {it.description ? (
+                        <details className="bg-slate-900/75 border border-slate-800 rounded-lg px-2.5 py-1.5 text-[11px]">
+                          <summary className="cursor-pointer font-bold text-slate-200 flex items-center justify-between gap-2">
+                            <span>📄 Descripción final</span>
+                            {it.creditsCheck && (
+                              <span className={it.creditsCheck.ok ? 'text-emerald-300' : 'text-rose-300'}>
+                                {it.creditsCheck.archiveCount > 0
+                                  ? `${it.creditsCheck.ok ? '✅' : '⚠️'} ${it.creditsCheck.verifiedCount}/${it.creditsCheck.archiveCount} créditos`
+                                  : it.creditsCheck.ok
+                                    ? '✅ Lista'
+                                    : '⚠️ Incompleta'}
+                              </span>
+                            )}
+                          </summary>
+                          <pre className="mt-1.5 whitespace-pre-wrap font-sans text-[11px] text-slate-300 max-h-36 overflow-y-auto leading-relaxed">
+                            {it.description}
+                          </pre>
+                          {Array.isArray(it.archiveAssets) && it.archiveAssets.length > 0 && (
+                            <div className="mt-2 pt-1.5 border-t border-slate-800 space-y-1">
+                              <div className="text-[10px] font-bold text-slate-400 uppercase tracking-wide">
+                                Material de archivo ({it.archiveAssets.length})
+                              </div>
+                              {it.archiveAssets.map((a, idx) => (
+                                <div key={`${it.id}-arch-${idx}`} className="text-[10px] text-slate-400">
+                                  • <strong className="text-slate-200">{a.title || a.file || `Archivo #${idx + 1}`}</strong>
+                                  {` — ${a.author || 'sin autor'} · ${a.source || 'sin fuente'} · ${a.license || 'sin licencia'}`}
+                                </div>
+                              ))}
+                            </div>
+                          )}
+                        </details>
+                      ) : null}
+
+                      {canApprove && it.creditsCheck && !it.creditsCheck.ok && (
+                        <div className="text-[11px] bg-rose-950/60 border border-rose-500/45 rounded-lg px-2.5 py-1.5 text-rose-200 space-y-0.5">
+                          <div className="font-bold text-rose-300">🔒 «OK, subir» bloqueado:</div>
+                          {it.creditsCheck.missing.map((msg, idx) => (
+                            <div key={`${it.id}-miss-${idx}`}>• {msg}</div>
+                          ))}
+                        </div>
+                      )}
+                    </div>
+                  )}
                 </div>
 
                 {/* Published links + actions */}
@@ -765,10 +837,20 @@ export const ViralColaVideosPanel: React.FC<ViralColaVideosPanelProps> = ({ acti
                     {canApprove && (
                       <button
                         type="button"
+                        disabled={Boolean(it.creditsCheck && !it.creditsCheck.ok)}
+                        title={
+                          it.creditsCheck && !it.creditsCheck.ok
+                            ? it.creditsCheck.missing.join(' ')
+                            : 'Aprobar y enviar a subir'
+                        }
                         onClick={() => openApproveOrUnlock(it)}
-                        className="flex-1 sm:flex-none text-xs font-black px-3 py-2 sm:py-1.5 rounded-lg bg-emerald-500 hover:bg-emerald-400 text-slate-950 cursor-pointer transition"
+                        className={
+                          it.creditsCheck && !it.creditsCheck.ok
+                            ? 'flex-1 sm:flex-none text-xs font-black px-3 py-2 sm:py-1.5 rounded-lg bg-slate-800 border border-rose-500/40 text-rose-300/80 cursor-not-allowed'
+                            : 'flex-1 sm:flex-none text-xs font-black px-3 py-2 sm:py-1.5 rounded-lg bg-emerald-500 hover:bg-emerald-400 text-slate-950 cursor-pointer transition'
+                        }
                       >
-                        ✅ OK, subir
+                        {it.creditsCheck && !it.creditsCheck.ok ? '🔒 OK bloqueado' : '✅ OK, subir'}
                       </button>
                     )}
                     {canRequestChanges && (
@@ -829,6 +911,36 @@ export const ViralColaVideosPanel: React.FC<ViralColaVideosPanelProps> = ({ acti
                 }
               />
             </div>
+            {/* Description & archive credits right alongside the video */}
+            <div className="bg-slate-900/80 border border-slate-800 rounded-xl p-3 space-y-2">
+              <div className="flex items-center justify-between gap-2 text-xs">
+                <span className="font-bold text-slate-200">📄 Descripción final de esta versión</span>
+                {previewItem.creditsCheck && (
+                  <span className={previewItem.creditsCheck.ok ? 'text-emerald-300 font-bold' : 'text-rose-300 font-bold'}>
+                    {previewItem.creditsCheck.ok
+                      ? previewItem.creditsCheck.archiveCount > 0
+                        ? `✅ ${previewItem.creditsCheck.verifiedCount}/${previewItem.creditsCheck.archiveCount} créditos verificados`
+                        : '✅ Lista'
+                      : '🔒 Faltan datos'}
+                  </span>
+                )}
+              </div>
+              {previewItem.description ? (
+                <pre className="whitespace-pre-wrap font-sans text-xs text-slate-200 max-h-40 overflow-y-auto leading-relaxed bg-slate-950/80 border border-slate-800 rounded-lg p-2.5">
+                  {previewItem.description}
+                </pre>
+              ) : (
+                <div className="text-xs text-rose-300">No hay descripción guardada para esta versión.</div>
+              )}
+              {previewItem.creditsCheck && !previewItem.creditsCheck.ok && (
+                <div className="text-xs bg-rose-950/60 border border-rose-500/45 rounded-lg p-2 text-rose-200 space-y-0.5">
+                  {previewItem.creditsCheck.missing.map((msg, idx) => (
+                    <div key={`prev-miss-${idx}`}>• {msg}</div>
+                  ))}
+                </div>
+              )}
+            </div>
+
             <div className="flex flex-wrap items-center justify-between gap-2">
               <button
                 type="button"
@@ -843,14 +955,24 @@ export const ViralColaVideosPanel: React.FC<ViralColaVideosPanelProps> = ({ acti
                   (previewItem.viewStatus === 'por_aprobar' || previewItem.viewStatus === 'en_arreglo') && (
                     <button
                       type="button"
+                      disabled={Boolean(previewItem.creditsCheck && !previewItem.creditsCheck.ok)}
+                      title={
+                        previewItem.creditsCheck && !previewItem.creditsCheck.ok
+                          ? previewItem.creditsCheck.missing.join(' ')
+                          : 'Aprobar y enviar a subir'
+                      }
                       onClick={() => {
                         const target = previewItem;
                         setPreviewItem(null);
                         openApproveOrUnlock(target);
                       }}
-                      className="text-xs font-black px-3 py-1.5 rounded-lg bg-emerald-500 hover:bg-emerald-400 text-slate-950 cursor-pointer"
+                      className={
+                        previewItem.creditsCheck && !previewItem.creditsCheck.ok
+                          ? 'text-xs font-black px-3 py-1.5 rounded-lg bg-slate-800 border border-rose-500/40 text-rose-300/80 cursor-not-allowed'
+                          : 'text-xs font-black px-3 py-1.5 rounded-lg bg-emerald-500 hover:bg-emerald-400 text-slate-950 cursor-pointer'
+                      }
                     >
-                      ✅ OK, subir
+                      {previewItem.creditsCheck && !previewItem.creditsCheck.ok ? '🔒 OK bloqueado' : '✅ OK, subir'}
                     </button>
                   )}
                 {previewItem.source === 'cola_json' && previewItem.viewStatus !== 'publicado' && (
@@ -966,8 +1088,21 @@ export const ViralColaVideosPanel: React.FC<ViralColaVideosPanelProps> = ({ acti
                 )}
               </div>
               <div className="text-[11px] text-slate-400 pt-1">
-                El OK quedará ligado a este archivo exacto (si el video cambia, se anula solo) y avisará a Social Media Manager para subirlo.
+                El OK quedará ligado a este archivo exacto y su descripción (si el video o la descripción cambian, se anula solo) y avisará a Social Media Manager para subirlo.
               </div>
+              {approveTarget.description && (
+                <div className="pt-2 border-t border-slate-800 space-y-1">
+                  <div className="text-[11px] font-bold text-slate-300">
+                    📄 Descripción que se subirá
+                    {approveTarget.creditsCheck && approveTarget.creditsCheck.archiveCount > 0
+                      ? ` (✅ ${approveTarget.creditsCheck.verifiedCount}/${approveTarget.creditsCheck.archiveCount} créditos)`
+                      : ''}:
+                  </div>
+                  <pre className="whitespace-pre-wrap font-sans text-[11px] text-slate-300 max-h-32 overflow-y-auto bg-slate-950/80 border border-slate-800 rounded-lg p-2">
+                    {approveTarget.description}
+                  </pre>
+                </div>
+              )}
             </div>
             {actionError && <div className="text-xs text-red-300">{actionError}</div>}
             <div className="flex items-center justify-end gap-2 pt-1">

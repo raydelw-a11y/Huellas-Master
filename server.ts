@@ -47,6 +47,7 @@ import {
 import {
   acquireColaCacheStream,
   approveColaVideoItem,
+  checkColaItemCreditsById,
   computeFileSha256Async,
   ensureColaImmutableOriginal,
   ensureColaLightVideo,
@@ -49578,14 +49579,22 @@ app.post('/api/cola-videos/approve-challenge', (req, res) => {
   const id = String(req.body?.id || '').trim();
   const expectedVersion = String(req.body?.expectedVersion ?? '');
   const expectedSha256 = String(req.body?.expectedSha256 || '').trim().toLowerCase();
+  const expectedCreditsSha256 = String(req.body?.expectedCreditsSha256 || '').trim().toLowerCase();
   const expectedNetworks = normalizeColaNetworks(req.body?.expectedNetworks);
-  if (!id || !expectedSha256 || expectedNetworks.length === 0) {
-    return res.status(400).json({ ok: false, error: 'Faltan id, huella sha256 o redes autorizadas.' });
+  if (!id || !expectedSha256 || !expectedCreditsSha256 || expectedNetworks.length === 0) {
+    return res.status(400).json({ ok: false, error: 'Faltan id, huella sha256, huella de descripción/créditos o redes autorizadas.' });
+  }
+  const creditsOk = checkColaItemCreditsById(id, { allowedRoots: colaAllowedMediaRoots() });
+  if (creditsOk.ok === false) {
+    return res.status(creditsOk.status).json({ ok: false, error: creditsOk.error, missing: creditsOk.missing });
+  }
+  if (creditsOk.creditsFingerprint !== expectedCreditsSha256) {
+    return res.status(409).json({ ok: false, error: 'La descripción o los créditos cambiaron; recarga y revísalos antes de aprobar.' });
   }
   const ch = colaHumanSession.issueApprovalChallenge(auth.session.sid, {
     id,
     version: expectedVersion,
-    sha256: expectedSha256,
+    sha256: `${expectedSha256}:${expectedCreditsSha256}`,
     networks: expectedNetworks,
   });
   res.setHeader('Cache-Control', 'no-store');
@@ -49600,14 +49609,15 @@ app.post('/api/cola-videos/approve', async (req, res) => {
   const id = String(req.body?.id || '').trim();
   const expectedVersion = String(req.body?.expectedVersion ?? '');
   const expectedSha256 = String(req.body?.expectedSha256 || '').trim().toLowerCase();
+  const expectedCreditsSha256 = String(req.body?.expectedCreditsSha256 || '').trim().toLowerCase();
   const expectedNetworks = normalizeColaNetworks(req.body?.expectedNetworks);
-  if (!id || !expectedSha256 || expectedNetworks.length === 0) {
-    return res.status(400).json({ ok: false, error: 'Faltan id, huella sha256 o redes destino confirmadas.' });
+  if (!id || !expectedSha256 || !expectedCreditsSha256 || expectedNetworks.length === 0) {
+    return res.status(400).json({ ok: false, error: 'Faltan id, huella sha256, huella de descripción/créditos o redes destino confirmadas.' });
   }
   const chOk = colaHumanSession.consumeApprovalChallenge(auth.session.sid, req.body?.approvalNonce, {
     id,
     version: expectedVersion,
-    sha256: expectedSha256,
+    sha256: `${expectedSha256}:${expectedCreditsSha256}`,
     networks: expectedNetworks,
   });
   if (chOk.ok === false) return res.status(chOk.status).json({ ok: false, error: chOk.error });
@@ -49617,6 +49627,7 @@ app.post('/api/cola-videos/approve', async (req, res) => {
     id,
     expectedVersion,
     expectedSha256,
+    expectedCreditsSha256,
     expectedNetworks,
   });
   res.setHeader('Cache-Control', 'no-store');

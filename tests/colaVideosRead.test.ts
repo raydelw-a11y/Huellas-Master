@@ -3,6 +3,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import test from 'node:test';
+import { computeColaCreditsFingerprint } from '../server/colaArchiveCredits';
 import {
   approveColaVideoItem,
   computeFileSha256Async,
@@ -67,6 +68,10 @@ test('readColaVideosSnapshot, approveColaVideoItem (sha256 + networks + persiste
             durationSec: 58.4,
             mp4Path: mp4,
             filename: 'v1.mp4',
+            description: 'Final verified description for Pompeya viral v2.',
+            descriptionVersion: 'v2',
+            noArchiveAssets: true,
+            archiveAssetsVersion: 'v2',
             targetNetworks: ['rumble', 'tiktok'],
             networks: {
               rumble: { published: false, url: '', at: '' },
@@ -115,6 +120,7 @@ test('readColaVideosSnapshot, approveColaVideoItem (sha256 + networks + persiste
       id: 'p1',
       expectedVersion: 'v2',
       expectedSha256: p1.videoSha256,
+      expectedCreditsSha256: p1.creditsFingerprint,
       expectedNetworks: [],
     });
     assert.equal(emptyNets.ok, false);
@@ -126,6 +132,7 @@ test('readColaVideosSnapshot, approveColaVideoItem (sha256 + networks + persiste
       id: 'p1',
       expectedVersion: 'v2',
       expectedSha256: p1.videoSha256,
+      expectedCreditsSha256: p1.creditsFingerprint,
       expectedNetworks: ['youtube'],
     });
     assert.equal(mismatchNets.ok, false);
@@ -138,18 +145,20 @@ test('readColaVideosSnapshot, approveColaVideoItem (sha256 + networks + persiste
       id: 'p1',
       expectedVersion: 'v2',
       expectedSha256: '0'.repeat(64),
+      expectedCreditsSha256: p1.creditsFingerprint,
       expectedNetworks: ['rumble', 'tiktok'],
     });
     assert.equal(wrongSha.ok, false);
     assert.equal(wrongSha.status, 409);
 
-    // Correct version + sha256 + networks MUST approve and record origin='pagina'
+    // Correct version + sha256 + creditsFingerprint + networks MUST approve and record origin='pagina'
     const okApp = await approveColaVideoItem({
       colaDir: dir,
       allowedRoots: [allowedRoot],
       id: 'p1',
       expectedVersion: 'v2',
       expectedSha256: p1.videoSha256,
+      expectedCreditsSha256: p1.creditsFingerprint,
       expectedNetworks: ['rumble', 'tiktok'],
     });
     assert.equal(okApp.ok, true);
@@ -355,11 +364,22 @@ test('approveColaVideoItem and requestChangesColaVideoItem accept NFC vs NFD acc
             version: 'v2',
             filename: 'VC3_Construcción.mp4',
             mp4Path: mp4Nfc,
+            description: 'Final verified description for Titanic VC3 v2.',
+            descriptionVersion: 'v2',
+            noArchiveAssets: true,
+            archiveAssetsVersion: 'v2',
             status: 'pendiente_ok',
             targetNetworks: ['rumble', 'facebook', 'instagram', 'tiktok'],
           },
         ],
       })
+    );
+
+    const titanicCreditsFp = computeColaCreditsFingerprint(
+      'Final verified description for Titanic VC3 v2.',
+      [],
+      'v2',
+      true
     );
 
     // 1) Approve when cola.json stores NFC path and macOS fs.realpathSync.native returns NFD -> MUST succeed!
@@ -369,6 +389,7 @@ test('approveColaVideoItem and requestChangesColaVideoItem accept NFC vs NFD acc
       id: 'v16-vc3',
       expectedVersion: 'v2',
       expectedSha256: sha,
+      expectedCreditsSha256: titanicCreditsFp,
       expectedNetworks: ['rumble', 'facebook', 'instagram', 'tiktok'],
     });
     assert.equal(okApprove.ok, true);
@@ -394,6 +415,7 @@ test('approveColaVideoItem and requestChangesColaVideoItem accept NFC vs NFD acc
       id: 'v16-vc3',
       expectedVersion: 'v2',
       expectedSha256: sha,
+      expectedCreditsSha256: titanicCreditsFp,
       expectedNetworks: ['rumble', 'facebook', 'instagram', 'tiktok'],
     });
     assert.equal(okApproveNfd.ok, true);
@@ -409,6 +431,7 @@ test('approveColaVideoItem and requestChangesColaVideoItem accept NFC vs NFD acc
       id: 'v16-vc3',
       expectedVersion: 'v2',
       expectedSha256: sha,
+      expectedCreditsSha256: titanicCreditsFp,
       expectedNetworks: ['rumble', 'facebook', 'instagram', 'tiktok'],
     });
     assert.equal(badApprove.ok, false);

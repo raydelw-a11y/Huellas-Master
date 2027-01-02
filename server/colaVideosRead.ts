@@ -17,6 +17,14 @@ import { execFile, spawn } from 'node:child_process';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
+import {
+  computeColaCreditsFingerprint,
+  normalizeArchiveAssets,
+  resolveColaDescriptionText,
+  validateColaDescriptionAndCredits,
+  type ColaArchiveAsset,
+  type ColaCreditsCheck,
+} from './colaArchiveCredits';
 
 export type ColaViewStatus =
   | 'en_produccion'
@@ -72,6 +80,12 @@ export interface ColaViewItem {
   lightVideoUrl: string;
   videoSha256: string;
   filename: string;
+  description: string;
+  descriptionPath: string;
+  archiveAssets: ColaArchiveAsset[];
+  noArchiveAssets: boolean;
+  creditsCheck: ColaCreditsCheck;
+  creditsFingerprint: string;
   targetNetworks: ColaNetworkKey[];
   networks: Record<ColaNetworkKey, ColaNetworkEntry>;
 }
@@ -371,15 +385,33 @@ export async function readColaVideosSnapshot(opts: {
             : '';
           const version = String(it.version || '').trim();
           const filename = String(it.filename || (validMedia ? path.basename(validMedia) : '')).trim();
+          const { description, descriptionPath } = resolveColaDescriptionText(it, validMedia, opts.allowedRoots);
+          const archiveAssets = normalizeArchiveAssets(it.archiveAssets ?? it.archiveCredits);
+          const noArchiveAssets = Boolean(it.noArchiveAssets);
+          const creditsCheck = validateColaDescriptionAndCredits({
+            description,
+            archiveAssets,
+            noArchiveAssets,
+            version,
+            descriptionVersion: String(it.descriptionVersion || '').trim(),
+            archiveAssetsVersion: String(it.archiveAssetsVersion || '').trim(),
+          });
+          const creditsFingerprint = computeColaCreditsFingerprint(
+            description,
+            archiveAssets,
+            version,
+            noArchiveAssets
+          );
 
-          // Skeptic R1 #2 + R2 #3 + R5 #1: strict full-equality check on sha256, version, filename, AND networks.
-          // Any missing/mismatched field invalidates BOTH in view AND persistently in `cola.json` under flock!
+          // Skeptic R1 #2 + R2 #3 + R5 #1 + 0101-220123: strict full-equality check on sha256, version, filename,
+          // networks, AND description/archive credits fingerprint.
           let viewStatus = rawMappedStatus;
           let approvalInvalidated = false;
           if (viewStatus === 'aprobado') {
             const approvedSha = String(it.approvedSha256 || '').trim().toLowerCase();
             const approvedVer = String(it.approvedVersion ?? '').trim();
             const approvedFile = String(it.approvedFilename ?? '').trim();
+            const approvedDescSha = String(it.approvedDescriptionSha256 || '').trim().toLowerCase();
             const approvedNets = normalizeColaNetworks(it.approvedNetworks);
             const approvedNetsKey = [...approvedNets].sort().join(',');
             const targetNetsKey = [...targetNetworks].sort().join(',');
@@ -391,6 +423,9 @@ export async function readColaVideosSnapshot(opts: {
             else if (approvedFile !== filename) invReason = 'nombre de archivo cambió tras aprobar';
             else if (approvedNets.length === 0) invReason = 'aprobación sin redes autorizadas';
             else if (targetNetworks.length === 0 || approvedNetsKey !== targetNetsKey) invReason = 'redes destino cambiaron o quedaron vacías tras aprobar';
+            else if (!creditsCheck.ok) invReason = 'descripción o créditos de archivo incompletos';
+            else if (!approvedDescSha) invReason = 'aprobación sin huella verificada de descripción y créditos';
+            else if (approvedDescSha !== creditsFingerprint) invReason = 'descripción o créditos de archivo cambiaron tras aprobar';
             if (invReason) {
               viewStatus = 'por_aprobar';
               approvalInvalidated = true;
@@ -438,6 +473,12 @@ export async function readColaVideosSnapshot(opts: {
             lightVideoUrl: hasVideo && videoSha256 ? `/api/cola-videos/media/${encId}?light=1&sha=${videoSha256.slice(0, 16)}` : '',
             videoSha256,
             filename,
+            description,
+            descriptionPath,
+            archiveAssets,
+            noArchiveAssets,
+            creditsCheck,
+            creditsFingerprint,
             targetNetworks,
             networks: nets,
           });
@@ -510,6 +551,21 @@ export async function readColaVideosSnapshot(opts: {
         lightVideoUrl: '',
         videoSha256: '',
         filename: '',
+        description: '',
+        descriptionPath: '',
+        archiveAssets: [],
+        noArchiveAssets: false,
+        creditsCheck: {
+          ok: false,
+          hasDescription: false,
+          descriptionLength: 0,
+          archiveDeclared: false,
+          noArchiveAssets: false,
+          archiveCount: 0,
+          verifiedCount: 0,
+          missing: ['En producción; falta descripción final.'],
+        },
+        creditsFingerprint: '',
         targetNetworks: [],
         networks: emptyNetworks(),
       });
@@ -1100,6 +1156,41 @@ with open(lock_file, "a+") as lfp:
             if not expected_sha or cur_sha != expected_sha:
                 print(json.dumps({"ok": False, "status": 409, "error": "El archivo del video cambió desde que lo viste; recarga y revísalo antes de aprobar."}))
                 sys.exit(0)
+            resolved_desc = str(payload.get("resolvedDescription") or "").strip()
+            expected_desc_sha = str(payload.get("expectedDescriptionSha256") or "").strip().lower()
+            if len(resolved_desc) < 10 or not expected_desc_sha:
+                print(json.dumps({"ok": False, "status": 400, "error": "No se puede aprobar: falta la descripción final verificada para esta versión."}))
+                sys.exit(0)
+            stored_desc = str(it.get("description") or "").strip()
+            if stored_desc and stored_desc != resolved_desc:
+                print(json.dumps({"ok": False, "status": 409, "error": "La descripción cambió desde que la viste; recarga y revísala antes de aprobar."}))
+                sys.exit(0)
+            raw_assets = it.get("archiveAssets") if isinstance(it.get("archiveAssets"), list) else (it.get("archiveCredits") if isinstance(it.get("archiveCredits"), list) else [])
+            norm_assets = []
+            for entry in raw_assets:
+                if not isinstance(entry, dict):
+                    continue
+                t = str(entry.get("title") or entry.get("titulo") or "").strip()
+                au = str(entry.get("author") or entry.get("autor") or "").strip()
+                so = str(entry.get("source") or entry.get("fuente") or "").strip()
+                li = str(entry.get("license") or entry.get("licencia") or "").strip()
+                fi = str(entry.get("file") or entry.get("archivo") or "").strip()
+                if not (t or au or so or li or fi):
+                    continue
+                norm_assets.append({"title": t, "author": au, "source": so, "license": li, "file": fi})
+            fp_obj = {
+                "version": cur_ver.strip(),
+                "description": resolved_desc,
+                "noArchiveAssets": bool(it.get("noArchiveAssets")),
+                "archiveAssets": norm_assets,
+            }
+            cur_desc_sha = hashlib.sha256(json.dumps(fp_obj, ensure_ascii=False, separators=(",", ":")).encode("utf-8")).hexdigest().lower()
+            if cur_desc_sha != expected_desc_sha:
+                print(json.dumps({"ok": False, "status": 409, "error": "La descripción o los créditos de archivo cambiaron desde que los viste; recarga y revísalos antes de aprobar."}))
+                sys.exit(0)
+            it["description"] = resolved_desc
+            it["descriptionVersion"] = cur_ver
+            it["approvedDescriptionSha256"] = cur_desc_sha
             it["status"] = "aprobado"
             it["approvedId"] = secrets.token_hex(12)
             it["approvedAt"] = ts
@@ -1267,12 +1358,76 @@ export async function invalidateStaleApprovalInStore(opts: {
   });
 }
 
+export function checkColaItemCreditsById(
+  idRaw: string,
+  opts: { colaDir?: string; allowedRoots: readonly string[] }
+):
+  | {
+      ok: true;
+      description: string;
+      descriptionPath: string;
+      archiveAssets: ColaArchiveAsset[];
+      creditsCheck: ColaCreditsCheck;
+      creditsFingerprint: string;
+    }
+  | { ok: false; status: number; error: string; missing?: string[] } {
+  const id = String(idRaw || '').trim();
+  if (!id || !COLA_ITEM_ID_RE.test(id)) {
+    return { ok: false, status: 400, error: 'ID de pieza inválido.' };
+  }
+  const colaFile = path.join(resolveColaVideosDir(opts.colaDir), 'cola.json');
+  if (!fs.existsSync(colaFile)) {
+    return { ok: false, status: 404, error: 'No se encontró cola.json.' };
+  }
+  let raw: any;
+  try {
+    raw = JSON.parse(fs.readFileSync(colaFile, 'utf8'));
+  } catch {
+    return { ok: false, status: 500, error: 'No se pudo leer cola.json.' };
+  }
+  const items = Array.isArray(raw?.items) ? raw.items : [];
+  const found = items.find((x: any) => x && String(x.id || '').trim() === id);
+  if (!found) {
+    return { ok: false, status: 404, error: 'Pieza no encontrada en la cola.' };
+  }
+  const validMedia = resolveAllowedColaMediaFile(found.mp4Path, opts.allowedRoots);
+  const version = String(found.version || '').trim();
+  const { description, descriptionPath } = resolveColaDescriptionText(found, validMedia, opts.allowedRoots);
+  const archiveAssets = normalizeArchiveAssets(found.archiveAssets ?? found.archiveCredits);
+  const noArchiveAssets = Boolean(found.noArchiveAssets);
+  const creditsCheck = validateColaDescriptionAndCredits({
+    description,
+    archiveAssets,
+    noArchiveAssets,
+    version,
+    descriptionVersion: String(found.descriptionVersion || '').trim(),
+    archiveAssetsVersion: String(found.archiveAssetsVersion || '').trim(),
+  });
+  if (!creditsCheck.ok) {
+    return {
+      ok: false,
+      status: 400,
+      error: `No se puede aprobar: ${creditsCheck.missing.join(' ')}`,
+      missing: creditsCheck.missing,
+    };
+  }
+  return {
+    ok: true,
+    description,
+    descriptionPath,
+    archiveAssets,
+    creditsCheck,
+    creditsFingerprint: computeColaCreditsFingerprint(description, archiveAssets, version, noArchiveAssets),
+  };
+}
+
 export async function approveColaVideoItem(opts: {
   colaDir?: string;
   allowedRoots: readonly string[];
   id: string;
   expectedVersion: string;
   expectedSha256: string;
+  expectedCreditsSha256: string;
   expectedNetworks: readonly string[];
 }): Promise<
   | {
@@ -1295,11 +1450,26 @@ export async function approveColaVideoItem(opts: {
   if (expectedNetworks.length === 0) {
     return { ok: false, status: 400, error: 'Debes confirmar al menos una red destino autorizada.' };
   }
+  const expectedCreditsSha = String(opts.expectedCreditsSha256 || '').trim().toLowerCase();
+  if (!expectedCreditsSha) {
+    return { ok: false, status: 400, error: 'Falta la huella verificada de descripción y créditos.' };
+  }
   const colaDir = resolveColaVideosDir(opts.colaDir);
   const colaFile = path.join(colaDir, 'cola.json');
   const media = resolveColaVideoMediaById(id, { colaFile, allowedRoots: opts.allowedRoots });
   if (media.ok === false) {
     return { ok: false, status: media.status, error: media.error };
+  }
+  const credits = checkColaItemCreditsById(id, { colaDir, allowedRoots: opts.allowedRoots });
+  if (credits.ok === false) {
+    return { ok: false, status: credits.status, error: credits.error };
+  }
+  if (credits.creditsFingerprint !== expectedCreditsSha) {
+    return {
+      ok: false,
+      status: 409,
+      error: 'La descripción o los créditos de archivo cambiaron desde que los viste; recarga y revísalos antes de aprobar.',
+    };
   }
   return runLockedColaMutation({
     colaDir,
@@ -1309,6 +1479,8 @@ export async function approveColaVideoItem(opts: {
     expectedSha256: String(opts.expectedSha256 || '').trim().toLowerCase(),
     expectedNetworks,
     validatedMp4Path: media.filePath,
+    resolvedDescription: credits.description,
+    expectedDescriptionSha256: expectedCreditsSha,
   });
 }
 
