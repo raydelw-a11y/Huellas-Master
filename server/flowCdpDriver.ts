@@ -1953,6 +1953,61 @@ const takesInPage = (old: Record<string, string[]>) => `
       };`;
 
 /** High-level Google Flow browser driver operating strictly via CDP (no extension scripts on flow.google.com). */
+/**
+ * Completes a stuck `<flow-loading-page class="loading-page-fade-out">` overlay ONLY when the tab is
+ * occluded (`document.visibilityState === 'hidden'`), where Chrome pauses CSS fade-out animations at
+ * `opacity: 1; pointer-events: auto`.
+ * Skeptic 0102-052105 hardened:
+ *  - NEVER touches a visible tab (`document.visibilityState !== 'hidden'`).
+ *  - NEVER touches `<flow-loading-page>` without `.loading-page-fade-out`.
+ *  - Finishes ONLY fade-out animations + dispatches `animationend` so Angular removes it cleanly
+ *    (never mutates inline `style.opacity` / `style.pointerEvents` permanently).
+ *  - Called ONLY BEFORE locating buttons/coordinates (never inside `nativeClickPoint`).
+ */
+export function buildClearStuckFlowLoadingOverlayScript(): string {
+  return `(() => {
+    if (typeof document === 'undefined' || document.visibilityState !== 'hidden') {
+      return { found: 0, cleared: 0, skippedVisible: true };
+    }
+    const nodes = Array.from(document.querySelectorAll('flow-loading-page'));
+    let found = 0;
+    let cleared = 0;
+    for (const el of nodes) {
+      if (!el || !el.isConnected) continue;
+      if (!el.classList || !el.classList.contains('loading-page-fade-out')) continue;
+      const cs = typeof getComputedStyle === 'function' ? getComputedStyle(el) : null;
+      const r = el.getBoundingClientRect ? el.getBoundingClientRect() : null;
+      if (!r || r.width < 200 || r.height < 200) continue;
+      if (cs && cs.pointerEvents === 'none' && parseFloat(cs.opacity || '0') <= 0) continue;
+      const animName = cs && cs.animationName && cs.animationName !== 'none' ? cs.animationName : '';
+      if (!/fade-out/i.test(animName)) continue;
+      found += 1;
+      let finishedFade = false;
+      try {
+        if (typeof el.getAnimations === 'function') {
+          for (const anim of el.getAnimations()) {
+            const name = String(anim.animationName || anim.id || '');
+            if (!name || /fade-out/i.test(name)) {
+              try {
+                anim.finish();
+                finishedFade = true;
+              } catch {}
+            }
+          }
+        }
+      } catch {}
+      try {
+        if (el.isConnected && el.classList.contains('loading-page-fade-out') && typeof AnimationEvent === 'function' && typeof el.dispatchEvent === 'function') {
+          el.dispatchEvent(new AnimationEvent('animationend', { animationName: animName, bubbles: true }));
+          finishedFade = true;
+        }
+      } catch {}
+      if (finishedFade) cleared += 1;
+    }
+    return { found, cleared, skippedVisible: false };
+  })()`;
+}
+
 export class FlowCdpDriver {
   private cdp: CdpConnection;
   private sessionId = '';
@@ -2123,8 +2178,27 @@ export class FlowCdpDriver {
       ).catch(() => null);
       if (at && /accounts\.google\.com/i.test(at.url)) return;
       steady = at?.whole && at.buttons > 0 ? steady + 1 : 0;
-      if (steady >= 3) return;
+      if (steady >= 3) {
+        await this.clearStuckLoadingOverlay();
+        return;
+      }
       await this.sleep(700);
+    }
+    await this.clearStuckLoadingOverlay();
+  }
+
+  /** Finishes a frozen `flow-loading-page.loading-page-fade-out` overlay on occluded/hidden Flow tabs. */
+  async clearStuckLoadingOverlay(): Promise<number> {
+    try {
+      const res = await this.evalJson<{ found?: number; cleared?: number }>(
+        buildClearStuckFlowLoadingOverlayScript(),
+        5000
+      );
+      const cleared = Number(res?.cleared || 0);
+      if (cleared > 0) await this.sleep(80);
+      return cleared;
+    } catch {
+      return 0;
     }
   }
 
@@ -5970,6 +6044,7 @@ export class FlowCdpDriver {
     allowDisabledWhenEmpty?: boolean;
   } = {}): Promise<FlowDisplayedCreditCheck> {
     try {
+      await this.clearStuckLoadingOverlay();
       const pt = opts.point && Number.isFinite(opts.point.x) && Number.isFinite(opts.point.y) ? opts.point : null;
       const allowDisabledWhenEmpty = Boolean(!pt && opts.allowDisabledWhenEmpty);
       const visibleHelperJs = `
